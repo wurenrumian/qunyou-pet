@@ -1,0 +1,69 @@
+{
+  "name": "qunyou-pet",
+  "productName": "QunyouPet",
+  "version": "0.1.0",
+  "description": "群友 — 以 Noto 侧身猪为形象、会翻身蹦迪生气的 Windows 桌面宠物（Electron + TypeScript）",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "wurenrumian",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "dev": "npm run build && electron .",
+    "start": "electron .",
+    "dist": "npm run build && electron-builder --win",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.6",
+    "typescript": "~5.9.3"
+  },
+  "build": {
+    "appId": "top.qunyou.pet",
+    "productName": "QunyouPet",
+    "copyright": "Copyright © 2026 wurenrumian",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "!assets/pending-stickers/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "qunyou-pet-${version}-setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "群友"
+    },
+    "portable": {
+      "artifactName": "qunyou-pet-${version}-portable.${ext}"
+    }
+  }
+}

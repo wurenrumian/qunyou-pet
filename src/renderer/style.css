@@ -1,0 +1,417 @@
+html,
+body {
+  margin: 0;
+  width: 220px;
+  height: 220px;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#stage {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  cursor: grab;
+}
+
+.pet {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 86%;
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.pet.dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.shadow {
+  position: absolute;
+  left: 35px;
+  top: 176px;
+  width: 150px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(64, 36, 36, 0.32) 0%, rgba(64, 36, 36, 0.16) 46%, rgba(64, 36, 36, 0) 72%);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.sway {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  width: 188px;
+  height: 188px;
+  transform-origin: 50% 92%;
+  will-change: transform;
+}
+
+.breathe {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 95%;
+  animation: breathe 2.8s ease-in-out infinite;
+}
+
+.sprite {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.pig-svg {
+  display: block;
+  overflow: visible;
+}
+
+.overlay {
+  object-fit: contain;
+}
+
+/* Headbutt clip (sticker pack, mirrored + 2x restored so it faces left like the idle pig). */
+.angry-overlay {
+  left: 12px;
+  top: 52px;
+  width: 196px;
+  height: 128px;
+}
+
+.eyelids {
+  opacity: 0;
+  transition: opacity 50ms linear;
+}
+
+.blinking .eyelids,
+.sleeping .eyelids {
+  opacity: 1;
+}
+
+/* ---------- Idle ---------- */
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.018, 0.982);
+  }
+}
+
+/* ---------- Sleep ---------- */
+
+.pet.sleeping {
+  transform: translateY(10px) rotate(-5deg) scale(0.95);
+}
+
+.pet.sleeping .breathe {
+  animation-duration: 4.6s;
+}
+
+.pet.sleeping .shadow {
+  opacity: 0.85;
+  transform: translateY(5px) scale(1.04);
+}
+
+.zzz {
+  position: absolute;
+  left: 148px;
+  top: 14px;
+  width: 64px;
+  height: 84px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.sleeping .zzz {
+  opacity: 1;
+}
+
+.zzz span {
+  position: absolute;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-weight: 800;
+  color: #7c5cff;
+  text-shadow: 0 1px 0 #fff, 0 2px 6px rgba(60, 40, 120, 0.35);
+  opacity: 0;
+  animation: zfloat 2.2s ease-out infinite;
+  animation-play-state: paused;
+}
+
+.zzz span:nth-child(1) {
+  left: 0;
+  bottom: 6px;
+  font-size: 15px;
+  animation-delay: 0s;
+}
+
+.zzz span:nth-child(2) {
+  left: 13px;
+  bottom: 24px;
+  font-size: 19px;
+  animation-delay: 0.55s;
+}
+
+.zzz span:nth-child(3) {
+  left: 30px;
+  bottom: 44px;
+  font-size: 24px;
+  animation-delay: 1.1s;
+}
+
+.sleeping .zzz span {
+  animation-play-state: running;
+}
+
+@keyframes zfloat {
+  0% {
+    transform: translate(0, 8px) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(10px, -26px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+/* ---------- Click: Q-bounce ---------- */
+
+.sway.boing {
+  animation: boing 0.62s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+@keyframes boing {
+  0% {
+    transform: scale(1, 1) translateY(0);
+  }
+  16% {
+    transform: scale(1.13, 0.85) translateY(9px);
+  }
+  38% {
+    transform: scale(0.93, 1.11) translateY(-14px);
+  }
+  56% {
+    transform: scale(1.05, 0.95) translateY(3px);
+  }
+  74% {
+    transform: scale(0.985, 1.02) translateY(-3px);
+  }
+  100% {
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+/* ---------- Drag ---------- */
+
+.pet.dragging .sway {
+  animation: dangle 0.38s ease-in-out infinite alternate;
+  transform-origin: 50% 12%;
+}
+
+.pet.dragging .shadow {
+  opacity: 0.35;
+  transform: translateY(-4px) scale(0.82);
+}
+
+@keyframes dangle {
+  from {
+    transform: rotate(-6deg) translateY(-2px);
+  }
+  to {
+    transform: rotate(6deg) translateY(2px);
+  }
+}
+
+/* ---------- Walk ---------- */
+
+.pet.walking .sway {
+  animation: waddle 0.34s ease-in-out infinite alternate;
+}
+
+.walk-right .pig-svg {
+  transform: scaleX(-1);
+}
+
+@keyframes waddle {
+  from {
+    transform: rotate(-4deg) translateY(0);
+  }
+  to {
+    transform: rotate(4deg) translateY(-5px);
+  }
+}
+
+/* ---------- 蹦迪: disco hue cycle + jump/wiggle ---------- */
+
+.pet.dancing .sway {
+  animation: dance 0.32s ease-in-out infinite alternate;
+  transform-origin: 50% 88%;
+}
+
+.pet.dancing .pig-svg {
+  animation: hue 1.05s linear infinite;
+}
+
+.pet.dancing .shadow {
+  animation: shadowPulse 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes dance {
+  from {
+    transform: translateY(0) rotate(-7deg) scale(1.02, 0.96);
+  }
+  to {
+    transform: translateY(-14px) rotate(7deg) scale(0.97, 1.05);
+  }
+}
+
+@keyframes hue {
+  from {
+    filter: hue-rotate(0deg) saturate(1.15);
+  }
+  to {
+    filter: hue-rotate(360deg) saturate(1.15);
+  }
+}
+
+@keyframes shadowPulse {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(6px) scale(0.8);
+    opacity: 0.65;
+  }
+}
+
+/* ---------- 翻身 / 生气: transparent animations from the local sticker pack, decoded before swapping in ---------- */
+
+.action-roll .pig-svg,
+.action-angry .pig-svg {
+  display: none;
+}
+
+/* 生气: amplify the original headbutt with a synchronized body thrust and snout dust. */
+.action-angry .sway {
+  animation: angry-thrust 0.8s cubic-bezier(0.32, 0.04, 0.3, 1) 2;
+}
+
+.action-angry .shadow {
+  animation: shadowPulse 0.4s ease-in-out 4 alternate;
+}
+
+@keyframes angry-thrust {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+  }
+  9% {
+    transform: translate(3px, 1px) rotate(2deg) scale(0.985, 1.015);
+  }
+  22% {
+    transform: translate(-9px, 2px) rotate(-5deg) scale(1.04, 0.955);
+  }
+  34% {
+    transform: translate(-8px, 3px) rotate(-4.5deg) scale(1.03, 0.965);
+  }
+  58% {
+    transform: translate(-3px, 0) rotate(-1.5deg) scale(1.01, 0.99);
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+  }
+}
+
+.butt-dust {
+  position: absolute;
+  left: 0;
+  top: 150px;
+  width: 64px;
+  height: 48px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.action-angry .butt-dust {
+  opacity: 1;
+}
+
+.butt-dust span {
+  position: absolute;
+  left: 30px;
+  top: 22px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 248, 240, 0.95);
+  box-shadow: 0 0 0 1px rgba(226, 196, 170, 0.75), 0 2px 5px rgba(120, 80, 60, 0.18);
+  opacity: 0;
+}
+
+.action-angry .butt-dust span {
+  animation: dust-puff 0.8s ease-out 2;
+}
+
+.butt-dust span:nth-child(2) {
+  left: 24px;
+  top: 26px;
+  width: 7px;
+  height: 7px;
+  animation-delay: 0.06s;
+}
+
+.butt-dust span:nth-child(3) {
+  left: 18px;
+  top: 28px;
+  width: 5px;
+  height: 5px;
+  animation-delay: 0.12s;
+}
+
+@keyframes dust-puff {
+  0%,
+  16% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.95;
+  }
+  52% {
+    transform: translate(-14px, -10px) scale(1.5);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-14px, -10px) scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* ---------- 旋转 ---------- */
+
+.sway.spin {
+  animation: spin 0.78s cubic-bezier(0.33, 0.05, 0.3, 1);
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.06);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
+}
