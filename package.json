@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "群友 — 以 Noto 侧身猪为形象、会翻身蹦迪生气的 Windows 桌面宠物（Electron + TypeScript）",
   "private": true,
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "author": "wurenrumian",
   "main": "dist/main/main.js",
   "scripts": {

@@ -1,0 +1,15 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC, type PanelApi, type PanelModel } from '../shared/types';
+
+const api: PanelApi = {
+  getModel: () => ipcRenderer.invoke(IPC.panelModel) as Promise<PanelModel | null>,
+  invoke: (command) => ipcRenderer.invoke(IPC.panelInvoke, command) as Promise<PanelModel | null>,
+  onModel: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, model: PanelModel) => listener(model);
+    ipcRenderer.on(IPC.panelModelChanged, wrapped);
+    return () => ipcRenderer.removeListener(IPC.panelModelChanged, wrapped);
+  },
+  viewReady: () => ipcRenderer.send(IPC.panelViewReady),
+};
+
+contextBridge.exposeInMainWorld('panel', api);

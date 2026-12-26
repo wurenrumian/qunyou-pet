@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type HitEllipse, type PetApi, type PetCommand, type WalkResult } from '../shared/types';
+import {
+  IPC,
+  type ChargeBurstRequest,
+  type HitEllipse,
+  type PetApi,
+  type PetCommand,
+  type WalkResult,
+} from '../shared/types';
 
 const api: PetApi = {
   setHitRegion: (region: HitEllipse) => ipcRenderer.send(IPC.setHitRegion, region),
@@ -12,6 +19,7 @@ const api: PetApi = {
   setDancing: (dancing: boolean) => ipcRenderer.send(IPC.setDancing, dancing),
   requestWalk: () => ipcRenderer.invoke(IPC.requestWalk) as Promise<WalkResult>,
   cancelWalk: () => ipcRenderer.send(IPC.cancelWalk),
+  chargeBurst: (request: ChargeBurstRequest) => ipcRenderer.send(IPC.chargeBurst, request),
   onCommand: (listener: (command: PetCommand) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, command: PetCommand) => listener(command);
     ipcRenderer.on(IPC.command, wrapped);

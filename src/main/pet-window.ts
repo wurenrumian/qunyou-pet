@@ -1,6 +1,9 @@
 import { BrowserWindow, screen, type Rectangle } from 'electron';
 import {
   IPC,
+  type ActionRounds,
+  type ChargeBurstMode,
+  type FoodId,
   type HitEllipse,
   type PetAction,
   type PetCommand,
@@ -31,6 +34,8 @@ export interface PetWindowController {
   isSleeping(): boolean;
   setSleeping(sleeping: boolean): void;
   sendAction(action: PetAction): void;
+  sendFeed(food: FoodId): void;
+  sendConfig(config: { autoWalk: boolean; mirror: boolean; actionRounds: ActionRounds; chargeBurstMode: ChargeBurstMode }): void;
   setHitRegion(region: HitEllipse): void;
   hovered(): void;
   dragStart(x: number, y: number): void;
@@ -215,6 +220,20 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'action', action });
   }
 
+  function sendFeed(food: FoodId): void {
+    sendCommand({ type: 'feed', food });
+  }
+
+  function sendConfig(config: { autoWalk: boolean; mirror: boolean; actionRounds: ActionRounds; chargeBurstMode: ChargeBurstMode }): void {
+    sendCommand({
+      type: 'config',
+      autoWalk: config.autoWalk,
+      mirror: config.mirror,
+      actionRounds: config.actionRounds,
+      chargeBurstMode: config.chargeBurstMode,
+    });
+  }
+
   function setHitRegion(region: HitEllipse): void {
     if (!(region.rx > 0) || !(region.ry > 0)) return;
     hitRegion = region;
@@ -311,6 +330,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     isSleeping: () => sleeping,
     setSleeping,
     sendAction,
+    sendFeed,
+    sendConfig,
     setHitRegion,
     hovered,
     dragStart,

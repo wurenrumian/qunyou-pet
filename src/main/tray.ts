@@ -6,6 +6,8 @@ export interface TrayOptions {
   onQuit: () => void;
   isAutoStartEnabled: () => boolean;
   setAutoStartEnabled: (enabled: boolean) => boolean;
+  isLockScreenActive: () => boolean;
+  setLockScreenActive: (enabled: boolean) => void;
 }
 
 export interface TrayController {
@@ -30,6 +32,15 @@ export function createTray(options: TrayOptions): TrayController {
         checked: options.isAutoStartEnabled(),
         click: (item) => {
           options.setAutoStartEnabled(item.checked);
+          refresh();
+        },
+      },
+      {
+        label: '猪猪锁屏',
+        type: 'checkbox',
+        checked: options.isLockScreenActive(),
+        click: (item) => {
+          options.setLockScreenActive(item.checked);
           refresh();
         },
       },

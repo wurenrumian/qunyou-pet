@@ -12,6 +12,7 @@
   <body>
     <div id="stage">
       <div id="pet" class="pet">
+        <div id="charge-aura" class="charge-aura" aria-hidden="true"></div>
         <div class="shadow" aria-hidden="true"></div>
 
         <div id="sway" class="sway">
@@ -108,8 +109,18 @@
           </div>
         </div>
 
-        <div class="butt-dust" aria-hidden="true"><span></span><span></span><span></span></div>
+        <svg id="charge-ring" class="charge-ring" viewBox="0 0 220 220" aria-hidden="true">
+          <circle class="charge-ring-track" cx="110" cy="110" r="96" />
+          <circle class="charge-ring-fill" cx="110" cy="110" r="96" />
+        </svg>
+        <div id="charge-burst" class="charge-burst" aria-hidden="true"></div>
+
         <div class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>z</span></div>
+      </div>
+
+      <!-- Feed FX layer: food SVG + crumb particles hydrated from shared/foods.ts, above the pig, never interactive. -->
+      <div id="fx" class="fx" aria-hidden="true">
+        <div id="food" class="food" hidden></div>
       </div>
     </div>
     <script src="renderer.js"></script>
