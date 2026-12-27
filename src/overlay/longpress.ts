@@ -765,47 +765,12 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const unit = clamp(payload.unit, 0.8, 1.15);
     const back = rayExit(payload.origin, { x: -dir.x, y: -dir.y }, payload.width, payload.height) + 110;
     const forward = rayExit(payload.origin, dir, payload.width, payload.height) + 100;
-    // A compact ~3–4-lane stampede (not a wide front row and not a cramped single-file
-    // blob): every pig gets a spread-out lane, and launch times are staggered over the run.
-    const bandHalf = 92 * unit;
+    // A medium-length convoy (about a third of the cross-screen path) in four lanes:
+    // long enough to read as a column, short enough to surge across as one moving group.
+    const bandHalf = 88 * unit;
     const totalSeconds = clamp(payload.durationMs / 1000, 0.8, 8);
     const count = clamp(Math.round(payload.count), 4, 80);
-
-    // Visible dust trail along the stream; appended before the piglets so they
-    // stay readable while the puffs billow and rise around them.
-    for (let i = 0; i < 96; i += 1) {
-      const dust = document.createElement('div');
-      dust.className = 'lp-herd-dust';
-      const size = rand(34, 78) * unit;
-      dust.style.width = `${size.toFixed(1)}px`;
-      dust.style.height = `${(size * 0.78).toFixed(1)}px`;
-      const delay = rand(0, totalSeconds * 0.62);
-      const pathU = clamp(delay / (totalSeconds * 0.78), 0.02, 0.98);
-      const along = -back + (back + forward) * pathU;
-      const lateral = rand(-bandHalf * 0.86, bandHalf * 0.86);
-      const x = payload.origin.x + dir.x * along + perp.x * lateral;
-      const y = payload.origin.y + dir.y * along + perp.y * lateral + rand(2, 16);
-      dust.style.left = `${x.toFixed(1)}px`;
-      dust.style.top = `${y.toFixed(1)}px`;
-      layer.appendChild(dust);
-      waitAnim(
-        dust,
-        [
-          { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0 },
-          { transform: 'translate(-50%, -45%) scale(1)', opacity: 0.8, offset: 0.28 },
-          {
-            transform: `translate(calc(-50% + ${(-dir.x * rand(8, 26)).toFixed(1)}px), calc(-50% - ${(20 + size * 0.35).toFixed(1)}px)) scale(${rand(1.45, 1.9).toFixed(2)})`,
-            opacity: 0,
-          },
-        ],
-        {
-          duration: rand(560, 860),
-          delay: delay * 1000,
-          easing: 'cubic-bezier(0.16, 0.7, 0.3, 1)',
-          fill: 'backwards',
-        },
-      );
-    }
+    const COLUMN_U = 0.3;
 
     interface Runner {
       el: SVGSVGElement;
@@ -824,8 +789,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
     const runners: Runner[] = [];
     const vertical = Math.abs(dir.y) > Math.abs(dir.x);
-    // Four lanes of a marching column spread along the axis: about four pig-widths wide
-    // (not a screen-wide row) with clear gaps down each lane (not a cramped clump).
+    // Four staggered lanes forming a short column that enters from behind the edge
+    // as a coherent wave and surges across instead of filling the whole screen at once.
     const laneCount = Math.min(4, count);
     const rows = Math.max(1, Math.ceil(count / laneCount));
     for (let i = 0; i < count; i += 1) {
@@ -837,9 +802,11 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       const lane = i % laneCount;
       const row = Math.floor(i / laneCount);
       const lateral = ((lane + 0.5) / laneCount) * 2 - 1;
-      const startU = -0.1 + ((row + 0.5) / rows) * 1.04 + rand(-0.018, 0.018);
-      const delay = rand(0, totalSeconds * 0.035);
-      const travel = rand(totalSeconds * 0.82, totalSeconds * 0.92);
+      const laneStagger = (lane - (laneCount - 1) / 2) * 0.022;
+      const startU =
+        -0.06 - COLUMN_U + ((row + 0.5) / rows) * COLUMN_U + laneStagger + rand(-0.01, 0.01);
+      const delay = rand(0, totalSeconds * 0.03);
+      const travel = rand(totalSeconds * 0.66, totalSeconds * 0.72);
       runners.push({
         el: pig,
         size,
@@ -858,9 +825,38 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
     let remaining = runners.length;
     const startTs = performance.now();
+    let dustAccumulator = 0;
+    const spawnHerdDust = (x: number, y: number): void => {
+      const dust = document.createElement('div');
+      dust.className = 'lp-herd-dust';
+      const size = rand(34, 72) * unit;
+      dust.style.width = `${size.toFixed(1)}px`;
+      dust.style.height = `${(size * 0.78).toFixed(1)}px`;
+      dust.style.left = `${(x + rand(-16, 16)).toFixed(1)}px`;
+      dust.style.top = `${(y + rand(-2, 10)).toFixed(1)}px`;
+      // Behind the piglets so they stay readable through the billowing trail.
+      layer.insertBefore(dust, layer.firstChild);
+      waitAnim(
+        dust,
+        [
+          { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0 },
+          { transform: 'translate(-50%, -46%) scale(1)', opacity: 0.78, offset: 0.28 },
+          {
+            transform: `translate(calc(-50% + ${(-dir.x * rand(10, 28)).toFixed(1)}px), calc(-50% - ${(18 + size * 0.35).toFixed(1)}px)) scale(${rand(1.4, 1.85).toFixed(2)})`,
+            opacity: 0,
+          },
+        ],
+        {
+          duration: rand(520, 800),
+          easing: 'cubic-bezier(0.16, 0.7, 0.3, 1)',
+          fill: 'forwards',
+        },
+      );
+    };
     addTask(
       startTs,
-      (elapsed) => {
+      (elapsed, dt) => {
+        const visible: { x: number; y: number; size: number }[] = [];
         for (const runner of runners) {
           if (!runner.el.isConnected) continue;
           const local = elapsed - runner.delay;
@@ -884,6 +880,19 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             `translate3d(${(x - runner.size / 2).toFixed(1)}px, ${(y - runner.size / 2).toFixed(1)}px, 0) ` +
             `rotate(${rot.toFixed(3)}rad) scale(${(runner.flip * bounce).toFixed(3)}, ${bounce.toFixed(3)})`;
           runner.el.style.opacity = edgeFade.toFixed(3);
+          if (edgeFade > 0.18) visible.push({ x, y, size: runner.size });
+        }
+        dustAccumulator += dt;
+        while (dustAccumulator >= 0.05) {
+          dustAccumulator -= 0.05;
+          for (let n = 0; n < 2 && visible.length > 0; n += 1) {
+            const pick = visible[Math.floor(Math.random() * visible.length)];
+            const drift = rand(-bandHalf * 0.55, bandHalf * 0.55);
+            spawnHerdDust(
+              pick.x + dir.x * rand(-42, -6) + perp.x * drift,
+              pick.y + pick.size * 0.3 + perp.y * drift,
+            );
+          }
         }
         return remaining > 0;
       },
