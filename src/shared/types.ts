@@ -133,6 +133,7 @@ export const RANDOM_IDLE_ACTIONS = [
   'roll',
   'hop',
   'tap',
+  'toss',
   'shake',
   'tremble',
   'spin',
@@ -171,6 +172,7 @@ export const PET_ACTIONS = [
   'heart',
   'shake',
   'tap',
+  'toss',
   'tremble',
   'roll',
   'spin',
@@ -195,6 +197,7 @@ export const MENU_SELECTABLE_ACTIONS = [
   'heart',
   'shake',
   'tap',
+  'toss',
   'tremble',
   'spin',
   'spinReverse',
@@ -223,6 +226,7 @@ export const ROUND_ACTION_IDS = [
   'heart',
   'shake',
   'tap',
+  'toss',
   'tremble',
   'spin',
   'spinReverse',
@@ -419,6 +423,7 @@ export type PanelIcon =
   | 'spinReverse'
   | 'shake'
   | 'tap'
+  | 'toss'
   | 'hop'
   | 'heart'
   | 'charge'

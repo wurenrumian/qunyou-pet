@@ -59,7 +59,8 @@ const BLINK_MS = 130;
 const DANCE_DURATION_MS = 6500;
 const SPIN_CYCLE_MS = 780;
 const HOP_CYCLE_MS = 900;
-const TAP_MS = 400;
+const TOSS_CYCLE_MS = 1400;
+const TOSS_TAIL_TRIM_MS = 100;
 const HEART_CYCLE_MS = 2000;
 const FLING_SPEED_PX_PER_S = 1500;
 const IDLE_WALK_MIN_MS = 9000;
@@ -96,7 +97,7 @@ const CRUMB_GROUND_Y = 212;
 type TransientAction = Exclude<PetAction, 'dance'>;
 type OverlayAction = Exclude<
   TransientAction,
-  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tap' | 'tremble'
+  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tremble'
 >;
 
 const ACTION_MS: Record<TransientAction, number> = {
@@ -104,7 +105,8 @@ const ACTION_MS: Record<TransientAction, number> = {
   hop: HOP_CYCLE_MS,
   heart: HEART_CYCLE_MS,
   shake: 900,
-  tap: TAP_MS,
+  tap: 300, // 15f x 20ms loop; last frame (f14) is pixel-identical to f0 (rest)
+  toss: TOSS_CYCLE_MS, // 30f source loop (1400ms); trimmed 100ms before wrap by actionDuration()
   tremble: 1100,
   roll: 3300,
   spin: 800,
@@ -116,7 +118,7 @@ const ACTION_MS: Record<TransientAction, number> = {
   wiggle: 1250, // 2 sway cycles (2 x 666ms), stop before wrap
   side: 510, // lies wriggling, rises upright near the end of its 599ms cycle
   duo: 1450, // ~3 interaction cycles (3 x 532ms)
-  turn: 960, // 2 stretch cycles (2 x 532ms), ends upright
+  turn: 470, // 1 crouch->stretch cycle (532ms clip), ends upright 62ms before wrap
   dead: 0, // persistent resting pose until another action / click / wake
 };
 
@@ -131,6 +133,8 @@ const freshOverlaySrc = (src: string, token: string | number): string =>
 const ROLL_SRC = assetUrl('roll-pig.gif');
 const OVERLAY_SRC: Record<OverlayAction, string> = {
   roll: ROLL_SRC,
+  tap: assetUrl('tap-pig.webp'),
+  toss: assetUrl('toss-pig.webp'),
   dance2: assetUrl('dance-pig.webp'),
   hang: assetUrl('hang-pig.webp'),
   revive: assetUrl('revive-pig.webp'),
@@ -143,6 +147,8 @@ const OVERLAY_SRC: Record<OverlayAction, string> = {
 };
 const WIDE_ACTIONS: Record<OverlayAction, boolean> = {
   roll: false,
+  tap: true,
+  toss: true,
   dance2: true,
   hang: true,
   revive: true,
@@ -188,7 +194,6 @@ let autoWalk = true;
 let mirrored = false;
 let actionRounds: ActionRounds = {};
 let shakeAnimations: Animation[] = [];
-let tapAnimations: Animation[] = [];
 let hopAnimations: Animation[] = [];
 let pulseShadowAnimations: Animation[] = [];
 let overlayShadowAnimations: Animation[] = [];
@@ -272,7 +277,9 @@ function roundsFor(action: string): number {
 
 function actionDuration(name: TransientAction): number {
   if (name === 'dead') return 0;
-  return ACTION_MS[name] * roundsFor(name);
+  const rounds = roundsFor(name);
+  if (name === 'toss') return TOSS_CYCLE_MS * rounds - TOSS_TAIL_TRIM_MS;
+  return ACTION_MS[name] * rounds;
 }
 
 function settleTransient(): void {
@@ -1179,65 +1186,6 @@ function startShake(kind: 'shake' | 'tremble', rounds: number): void {
   );
 }
 
-/* ---------- 点击: one quick forward lunge/bump along the facing axis, then spring back ---------- */
-
-function stopTap(): void {
-  cancelAnimations(tapAnimations);
-}
-
-function startTap(rounds: number): void {
-  stopTap();
-  const dir = mirrored ? 1 : -1;
-  const lunge = (
-    offset: number,
-    forward: number,
-    sink: number,
-    lean: number,
-    scaleX: number,
-    scaleY: number,
-    easing: string,
-  ): Keyframe => ({
-    offset,
-    easing,
-    transform: `translate(${(dir * forward).toFixed(2)}px, ${sink.toFixed(2)}px) rotate(${(dir * lean).toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`,
-  });
-
-  // Forward is +x when mirrored, -x by default; positive lean tips the body toward facing.
-  // Peak snout advance stays inside the 220px window (pig bbox x 23.5..198.1 at rest;
-  // translate 10.5px + lean + stretch leaves ~7 CSS px of margin before the window edge).
-  const frames: Keyframe[] = [
-    lunge(0, 0, 0, 0, 1, 1, 'cubic-bezier(0.3, 0, 0.5, 1)'),
-    lunge(0.15, -2.2, 2, -1.5, 1.025, 0.972, 'cubic-bezier(0.15, 0.85, 0.3, 1)'),
-    lunge(0.35, 10.5, 2.6, 3.2, 1.02, 0.958, 'ease-in'),
-    lunge(0.46, 9.8, 3.2, 2.8, 1.032, 0.94, 'cubic-bezier(0.25, 0.6, 0.4, 1)'),
-    lunge(0.62, -2.8, -0.8, -1.7, 0.982, 1.015, 'ease-in-out'),
-    lunge(0.78, 1.2, 0.5, 0.6, 1.008, 0.995, 'ease-in-out'),
-    lunge(0.89, -0.4, 0, -0.2, 0.998, 1.001, 'ease-out'),
-    lunge(1, 0, 0, 0, 1, 1, 'linear'),
-  ];
-  trackAnimation(
-    tapAnimations,
-    swayEl.animate(frames, { duration: TAP_MS, iterations: rounds, easing: 'linear', fill: 'none' }),
-  );
-
-  // Footprint narrows/lifts on the lunge and rebound, widens back on the planted bump.
-  animateShadow(
-    tapAnimations,
-    'shadow-tap',
-    shadowFrames([
-      { at: 0 },
-      { at: 0.15, scaleX: 1.03, opacity: 0.98 },
-      { at: 0.35, scaleX: 0.92, scaleY: 0.97, opacity: 0.83 },
-      { at: 0.46, scaleX: 1.038, opacity: 0.99 },
-      { at: 0.62, scaleX: 0.95, scaleY: 0.98, opacity: 0.89 },
-      { at: 0.78, scaleX: 1.012, opacity: 0.99 },
-      { at: 0.89, scaleX: 0.996 },
-      { at: 1 },
-    ]),
-    { duration: TAP_MS, iterations: rounds, easing: 'linear', fill: 'none' },
-  );
-}
-
 /* ---------- Q-bounce / spin shadow sync ---------- */
 
 function startBounceShadow(): void {
@@ -1342,6 +1290,27 @@ function stopHop(): void {
 /* ---------- Desktop GIF / transparent-WebP actions: shadow synced to each clip's own beat ---------- */
 
 const OVERLAY_SHADOW_POSES: Partial<Record<OverlayAction, readonly ShadowPose[]>> = {
+  // 点击 (left angry pig rams): quick lunge at ~f2-f3 (40-60ms of 300ms), planted bump, settle.
+  tap: [
+    { at: 0 },
+    { at: 0.07, scaleX: 0.92, opacity: 0.88 },
+    { at: 0.14, scaleX: 0.84, scaleY: 0.95, opacity: 0.72 },
+    { at: 0.2, scaleX: 1.07, opacity: 1 },
+    { at: 0.32, scaleX: 0.97, opacity: 0.92 },
+    { at: 0.5, scaleX: 1.025, opacity: 0.99 },
+    { at: 0.72, scaleX: 0.99, opacity: 0.99 },
+    { at: 1 },
+  ],
+  // 顶飞: two grounded pigs + rope; light impact bounce on the headbutt, settle with the rammer.
+  toss: [
+    { at: 0 },
+    { at: 0.44, scaleX: 1.01, opacity: 0.98 },
+    { at: 0.47, scaleX: 1.06, opacity: 1 },
+    { at: 0.53, scaleX: 0.97, opacity: 0.92 },
+    { at: 0.62, scaleX: 1.025, opacity: 0.98 },
+    { at: 0.8, scaleX: 0.995, opacity: 0.98 },
+    { at: 1 },
+  ],
   // 翻身: two airborne flips (first ~0.15-0.20, second ~0.75-0.82) with rolling width changes between.
   roll: [
     { at: 0 },
@@ -1422,16 +1391,14 @@ const OVERLAY_SHADOW_POSES: Partial<Record<OverlayAction, readonly ShadowPose[]>
     { at: 0.82, scaleX: 1.09, opacity: 0.98 },
     { at: 1 },
   ],
-  // 鼓劲: two crouch -> tall stretch pumps per round.
+  // 鼓劲: one crouch -> tall stretch pump per round (clip f0-f1 crouch, f2-f3 leap, f4-f7 upright).
   turn: [
     { at: 0, scaleX: 1.04, opacity: 0.96 },
-    { at: 0.1, scaleX: 0.88, opacity: 0.78 },
-    { at: 0.22, scaleX: 0.87, opacity: 0.76 },
-    { at: 0.4, scaleX: 0.96, opacity: 0.9 },
-    { at: 0.5, scaleX: 1.04, opacity: 0.96 },
-    { at: 0.6, scaleX: 0.88, opacity: 0.78 },
-    { at: 0.72, scaleX: 0.87, opacity: 0.76 },
-    { at: 0.9, scaleX: 0.96, opacity: 0.9 },
+    { at: 0.13, scaleX: 0.88, opacity: 0.78 },
+    { at: 0.26, scaleX: 0.87, opacity: 0.76 },
+    { at: 0.42, scaleX: 0.96, opacity: 0.9 },
+    { at: 0.6, scaleX: 1.02, opacity: 0.92 },
+    { at: 0.8, scaleX: 1.0, opacity: 0.97 },
     { at: 1 },
   ],
 };
@@ -2395,7 +2362,6 @@ function clearTransient(): void {
   actionToken += 1; // invalidates an overlay frame still decoding
   clearTransientTimer();
   stopShake();
-  stopTap();
   stopHop();
   stopHeart();
   cancelCharge();
@@ -2412,7 +2378,7 @@ function clearTransient(): void {
   randomIdleScheduler.sync();
 }
 
-function runTransient(name: TransientAction): void {
+function runTransient(name: TransientAction, roundsOverride?: number): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
   clearTransient();
   if (dancing) applyDancing(false);
@@ -2440,15 +2406,13 @@ function runTransient(name: TransientAction): void {
     startHeart(roundsFor(name));
   } else if (name === 'shake' || name === 'tremble') {
     startShake(name, roundsFor(name));
-  } else if (name === 'tap') {
-    startTap(roundsFor(name));
   } else {
     // Decode a fresh copy of the cached animation first, then swap it in over the SVG.
     // Hiding the SVG before the first frame is ready shows a blank frame (the "flash");
     // a fresh element also restarts the clip from frame 0.
     actionToken += 1;
     const token = actionToken;
-    const rounds = roundsFor(name);
+    const rounds = roundsOverride ?? roundsFor(name);
     const img = new Image();
     img.className = `sprite overlay ${WIDE_ACTIONS[name] ? 'wide-overlay' : 'roll-overlay'}`;
     img.alt = '';
@@ -2486,7 +2450,6 @@ function runTransient(name: TransientAction): void {
     }
     transient = null;
     stopShake();
-    stopTap();
     stopHop();
     stopHeart();
     clearSpinState();
