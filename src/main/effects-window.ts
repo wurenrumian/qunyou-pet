@@ -1,5 +1,14 @@
 import { BrowserWindow, screen, type Rectangle } from 'electron';
-import { IPC, type ChargeBurstRequest, type ResolvedChargeBurstMode } from '../shared/types';
+import {
+  CHARGE_BURST_EDGE_MODES,
+  CHARGE_BURST_FOOD_RATIO_MAX,
+  FOOD_IDS,
+  IPC,
+  type ChargeBurstEdgeMode,
+  type ChargeBurstRequest,
+  type FoodId,
+  type ResolvedChargeBurstMode,
+} from '../shared/types';
 import type { EffectsBurstPayload } from '../preload/effects';
 
 /** Renderer particles live at most ~3.8s; close the overlay slightly after the last burst. */
@@ -7,8 +16,14 @@ const IDLE_CLOSE_MS = 4100;
 /** Upper bound on bursts queued while an overlay page is still loading. */
 const MAX_QUEUED_BURSTS = 8;
 
+export interface EffectsBurstRequest extends ChargeBurstRequest {
+  foods: readonly FoodId[];
+  foodRatio: number;
+  edgeMode: ChargeBurstEdgeMode;
+}
+
 export interface EffectsController {
-  burst(request: ChargeBurstRequest, origin: { x: number; y: number }): void;
+  burst(request: EffectsBurstRequest, origin: { x: number; y: number }): void;
   close(): void;
 }
 
@@ -40,6 +55,20 @@ function isValidRequest(request: ChargeBurstRequest): boolean {
     isResolvedMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right')
   );
+}
+
+function normalizeFoods(foods: readonly FoodId[]): FoodId[] {
+  const picked = new Set(foods);
+  return FOOD_IDS.filter((food) => picked.has(food));
+}
+
+function normalizeFoodRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 0;
+  return Math.min(CHARGE_BURST_FOOD_RATIO_MAX, Math.max(0, Math.round(ratio)));
+}
+
+function normalizeEdgeMode(edgeMode: ChargeBurstEdgeMode): ChargeBurstEdgeMode {
+  return (CHARGE_BURST_EDGE_MODES as readonly string[]).includes(edgeMode) ? edgeMode : 'bounce';
 }
 
 function sameRect(a: Rectangle, b: Rectangle): boolean {
@@ -203,6 +232,9 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         origin: { x: origin.x - bounds.x, y: origin.y - bounds.y },
         mode: request.mode,
         facing: request.facing,
+        foods: normalizeFoods(request.foods),
+        foodRatio: normalizeFoodRatio(request.foodRatio),
+        edgeMode: normalizeEdgeMode(request.edgeMode),
         floorY: workArea.y + workArea.height - bounds.y,
         width: bounds.width,
         height: bounds.height,

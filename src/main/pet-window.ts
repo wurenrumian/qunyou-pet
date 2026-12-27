@@ -1,9 +1,21 @@
 import { BrowserWindow, screen, type Rectangle } from 'electron';
 import {
+  EDGE_PEEK_SCALE_DEFAULT,
+  EDGE_PEEK_SCALE_MAX,
+  EDGE_PEEK_SCALE_MIN,
   IPC,
+  PET_BASE_SIZE,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
+  PET_SCALE_STEP,
+  edgePeekLayout,
+  petWindowPixels,
   type ActionRounds,
   type ChargeBurstMode,
+  type ComboStep,
+  type EdgeDockSide,
   type FoodId,
+  type HeartStyle,
   type HitEllipse,
   type PetAction,
   type PetCommand,
@@ -12,8 +24,6 @@ import {
 } from '../shared/types';
 import { clampToDisplay } from './state';
 
-export const PET_WINDOW_SIZE = { width: 220, height: 220 } as const;
-
 const POINTER_POLL_MS = 40;
 const HOVER_HINT_TTL_MS = 160;
 const WALK_SPEED_PX_PER_S = 68;
@@ -21,12 +31,26 @@ const WALK_MIN_DISTANCE = 24;
 const WALK_MAX_DISTANCE = 88;
 const WALK_TICK_MS = 16;
 
+export interface PetConfig {
+  autoWalk: boolean;
+  mirror: boolean;
+  petScale: number;
+  peekScale: number;
+  heartStyle: HeartStyle;
+  heartCount: number;
+  actionRounds: ActionRounds;
+  chargeBurstMode: ChargeBurstMode;
+}
+
 export interface PetWindowOptions {
   preloadPath: string;
   htmlPath: string;
   iconPath: string;
   initialPosition: { x: number; y: number };
-  onPositionCommit: (position: { x: number; y: number }) => void;
+  initialScalePercent?: number;
+  initialPeekScale?: number;
+  initialDocked?: EdgeDockSide | null;
+  onPositionCommit: (position: { x: number; y: number }, edgeDocked: EdgeDockSide | null) => void;
 }
 
 export interface PetWindowController {
@@ -35,7 +59,11 @@ export interface PetWindowController {
   setSleeping(sleeping: boolean): void;
   sendAction(action: PetAction): void;
   sendFeed(food: FoodId): void;
-  sendConfig(config: { autoWalk: boolean; mirror: boolean; actionRounds: ActionRounds; chargeBurstMode: ChargeBurstMode }): void;
+  sendSteps(steps: ComboStep[]): void;
+  sendConfig(config: PetConfig): void;
+  setScale(percent: number): void;
+  setPeekScale(percent: number): void;
+  expand(): void;
   setHitRegion(region: HitEllipse): void;
   hovered(): void;
   dragStart(x: number, y: number): void;
@@ -77,9 +105,32 @@ function walkSpace(bounds: Rectangle, workArea: Rectangle, direction: WalkDirect
  * click-through independent of `forward: true` mousemove delivery.
  */
 export function createPetWindow(options: PetWindowOptions): PetWindowController {
+  const normalizeScale = (value: number): number => {
+    if (!Number.isFinite(value)) return 100;
+    const stepped = Math.round(value / PET_SCALE_STEP) * PET_SCALE_STEP;
+    return Math.min(PET_SCALE_MAX, Math.max(PET_SCALE_MIN, stepped));
+  };
+  let scalePercent = normalizeScale(options.initialScalePercent ?? 100);
+  const normalizePeekScale = (value: number): number => {
+    if (!Number.isFinite(value)) return EDGE_PEEK_SCALE_DEFAULT;
+    return Math.min(EDGE_PEEK_SCALE_MAX, Math.max(EDGE_PEEK_SCALE_MIN, Math.round(value)));
+  };
+  let peekScalePercent = normalizePeekScale(options.initialPeekScale ?? EDGE_PEEK_SCALE_DEFAULT);
+  let docked: EdgeDockSide | null = options.initialDocked ?? null;
+  const EDGE_DOCK_SNAP = 24;
+  const peekSize = (): { width: number; height: number } => {
+    const layout = edgePeekLayout(scalePercent, peekScalePercent, docked ?? 'left');
+    return { width: layout.width, height: layout.height };
+  };
+  const windowSize = (): { width: number; height: number } => {
+    if (docked) return peekSize();
+    const pixels = petWindowPixels(scalePercent);
+    return { width: pixels, height: pixels };
+  };
+  const initialSize = windowSize();
   const win = new BrowserWindow({
-    width: PET_WINDOW_SIZE.width,
-    height: PET_WINDOW_SIZE.height,
+    width: initialSize.width,
+    height: initialSize.height,
     x: options.initialPosition.x,
     y: options.initialPosition.y,
     show: false,
@@ -109,11 +160,17 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.on('context-menu', (event) => event.preventDefault());
-  // Normalize the initial 3px OS border inflation so the viewport matches PET_WINDOW_SIZE.
-  win.setBounds({ x: options.initialPosition.x, y: options.initialPosition.y, ...PET_WINDOW_SIZE }, false);
+  // Normalize the initial 3px OS border inflation so the viewport matches the scaled pet size.
+  win.setBounds({ x: options.initialPosition.x, y: options.initialPosition.y, ...initialSize }, false);
 
   let sleeping = false;
-  let hitRegion: HitEllipse = { cx: 110, cy: 108, rx: 86, ry: 72 };
+  const initialRatio = petWindowPixels(scalePercent) / PET_BASE_SIZE;
+  let hitRegion: HitEllipse = {
+    cx: 110 * initialRatio,
+    cy: 108 * initialRatio,
+    rx: 86 * initialRatio,
+    ry: 72 * initialRatio,
+  };
   let regionReported = false;
   let interactive = false;
   let hoveredHintAt = 0;
@@ -163,7 +220,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     walk = null;
     if (!win.isDestroyed()) {
       const [x, y] = win.getPosition();
-      options.onPositionCommit({ x, y });
+      options.onPositionCommit({ x, y }, docked);
     }
     if (notify) sendCommand({ type: 'walk-end' });
   }
@@ -177,7 +234,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const eased = 0.5 - 0.5 * Math.cos(Math.PI * t);
     const dx = Math.round((walk.direction === 'right' ? 1 : -1) * walk.distance * eased);
     // Always pass an explicit size: setPosition re-reads fractional-DPI bounds and accumulates rounding drift.
-    win.setBounds({ x: walk.startX + dx, y: walk.startY, ...PET_WINDOW_SIZE }, false);
+    win.setBounds({ x: walk.startX + dx, y: walk.startY, ...windowSize() }, false);
     if (t >= 1) finishWalk();
   }
 
@@ -191,19 +248,19 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }
     const bounds = win.getBounds();
     const { workArea } = screen.getDisplayMatching(bounds);
+    const scale = scalePercent / 100;
+    const minDistance = Math.max(14, WALK_MIN_DISTANCE * scale);
+    const maxDistance = Math.max(minDistance, WALK_MAX_DISTANCE * scale);
     let direction: WalkDirection = Math.random() < 0.5 ? 'left' : 'right';
     let space = walkSpace(bounds, workArea, direction);
-    if (space < WALK_MIN_DISTANCE) {
+    if (space < minDistance) {
       direction = direction === 'left' ? 'right' : 'left';
       space = walkSpace(bounds, workArea, direction);
     }
-    if (space < WALK_MIN_DISTANCE) return { walked: false };
+    if (space < minDistance) return { walked: false };
 
-    const distance = Math.min(
-      WALK_MAX_DISTANCE,
-      WALK_MIN_DISTANCE + Math.random() * (space - WALK_MIN_DISTANCE),
-    );
-    const durationMs = Math.max(420, (distance / WALK_SPEED_PX_PER_S) * 1000);
+    const distance = Math.min(maxDistance, minDistance + Math.random() * (space - minDistance));
+    const durationMs = Math.max(420, (distance / (WALK_SPEED_PX_PER_S * scale)) * 1000);
     walk = { direction, startX: bounds.x, startY: bounds.y, distance, durationMs, startedAt: Date.now() };
     walkTimer = setInterval(tickWalk, WALK_TICK_MS);
     return { walked: true, direction };
@@ -224,14 +281,81 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'feed', food });
   }
 
-  function sendConfig(config: { autoWalk: boolean; mirror: boolean; actionRounds: ActionRounds; chargeBurstMode: ChargeBurstMode }): void {
+  function sendSteps(steps: ComboStep[]): void {
+    sendCommand({ type: 'run-steps', steps });
+  }
+
+  function sendConfig(config: PetConfig): void {
     sendCommand({
       type: 'config',
       autoWalk: config.autoWalk,
       mirror: config.mirror,
+      petScale: config.petScale,
+      peekScale: config.peekScale,
+      heartStyle: config.heartStyle,
+      heartCount: config.heartCount,
       actionRounds: config.actionRounds,
       chargeBurstMode: config.chargeBurstMode,
     });
+  }
+
+  function setScale(percent: number): void {
+    const next = normalizeScale(percent);
+    if (next === scalePercent || win.isDestroyed()) return;
+    if (docked) {
+      scalePercent = next;
+      resizeDockedWindow();
+      return;
+    }
+    const oldBounds = win.getBounds();
+    const ratio = next / scalePercent;
+    hitRegion = {
+      cx: hitRegion.cx * ratio,
+      cy: hitRegion.cy * ratio,
+      rx: hitRegion.rx * ratio,
+      ry: hitRegion.ry * ratio,
+    };
+    scalePercent = next;
+    const nextSize = windowSize();
+    const centerX = oldBounds.x + oldBounds.width / 2;
+    const centerY = oldBounds.y + oldBounds.height / 2;
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(centerX),
+      y: Math.round(centerY),
+    });
+    const placed = clampToDisplay(
+      display,
+      centerX - nextSize.width / 2,
+      centerY - nextSize.height / 2,
+      nextSize,
+    );
+    win.setBounds({ x: placed.x, y: placed.y, ...nextSize }, false);
+    options.onPositionCommit(placed, docked);
+    updatePointer();
+  }
+
+  function resizeDockedWindow(): void {
+    if (!docked || win.isDestroyed()) return;
+    const old = win.getBounds();
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(old.x + old.width / 2),
+      y: Math.round(old.y + old.height / 2),
+    });
+    const size = peekSize();
+    const wa = display.workArea;
+    const rawX = docked === 'left' ? wa.x : wa.x + wa.width - size.width;
+    const rawY = Math.round(old.y + old.height / 2 - size.height / 2);
+    const placed = clampToDisplay(display, rawX, rawY, size);
+    win.setBounds({ x: placed.x, y: placed.y, ...size }, false);
+    options.onPositionCommit(placed, docked);
+    updatePointer();
+  }
+
+  function setPeekScale(percent: number): void {
+    const next = normalizePeekScale(percent);
+    if (next === peekScalePercent || win.isDestroyed()) return;
+    peekScalePercent = next;
+    if (docked) resizeDockedWindow();
   }
 
   function setHitRegion(region: HitEllipse): void {
@@ -257,14 +381,54 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function dragMove(x: number, y: number): void {
     if (!dragAnchor || win.isDestroyed()) return;
+    const size = windowSize();
     const targetX = dragAnchor.winX + (x - dragAnchor.cursorX);
     const targetY = dragAnchor.winY + (y - dragAnchor.cursorY);
     const display = screen.getDisplayNearestPoint({
-      x: Math.round(targetX + PET_WINDOW_SIZE.width / 2),
-      y: Math.round(targetY + PET_WINDOW_SIZE.height / 2),
+      x: Math.round(targetX + size.width / 2),
+      y: Math.round(targetY + size.height / 2),
     });
-    const next = clampToDisplay(display, targetX, targetY, PET_WINDOW_SIZE);
-    win.setBounds({ x: next.x, y: next.y, ...PET_WINDOW_SIZE }, false);
+    const next = clampToDisplay(display, targetX, targetY, size);
+    win.setBounds({ x: next.x, y: next.y, ...size }, false);
+  }
+
+  function dockToEdge(
+    side: EdgeDockSide,
+    display: Electron.Display,
+    current: Rectangle,
+  ): void {
+    const wa = display.workArea;
+    const targetSize = peekSize();
+    const rawX = side === 'left' ? wa.x : wa.x + wa.width - targetSize.width;
+    const rawY = Math.round(current.y + current.height / 2 - targetSize.height / 2);
+    const placed = clampToDisplay(display, rawX, rawY, targetSize);
+    docked = side;
+    win.setBounds({ x: placed.x, y: placed.y, ...targetSize }, false);
+    sendCommand({ type: 'edge-docked', side });
+    options.onPositionCommit(placed, side);
+  }
+
+  function expand(): void {
+    if (!docked || win.isDestroyed()) return;
+    const old = win.getBounds();
+    const centerX = old.x + old.width / 2;
+    const centerY = old.y + old.height / 2;
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(centerX),
+      y: Math.round(centerY),
+    });
+    docked = null;
+    const nextSize = windowSize();
+    const placed = clampToDisplay(
+      display,
+      Math.round(centerX - nextSize.width / 2),
+      Math.round(centerY - nextSize.height / 2),
+      nextSize,
+    );
+    win.setBounds({ x: placed.x, y: placed.y, ...nextSize }, false);
+    sendCommand({ type: 'edge-docked', side: null });
+    options.onPositionCommit(placed, null);
+    updatePointer();
   }
 
   function dragEnd(): void {
@@ -272,8 +436,34 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     dragAnchor = null;
     dragging = false;
     if (!win.isDestroyed()) {
-      const [x, y] = win.getPosition();
-      options.onPositionCommit({ x, y });
+      const bounds = win.getBounds();
+      const centerX = bounds.x + bounds.width / 2;
+      const centerY = bounds.y + bounds.height / 2;
+      const display = screen.getDisplayNearestPoint({
+        x: Math.round(centerX),
+        y: Math.round(centerY),
+      });
+      const wa = display.workArea;
+      const nearLeft = bounds.x - wa.x <= EDGE_DOCK_SNAP;
+      const nearRight = wa.x + wa.width - (bounds.x + bounds.width) <= EDGE_DOCK_SNAP;
+      if (nearLeft || nearRight) {
+        dockToEdge(nearLeft ? 'left' : 'right', display, bounds);
+      } else if (docked) {
+        // Dragged away from the screen side: restore the full pig around the pointer.
+        docked = null;
+        const nextSize = windowSize();
+        const placed = clampToDisplay(
+          display,
+          Math.round(centerX - nextSize.width / 2),
+          Math.round(centerY - nextSize.height / 2),
+          nextSize,
+        );
+        win.setBounds({ x: placed.x, y: placed.y, ...nextSize }, false);
+        sendCommand({ type: 'edge-docked', side: null });
+        options.onPositionCommit(placed, null);
+      } else {
+        options.onPositionCommit({ x: bounds.x, y: bounds.y }, null);
+      }
     }
     updatePointer();
   }
@@ -302,6 +492,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   win.once('ready-to-show', () => show());
   // Fallback if ready-to-show never fires for a transparent hidden window.
   win.webContents.once('did-finish-load', () => {
+    sendCommand({ type: 'edge-docked', side: docked });
     setTimeout(() => {
       if (!win.isDestroyed() && !win.isVisible()) show();
     }, 400);
@@ -331,7 +522,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     setSleeping,
     sendAction,
     sendFeed,
+    sendSteps,
     sendConfig,
+    setScale,
+    setPeekScale,
+    expand,
     setHitRegion,
     hovered,
     dragStart,

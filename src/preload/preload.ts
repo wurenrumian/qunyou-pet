@@ -20,6 +20,8 @@ const api: PetApi = {
   requestWalk: () => ipcRenderer.invoke(IPC.requestWalk) as Promise<WalkResult>,
   cancelWalk: () => ipcRenderer.send(IPC.cancelWalk),
   chargeBurst: (request: ChargeBurstRequest) => ipcRenderer.send(IPC.chargeBurst, request),
+  toggleLockScreen: () => ipcRenderer.send(IPC.toggleLockScreen),
+  expandPet: () => ipcRenderer.send(IPC.expandPet),
   onCommand: (listener: (command: PetCommand) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, command: PetCommand) => listener(command);
     ipcRenderer.on(IPC.command, wrapped);

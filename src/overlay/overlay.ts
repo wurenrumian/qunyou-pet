@@ -1,5 +1,11 @@
 import type { EffectsBurstPayload } from '../preload/effects';
-import type { ResolvedChargeBurstMode, WalkDirection } from '../shared/types';
+import { renderFoodSvg } from '../shared/foods';
+import type {
+  ChargeBurstEdgeMode,
+  FoodId,
+  ResolvedChargeBurstMode,
+  WalkDirection,
+} from '../shared/types';
 
 /** Downward acceleration in CSS px/s². */
 const GRAVITY = 1500;
@@ -47,6 +53,8 @@ interface Particle {
   squash: number;
   /** Settled on the floor: no more gravity, slides to a stop, then fades with its life. */
   resting: boolean;
+  /** Per-particle border behavior (bursts can overlap with different settings). */
+  edgeMode: ChargeBurstEdgeMode;
 }
 
 let particles: Particle[] = [];
@@ -66,10 +74,12 @@ function clamp(value: number, min: number, max: number): number {
 
 function sampleVelocity(mode: ResolvedChargeBurstMode, facing: WalkDirection): { vx: number; vy: number } {
   if (mode === 'forward') {
-    // 35–75° above horizontal on the facing side, strong speeds.
+    // Wide forward fan: forward skips (20°) through high lobs (80°),
+    // with a broad speed range so piglets span the whole facing half-plane
+    // instead of bunching in a narrow mid-angle cone.
     const dir = facing === 'left' ? -1 : 1;
-    const angle = rand(35, 75) * DEG;
-    const speed = rand(560, 980);
+    const angle = rand(20, 80) * DEG;
+    const speed = rand(420, 1240);
     return { vx: dir * Math.cos(angle) * speed, vy: -Math.sin(angle) * speed };
   }
   if (mode === 'fountain') {
@@ -137,41 +147,67 @@ function step(dt: number): void {
     }
     p.squash = Math.max(0, p.squash - dt * 5.5);
 
-    const floor = floorY - p.half;
-    const leftWall = p.half;
-    const rightWall = viewWidth - p.half;
-
     if (!p.resting) {
       p.vy += GRAVITY * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.rot += p.omega * dt;
 
-      if (p.x < leftWall) {
-        p.x = leftWall;
-        if (p.vx < 0) p.vx = -p.vx * WALL_RESTITUTION;
-      } else if (p.x > rightWall) {
-        p.x = rightWall;
-        if (p.vx > 0) p.vx = -p.vx * WALL_RESTITUTION;
-      }
+      if (p.edgeMode === 'fall') {
+        // No borders: gravity carries particles straight out of the display; remove
+        // once the whole sprite has left the overlay.
+        if (
+          p.x + p.half < 0 ||
+          p.x - p.half > viewWidth ||
+          p.y + p.half < 0 ||
+          p.y - p.half > viewHeight
+        ) {
+          removeParticle(i);
+          continue;
+        }
+      } else {
+        const floor = floorY - p.half;
+        const leftWall = p.half;
+        const rightWall = viewWidth - p.half;
+        const topWall = p.half;
 
-      if (p.y >= floor) {
-        p.y = floor;
-        if (p.vy > SETTLE_SPEED) {
-          p.squash = Math.min(1, 0.4 + p.vy / 2600);
-          p.vy = -p.vy * FLOOR_RESTITUTION;
-          p.vx *= FLOOR_FRICTION;
-          p.omega *= 0.72;
-        } else {
-          p.vy = 0;
-          p.resting = true;
-          p.squash = Math.max(p.squash, 0.45);
-          p.vx *= 0.8;
-          p.omega *= 0.4;
+        if (p.x < leftWall) {
+          p.x = leftWall;
+          if (p.vx < 0) p.vx = -p.vx * WALL_RESTITUTION;
+        } else if (p.x > rightWall) {
+          p.x = rightWall;
+          if (p.vx > 0) p.vx = -p.vx * WALL_RESTITUTION;
+        }
+
+        if (p.y < topWall) {
+          p.y = topWall;
+          if (p.vy < 0) {
+            p.vy = -p.vy * WALL_RESTITUTION;
+            p.omega *= 0.78;
+          }
+        }
+
+        if (p.y >= floor) {
+          p.y = floor;
+          if (p.vy > SETTLE_SPEED) {
+            p.squash = Math.min(1, 0.4 + p.vy / 2600);
+            p.vy = -p.vy * FLOOR_RESTITUTION;
+            p.vx *= FLOOR_FRICTION;
+            p.omega *= 0.72;
+          } else {
+            p.vy = 0;
+            p.resting = true;
+            p.squash = Math.max(p.squash, 0.45);
+            p.vx *= 0.8;
+            p.omega *= 0.4;
+          }
         }
       }
     } else {
       // Grounded: slide to a stop and settle toward the nearest quarter turn.
+      const floor = floorY - p.half;
+      const leftWall = p.half;
+      const rightWall = viewWidth - p.half;
       p.y = floor;
       p.x = clamp(p.x + p.vx * dt, leftWall, rightWall);
       const damp = Math.exp(-7 * dt);
@@ -205,8 +241,16 @@ function startLoop(): void {
   rafId = requestAnimationFrame(frame);
 }
 
+function createFoodElement(food: FoodId): SVGSVGElement {
+  const holder = document.createElement('div');
+  holder.innerHTML = renderFoodSvg(food, 'chip');
+  const el = holder.firstElementChild as SVGSVGElement;
+  el.classList.add('piglet', 'burst-food');
+  return el;
+}
+
 function spawn(payload: EffectsBurstPayload): void {
-  const { origin, mode, facing } = payload;
+  const { origin, mode, facing, foods, foodRatio, edgeMode } = payload;
   viewWidth = payload.width;
   viewHeight = payload.height;
   floorY = clamp(payload.floorY, 0, viewHeight);
@@ -214,22 +258,38 @@ function spawn(payload: EffectsBurstPayload): void {
   const originX = clamp(origin.x, 0, viewWidth);
   const originY = clamp(origin.y, 0, viewHeight);
   const count = Math.floor(rand(MIN_PER_BURST, MAX_PER_BURST + 1));
+  const mixedFoods = foods.length > 0 ? foods : [];
+  const ratio = Math.min(100, Math.max(0, foodRatio));
+  const extraFoodCount = mixedFoods.length > 0 ? Math.round((count * ratio) / 100) : 0;
 
-  while (particles.length + count > MAX_PARTICLES && particles.length > 0) evictOldest();
+  while (
+    particles.length + count + extraFoodCount > MAX_PARTICLES &&
+    particles.length > 0
+  ) {
+    evictOldest();
+  }
 
   const pigletProto = template.content.firstElementChild;
   if (!pigletProto) return;
 
-  for (let i = 0; i < count; i += 1) {
+  for (let i = 0; i < count + extraFoodCount; i += 1) {
+    const isFood = i >= count;
+    const food = isFood ? mixedFoods[Math.floor(Math.random() * mixedFoods.length)] : null;
     // One decimal so the CSS width matches the physics extent exactly.
-    const size = Math.round(rand(MIN_PIGLET_SIZE, MAX_PIGLET_SIZE) * 10) / 10;
-    // Visual feet sit at ~0.9 of the 128 viewBox: ~0.40 * size below the element center.
-    const half = size * 0.4;
+    const size =
+      Math.round(
+        (isFood
+          ? rand(36, 68)
+          : rand(MIN_PIGLET_SIZE, MAX_PIGLET_SIZE)) * 10,
+      ) / 10;
+    // Pig feet sit at ~0.9 of the 128 viewBox; food artwork is centered in its viewBox.
+    const half = size * (isFood ? 0.46 : 0.4);
     const velocity = sampleVelocity(mode, facing);
-    const x = clamp(originX + rand(-6, 6), half, Math.max(half, viewWidth - half));
-    const y = clamp(originY + rand(-8, 4), 0, Math.max(0, floorY - half));
+    const originSpread = mode === 'forward' ? 1.8 : 1;
+    const x = clamp(originX + rand(-6 * originSpread, 6 * originSpread), half, Math.max(half, viewWidth - half));
+    const y = clamp(originY + rand(-8 * originSpread, 4 * originSpread), 0, Math.max(0, floorY - half));
 
-    const el = pigletProto.cloneNode(true) as SVGSVGElement;
+    const el = food ? createFoodElement(food) : (pigletProto.cloneNode(true) as SVGSVGElement);
     el.style.width = `${size}px`;
     el.style.height = `${size}px`;
 
@@ -244,9 +304,10 @@ function spawn(payload: EffectsBurstPayload): void {
       rot: rand(-Math.PI, Math.PI),
       omega: rand(-6, 6),
       age: 0,
-      life: rand(2.2, 3.8),
+      life: edgeMode === 'fall' ? rand(5, 7) : rand(2.2, 3.8),
       squash: 0,
       resting: false,
+      edgeMode,
     };
     applyTransform(particle);
     stage.appendChild(el);

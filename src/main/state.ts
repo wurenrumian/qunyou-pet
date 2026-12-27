@@ -4,15 +4,45 @@ import type { Display, Rectangle } from 'electron';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
+  CHARGE_BURST_EDGE_DEFAULT,
+  CHARGE_BURST_EDGE_MODES,
+  CHARGE_BURST_FOOD_RATIO_DEFAULT,
+  CHARGE_BURST_FOOD_RATIO_MAX,
+  CHARGE_BURST_FOOD_RATIO_MIN,
+  CHARGE_BURST_FOODS_DEFAULT,
   CHARGE_BURST_MODES,
+  COMBO_EFFECTS,
+  EDGE_PEEK_SCALE_DEFAULT,
+  EDGE_PEEK_SCALE_MAX,
+  EDGE_PEEK_SCALE_MIN,
+  COMBO_LABEL_MAX,
+  COMBO_LIMIT,
+  COMBO_STEPS_MAX,
+  FOOD_IDS,
+  HEART_COUNT_DEFAULT,
+  HEART_COUNT_MAX,
+  HEART_COUNT_MIN,
+  HEART_STYLES,
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_ACTION_LIMIT,
   MENU_SELECTABLE_ACTIONS,
+  PET_ACTIONS,
+  PET_SCALE_DEFAULT,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
+  PET_SCALE_STEP,
   ROUND_ACTION_IDS,
   type ActionRounds,
+  type ChargeBurstEdgeMode,
   type ChargeBurstMode,
+  type ComboAction,
+  type ComboEffect,
+  type ComboStep,
+  type EdgeDockSide,
+  type FoodId,
+  type HeartStyle,
   type MenuAction,
   type RoundAction,
 } from '../shared/types';
@@ -32,9 +62,20 @@ export interface PersistedState {
   menuActions: MenuAction[] | null;
   autoWalk: boolean | null;
   mirror: boolean | null;
+  petScale: number | null;
+  heartStyle: HeartStyle | null;
+  heartCount: number | null;
   actionRounds: ActionRounds | null;
   chargeBurstMode: ChargeBurstMode | null;
+  chargeBurstFoods: FoodId[] | null;
+  chargeBurstFoodRatio: number | null;
+  chargeBurstEdgeMode: ChargeBurstEdgeMode | null;
+  feedFood: FoodId | null;
+  combos: ComboAction[] | null;
+  menuMacros: string[] | null;
+  edgeDocked: EdgeDockSide | null;
   lockScreenCount: number | null;
+  edgePeekScale: number | null;
 }
 
 function isMenuAction(value: unknown): value is MenuAction {
@@ -49,12 +90,171 @@ function isChargeBurstMode(value: unknown): value is ChargeBurstMode {
   return typeof value === 'string' && (CHARGE_BURST_MODES as readonly string[]).includes(value);
 }
 
+function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeMode {
+  return typeof value === 'string' && (CHARGE_BURST_EDGE_MODES as readonly string[]).includes(value);
+}
+
+/** Keep valid, unique food ids in canonical order; an explicit [] means "no food". */
+export function normalizeChargeBurstFoods(value: unknown): FoodId[] | null {
+  if (!Array.isArray(value)) return null;
+  const picked = new Set(value.filter((id): id is FoodId => typeof id === 'string' && (FOOD_IDS as readonly string[]).includes(id)));
+  return FOOD_IDS.filter((food) => picked.has(food));
+}
+
+export function normalizeChargeBurstFoodRatio(value: unknown): number | null {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < CHARGE_BURST_FOOD_RATIO_MIN ||
+    value > CHARGE_BURST_FOOD_RATIO_MAX
+  ) {
+    return null;
+  }
+  return value;
+}
+
+export function normalizeChargeBurstEdgeMode(value: unknown): ChargeBurstEdgeMode | null {
+  return isChargeBurstEdgeMode(value) ? value : null;
+}
+
+export function normalizeFeedFood(value: unknown): FoodId | null {
+  return typeof value === 'string' && (FOOD_IDS as readonly string[]).includes(value)
+    ? (value as FoodId)
+    : null;
+}
+
+export function normalizeEdgeDocked(value: unknown): EdgeDockSide | null {
+  return value === 'left' || value === 'right' ? value : null;
+}
+
+export function normalizeEdgePeekScale(value: unknown): number | null {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < EDGE_PEEK_SCALE_MIN ||
+    value > EDGE_PEEK_SCALE_MAX
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function isComboEffect(value: unknown): value is ComboEffect {
+  return typeof value === 'string' && (COMBO_EFFECTS as readonly string[]).includes(value);
+}
+
+function normalizeComboStep(raw: unknown, index: number, seen: Set<string>): ComboStep | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const step = raw as Record<string, unknown>;
+  let id =
+    typeof step.id === 'string' && /^[A-Za-z0-9_-]{1,48}$/.test(step.id)
+      ? step.id
+      : `step-${index + 1}-${Math.random().toString(36).slice(2, 7)}`;
+  if (seen.has(id)) id = `${id}-${index + 1}`;
+  seen.add(id);
+  const effect = isComboEffect(step.effect) ? step.effect : undefined;
+  const withEffect = effect ? { id, effect } : { id };
+  if (step.type === 'charge' || step.type === 'lockScreen') {
+    return { ...withEffect, type: step.type };
+  }
+  if (step.type === 'feed') {
+    const food = normalizeFeedFood(step.food);
+    return food ? { ...withEffect, type: 'feed', food } : null;
+  }
+  if (step.type === 'action') {
+    if (
+      typeof step.action !== 'string' ||
+      !(PET_ACTIONS as readonly string[]).includes(step.action)
+    ) {
+      return null;
+    }
+    return {
+      ...withEffect,
+      type: 'action',
+      action: step.action as (typeof PET_ACTIONS)[number],
+    };
+  }
+  return null;
+}
+
+/** Keep valid combo definitions; malformed steps are dropped and labels/lengths capped. */
+export function normalizeCombos(raw: unknown): ComboAction[] | null {
+  if (!Array.isArray(raw)) return null;
+  const combos: ComboAction[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw) {
+    if (combos.length >= COMBO_LIMIT) break;
+    if (typeof item !== 'object' || item === null) continue;
+    const combo = item as Record<string, unknown>;
+    const id =
+      typeof combo.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(combo.id) ? combo.id : '';
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    const rawLabel = typeof combo.label === 'string' ? combo.label.trim() : '';
+    const label = (rawLabel || '我的组合').slice(0, COMBO_LABEL_MAX);
+    const stepsRaw = Array.isArray(combo.steps) ? combo.steps : [];
+    const seenStepIds = new Set<string>();
+    const steps: ComboStep[] = [];
+    for (let i = 0; i < stepsRaw.length && steps.length < COMBO_STEPS_MAX; i += 1) {
+      const step = normalizeComboStep(stepsRaw[i], i, seenStepIds);
+      if (step) steps.push(step);
+    }
+    combos.push({ id, label, steps });
+  }
+  return combos;
+}
+
+/** Ring macros must reference a built-in macro or an existing combo. */
+export function normalizeMenuMacros(
+  raw: unknown,
+  combos: readonly ComboAction[],
+): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const comboIds = new Set(combos.map((combo) => combo.id));
+  const seen = new Set<string>();
+  const macros: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== 'string' || seen.has(value) || macros.length >= MENU_ACTION_LIMIT) continue;
+    const valid =
+      (['charge', 'feed', 'lockScreen'] as readonly string[]).includes(value) ||
+      (value.startsWith('combo:') && comboIds.has(value.slice('combo:'.length)));
+    if (!valid) continue;
+    seen.add(value);
+    macros.push(value);
+  }
+  return macros;
+}
+
 function normalizeLockScreenCount(value: unknown): number | null {
   if (
     typeof value !== 'number' ||
     !Number.isInteger(value) ||
     value < LOCK_SCREEN_COUNT_MIN ||
     value > LOCK_SCREEN_COUNT_MAX
+  ) {
+    return null;
+  }
+  return value;
+}
+
+export function normalizePetScale(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const stepped = Math.round(value / PET_SCALE_STEP) * PET_SCALE_STEP;
+  return Math.min(PET_SCALE_MAX, Math.max(PET_SCALE_MIN, stepped));
+}
+
+export function normalizeHeartStyle(value: unknown): HeartStyle | null {
+  return typeof value === 'string' && (HEART_STYLES as readonly string[]).includes(value)
+    ? (value as HeartStyle)
+    : null;
+}
+
+export function normalizeHeartCount(value: unknown): number | null {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < HEART_COUNT_MIN ||
+    value > HEART_COUNT_MAX
   ) {
     return null;
   }
@@ -100,9 +300,20 @@ export function loadAppState(file: string): PersistedState {
       menuActions: normalizeMenuActions(raw.menuActions),
       autoWalk: typeof raw.autoWalk === 'boolean' ? raw.autoWalk : null,
       mirror: typeof raw.mirror === 'boolean' ? raw.mirror : null,
+      petScale: normalizePetScale(raw.petScale),
+      heartStyle: normalizeHeartStyle(raw.heartStyle),
+      heartCount: normalizeHeartCount(raw.heartCount),
       actionRounds: normalizeActionRounds(raw.actionRounds),
       chargeBurstMode: isChargeBurstMode(raw.chargeBurstMode) ? raw.chargeBurstMode : null,
+      chargeBurstFoods: normalizeChargeBurstFoods(raw.chargeBurstFoods),
+      chargeBurstFoodRatio: normalizeChargeBurstFoodRatio(raw.chargeBurstFoodRatio),
+      chargeBurstEdgeMode: normalizeChargeBurstEdgeMode(raw.chargeBurstEdgeMode),
+      feedFood: normalizeFeedFood(raw.feedFood),
+      combos: normalizeCombos(raw.combos),
+      menuMacros: normalizeMenuMacros(raw.menuMacros, normalizeCombos(raw.combos) ?? []),
+      edgeDocked: normalizeEdgeDocked(raw.edgeDocked),
       lockScreenCount: normalizeLockScreenCount(raw.lockScreenCount),
+      edgePeekScale: normalizeEdgePeekScale(raw.edgePeekScale),
     };
   } catch {
     // First launch or unreadable file: caller falls back to defaults.
@@ -111,9 +322,20 @@ export function loadAppState(file: string): PersistedState {
       menuActions: null,
       autoWalk: null,
       mirror: null,
+      petScale: null,
+      heartStyle: null,
+      heartCount: null,
       actionRounds: null,
       chargeBurstMode: null,
+      chargeBurstFoods: null,
+      chargeBurstFoodRatio: null,
+      chargeBurstEdgeMode: null,
+      feedFood: null,
+      combos: null,
+      menuMacros: null,
+      edgeDocked: null,
       lockScreenCount: null,
+      edgePeekScale: null,
     };
   }
 }
@@ -125,9 +347,20 @@ export function saveAppState(
     menuActions: readonly MenuAction[];
     autoWalk: boolean;
     mirror: boolean;
+    petScale: number;
+    heartStyle: HeartStyle;
+    heartCount: number;
     actionRounds: ActionRounds;
     chargeBurstMode: ChargeBurstMode;
+    chargeBurstFoods: readonly FoodId[];
+    chargeBurstFoodRatio: number;
+    chargeBurstEdgeMode: ChargeBurstEdgeMode;
+    feedFood: FoodId;
+    combos: readonly ComboAction[];
+    menuMacros: readonly string[];
+    edgeDocked: EdgeDockSide | null;
     lockScreenCount: number;
+    edgePeekScale?: number;
   },
 ): void {
   try {
@@ -141,9 +374,21 @@ export function saveAppState(
           menuActions: normalizeMenuActions(state.menuActions) ?? [],
           autoWalk: state.autoWalk,
           mirror: state.mirror,
+          petScale: normalizePetScale(state.petScale) ?? PET_SCALE_DEFAULT,
+          heartStyle: normalizeHeartStyle(state.heartStyle) ?? 'eyes',
+          heartCount: normalizeHeartCount(state.heartCount) ?? HEART_COUNT_DEFAULT,
           actionRounds: normalizeActionRounds(state.actionRounds) ?? {},
           chargeBurstMode: isChargeBurstMode(state.chargeBurstMode) ? state.chargeBurstMode : 'random',
+          chargeBurstFoods: normalizeChargeBurstFoods(state.chargeBurstFoods) ?? [...CHARGE_BURST_FOODS_DEFAULT],
+          chargeBurstFoodRatio:
+            normalizeChargeBurstFoodRatio(state.chargeBurstFoodRatio) ?? CHARGE_BURST_FOOD_RATIO_DEFAULT,
+          chargeBurstEdgeMode: normalizeChargeBurstEdgeMode(state.chargeBurstEdgeMode) ?? CHARGE_BURST_EDGE_DEFAULT,
+          feedFood: normalizeFeedFood(state.feedFood) ?? 'sweet-potato',
+          combos: normalizeCombos(state.combos) ?? [],
+          menuMacros: normalizeMenuMacros(state.menuMacros, normalizeCombos(state.combos) ?? []) ?? [],
+          edgeDocked: normalizeEdgeDocked(state.edgeDocked),
           lockScreenCount: normalizeLockScreenCount(state.lockScreenCount) ?? LOCK_SCREEN_COUNT_DEFAULT,
+          edgePeekScale: normalizeEdgePeekScale(state.edgePeekScale) ?? EDGE_PEEK_SCALE_DEFAULT,
         },
         null,
         2,

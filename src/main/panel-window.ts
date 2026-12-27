@@ -2,16 +2,29 @@ import { BrowserWindow, ipcMain, screen, type Rectangle } from 'electron';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
+  CHARGE_BURST_EDGE_MODES,
+  CHARGE_BURST_FOOD_RATIO_MAX,
+  CHARGE_BURST_FOOD_RATIO_MIN,
   CHARGE_BURST_MODES,
+  EDGE_PEEK_SCALE_MAX,
+  EDGE_PEEK_SCALE_MIN,
   FOOD_IDS,
+  HEART_COUNT_MAX,
+  HEART_COUNT_MIN,
+  HEART_STYLES,
   IPC,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_SELECTABLE_ACTIONS,
   PET_ACTIONS,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
   ROUND_ACTION_IDS,
+  type ChargeBurstEdgeMode,
   type ChargeBurstMode,
+  type ComboAction,
   type FoodId,
+  type HeartStyle,
   type MenuAction,
   type PanelCommand,
   type PanelModel,
@@ -51,6 +64,7 @@ interface PanelEntry {
   ready: boolean;
   painted: boolean;
   flushing: boolean;
+  blurTimer: NodeJS.Timeout | null;
 }
 
 function parseCommand(raw: unknown): PanelCommand | null {
@@ -91,6 +105,44 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-mirror':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-mirror', enabled: command.enabled };
+    case 'set-pet-scale':
+      if (
+        typeof command.scale !== 'number' ||
+        !Number.isInteger(command.scale) ||
+        command.scale < PET_SCALE_MIN ||
+        command.scale > PET_SCALE_MAX
+      ) {
+        return null;
+      }
+      return { type: 'set-pet-scale', scale: command.scale };
+    case 'set-edge-peek-scale':
+      if (
+        typeof command.scale !== 'number' ||
+        !Number.isInteger(command.scale) ||
+        command.scale < EDGE_PEEK_SCALE_MIN ||
+        command.scale > EDGE_PEEK_SCALE_MAX
+      ) {
+        return null;
+      }
+      return { type: 'set-edge-peek-scale', scale: command.scale };
+    case 'set-heart-style':
+      if (
+        typeof command.style !== 'string' ||
+        !(HEART_STYLES as readonly string[]).includes(command.style)
+      ) {
+        return null;
+      }
+      return { type: 'set-heart-style', style: command.style as HeartStyle };
+    case 'set-heart-count':
+      if (
+        typeof command.count !== 'number' ||
+        !Number.isInteger(command.count) ||
+        command.count < HEART_COUNT_MIN ||
+        command.count > HEART_COUNT_MAX
+      ) {
+        return null;
+      }
+      return { type: 'set-heart-count', count: command.count };
     case 'set-action-round':
       if (
         typeof command.action !== 'string' ||
@@ -115,6 +167,54 @@ function parseCommand(raw: unknown): PanelCommand | null {
         return null;
       }
       return { type: 'set-charge-burst-mode', mode: command.mode as ChargeBurstMode };
+    case 'set-charge-burst-food':
+      if (
+        typeof command.food !== 'string' ||
+        !(FOOD_IDS as readonly string[]).includes(command.food) ||
+        typeof command.enabled !== 'boolean'
+      ) {
+        return null;
+      }
+      return {
+        type: 'set-charge-burst-food',
+        food: command.food as FoodId,
+        enabled: command.enabled,
+      };
+    case 'set-charge-burst-food-ratio':
+      if (
+        typeof command.ratio !== 'number' ||
+        !Number.isInteger(command.ratio) ||
+        command.ratio < CHARGE_BURST_FOOD_RATIO_MIN ||
+        command.ratio > CHARGE_BURST_FOOD_RATIO_MAX
+      ) {
+        return null;
+      }
+      return { type: 'set-charge-burst-food-ratio', ratio: command.ratio };
+    case 'set-feed-food':
+      if (typeof command.food !== 'string' || !(FOOD_IDS as readonly string[]).includes(command.food)) {
+        return null;
+      }
+      return { type: 'set-feed-food', food: command.food as FoodId };
+    case 'set-menu-macro':
+      if (typeof command.macroId !== 'string' || typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-menu-macro', macroId: command.macroId, enabled: command.enabled };
+    case 'set-combos':
+      if (!Array.isArray(command.combos)) return null;
+      return { type: 'set-combos', combos: command.combos as ComboAction[] };
+    case 'macro':
+      if (typeof command.macroId !== 'string') return null;
+      return { type: 'macro', macroId: command.macroId, keepOpen };
+    case 'set-charge-burst-edge-mode':
+      if (
+        typeof command.edgeMode !== 'string' ||
+        !(CHARGE_BURST_EDGE_MODES as readonly string[]).includes(command.edgeMode)
+      ) {
+        return null;
+      }
+      return {
+        type: 'set-charge-burst-edge-mode',
+        edgeMode: command.edgeMode as ChargeBurstEdgeMode,
+      };
     case 'set-lock-screen':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-lock-screen', enabled: command.enabled };
@@ -203,7 +303,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     const toDestroy = new Set<BrowserWindow>();
     if (active) toDestroy.add(active.window);
     if (settingsPreload) toDestroy.add(settingsPreload.window);
-    for (const entry of entries.values()) toDestroy.add(entry.window);
+    for (const entry of entries.values()) {
+      if (entry.blurTimer !== null) {
+        clearTimeout(entry.blurTimer);
+        entry.blurTimer = null;
+      }
+      toDestroy.add(entry.window);
+    }
     entries.clear();
     active = null;
     settingsPreload = null;
@@ -299,6 +405,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       ready: false,
       painted: false,
       flushing: false,
+      blurTimer: null,
     };
     entries.set(entry.webContentsId, entry);
 
@@ -318,11 +425,35 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
         }, 120);
       });
     }
+    panel.on('focus', () => {
+      if (entry.blurTimer !== null) {
+        clearTimeout(entry.blurTimer);
+        entry.blurTimer = null;
+      }
+    });
     panel.on('blur', () => {
-      if (closing) return;
-      if (active === entry) close();
+      if (closing || active !== entry) return;
+      if (entry.blurTimer !== null) clearTimeout(entry.blurTimer);
+      // A right-click on the pet (when the ring is clamped away from it) blurs the
+      // panel just before the pet's contextmenu arrives. Give that toggle IPC time
+      // to close the ring instead of closing on blur and letting the IPC reopen it.
+      const cursor = screen.getCursorScreenPoint();
+      const pet = petBounds();
+      const cursorOnPet =
+        cursor.x >= pet.x && cursor.x <= pet.x + pet.width &&
+        cursor.y >= pet.y && cursor.y <= pet.y + pet.height;
+      const delay = cursorOnPet ? 320 : 120;
+      entry.blurTimer = setTimeout(() => {
+        entry.blurTimer = null;
+        if (closing || active !== entry || panel.isDestroyed()) return;
+        if (!panel.isFocused()) close();
+      }, delay);
     });
     panel.on('closed', () => {
+      if (entry.blurTimer !== null) {
+        clearTimeout(entry.blurTimer);
+        entry.blurTimer = null;
+      }
       if (entries.get(entry.webContentsId) === entry) entries.delete(entry.webContentsId);
       if (closing) return;
       if (active === entry) {

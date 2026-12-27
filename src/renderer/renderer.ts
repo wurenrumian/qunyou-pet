@@ -1,10 +1,24 @@
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
+  EDGE_PEEK_SCALE_DEFAULT,
+  EDGE_PEEK_SCALE_MAX,
+  EDGE_PEEK_SCALE_MIN,
   FOOD_IDS,
+  HEART_COUNT_DEFAULT,
+  HEART_COUNT_MAX,
+  HEART_COUNT_MIN,
+  PET_BASE_SIZE,
+  PET_SCALE_DEFAULT,
+  edgePeekLayout,
+  petWindowPixels,
   type ActionRounds,
   type ChargeBurstMode,
+  type ComboEffect,
+  type ComboStep,
+  type EdgeDockSide,
   type FoodId,
+  type HeartStyle,
   type HitEllipse,
   type PetAction,
   type PetApi,
@@ -12,6 +26,7 @@ import {
   type WalkResult,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
+import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 
 declare global {
   interface Window {
@@ -29,6 +44,8 @@ const DOUBLE_CLICK_MS = 340;
 const BLINK_MS = 130;
 const DANCE_DURATION_MS = 6500;
 const SPIN_CYCLE_MS = 780;
+const HOP_CYCLE_MS = 900;
+const HEART_CYCLE_MS = 2000;
 const FLING_SPEED_PX_PER_S = 1500;
 const IDLE_WALK_MIN_MS = 9000;
 const IDLE_WALK_JITTER_MS = 7000;
@@ -58,10 +75,15 @@ const FEED_MOUTH_Y = 148;
 const CRUMB_GROUND_Y = 212;
 
 type TransientAction = Exclude<PetAction, 'dance'>;
-type OverlayAction = Exclude<TransientAction, 'bounce' | 'spin' | 'spinReverse' | 'shake' | 'tremble'>;
+type OverlayAction = Exclude<
+  TransientAction,
+  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tremble'
+>;
 
 const ACTION_MS: Record<TransientAction, number> = {
   bounce: 640,
+  hop: HOP_CYCLE_MS,
+  heart: HEART_CYCLE_MS,
   shake: 900,
   tremble: 1100,
   roll: 3300,
@@ -118,12 +140,15 @@ function byId<T extends HTMLElement>(id: string): T {
   return el as T;
 }
 
+const stageEl = byId<HTMLDivElement>('stage');
 const petEl = byId<HTMLDivElement>('pet');
 const swayEl = byId<HTMLDivElement>('sway');
 const breatheEl = byId<HTMLDivElement>('breathe');
+const shadowEl = byId<HTMLDivElement>('shadow');
 const burstEl = byId<HTMLDivElement>('charge-burst');
 const fxEl = byId<HTMLDivElement>('fx');
 const foodEl = byId<HTMLDivElement>('food');
+const edgePeekEl = byId<HTMLDivElement>('edgePeek');
 
 let sleeping = false;
 let dancing = false;
@@ -134,7 +159,17 @@ let autoWalk = true;
 let mirrored = false;
 let actionRounds: ActionRounds = {};
 let shakeAnimations: Animation[] = [];
+let hopAnimations: Animation[] = [];
+let heartAnimations: Animation[] = [];
+let heartEls: HTMLElement[] = [];
 let chargeBurstMode: ChargeBurstMode = 'random';
+let heartStyle: HeartStyle = 'eyes';
+let heartCount = HEART_COUNT_DEFAULT;
+let petScalePercent = PET_SCALE_DEFAULT;
+let stageScale = 1;
+let edgeDocked: EdgeDockSide | null = null;
+let dockedExpansionPending = false;
+let peekScalePercent = EDGE_PEEK_SCALE_DEFAULT;
 
 let charging = false;
 let burstFired = false;
@@ -152,6 +187,17 @@ let feedAnimations: Animation[] = [];
 let feedTimers: number[] = [];
 let feedCrumbs: HTMLElement[] = [];
 
+/* Base-action sequence runtime */
+let transientDone: (() => void) | null = null;
+let dancingDone: (() => void) | null = null;
+let feedDone: ((completed: boolean) => void) | null = null;
+let chargeDone: ((fired: boolean) => void) | null = null;
+let sequenceToken = 0;
+let sequenceAbort: AbortController | null = null;
+let activeSequence: CompositeAction | null = null;
+const comboHeartAnimations: Animation[] = [];
+const comboHeartEls: HTMLElement[] = [];
+
 function roundsFor(action: string): number {
   const raw = (actionRounds as Record<string, number | undefined>)[action] ?? 1;
   if (!Number.isFinite(raw)) return 1;
@@ -161,6 +207,18 @@ function roundsFor(action: string): number {
 function actionDuration(name: TransientAction): number {
   if (name === 'dead') return 0;
   return ACTION_MS[name] * roundsFor(name);
+}
+
+function settleTransient(): void {
+  const done = transientDone;
+  transientDone = null;
+  done?.();
+}
+
+function settleDancing(): void {
+  const done = dancingDone;
+  dancingDone = null;
+  done?.();
 }
 
 let activePointerId: number | null = null;
@@ -179,9 +237,100 @@ let overlayEl: HTMLImageElement | null = null;
 let actionToken = 0;
 
 function isInsideHit(clientX: number, clientY: number): boolean {
-  const dx = clientX - HIT.cx;
-  const dy = clientY - HIT.cy;
+  if (edgeDocked) return true;
+  const dx = clientX / stageScale - HIT.cx;
+  const dy = clientY / stageScale - HIT.cy;
   return (dx * dx) / (HIT.rx * HIT.rx) + (dy * dy) / (HIT.ry * HIT.ry) <= 1;
+}
+
+/** Scale the 220px stage to the persisted pet size and report the matching hit ellipse. */
+function applyStageScale(percent: number): void {
+  const clamped = Number.isFinite(percent)
+    ? Math.min(120, Math.max(60, Math.round(percent)))
+    : PET_SCALE_DEFAULT;
+  petScalePercent = clamped;
+  stageScale = petWindowPixels(petScalePercent) / PET_BASE_SIZE;
+  document.documentElement.style.setProperty('--pet-scale', String(stageScale));
+  stageEl.style.transform = stageScale === 1 ? '' : `scale(${stageScale})`;
+  if (edgeDocked) {
+    applyPeekStyle(edgeDocked);
+  } else {
+    api.setHitRegion({
+      cx: HIT.cx * stageScale,
+      cy: HIT.cy * stageScale,
+      rx: HIT.rx * stageScale,
+      ry: HIT.ry * stageScale,
+    });
+  }
+}
+
+function applyPeekStyle(side: EdgeDockSide): void {
+  const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
+  edgePeekEl.style.setProperty('--peek-size', `${layout.pigSize}px`);
+  edgePeekEl.style.setProperty('--peek-top', `${layout.top}px`);
+  edgePeekEl.style.setProperty('--peek-left', `${layout.left}px`);
+  api.setHitRegion({
+    cx: layout.width / 2,
+    cy: layout.height / 2,
+    rx: layout.width / 2,
+    ry: layout.height / 2,
+  });
+}
+
+function buildPeekPig(): void {
+  const source = document.getElementById('pig');
+  if (!source) return;
+  const clone = source.cloneNode(true) as SVGSVGElement;
+  clone.removeAttribute('id');
+  clone.removeAttribute('aria-label');
+  clone.setAttribute('aria-hidden', 'true');
+  clone.classList.remove('sprite', 'pig-svg');
+  clone.classList.add('peek-pig');
+  edgePeekEl.replaceChildren(clone);
+}
+
+function applyEdgeDocked(side: EdgeDockSide | null): void {
+  const previous = edgeDocked;
+  edgeDocked = side;
+  const docked = side !== null;
+  document.body.classList.toggle('edge-docked', docked);
+  if (side) edgePeekEl.dataset.side = side;
+  else delete edgePeekEl.dataset.side;
+  if (docked) {
+    edgePeekEl.hidden = false;
+    cancelActionSequence();
+    clearTransient();
+    if (dancing) applyDancing(false);
+    interruptWalk();
+    if (idleTimer !== null) {
+      window.clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+    applyPeekStyle(side);
+  } else {
+    api.setHitRegion({
+      cx: HIT.cx * stageScale,
+      cy: HIT.cy * stageScale,
+      rx: HIT.rx * stageScale,
+      ry: HIT.ry * stageScale,
+    });
+    if (dockedExpansionPending) {
+      dockedExpansionPending = false;
+      if (activePointerId !== null) {
+        try {
+          petEl.setPointerCapture(activePointerId);
+        } catch {
+          // Pointer ended while the window was expanding.
+        }
+      }
+      edgePeekEl.hidden = true;
+      scheduleIdleWalk();
+      return;
+    }
+    edgePeekEl.hidden = true;
+    if (previous !== null && !sleeping) runTransient('bounce');
+    scheduleIdleWalk();
+  }
 }
 
 /* ---------- Random blink ---------- */
@@ -200,7 +349,7 @@ function scheduleBlink(): void {
 
 function scheduleIdleWalk(delay?: number): void {
   if (idleTimer !== null) window.clearTimeout(idleTimer);
-  if (!autoWalk) {
+  if (!autoWalk || edgeDocked) {
     idleTimer = null;
     return;
   }
@@ -234,7 +383,9 @@ async function attemptIdleWalk(): Promise<void> {
     activePointerId === null &&
     !walking &&
     !charging &&
-    !feeding;
+    !feeding &&
+    edgeDocked === null &&
+    sequenceAbort === null;
   if (!canWalk) {
     scheduleIdleWalk();
     return;
@@ -283,9 +434,12 @@ function applyDancing(next: boolean): void {
       danceStopTimer = null;
       if (dancing) applyDancing(false);
     }, DANCE_DURATION_MS * roundsFor('dance'));
-  } else if (danceStopTimer !== null) {
-    window.clearTimeout(danceStopTimer);
-    danceStopTimer = null;
+  } else {
+    if (danceStopTimer !== null) {
+      window.clearTimeout(danceStopTimer);
+      danceStopTimer = null;
+    }
+    settleDancing();
   }
 }
 
@@ -396,6 +550,178 @@ function startShake(kind: 'shake' | 'tremble', rounds: number): void {
   );
 }
 
+/* ---------- 蹦跳: procedural anticipation -> stretch leap -> landing squash -> rebound ---------- */
+
+function startHop(rounds: number): void {
+  const dir = mirrored ? 1 : -1;
+  const frames: Keyframe[] = [
+    { offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+    {
+      offset: 0.14,
+      transform: `translate(${(dir * 1.5).toFixed(2)}px, 5px) rotate(${(-dir * 2).toFixed(2)}deg) scale(1.11, 0.84)`,
+    },
+    {
+      offset: 0.24,
+      transform: `translate(${(dir * 3).toFixed(2)}px, -9px) rotate(${(dir * 2).toFixed(2)}deg) scale(0.91, 1.13)`,
+    },
+    {
+      offset: 0.45,
+      transform: `translate(${(dir * 8).toFixed(2)}px, -20px) rotate(${(dir * 3).toFixed(2)}deg) scale(0.95, 1.07)`,
+    },
+    {
+      offset: 0.62,
+      transform: `translate(${(dir * 5.5).toFixed(2)}px, -7px) rotate(${(dir * 1.5).toFixed(2)}deg) scale(0.95, 1.08)`,
+    },
+    {
+      offset: 0.76,
+      transform: `translate(0px, 6px) rotate(${(-dir * 1).toFixed(2)}deg) scale(1.14, 0.83)`,
+    },
+    { offset: 0.86, transform: 'translate(0px, -6px) rotate(0deg) scale(0.97, 1.05)' },
+    { offset: 0.94, transform: 'translate(0px, 1.5px) rotate(0deg) scale(1.025, 0.97)' },
+    { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+  ];
+  trackAnimation(
+    hopAnimations,
+    swayEl.animate(frames, {
+      duration: HOP_CYCLE_MS,
+      iterations: rounds,
+      easing: 'linear',
+      fill: 'none',
+    }),
+  );
+  const shadowFrames: Keyframe[] = [
+    { offset: 0, transform: 'scale(1, 1)', opacity: 1 },
+    { offset: 0.14, transform: 'scale(1.04, 1)', opacity: 1 },
+    { offset: 0.24, transform: 'scale(0.9, 1)', opacity: 0.86 },
+    { offset: 0.45, transform: 'scale(0.68, 0.95)', opacity: 0.52 },
+    { offset: 0.62, transform: 'scale(0.82, 0.98)', opacity: 0.74 },
+    { offset: 0.76, transform: 'scale(1.08, 1)', opacity: 1 },
+    { offset: 0.86, transform: 'scale(0.96, 1)', opacity: 0.9 },
+    { offset: 0.94, transform: 'scale(1.02, 1)', opacity: 1 },
+    { offset: 1, transform: 'scale(1, 1)', opacity: 1 },
+  ];
+  trackAnimation(
+    hopAnimations,
+    shadowEl.animate(shadowFrames, {
+      duration: HOP_CYCLE_MS,
+      iterations: rounds,
+      easing: 'linear',
+      fill: 'none',
+    }),
+  );
+}
+
+function stopHop(): void {
+  cancelAnimations(hopAnimations);
+}
+
+/* ---------- 红心: heart eyes or vector hearts floating around the body ---------- */
+
+const HEART_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C12 21 3.2 15.4 3.2 9.2C3.2 6.2 5.6 3.9 8.5 3.9C10.2 3.9 11.4 4.8 12 6.2C12.6 4.8 13.8 3.9 15.5 3.9C18.4 3.9 20.8 6.2 20.8 9.2C20.8 15.4 12 21 12 21Z" fill="currentColor"/><ellipse cx="8.4" cy="8.6" rx="1.8" ry="1" fill="#ffd0da" opacity="0.7" transform="rotate(-28 8.4 8.6)"/></svg>';
+const HEART_COLORS = ['#ff4d6d', '#ff6b81', '#f43f5e', '#fb7185', '#e64562', '#ff7a8a'];
+
+function spawnFloatingHearts(
+  dir: number,
+  rounds: number,
+  animations: Animation[] = heartAnimations,
+  elements: HTMLElement[] = heartEls,
+): void {
+  const perRound = Math.max(HEART_COUNT_MIN, Math.min(HEART_COUNT_MAX, Math.round(heartCount)));
+  // Keep the longest-lived heart inside its own 2s round so the action never cuts it off abruptly.
+  const spreadWindow = Math.max(0, HEART_CYCLE_MS - 1400);
+  for (let round = 0; round < rounds; round += 1) {
+    const roundStart = round * HEART_CYCLE_MS;
+    for (let i = 0; i < perRound; i += 1) {
+      const el = document.createElement('span');
+      el.className = 'heart';
+      const tier = Math.random();
+      const size =
+        tier < 0.32
+          ? 8 + Math.random() * 5.5
+          : tier < 0.72
+            ? 14 + Math.random() * 8
+            : 22 + Math.random() * 11;
+      const half = size / 2;
+      el.style.width = `${size.toFixed(1)}px`;
+      el.style.height = `${size.toFixed(1)}px`;
+      el.style.color = HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)];
+      el.innerHTML = HEART_SVG;
+      const towardFace = Math.random() < 0.58 ? dir : -dir;
+      const rawX = 110 + towardFace * (16 + Math.random() * 72) + (Math.random() * 10 - 5);
+      const x0 = Math.min(220 - half - 14, Math.max(half + 14, rawX));
+      const y0 = 74 + Math.random() * 88;
+      el.style.left = `${(x0 - half).toFixed(1)}px`;
+      el.style.top = `${(y0 - half).toFixed(1)}px`;
+      fxEl.appendChild(el);
+      elements.push(el);
+
+      const rise = Math.min(56 + Math.random() * 32, Math.max(18, y0 - half - 10));
+      const swayAmp = (size * 0.3 + 4 + Math.random() * 4) * (Math.random() < 0.5 ? -1 : 1);
+      const swayPhase = Math.random() * Math.PI * 2;
+      const swayFreq = 1.0 + Math.random() * 0.9;
+      const drift = towardFace * (3 + Math.random() * 9) + (Math.random() * 4 - 2);
+      const rot = (Math.random() * 2 - 1) * 13;
+      const duration = 1040 + Math.random() * 280;
+      const spread = perRound > 1 ? (i / (perRound - 1)) * spreadWindow : 0;
+      const delay = roundStart + spread + Math.random() * 24;
+
+      const frames: Keyframe[] = [];
+      const steps = 26;
+      for (let s = 0; s <= steps; s += 1) {
+        const t = s / steps;
+        const wave = Math.sin(swayPhase + t * Math.PI * 2 * swayFreq);
+        const x = drift * t + wave * swayAmp * Math.sin(Math.PI * Math.min(1, t * 1.04));
+        const y = -rise * (1 - Math.pow(1 - t, 1.45));
+        const scale =
+          t < 0.12
+            ? 0.18 + 1.02 * Math.sin((t / 0.12) * Math.PI * 0.5)
+            : t < 0.26
+              ? 1.2 - 0.2 * ((t - 0.12) / 0.14)
+              : 1 - 0.14 * ((t - 0.26) / 0.74);
+        const opacity = t < 0.09 ? t / 0.09 : t > 0.66 ? Math.max(0, 1 - (t - 0.66) / 0.34) : 1;
+        const angle = rot * (0.25 + t) + wave * 5;
+        frames.push({
+          offset: t,
+          transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${angle.toFixed(2)}deg) scale(${scale.toFixed(3)})`,
+          opacity: opacity.toFixed(3),
+        });
+      }
+      const anim = trackAnimation(
+        animations,
+        el.animate(frames, { duration, delay, easing: 'linear', fill: 'both' }),
+      );
+      anim.finished.then(
+        () => {
+          el.remove();
+          const idx = elements.indexOf(el);
+          if (idx >= 0) elements.splice(idx, 1);
+        },
+        () => {
+          // Cancelled when the action is interrupted or cleaned up.
+        },
+      );
+    }
+  }
+}
+
+function startHeart(rounds: number): void {
+  const resolved: HeartStyle =
+    heartStyle === 'random' ? (Math.random() < 0.5 ? 'eyes' : 'around') : heartStyle;
+  if (resolved === 'eyes') {
+    petEl.classList.add('heart-eyes');
+    return;
+  }
+  spawnFloatingHearts(mirrored ? 1 : -1, rounds);
+}
+
+function stopHeart(): void {
+  cancelAnimations(heartAnimations);
+  for (const el of heartEls) el.remove();
+  heartEls = [];
+  petEl.classList.remove('heart-eyes');
+}
+
 /* ---------- Long-press charge + burst ---------- */
 
 // Escalating tremble: a single generated track whose jitter amplitude, rotation and
@@ -460,8 +786,17 @@ function cancelCharge(): void {
   cancelAnimations(chargeAnimations);
   charging = false;
   burstFired = false;
-  petEl.classList.remove('charging', 'charge-1', 'charge-2', 'charge-3');
+  petEl.classList.remove('charging');
   petEl.style.removeProperty('--charge');
+  const done = chargeDone;
+  chargeDone = null;
+  done?.(false);
+}
+
+function resolveBurstMode(): ResolvedChargeBurstMode {
+  return chargeBurstMode === 'random'
+    ? RANDOM_BURST_MODES[Math.floor(Math.random() * RANDOM_BURST_MODES.length)]
+    : chargeBurstMode;
 }
 
 function playBurstRecoil(direction: number): void {
@@ -509,35 +844,42 @@ function fireBurst(): void {
     chargeBurstTimer = null;
   }
   cancelAnimations(chargeAnimations);
-  petEl.classList.remove('charging', 'charge-1', 'charge-2', 'charge-3');
+  charging = false;
+  burstFired = false;
+  petEl.classList.remove('charging');
   petEl.style.removeProperty('--charge');
   const direction = mirrored ? 1 : -1;
-  const mode: ResolvedChargeBurstMode =
-    chargeBurstMode === 'random'
-      ? RANDOM_BURST_MODES[Math.floor(Math.random() * RANDOM_BURST_MODES.length)]
-      : chargeBurstMode;
+  const mode = resolveBurstMode();
   api.chargeBurst({ mode, facing: mirrored ? 'right' : 'left' });
   playBurstRecoil(direction);
+  const done = chargeDone;
+  chargeDone = null;
+  done?.(true);
 }
 
-function beginCharge(): void {
-  chargeHoldTimer = null;
-  if (activePointerId === null || dragStarted || charging) return;
+function startCharging(requirePointer: boolean): Promise<boolean> {
+  if (requirePointer) {
+    chargeHoldTimer = null;
+    if (activePointerId === null || dragStarted || charging) return Promise.resolve(false);
+  }
   if (sleeping) {
     api.wake();
-    return;
+    if (requirePointer) return Promise.resolve(false);
+    applySleeping(false);
   }
   clearTransient(); // interrupts transient, feed, burst recoil and any stale charge
   if (dancing) applyDancing(false);
   interruptWalk();
   lastClickAt = 0;
   pairStartedDancing = false;
-  suppressClick = true;
+  if (requirePointer) suppressClick = true;
   charging = true;
   burstFired = false;
   chargeStartedAt = performance.now();
   petEl.classList.add('charging');
   petEl.style.setProperty('--charge', '0');
+  const { promise: done, resolve: resolveCharge } = Promise.withResolvers<boolean>();
+  chargeDone = resolveCharge;
   const direction = mirrored ? 1 : -1;
   trackAnimation(
     chargeAnimations,
@@ -553,9 +895,6 @@ function beginCharge(): void {
     const elapsed = performance.now() - chargeStartedAt;
     const p = Math.min(1, elapsed / CHARGE_DURATION_MS);
     petEl.style.setProperty('--charge', p.toFixed(3));
-    petEl.classList.toggle('charge-1', p >= 0.33);
-    petEl.classList.toggle('charge-2', p >= 0.66);
-    petEl.classList.toggle('charge-3', p >= 0.9);
     if (p >= 1) {
       fireBurst();
       return;
@@ -568,6 +907,11 @@ function beginCharge(): void {
     chargeBurstTimer = null;
     fireBurst();
   }, CHARGE_DURATION_MS + 16);
+  return done;
+}
+
+function beginCharge(): void {
+  void startCharging(true);
 }
 
 /* ---------- Sweet-potato feeding ---------- */
@@ -810,7 +1154,7 @@ function spawnCrumbs(dir: number, food: FoodId): void {
   }
 }
 
-function cancelFeed(): void {
+function cancelFeed(completed = false): void {
   feedToken += 1;
   for (const timer of feedTimers) window.clearTimeout(timer);
   feedTimers = [];
@@ -819,10 +1163,14 @@ function cancelFeed(): void {
   feedCrumbs = [];
   foodEl.hidden = true;
   foodEl.classList.remove('left', 'right');
+  foodEl.innerHTML = '';
   feeding = false;
+  const done = feedDone;
+  feedDone = null;
+  done?.(completed);
 }
 
-function startFeed(food: FoodId): void {
+function startFeed(food: FoodId): Promise<boolean> {
   cancelFeed();
   feeding = true;
   const token = feedToken;
@@ -844,7 +1192,9 @@ function startFeed(food: FoodId): void {
   );
   trackAnimation(
     feedAnimations,
-    foodEl.animate(buildFoodFrames(), { duration: FEED_TOTAL_MS, easing: 'linear', fill: 'none' }),
+    // Hold the final opacity:0 frame after the animation ends; with fill:'none' the food
+    // snaps back to its visible base style for the ~20ms before cancelFeed hides it.
+    foodEl.animate(buildFoodFrames(), { duration: FEED_TOTAL_MS, easing: 'linear', fill: 'forwards' }),
   );
   for (let k = 0; k < FEED_BITE_COUNT; k += 1) {
     const chompAt = FEED_WALK_MS + (k + FEED_CHOMP_U) * FEED_BITE_MS;
@@ -858,14 +1208,19 @@ function startFeed(food: FoodId): void {
   feedTimers.push(
     window.setTimeout(() => {
       if (token !== feedToken) return;
-      cancelFeed();
+      cancelFeed(true);
       scheduleIdleWalk();
     }, FEED_TOTAL_MS + 20),
   );
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  feedDone = resolve;
+  return promise;
 }
 
 function handleFeedCommand(food: FoodId): void {
   if (!(FOOD_IDS as readonly string[]).includes(food)) return;
+  if (edgeDocked) api.expandPet();
+  cancelActionSequence();
   if (sleeping) {
     api.wake();
     applySleeping(false);
@@ -873,7 +1228,7 @@ function handleFeedCommand(food: FoodId): void {
   clearTransient(); // cancels charge, transient, burst recoil and any in-progress feed
   if (dancing) applyDancing(false);
   interruptWalk();
-  startFeed(food);
+  void startFeed(food);
   scheduleIdleWalk();
 }
 
@@ -915,18 +1270,26 @@ function clearTransientTimer(): void {
   }
 }
 
+function clearSpinState(): void {
+  swayEl.classList.remove('spin', 'spin-reverse', 'boing');
+  swayEl.style.removeProperty('animation-duration');
+}
+
 function clearTransient(): void {
   actionToken += 1; // invalidates an overlay frame still decoding
   clearTransientTimer();
   stopShake();
+  stopHop();
+  stopHeart();
   cancelCharge();
   cancelBurstRecoil();
   cancelFeed();
-  if (transient === null) return;
-  transient = null;
-  swayEl.classList.remove('boing', 'spin', 'spin-reverse');
-  swayEl.style.removeProperty('animation-duration');
-  removeOverlay();
+  clearSpinState();
+  if (transient !== null) {
+    transient = null;
+    removeOverlay();
+  }
+  settleTransient();
 }
 
 function runTransient(name: TransientAction): void {
@@ -935,14 +1298,21 @@ function runTransient(name: TransientAction): void {
   interruptWalk();
   transient = name;
 
-  if (name === 'bounce' || name === 'spin' || name === 'spinReverse') {
-    swayEl.classList.remove('boing', 'spin', 'spin-reverse');
-    swayEl.style.removeProperty('animation-duration');
-    if (name === 'spin' || name === 'spinReverse') {
-      swayEl.style.animationDuration = `${(SPIN_CYCLE_MS * roundsFor(name)) / 1000}s`;
-    }
-    void swayEl.offsetWidth; // restart the CSS animation on repeated triggers
-    swayEl.classList.add(name === 'bounce' ? 'boing' : name === 'spin' ? 'spin' : 'spin-reverse');
+  if (name === 'bounce') {
+    clearSpinState();
+    void swayEl.offsetWidth; // restart the Q-bounce on repeated triggers
+    swayEl.classList.add('boing');
+  } else if (name === 'spin' || name === 'spinReverse') {
+    // Pure rotation around the pig centre; no boing/squash layer is involved.
+    clearSpinState();
+    const rounds = roundsFor(name);
+    swayEl.style.animationDuration = `${(SPIN_CYCLE_MS * rounds) / 1000}s`;
+    void swayEl.offsetWidth;
+    swayEl.classList.add(name === 'spin' ? 'spin' : 'spin-reverse');
+  } else if (name === 'hop') {
+    startHop(roundsFor(name));
+  } else if (name === 'heart') {
+    startHeart(roundsFor(name));
   } else if (name === 'shake' || name === 'tremble') {
     startShake(name, roundsFor(name));
   } else {
@@ -967,20 +1337,30 @@ function runTransient(name: TransientAction): void {
   }
 
   const delay = actionDuration(name);
-  if (delay <= 0) return;
+  if (delay <= 0) {
+    // Persistent pose (dead): let sequence steps wait briefly before moving on.
+    window.setTimeout(() => {
+      if (transient === name) settleTransient();
+    }, 900);
+    return;
+  }
   transientTimer = window.setTimeout(() => {
     transientTimer = null;
     if (transient !== name) return;
     if (name === 'fall') {
       stopShake();
+      clearSpinState();
       beginDead();
+      settleTransient();
       return;
     }
     transient = null;
     stopShake();
-    swayEl.classList.remove('boing', 'spin', 'spin-reverse');
-    swayEl.style.removeProperty('animation-duration');
+    stopHop();
+    stopHeart();
+    clearSpinState();
     removeOverlay();
+    settleTransient();
   }, delay);
 }
 
@@ -991,6 +1371,7 @@ function applySleeping(next: boolean): void {
   sleeping = next;
   petEl.classList.toggle('sleeping', next);
   if (next) {
+    cancelActionSequence();
     pairStartedDancing = false;
     clearTransient();
     interruptWalk();
@@ -1000,9 +1381,221 @@ function applySleeping(next: boolean): void {
   scheduleIdleWalk();
 }
 
+/* ---------- Action abstraction: pet animations, charge, feed, lock screen, combos ---------- */
+
+function waitAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  if (signal.aborted) {
+    reject(new ActionAbortedError());
+    return promise;
+  }
+  let timer = 0;
+  const onAbort = (): void => {
+    window.clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
+    reject(new ActionAbortedError());
+  };
+  timer = window.setTimeout(() => {
+    signal.removeEventListener('abort', onAbort);
+    resolve();
+  }, ms);
+  signal.addEventListener('abort', onAbort, { once: true });
+  return promise;
+}
+
+function clearComboEffects(): void {
+  cancelAnimations(comboHeartAnimations);
+  for (const el of comboHeartEls) el.remove();
+  comboHeartEls.length = 0;
+}
+
+function triggerComboEffect(effect: ComboEffect): void {
+  if (effect === 'hearts') {
+    spawnFloatingHearts(mirrored ? 1 : -1, 1, comboHeartAnimations, comboHeartEls);
+    return;
+  }
+  api.chargeBurst({ mode: resolveBurstMode(), facing: mirrored ? 'right' : 'left' });
+}
+
+/** Wraps an existing pet animation/FX runner as an awaitable action. */
+class PetAnimAction extends BaseAction {
+  readonly kind: string;
+
+  constructor(private readonly action: PetAction) {
+    super();
+    this.kind = `action:${action}`;
+  }
+
+  async execute(ctx: ActionContext): Promise<void> {
+    if (ctx.signal.aborted) throw new ActionAbortedError();
+    if (sleeping) {
+      api.wake();
+      applySleeping(false);
+    }
+    if (this.action === 'dance') {
+      clearTransient();
+      interruptWalk();
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const onAbort = (): void => {
+        applyDancing(false);
+        resolve();
+      };
+      ctx.signal.addEventListener('abort', onAbort, { once: true });
+      dancingDone = () => {
+        ctx.signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      applyDancing(true);
+      await promise;
+      if (ctx.signal.aborted) throw new ActionAbortedError();
+      return;
+    }
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const onAbort = (): void => {
+      clearTransient();
+      resolve();
+    };
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+    runTransient(this.action);
+    transientDone = () => {
+      ctx.signal.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    await promise;
+    if (ctx.signal.aborted) throw new ActionAbortedError();
+  }
+
+  override cancel(): void {
+    if (this.action === 'dance') applyDancing(false);
+    else clearTransient();
+  }
+}
+
+/** Plays the full charge animation automatically, then fires the burst. */
+class ChargeAction extends BaseAction {
+  readonly kind = 'charge';
+  private active = false;
+
+  async execute(ctx: ActionContext): Promise<void> {
+    if (ctx.signal.aborted) throw new ActionAbortedError();
+    if (sleeping) {
+      api.wake();
+      applySleeping(false);
+    }
+    this.active = true;
+    const onAbort = (): void => cancelCharge();
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const fired = await startCharging(false);
+      if (!fired || ctx.signal.aborted) throw new ActionAbortedError();
+      await waitAbortable(BURST_RECOIL_MS, ctx.signal);
+    } finally {
+      ctx.signal.removeEventListener('abort', onAbort);
+      this.active = false;
+    }
+  }
+
+  override cancel(): void {
+    if (this.active) cancelCharge();
+  }
+}
+
+class FeedAction extends BaseAction {
+  readonly kind = 'feed';
+
+  constructor(private readonly food: FoodId) {
+    super();
+  }
+
+  execute(ctx: ActionContext): Promise<void> {
+    if (ctx.signal.aborted) return Promise.reject(new ActionAbortedError());
+    if (sleeping) {
+      api.wake();
+      applySleeping(false);
+    }
+    clearTransient();
+    if (dancing) applyDancing(false);
+    interruptWalk();
+    const onAbort = (): void => cancelFeed(false);
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+    return startFeed(this.food).then(
+      (completed) => {
+        ctx.signal.removeEventListener('abort', onAbort);
+        if (!completed || ctx.signal.aborted) throw new ActionAbortedError();
+      },
+      (error: unknown) => {
+        ctx.signal.removeEventListener('abort', onAbort);
+        throw error;
+      },
+    );
+  }
+
+  override cancel(): void {
+    cancelFeed(false);
+  }
+}
+
+class LockScreenAction extends BaseAction {
+  readonly kind = 'lockScreen';
+
+  async execute(ctx: ActionContext): Promise<void> {
+    if (ctx.signal.aborted) throw new ActionAbortedError();
+    api.toggleLockScreen();
+    await waitAbortable(220, ctx.signal);
+  }
+}
+
+function createStepAction(step: ComboStep): BaseAction {
+  if (step.type === 'action') return new PetAnimAction(step.action);
+  if (step.type === 'charge') return new ChargeAction();
+  if (step.type === 'feed') return new FeedAction(step.food);
+  return new LockScreenAction();
+}
+
+function cancelActionSequence(): void {
+  sequenceToken += 1;
+  const abort = sequenceAbort;
+  sequenceAbort = null;
+  abort?.abort();
+  const sequence = activeSequence;
+  activeSequence = null;
+  sequence?.cancel();
+  clearComboEffects();
+}
+
+async function runActionSteps(steps: ComboStep[]): Promise<void> {
+  if (edgeDocked) api.expandPet();
+  cancelActionSequence();
+  if (steps.length === 0) return;
+  const token = sequenceToken;
+  const controller = new AbortController();
+  sequenceAbort = controller;
+  if (sleeping) {
+    api.wake();
+    applySleeping(false);
+  }
+  const sequence = new CompositeAction(steps, createStepAction, triggerComboEffect);
+  activeSequence = sequence;
+  try {
+    await sequence.execute({ signal: controller.signal });
+  } catch (error) {
+    if (!(error instanceof ActionAbortedError)) {
+      console.error('[actions] sequence failed', error);
+    }
+  } finally {
+    if (sequenceToken === token) {
+      activeSequence = null;
+      sequenceAbort = null;
+    }
+    scheduleIdleWalk();
+  }
+}
+
 /* ---------- Commands from main ---------- */
 
 function handleActionCommand(action: PetAction): void {
+  if (edgeDocked) api.expandPet();
+  cancelActionSequence();
   if (sleeping) api.wake();
   if (action === 'dance') {
     toggleDance();
@@ -1023,9 +1616,15 @@ api.onCommand((command) => {
     const mirrorChanged = mirrored !== command.mirror;
     mirrored = command.mirror;
     chargeBurstMode = command.chargeBurstMode;
+    peekScalePercent = Number.isFinite(command.peekScale)
+      ? Math.min(EDGE_PEEK_SCALE_MAX, Math.max(EDGE_PEEK_SCALE_MIN, Math.round(command.peekScale)))
+      : EDGE_PEEK_SCALE_DEFAULT;
+    heartStyle = command.heartStyle;
+    heartCount = Math.min(HEART_COUNT_MAX, Math.max(HEART_COUNT_MIN, Math.round(command.heartCount)));
+    applyStageScale(command.petScale);
     petEl.classList.toggle('mirrored', mirrored);
-    if (mirrorChanged && feeding) {
-      cancelFeed();
+    if (mirrorChanged && (feeding || sequenceAbort !== null)) {
+      cancelActionSequence();
       scheduleIdleWalk();
     }
     applyAutoWalk(command.autoWalk);
@@ -1033,6 +1632,10 @@ api.onCommand((command) => {
     handleActionCommand(command.action);
   } else if (command.type === 'feed') {
     handleFeedCommand(command.food);
+  } else if (command.type === 'run-steps') {
+    void runActionSteps(command.steps);
+  } else if (command.type === 'edge-docked') {
+    applyEdgeDocked(command.side);
   }
 });
 
@@ -1050,7 +1653,9 @@ function scheduleIdleRoll(): void {
       activePointerId === null &&
       !walking &&
       !charging &&
-      !feeding
+      !feeding &&
+      edgeDocked === null &&
+      sequenceAbort === null
     ) {
       runTransient('roll');
     }
@@ -1095,7 +1700,30 @@ function onPointerDown(e: PointerEvent): void {
   if (e.button !== 0 || activePointerId !== null) return;
   if (!isInsideHit(e.clientX, e.clientY)) return;
   e.preventDefault();
+  if (edgeDocked) {
+    if (sleeping) {
+      api.wake();
+      applySleeping(false);
+    }
+    activePointerId = e.pointerId;
+    dragStarted = false;
+    suppressClick = false;
+    dockedExpansionPending = true;
+    pointerDownAt = { x: e.screenX, y: e.screenY };
+    dragSamples = [{ t: performance.now(), x: e.screenX, y: e.screenY }];
+    try {
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    } catch {
+      // Pointer already released.
+    }
+    // Grabbing the peek expands it right away, so dragging out never shows
+    // the cropped peek body away from the screen edge.
+    api.expandPet();
+    scheduleIdleWalk();
+    return;
+  }
   if (sleeping) api.wake();
+  cancelActionSequence();
   cancelFeed(); // a click during feeding cancels it cleanly, then click/hold/drag applies
   activePointerId = e.pointerId;
   dragStarted = false;
@@ -1103,7 +1731,7 @@ function onPointerDown(e: PointerEvent): void {
   pointerDownAt = { x: e.screenX, y: e.screenY };
   dragSamples = [{ t: performance.now(), x: e.screenX, y: e.screenY }];
   try {
-    petEl.setPointerCapture(e.pointerId);
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
   } catch {
     // Pointer already released; pointerup/pointercancel will clean up.
   }
@@ -1117,6 +1745,7 @@ function onPointerDown(e: PointerEvent): void {
 
 function onPointerMove(e: PointerEvent): void {
   if (e.pointerId !== activePointerId) return;
+  if (dockedExpansionPending) return;
   const now = performance.now();
   if (!dragStarted) {
     const dx = e.screenX - pointerDownAt.x;
@@ -1124,6 +1753,7 @@ function onPointerMove(e: PointerEvent): void {
     if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
     dragStarted = true;
     suppressClick = false;
+    cancelActionSequence();
     clearTransient(); // also cancels charge / feed / burst recoil
     if (dancing) applyDancing(false);
     interruptWalk();
@@ -1153,14 +1783,14 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
     chargeHoldTimer = null;
   }
   try {
-    petEl.releasePointerCapture(e.pointerId);
+    (e.currentTarget as Element).releasePointerCapture(e.pointerId);
   } catch {
     // Capture already lost.
   }
   if (wasDragging) {
     petEl.classList.remove('dragging');
     api.dragEnd();
-    if (!cancelled) {
+    if (!cancelled && !edgeDocked) {
       const speed = sampledSpeed();
       runTransient(speed > FLING_SPEED_PX_PER_S ? 'spin' : 'bounce');
     }
@@ -1177,13 +1807,22 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
     scheduleIdleWalk();
     return;
   }
+  if (edgeDocked) {
+    api.expandPet();
+    scheduleIdleWalk();
+    return;
+  }
   registerClick();
 }
 
-petEl.addEventListener('pointerdown', onPointerDown);
-petEl.addEventListener('pointermove', onPointerMove);
-petEl.addEventListener('pointerup', (e) => finishPointer(e, false));
-petEl.addEventListener('pointercancel', (e) => finishPointer(e, true));
+for (const surface of [petEl, edgePeekEl]) {
+  surface.addEventListener('pointerdown', onPointerDown);
+  surface.addEventListener('pointermove', onPointerMove);
+  surface.addEventListener('pointerup', (e) => finishPointer(e, false));
+  surface.addEventListener('pointercancel', (e) => finishPointer(e, true));
+}
+// The peek surface hands its capture to petEl while expanding, so only the
+// full pet's own lostpointercapture should cancel the gesture.
 petEl.addEventListener('lostpointercapture', (e) => finishPointer(e, true));
 
 // With setIgnoreMouseEvents(true, { forward: true }) Chromium still forwards mousemove;
@@ -1194,6 +1833,13 @@ window.addEventListener('mousemove', (e) => {
 
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  if (edgeDocked) {
+    cancelActionSequence();
+    api.expandPet();
+    window.setTimeout(() => api.showMenu(), 90);
+    return;
+  }
+  cancelActionSequence();
   cancelCharge();
   cancelFeed();
   if (activePointerId !== null) {
@@ -1213,7 +1859,8 @@ window.addEventListener('dragstart', (e) => e.preventDefault());
 new Image().src = ROLL_SRC;
 new Image().src = OVERLAY_SRC.dead;
 
-api.setHitRegion(HIT);
+buildPeekPig();
+applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE) * 100));
 scheduleBlink();
 scheduleIdleWalk();
 scheduleIdleRoll();

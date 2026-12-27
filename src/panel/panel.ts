@@ -1,17 +1,44 @@
-import type { PanelApi, PanelCommand, PanelItem, PanelModel } from '../shared/types';
+import type {
+  ComboAction,
+  ComboEffect,
+  ComboStep,
+  PanelApi,
+  PanelCommand,
+  PanelIcon,
+  PanelItem,
+  PanelModel,
+} from '../shared/types';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
+  CHARGE_BURST_EDGE_MODES,
+  CHARGE_BURST_FOOD_RATIO_MAX,
+  CHARGE_BURST_FOOD_RATIO_MIN,
+  CHARGE_BURST_FOOD_RATIO_STEP,
   CHARGE_BURST_MODES,
+  COMBO_EFFECTS,
+  COMBO_LABEL_MAX,
+  COMBO_LIMIT,
+  COMBO_STEPS_MAX,
   FOOD_IDS,
+  HEART_COUNT_MAX,
+  HEART_COUNT_MIN,
+  HEART_STYLES,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_ACTION_LIMIT,
   MENU_SELECTABLE_ACTIONS,
+  PET_ACTIONS,
+  PET_BASE_SIZE,
   ROUND_ACTION_IDS,
+  comboMacroId,
+  petWindowPixels,
+  type ChargeBurstEdgeMode,
   type ChargeBurstMode,
   type FoodId,
+  type HeartStyle,
   type MenuAction,
+  type PetAction,
   type RoundAction,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
@@ -24,6 +51,34 @@ declare global {
 }
 
 type ActionItem = Extract<PanelItem, { kind: 'action' }>;
+type MacroItem = Extract<PanelItem, { kind: 'macro' }>;
+
+interface ActionTileRefs {
+  tile: HTMLDivElement;
+  toggle: HTMLButtonElement;
+}
+
+interface RoundRowRefs {
+  row: HTMLDivElement;
+  value: HTMLSpanElement;
+  minus: HTMLButtonElement;
+  plus: HTMLButtonElement;
+}
+
+type ActionsPane = 'ring' | 'rounds';
+type InteractPane = 'burst' | 'lock' | 'heart' | 'feed';
+
+const ACTIONS_PANES: readonly ActionsPane[] = ['ring', 'rounds'];
+const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed'];
+
+const ICON_PLAY =
+  '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.4 5.6a1 1 0 0 1 1.53-.85l9.4 5.92a1 1 0 0 1 0 1.7l-9.4 5.92a1 1 0 0 1-1.53-.85V5.6Z"/></svg>';
+const ICON_UP =
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14.5 6-6 6 6"/></svg>';
+const ICON_DOWN =
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>';
+const ICON_REMOVE =
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
 
 const api = window.panel;
 const app = document.getElementById('app') as HTMLElement;
@@ -32,25 +87,59 @@ const radialView = document.getElementById('radialView') as HTMLElement;
 const radialNav = document.getElementById('radialNav') as HTMLElement;
 const settingsView = document.getElementById('settingsView') as HTMLElement;
 const settingsActions = document.getElementById('settingsActions') as HTMLDivElement;
-const roundsList = document.getElementById('roundsList') as HTMLDivElement;
+const settingsMacros = document.getElementById('settingsMacros') as HTMLDivElement;
+const settingsRounds = document.getElementById('settingsRounds') as HTMLDivElement;
 const pageActions = document.getElementById('pageActions') as HTMLElement;
-const pageRounds = document.getElementById('pageRounds') as HTMLElement;
+const pageCombos = document.getElementById('pageCombos') as HTMLElement;
 const pageLiving = document.getElementById('pageLiving') as HTMLElement;
 const pageInteract = document.getElementById('pageInteract') as HTMLElement;
 const tabActions = document.getElementById('tabActions') as HTMLButtonElement;
-const tabRounds = document.getElementById('tabRounds') as HTMLButtonElement;
+const tabCombos = document.getElementById('tabCombos') as HTMLButtonElement;
 const tabLiving = document.getElementById('tabLiving') as HTMLButtonElement;
 const tabInteract = document.getElementById('tabInteract') as HTMLButtonElement;
 const actionToast = document.getElementById('actionToast') as HTMLSpanElement;
 const selectionCount = document.getElementById('selectionCount') as HTMLSpanElement;
+const actionsHint = document.getElementById('actionsHint') as HTMLSpanElement;
+const actionsPaneButtons: Partial<Record<ActionsPane, HTMLButtonElement>> = {};
+document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-actions-pane]').forEach((button) => {
+  const pane = button.dataset.actionsPane;
+  if (pane === 'ring' || pane === 'rounds') actionsPaneButtons[pane] = button;
+});
+const actionsPanes: Record<ActionsPane, HTMLElement> = {
+  ring: document.getElementById('actionsRingPanel') as HTMLElement,
+  rounds: document.getElementById('actionsRoundsPanel') as HTMLElement,
+};
+const interactPaneButtons: Partial<Record<InteractPane, HTMLButtonElement>> = {};
+document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-interact-pane]').forEach((button) => {
+  const pane = button.dataset.interactPane;
+  if (pane === 'burst' || pane === 'lock' || pane === 'heart' || pane === 'feed') {
+    interactPaneButtons[pane] = button;
+  }
+});
+const interactPanes: Record<InteractPane, HTMLElement> = {
+  burst: document.getElementById('interactBurstPanel') as HTMLElement,
+  lock: document.getElementById('interactLockPanel') as HTMLElement,
+  heart: document.getElementById('interactHeartPanel') as HTMLElement,
+  feed: document.getElementById('interactFeedPanel') as HTMLElement,
+};
 const autoStartButton = document.getElementById('autoStart') as HTMLButtonElement;
-const autoStartState = document.getElementById('autoStartState') as HTMLSpanElement;
 const autoWalkButton = document.getElementById('autoWalk') as HTMLButtonElement;
-const autoWalkState = document.getElementById('autoWalkState') as HTMLSpanElement;
 const mirrorButton = document.getElementById('mirror') as HTMLButtonElement;
-const mirrorState = document.getElementById('mirrorState') as HTMLSpanElement;
+const petScaleSlider = document.getElementById('petScale') as HTMLInputElement;
+const petScaleValue = document.getElementById('petScaleValue') as HTMLSpanElement;
+const edgePeekScaleSlider = document.getElementById('edgePeekScale') as HTMLInputElement;
+const edgePeekScaleValue = document.getElementById('edgePeekScaleValue') as HTMLSpanElement;
+const heartCountMinus = document.getElementById('heartCountMinus') as HTMLButtonElement;
+const heartCountPlus = document.getElementById('heartCountPlus') as HTMLButtonElement;
+const heartCountValue = document.getElementById('heartCountValue') as HTMLSpanElement;
+const heartStyleButtons = new Map<HeartStyle, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('.seg-btn[data-heart-style]').forEach((button) => {
+  const style = button.dataset.heartStyle;
+  if (style && (HEART_STYLES as readonly string[]).includes(style)) {
+    heartStyleButtons.set(style as HeartStyle, button);
+  }
+});
 const lockScreenButton = document.getElementById('lockScreen') as HTMLButtonElement;
-const lockScreenState = document.getElementById('lockScreenState') as HTMLSpanElement;
 const lockCountMinus = document.getElementById('lockCountMinus') as HTMLButtonElement;
 const lockCountPlus = document.getElementById('lockCountPlus') as HTMLButtonElement;
 const lockCountValue = document.getElementById('lockCountValue') as HTMLSpanElement;
@@ -66,8 +155,30 @@ document.querySelectorAll<HTMLButtonElement>('.mode-btn[data-burst-mode]').forEa
   const mode = button.dataset.burstMode;
   if (isChargeBurstMode(mode)) burstModeButtons.set(mode, button);
 });
+const burstFoodPicker = document.getElementById('burstFoodPicker') as HTMLDivElement;
+const burstFoodMinus = document.getElementById('burstFoodMinus') as HTMLButtonElement;
+const burstFoodPlus = document.getElementById('burstFoodPlus') as HTMLButtonElement;
+const burstFoodValue = document.getElementById('burstFoodValue') as HTMLSpanElement;
+const burstFoodChips = new Map<FoodId, HTMLButtonElement>();
+const burstEdgeButtons = new Map<ChargeBurstEdgeMode, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('.seg-btn[data-burst-edge]').forEach((button) => {
+  const edgeMode = button.dataset.burstEdge;
+  if (isChargeBurstEdgeMode(edgeMode)) burstEdgeButtons.set(edgeMode, button);
+});
+const comboNewButton = document.getElementById('comboNew') as HTMLButtonElement;
+const comboList = document.getElementById('comboList') as HTMLDivElement;
+const comboEmpty = document.getElementById('comboEmpty') as HTMLDivElement;
+const comboEditor = document.getElementById('comboEditor') as HTMLDivElement;
+const comboName = document.getElementById('comboName') as HTMLInputElement;
+const comboRingToggle = document.getElementById('comboRingToggle') as HTMLButtonElement;
+const comboPreview = document.getElementById('comboPreview') as HTMLButtonElement;
+const comboDelete = document.getElementById('comboDelete') as HTMLButtonElement;
+const comboSteps = document.getElementById('comboSteps') as HTMLDivElement;
+const comboAddSelect = document.getElementById('comboAddSelect') as HTMLSelectElement;
+const comboAddBtn = document.getElementById('comboAddBtn') as HTMLButtonElement;
 const statusChip = document.getElementById('statusChip') as HTMLSpanElement;
 const versionText = document.getElementById('versionText') as HTMLSpanElement;
+const quitAppButton = document.getElementById('quitApp') as HTMLButtonElement;
 const penPig = document.getElementById('penPig') as HTMLElement | null;
 
 const CHARGE_BURST_LABELS: Record<ChargeBurstMode, string> = {
@@ -77,15 +188,36 @@ const CHARGE_BURST_LABELS: Record<ChargeBurstMode, string> = {
   fountain: '向上喷泉',
 };
 
+const CHARGE_BURST_EDGE_LABELS: Record<ChargeBurstEdgeMode, string> = {
+  fall: '直接落出',
+  bounce: '边框弹跳',
+};
+
+const COMBO_EFFECT_LABELS: Record<ComboEffect, string> = {
+  hearts: '红心粒子',
+  burst: '爆出粒子',
+};
+
+const HEART_STYLE_LABELS: Record<HeartStyle, string> = {
+  eyes: '眼冒红心',
+  around: '周身飘心',
+  random: '随机',
+};
+
 const radialButtons = new Map<string, HTMLButtonElement>();
-const actionTiles = new Map<string, { tile: HTMLDivElement; toggle: HTMLButtonElement }>();
-const roundRows = new Map<
-  string,
-  { row: HTMLDivElement; value: HTMLSpanElement; minus: HTMLButtonElement; plus: HTMLButtonElement }
->();
+const actionTiles = new Map<string, ActionTileRefs>();
+const macroTiles = new Map<string, ActionTileRefs>();
+const roundRows = new Map<RoundAction, RoundRowRefs>();
 
 let model: PanelModel | null = null;
+let actionsPane: ActionsPane = 'ring';
+let interactPane: InteractPane = 'burst';
 let busy = false;
+let pendingScale: number | null = null;
+let scaleTimer: number | null = null;
+let pendingPeekScale: number | null = null;
+let peekScaleTimer: number | null = null;
+let selectedComboId: string | null = null;
 
 function isMenuAction(value: unknown): value is MenuAction {
   return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
@@ -97,6 +229,22 @@ function isRoundAction(value: unknown): value is RoundAction {
 
 function isChargeBurstMode(value: unknown): value is ChargeBurstMode {
   return typeof value === 'string' && (CHARGE_BURST_MODES as readonly string[]).includes(value);
+}
+
+function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeMode {
+  return typeof value === 'string' && (CHARGE_BURST_EDGE_MODES as readonly string[]).includes(value);
+}
+
+function isPetAction(value: unknown): value is PetAction {
+  return typeof value === 'string' && (PET_ACTIONS as readonly string[]).includes(value);
+}
+
+function isFoodId(value: unknown): value is FoodId {
+  return typeof value === 'string' && (FOOD_IDS as readonly string[]).includes(value);
+}
+
+function isComboEffect(value: unknown): value is ComboEffect {
+  return typeof value === 'string' && (COMBO_EFFECTS as readonly string[]).includes(value);
 }
 
 function setToast(text: string): void {
@@ -129,6 +277,9 @@ function triggerRadial(item: PanelItem): void {
     case 'action':
       invoke({ type: 'action', action: item.action });
       break;
+    case 'macro':
+      invoke({ type: 'macro', macroId: item.macroId });
+      break;
     case 'sleep':
       invoke({ type: 'sleep' });
       break;
@@ -141,15 +292,19 @@ function triggerRadial(item: PanelItem): void {
   }
 }
 
+function ringSelectionCount(next: PanelModel): number {
+  return next.menuActions.length + next.menuMacros.length;
+}
+
 function toggleMenuAction(item: ActionItem): void {
   if (busy || !model || !isMenuAction(item.action)) return;
   const selected = model.menuActions.includes(item.action);
-  const count = model.menuActions.length;
+  const count = ringSelectionCount(model);
   if (!selected && count >= MENU_ACTION_LIMIT) {
     setToast(`圆环最多放 ${MENU_ACTION_LIMIT} 个动作`);
     return;
   }
-  if (selected && count <= 1) {
+  if (selected && model.menuActions.length <= 1) {
     setToast('圆环里至少留一个动作');
     return;
   }
@@ -157,11 +312,36 @@ function toggleMenuAction(item: ActionItem): void {
   invoke({ type: 'set-menu-action', action: item.action, enabled: !selected });
 }
 
+function toggleMenuMacro(item: MacroItem): void {
+  if (busy || !model) return;
+  const selected = model.menuMacros.includes(item.macroId);
+  const combo = item.macroId.startsWith('combo:')
+    ? model.combos.find((entry) => comboMacroId(entry.id) === item.macroId)
+    : undefined;
+  if (!selected && combo && combo.steps.length === 0) {
+    setToast('组合先添加步骤再放进圆环');
+    return;
+  }
+  if (!selected && ringSelectionCount(model) >= MENU_ACTION_LIMIT) {
+    setToast(`圆环最多放 ${MENU_ACTION_LIMIT} 个动作`);
+    return;
+  }
+  setToast(selected ? `「${item.label}」已移出圆环` : `「${item.label}」已放进圆环`);
+  invoke({ type: 'set-menu-macro', macroId: item.macroId, enabled: !selected });
+}
+
 function previewAction(item: ActionItem): void {
   if (busy) return;
   setToast(`群友做了「${item.label}」`);
   pulsePig();
   invoke({ type: 'action', action: item.action, keepOpen: true });
+}
+
+function previewMacro(item: MacroItem): void {
+  if (busy) return;
+  setToast(`试播「${item.label}」`);
+  pulsePig();
+  invoke({ type: 'macro', macroId: item.macroId, keepOpen: true });
 }
 
 function changeRound(item: ActionItem, delta: number): void {
@@ -173,10 +353,104 @@ function changeRound(item: ActionItem, delta: number): void {
   invoke({ type: 'set-action-round', action: item.action, rounds: next });
 }
 
+function flushPetScale(): void {
+  scaleTimer = null;
+  if (pendingScale === null) return;
+  if (busy) {
+    scaleTimer = window.setTimeout(flushPetScale, 40);
+    return;
+  }
+  const next = pendingScale;
+  pendingScale = null;
+  if (model && model.petScale === next) return;
+  invoke({ type: 'set-pet-scale', scale: next });
+}
+
+function schedulePetScale(scale: number): void {
+  pendingScale = scale;
+  petScaleValue.textContent = `${scale}%`;
+  if (scaleTimer === null) scaleTimer = window.setTimeout(flushPetScale, 50);
+}
+
+function flushPeekScale(): void {
+  peekScaleTimer = null;
+  if (pendingPeekScale === null) return;
+  if (busy) {
+    peekScaleTimer = window.setTimeout(flushPeekScale, 40);
+    return;
+  }
+  const next = pendingPeekScale;
+  pendingPeekScale = null;
+  if (model && model.edgePeekScale === next) return;
+  invoke({ type: 'set-edge-peek-scale', scale: next });
+}
+
+function schedulePeekScale(scale: number): void {
+  pendingPeekScale = scale;
+  edgePeekScaleValue.textContent = `${scale}%`;
+  if (peekScaleTimer === null) peekScaleTimer = window.setTimeout(flushPeekScale, 50);
+}
+
+function changeHeartStyle(style: HeartStyle): void {
+  if (busy || !model || model.heartStyle === style) return;
+  setToast(`红心样式：${HEART_STYLE_LABELS[style]}`);
+  invoke({ type: 'set-heart-style', style });
+}
+
+function changeHeartCount(delta: number): void {
+  if (busy || !model) return;
+  const next = Math.min(HEART_COUNT_MAX, Math.max(HEART_COUNT_MIN, model.heartCount + delta));
+  if (next === model.heartCount) return;
+  setToast(`周身飘心：每轮 ${next} 颗`);
+  invoke({ type: 'set-heart-count', count: next });
+}
+
 function chooseChargeBurst(mode: ChargeBurstMode): void {
   if (busy || !model) return;
   setToast(`蓄力爆发：${CHARGE_BURST_LABELS[mode]}`);
   invoke({ type: 'set-charge-burst-mode', mode });
+}
+
+function toggleChargeBurstFood(food: FoodId): void {
+  if (busy || !model) return;
+  const enabled = !model.chargeBurstFoods.includes(food);
+  const label = FOOD_META[food].label;
+  setToast(`${label}：${enabled ? '混入爆猪' : '不再混入'}`);
+  invoke({ type: 'set-charge-burst-food', food, enabled });
+}
+
+function changeChargeBurstFoodRatio(delta: number): void {
+  if (busy || !model) return;
+  const next = Math.min(
+    CHARGE_BURST_FOOD_RATIO_MAX,
+    Math.max(CHARGE_BURST_FOOD_RATIO_MIN, model.chargeBurstFoodRatio + delta),
+  );
+  if (next === model.chargeBurstFoodRatio) return;
+  setToast(`爆出食物比例：${next}%`);
+  invoke({ type: 'set-charge-burst-food-ratio', ratio: next });
+}
+
+function chooseChargeBurstEdgeMode(edgeMode: ChargeBurstEdgeMode): void {
+  if (busy || !model || model.chargeBurstEdgeMode === edgeMode) return;
+  setToast(`边框表现：${CHARGE_BURST_EDGE_LABELS[edgeMode]}`);
+  invoke({ type: 'set-charge-burst-edge-mode', edgeMode });
+}
+
+function initBurstFoodPicker(): void {
+  for (const food of FOOD_IDS) {
+    const meta = FOOD_META[food];
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'burst-food-chip';
+    chip.dataset.food = food;
+    chip.setAttribute('aria-pressed', 'true');
+    chip.setAttribute('aria-label', `${meta.label}：混入爆猪`);
+    chip.title = `${meta.label}：混入爆猪`;
+    chip.innerHTML = renderFoodSvg(food, 'chip');
+    chip.addEventListener('click', () => toggleChargeBurstFood(food));
+    burstFoodPicker.appendChild(chip);
+    burstFoodChips.set(food, chip);
+  }
 }
 
 function toggleLockScreen(): void {
@@ -188,13 +462,16 @@ function toggleLockScreen(): void {
 
 function changeLockScreenCount(delta: number): void {
   if (busy || !model) return;
-  const next = Math.min(LOCK_SCREEN_COUNT_MAX, Math.max(LOCK_SCREEN_COUNT_MIN, model.lockScreenCount + delta));
+  const next = Math.min(
+    LOCK_SCREEN_COUNT_MAX,
+    Math.max(LOCK_SCREEN_COUNT_MIN, model.lockScreenCount + delta),
+  );
   if (next === model.lockScreenCount) return;
   setToast(`锁屏猪猪：${next} 只`);
   invoke({ type: 'set-lock-screen-count', count: next });
 }
 
-function selectFood(food: FoodId): void {
+function renderSelectedFood(food: FoodId): void {
   selectedFood = food;
   const meta = FOOD_META[food];
   feedArt.innerHTML = renderFoodSvg(food, 'panel');
@@ -204,6 +481,13 @@ function selectFood(food: FoodId): void {
   for (const [id, chip] of foodChips) {
     chip.setAttribute('aria-checked', String(id === food));
   }
+}
+
+function selectFood(food: FoodId, persist = true): void {
+  renderSelectedFood(food);
+  if (!persist) return;
+  setToast(`喂食食物：${FOOD_META[food].label}`);
+  invoke({ type: 'set-feed-food', food });
 }
 
 function initFoodPicker(): void {
@@ -222,7 +506,7 @@ function initFoodPicker(): void {
     foodPicker.appendChild(chip);
     foodChips.set(food, chip);
   }
-  selectFood(selectedFood);
+  renderSelectedFood(selectedFood);
 }
 
 function feedSelectedFood(): void {
@@ -231,20 +515,67 @@ function feedSelectedFood(): void {
   invoke({ type: 'feed', food: selectedFood });
 }
 
-function buildRoundRow(item: ActionItem): HTMLDivElement {
+/* ---------- Action / macro tiles + rounds rows ---------- */
+
+function buildActionTile(item: ActionItem): HTMLDivElement {
+  const tile = document.createElement('div');
+  tile.className = `action-tile tone-${item.tone}`;
+  tile.dataset.id = item.id;
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'tile-toggle';
+  toggle.title = item.hint;
+  toggle.innerHTML = `<span class="item-icon" aria-hidden="true">${iconSvg(item.icon)}</span><span class="tile-label"></span><span class="tile-check" aria-hidden="true"></span>`;
+  (toggle.querySelector('.tile-label') as HTMLSpanElement).textContent = item.label;
+  toggle.addEventListener('click', () => toggleMenuAction(item));
+
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'tile-play';
+  play.title = `试播「${item.label}」`;
+  play.setAttribute('aria-label', `试播：${item.label}`);
+  play.innerHTML = ICON_PLAY;
+  play.addEventListener('click', () => previewAction(item));
+
+  tile.append(toggle, play);
+  actionTiles.set(item.id, { tile, toggle });
+  return tile;
+}
+
+function buildMacroTile(item: MacroItem): HTMLDivElement {
+  const tile = document.createElement('div');
+  tile.className = `action-tile tone-${item.tone}`;
+  tile.dataset.id = item.id;
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'tile-toggle';
+  toggle.title = item.hint;
+  toggle.innerHTML = `<span class="item-icon" aria-hidden="true">${iconSvg(item.icon)}</span><span class="tile-label"></span><span class="tile-check" aria-hidden="true"></span>`;
+  (toggle.querySelector('.tile-label') as HTMLSpanElement).textContent = item.label;
+  toggle.addEventListener('click', () => toggleMenuMacro(item));
+
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'tile-play';
+  play.title = `试播「${item.label}」`;
+  play.setAttribute('aria-label', `试播：${item.label}`);
+  play.innerHTML = ICON_PLAY;
+  play.addEventListener('click', () => previewMacro(item));
+
+  tile.append(toggle, play);
+  macroTiles.set(item.id, { tile, toggle });
+  return tile;
+}
+
+function buildRoundRow(item: ActionItem, action: RoundAction): HTMLDivElement {
   const row = document.createElement('div');
   row.className = `round-row tone-${item.tone}`;
   row.dataset.id = item.id;
   row.title = `${item.label}：${item.hint}`;
-
-  const icon = document.createElement('span');
-  icon.className = 'item-icon';
-  icon.setAttribute('aria-hidden', 'true');
-  icon.innerHTML = iconSvg(item.icon);
-
-  const label = document.createElement('span');
-  label.className = 'round-label';
-  label.textContent = item.label;
+  row.innerHTML = `<span class="item-icon" aria-hidden="true">${iconSvg(item.icon)}</span><span class="round-label"></span>`;
+  (row.querySelector('.round-label') as HTMLSpanElement).textContent = item.label;
 
   const stepper = document.createElement('div');
   stepper.className = 'stepper';
@@ -270,8 +601,8 @@ function buildRoundRow(item: ActionItem): HTMLDivElement {
   plus.addEventListener('click', () => changeRound(item, 1));
 
   stepper.append(minus, value, plus);
-  row.append(icon, label, stepper);
-  roundRows.set(item.id, { row, value, minus, plus });
+  row.append(stepper);
+  roundRows.set(action, { row, value, minus, plus });
   return row;
 }
 
@@ -293,44 +624,14 @@ function buildRadialButton(item: PanelItem): HTMLButtonElement {
   return button;
 }
 
-function buildActionTile(item: ActionItem): HTMLDivElement {
-  const tile = document.createElement('div');
-  tile.dataset.id = item.id;
-  tile.className = `action-tile tone-${item.tone}`;
-  tile.classList.toggle('is-picked', !!item.selected);
-
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'tile-toggle';
-  toggle.title = item.hint;
-  toggle.setAttribute('aria-pressed', String(!!item.selected));
-  toggle.setAttribute(
-    'aria-label',
-    `${item.selected ? '已在圆环：' : '加入圆环：'}${item.label}。${item.hint}`,
-  );
-  toggle.innerHTML = `<span class="item-icon" aria-hidden="true">${iconSvg(item.icon)}</span><span class="item-label"></span><span class="tile-check" aria-hidden="true"></span>`;
-  const label = toggle.querySelector('.item-label') as HTMLSpanElement;
-  label.textContent = item.label;
-  toggle.addEventListener('click', () => toggleMenuAction(item));
-
-  const play = document.createElement('button');
-  play.type = 'button';
-  play.className = 'tile-play';
-  play.textContent = '试';
-  play.title = `试一下「${item.label}」`;
-  play.setAttribute('aria-label', `试一下：${item.label}`);
-  play.addEventListener('click', () => previewAction(item));
-
-  tile.append(toggle, play);
-  actionTiles.set(item.id, { tile, toggle });
-  return tile;
-}
-
 function menuItems(next: PanelModel): PanelItem[] {
   return next.items.filter((item) => {
-    if (item.kind === 'sleep' || item.kind === 'settings') return true;
-    if (item.kind !== 'action' || !isMenuAction(item.action)) return false;
-    return next.menuActions.includes(item.action);
+    if (item.kind === 'sleep' || item.kind === 'settings' || item.kind === 'quit') return true;
+    if (item.kind === 'action' && isMenuAction(item.action)) {
+      return next.menuActions.includes(item.action);
+    }
+    if (item.kind === 'macro') return next.menuMacros.includes(item.macroId);
+    return false;
   });
 }
 
@@ -339,9 +640,7 @@ function renderRadial(next: PanelModel): void {
   radialButtons.clear();
   const items = menuItems(next);
   const count = items.length;
-  // Keep the inner hole wider than the idle pig silhouette (~110 CSS px max radius),
-  // even when the 48px buttons scale on hover: button centre - 24 * 1.08 > 110.
-  const radius = count <= 7 ? 136 : count <= 10 ? 138 : 140;
+  const radius = count <= 7 ? 138 : count <= 10 ? 141 : count <= 12 ? 144 : 148;
   radialView.style.setProperty('--radius', `${radius}px`);
   items.forEach((item, index) => {
     const angle = -Math.PI / 2 + (index * Math.PI * 2) / Math.max(1, count);
@@ -354,15 +653,33 @@ function renderRadial(next: PanelModel): void {
   });
 }
 
-function setSettingsTab(tab: 'actions' | 'rounds' | 'living' | 'interact'): void {
+function setActionsPane(pane: ActionsPane): void {
+  actionsPane = pane;
+  actionsHint.textContent =
+    pane === 'ring' ? '点动作放进圆环，按右侧按钮试播' : '每个动作可以播放 1–6 轮';
+  for (const key of ACTIONS_PANES) {
+    actionsPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
+    actionsPanes[key].hidden = key !== pane;
+  }
+}
+
+function setInteractPane(pane: InteractPane): void {
+  interactPane = pane;
+  for (const key of INTERACT_PANES) {
+    interactPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
+    interactPanes[key].hidden = key !== pane;
+  }
+}
+
+function setSettingsTab(tab: 'actions' | 'combos' | 'living' | 'interact'): void {
   app.dataset.tab = tab;
   pageActions.hidden = tab !== 'actions';
-  pageRounds.hidden = tab !== 'rounds';
+  pageCombos.hidden = tab !== 'combos';
   pageLiving.hidden = tab !== 'living';
   pageInteract.hidden = tab !== 'interact';
   const tabs: [HTMLButtonElement, boolean][] = [
     [tabActions, tab === 'actions'],
-    [tabRounds, tab === 'rounds'],
+    [tabCombos, tab === 'combos'],
     [tabLiving, tab === 'living'],
     [tabInteract, tab === 'interact'],
   ];
@@ -376,13 +693,320 @@ function setSettingsTab(tab: 'actions' | 'rounds' | 'living' | 'interact'): void
 
 function renderSettings(next: PanelModel): void {
   settingsActions.replaceChildren();
+  settingsMacros.replaceChildren();
+  settingsRounds.replaceChildren();
   actionTiles.clear();
-  roundsList.replaceChildren();
+  macroTiles.clear();
   roundRows.clear();
   const actions = next.items.filter((item): item is ActionItem => item.kind === 'action');
   actions.forEach((item) => settingsActions.appendChild(buildActionTile(item)));
-  actions.filter((item) => isRoundAction(item.action)).forEach((item) => roundsList.appendChild(buildRoundRow(item)));
+  const macros = next.items.filter(
+    (item): item is MacroItem =>
+      item.kind === 'macro' && !item.macroId.startsWith('combo:'),
+  );
+  macros.forEach((item) => settingsMacros.appendChild(buildMacroTile(item)));
+  for (const action of ROUND_ACTION_IDS) {
+    const item = actions.find((candidate) => candidate.action === action);
+    if (item) settingsRounds.appendChild(buildRoundRow(item, action));
+  }
+  if (!selectedComboId || !next.combos.some((combo) => combo.id === selectedComboId)) {
+    selectedComboId = next.combos[0]?.id ?? null;
+  }
+  setActionsPane(actionsPane);
+  setInteractPane(interactPane);
   setSettingsTab('actions');
+}
+
+/* ---------- Combo builder ---------- */
+
+function cloneCombos(combos: readonly ComboAction[]): ComboAction[] {
+  return combos.map((combo) => ({
+    ...combo,
+    steps: combo.steps.map((step) => ({ ...step })),
+  }));
+}
+
+function makeComboId(): string {
+  return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+function makeStepId(): string {
+  return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+function actionLabel(action: PetAction): string {
+  return model?.items.find((item) => item.kind === 'action' && item.action === action)?.label ?? action;
+}
+
+function stepLabel(step: ComboStep): string {
+  if (step.type === 'action') return actionLabel(step.action);
+  if (step.type === 'charge') return '蓄力爆猪';
+  if (step.type === 'feed') return `喂食 · ${FOOD_META[step.food].label}`;
+  return '猪猪锁屏';
+}
+
+function stepIcon(step: ComboStep): PanelIcon {
+  if (step.type === 'action') {
+    const item = model?.items.find(
+      (entry) => entry.kind === 'action' && entry.action === step.action,
+    );
+    return item?.icon ?? 'music';
+  }
+  if (step.type === 'charge') return 'charge';
+  if (step.type === 'feed') return 'food';
+  return 'screen';
+}
+
+function selectedCombo(next: PanelModel): ComboAction | null {
+  if (!selectedComboId) return null;
+  return next.combos.find((combo) => combo.id === selectedComboId) ?? null;
+}
+
+function commitCombos(next: ComboAction[]): void {
+  invoke({ type: 'set-combos', combos: next });
+}
+
+function updateCombo(
+  comboId: string,
+  updater: (combo: ComboAction) => void,
+): void {
+  if (!model) return;
+  const combos = cloneCombos(model.combos);
+  const combo = combos.find((entry) => entry.id === comboId);
+  if (!combo) return;
+  updater(combo);
+  commitCombos(combos);
+}
+
+function createCombo(): void {
+  if (busy || !model) return;
+  if (model.combos.length >= COMBO_LIMIT) {
+    setToast(`最多保存 ${COMBO_LIMIT} 个组合`);
+    return;
+  }
+  const combo: ComboAction = {
+    id: makeComboId(),
+    label: `组合 ${model.combos.length + 1}`,
+    steps: [
+      {
+        id: makeStepId(),
+        type: 'feed',
+        food: model.feedFood,
+      },
+    ],
+  };
+  selectedComboId = combo.id;
+  setToast(`新建组合：${combo.label}`);
+  commitCombos([...cloneCombos(model.combos), combo]);
+}
+
+function deleteSelectedCombo(): void {
+  if (busy || !model || !selectedComboId) return;
+  const remaining = cloneCombos(model.combos).filter((combo) => combo.id !== selectedComboId);
+  selectedComboId = remaining[0]?.id ?? null;
+  setToast('组合已删除');
+  commitCombos(remaining);
+}
+
+function addComboStep(comboId: string, value: string): void {
+  if (!model) return;
+  let step: ComboStep;
+  const id = makeStepId();
+  if (value.startsWith('action:')) {
+    const action = value.slice('action:'.length);
+    if (!isPetAction(action)) return;
+    step = { id, type: 'action', action };
+  } else if (value === 'charge') {
+    step = { id, type: 'charge' };
+  } else if (value === 'lockScreen') {
+    step = { id, type: 'lockScreen' };
+  } else if (value.startsWith('feed:')) {
+    const food = value.slice('feed:'.length);
+    if (!isFoodId(food)) return;
+    step = { id, type: 'feed', food };
+  } else {
+    return;
+  }
+  updateCombo(comboId, (combo) => {
+    if (combo.steps.length < COMBO_STEPS_MAX) combo.steps.push(step);
+  });
+}
+
+function populateComboAddSelect(): void {
+  const previous = comboAddSelect.value;
+  comboAddSelect.replaceChildren();
+  const actionGroup = document.createElement('optgroup');
+  actionGroup.label = '小猪动作';
+  for (const item of model?.items ?? []) {
+    if (item.kind !== 'action') continue;
+    const option = document.createElement('option');
+    option.value = `action:${item.action}`;
+    option.textContent = item.label;
+    actionGroup.appendChild(option);
+  }
+  comboAddSelect.appendChild(actionGroup);
+
+  const macroGroup = document.createElement('optgroup');
+  macroGroup.label = '互动玩法';
+  const chargeOption = document.createElement('option');
+  chargeOption.value = 'charge';
+  chargeOption.textContent = '蓄力爆猪（自动蓄力）';
+  macroGroup.appendChild(chargeOption);
+  for (const food of FOOD_IDS) {
+    const option = document.createElement('option');
+    option.value = `feed:${food}`;
+    option.textContent = `喂食 · ${FOOD_META[food].label}`;
+    macroGroup.appendChild(option);
+  }
+  const lockOption = document.createElement('option');
+  lockOption.value = 'lockScreen';
+  lockOption.textContent = '猪猪锁屏（开关）';
+  macroGroup.appendChild(lockOption);
+  comboAddSelect.appendChild(macroGroup);
+  if (previous && [...comboAddSelect.options].some((option) => option.value === previous)) {
+    comboAddSelect.value = previous;
+  }
+}
+
+function renderComboList(next: PanelModel): void {
+  comboList.replaceChildren();
+  comboList.hidden = next.combos.length === 0;
+  for (const combo of next.combos) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'combo-chip';
+    chip.setAttribute('role', 'tab');
+    chip.setAttribute('aria-selected', String(combo.id === selectedComboId));
+    chip.textContent = combo.label;
+    chip.title = `${combo.label} · ${combo.steps.length} 步`;
+    chip.addEventListener('click', () => {
+      selectedComboId = combo.id;
+      if (model) renderCombos(model);
+    });
+    comboList.appendChild(chip);
+  }
+}
+
+function renderCombos(next: PanelModel): void {
+  if (!selectedComboId || !next.combos.some((combo) => combo.id === selectedComboId)) {
+    selectedComboId = next.combos[0]?.id ?? null;
+  }
+  renderComboList(next);
+  const combo = selectedCombo(next);
+  comboEmpty.hidden = next.combos.length > 0;
+  comboEditor.hidden = !combo;
+  if (!combo) return;
+
+  if (document.activeElement !== comboName && comboName.value !== combo.label) {
+    comboName.value = combo.label;
+  }
+  const macroId = comboMacroId(combo.id);
+  const inRing = next.menuMacros.includes(macroId);
+  comboRingToggle.setAttribute('aria-pressed', String(inRing));
+  comboRingToggle.textContent = inRing ? '已在圆环' : '放进圆环';
+  comboRingToggle.disabled = combo.steps.length === 0;
+  comboRingToggle.title = combo.steps.length === 0 ? '先添加步骤' : '';
+  comboPreview.disabled = combo.steps.length === 0;
+
+  populateComboAddSelect();
+  comboAddBtn.disabled = combo.steps.length >= COMBO_STEPS_MAX;
+  comboSteps.replaceChildren();
+  if (combo.steps.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'combo-steps-empty';
+    empty.textContent = '从下方选择动作并点「添加步骤」';
+    comboSteps.appendChild(empty);
+    return;
+  }
+  combo.steps.forEach((step, index) => {
+    const row = document.createElement('div');
+    row.className = 'combo-step';
+    row.dataset.index = String(index);
+
+    const indexEl = document.createElement('span');
+    indexEl.className = 'combo-step-index';
+    indexEl.textContent = String(index + 1);
+
+    const iconEl = document.createElement('span');
+    iconEl.className = 'item-icon combo-step-icon';
+    iconEl.setAttribute('aria-hidden', 'true');
+    iconEl.innerHTML = iconSvg(stepIcon(step));
+
+    const copy = document.createElement('div');
+    copy.className = 'combo-step-copy';
+    const label = document.createElement('strong');
+    label.textContent = stepLabel(step);
+    copy.append(label);
+
+    const effectSelect = document.createElement('select');
+    effectSelect.className = 'combo-effect-select';
+    effectSelect.setAttribute('aria-label', `第 ${index + 1} 步附带粒子`);
+    const noneOption = document.createElement('option');
+    noneOption.value = '';
+    noneOption.textContent = '无粒子';
+    effectSelect.appendChild(noneOption);
+    for (const effect of COMBO_EFFECTS) {
+      const option = document.createElement('option');
+      option.value = effect;
+      option.textContent = COMBO_EFFECT_LABELS[effect];
+      effectSelect.appendChild(option);
+    }
+    effectSelect.value = step.effect ?? '';
+    effectSelect.addEventListener('change', () => {
+      const value = effectSelect.value;
+      updateCombo(combo.id, (draft) => {
+        const target = draft.steps[index];
+        if (!target) return;
+        if (isComboEffect(value)) target.effect = value;
+        else delete target.effect;
+      });
+    });
+
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.className = 'combo-step-btn';
+    up.title = '上移';
+    up.innerHTML = ICON_UP;
+    up.setAttribute('aria-label', `上移第 ${index + 1} 步`);
+    up.disabled = index === 0;
+    up.addEventListener('click', () => {
+      updateCombo(combo.id, (draft) => {
+        if (index <= 0) return;
+        const [moved] = draft.steps.splice(index, 1);
+        draft.steps.splice(index - 1, 0, moved);
+      });
+    });
+
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.className = 'combo-step-btn';
+    down.title = '下移';
+    down.innerHTML = ICON_DOWN;
+    down.setAttribute('aria-label', `下移第 ${index + 1} 步`);
+    down.disabled = index === combo.steps.length - 1;
+    down.addEventListener('click', () => {
+      updateCombo(combo.id, (draft) => {
+        if (index >= draft.steps.length - 1) return;
+        const [moved] = draft.steps.splice(index, 1);
+        draft.steps.splice(index + 1, 0, moved);
+      });
+    });
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'combo-step-btn combo-step-remove';
+    remove.title = '删除';
+    remove.innerHTML = ICON_REMOVE;
+    remove.setAttribute('aria-label', `删除第 ${index + 1} 步`);
+    remove.addEventListener('click', () => {
+      updateCombo(combo.id, (draft) => {
+        draft.steps.splice(index, 1);
+      });
+    });
+
+    row.append(indexEl, iconEl, copy, effectSelect, up, down, remove);
+    comboSteps.appendChild(row);
+  });
 }
 
 function syncRadialButton(button: HTMLButtonElement, item: PanelItem): void {
@@ -404,46 +1028,89 @@ function syncState(next: PanelModel): void {
   statusChip.textContent = sleeping ? '打盹中' : dancing ? '蹦迪中' : '发呆中';
 
   autoStartButton.setAttribute('aria-checked', String(next.autoStart));
-  autoStartState.textContent = next.autoStart ? '已开启' : '已关闭';
   autoWalkButton.setAttribute('aria-checked', String(next.autoWalk));
-  autoWalkState.textContent = next.autoWalk ? '已开启' : '已关闭';
   mirrorButton.setAttribute('aria-checked', String(next.mirror));
-  mirrorState.textContent = next.mirror ? '已开启' : '已关闭';
+  if (pendingScale === null && scaleTimer === null) {
+    petScaleSlider.value = String(next.petScale);
+    petScaleValue.textContent = `${next.petScale}%`;
+  }
+  if (pendingPeekScale === null && peekScaleTimer === null) {
+    edgePeekScaleSlider.value = String(next.edgePeekScale);
+    edgePeekScaleValue.textContent = `${next.edgePeekScale}%`;
+  }
+  for (const [style, button] of heartStyleButtons) {
+    button.setAttribute('aria-pressed', String(next.heartStyle === style));
+  }
+  heartCountValue.textContent = `${next.heartCount} 颗`;
+  heartCountMinus.disabled = next.heartCount <= HEART_COUNT_MIN;
+  heartCountPlus.disabled = next.heartCount >= HEART_COUNT_MAX;
   lockScreenButton.setAttribute('aria-checked', String(next.lockScreen));
-  lockScreenState.textContent = next.lockScreen ? '已开启' : '已关闭';
   lockCountValue.textContent = `${next.lockScreenCount} 只`;
   lockCountMinus.disabled = next.lockScreenCount <= LOCK_SCREEN_COUNT_MIN;
   lockCountPlus.disabled = next.lockScreenCount >= LOCK_SCREEN_COUNT_MAX;
+  if (selectedFood !== next.feedFood) renderSelectedFood(next.feedFood);
   for (const [mode, button] of burstModeButtons) {
     button.setAttribute('aria-pressed', String(next.chargeBurstMode === mode));
   }
+  for (const [food, chip] of burstFoodChips) {
+    const selected = next.chargeBurstFoods.includes(food);
+    chip.setAttribute('aria-pressed', String(selected));
+    chip.setAttribute('aria-label', `${FOOD_META[food].label}：${selected ? '混入爆猪' : '未混入'}`);
+    chip.title = `${FOOD_META[food].label}：${selected ? '混入爆猪' : '未混入'}`;
+  }
+  burstFoodValue.textContent = `${next.chargeBurstFoodRatio}%`;
+  burstFoodMinus.disabled = next.chargeBurstFoodRatio <= CHARGE_BURST_FOOD_RATIO_MIN;
+  burstFoodPlus.disabled = next.chargeBurstFoodRatio >= CHARGE_BURST_FOOD_RATIO_MAX;
+  for (const [mode, button] of burstEdgeButtons) {
+    button.setAttribute('aria-pressed', String(next.chargeBurstEdgeMode === mode));
+  }
   penPig?.classList.toggle('is-mirrored', next.mirror);
   versionText.textContent = `群友 v${next.version}`;
-  selectionCount.textContent = `${next.menuActions.length} / ${MENU_ACTION_LIMIT}`;
+  selectionCount.textContent = `${ringSelectionCount(next)} / ${MENU_ACTION_LIMIT}`;
 
-  for (const [id, { row, value, minus, plus }] of roundRows) {
+  for (const [id, refs] of actionTiles) {
     const item = next.items.find((candidate) => candidate.id === id);
-    if (!item || item.kind !== 'action' || !isRoundAction(item.action)) continue;
-    const rounds = next.actionRounds[item.action] ?? 1;
-    value.textContent = `${rounds} 轮`;
-    minus.disabled = rounds <= ACTION_ROUND_MIN;
-    plus.disabled = rounds >= ACTION_ROUND_MAX;
-    row.setAttribute('aria-label', `${item.label}：${rounds} 轮`);
+    if (!item || item.kind !== 'action') continue;
+    const selected = isMenuAction(item.action) && next.menuActions.includes(item.action);
+    refs.tile.classList.toggle('is-picked', selected);
+    refs.toggle.setAttribute('aria-pressed', String(selected));
+    refs.toggle.setAttribute(
+      'aria-label',
+      `${selected ? '移出圆环' : '放进圆环'}：${item.label}。${item.hint}`,
+    );
+  }
+  for (const [id, refs] of macroTiles) {
+    const item = next.items.find((candidate) => candidate.id === id);
+    if (!item || item.kind !== 'macro') continue;
+    const selected = next.menuMacros.includes(item.macroId);
+    const hint =
+      item.macroId === 'feed'
+        ? `喂给小猪当前食物 · ${FOOD_META[next.feedFood].label}`
+        : item.hint;
+    refs.tile.classList.toggle('is-picked', selected);
+    refs.toggle.setAttribute('aria-pressed', String(selected));
+    refs.toggle.title = hint;
+    refs.toggle.setAttribute(
+      'aria-label',
+      `${selected ? '移出圆环' : '放进圆环'}：${item.label}。${hint}`,
+    );
+  }
+  for (const [action, refs] of roundRows) {
+    const item = next.items.find(
+      (candidate) => candidate.kind === 'action' && candidate.action === action,
+    );
+    if (!item) continue;
+    const rounds = next.actionRounds[action] ?? 1;
+    refs.value.textContent = `${rounds} 轮`;
+    refs.minus.disabled = rounds <= ACTION_ROUND_MIN;
+    refs.plus.disabled = rounds >= ACTION_ROUND_MAX;
+    refs.row.setAttribute('aria-label', `${item.label}：${rounds} 轮`);
   }
   for (const [id, button] of radialButtons) {
     const item = next.items.find((candidate) => candidate.id === id);
     if (item) syncRadialButton(button, item);
   }
-  for (const [id, { tile, toggle }] of actionTiles) {
-    const item = next.items.find((candidate) => candidate.id === id);
-    if (!item || item.kind !== 'action') continue;
-    tile.classList.toggle('is-picked', !!item.selected);
-    toggle.setAttribute('aria-pressed', String(!!item.selected));
-    toggle.setAttribute(
-      'aria-label',
-      `${item.selected ? '已在圆环：' : '加入圆环：'}${item.label}。${item.hint}`,
-    );
-  }
+  renderCombos(next);
 }
 
 function applyModel(next: PanelModel): void {
@@ -479,19 +1146,94 @@ mirrorButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-mirror', enabled: !model.mirror });
 });
+petScaleSlider.addEventListener('input', () => {
+  schedulePetScale(Number(petScaleSlider.value));
+});
+edgePeekScaleSlider.addEventListener('input', () => {
+  schedulePeekScale(Number(edgePeekScaleSlider.value));
+});
+for (const [style, button] of heartStyleButtons) {
+  button.addEventListener('click', () => changeHeartStyle(style));
+}
+heartCountMinus.addEventListener('click', () => changeHeartCount(-1));
+heartCountPlus.addEventListener('click', () => changeHeartCount(1));
+window.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  if (app.dataset.view !== 'menu') return;
+  const scale = petWindowPixels(model?.petScale ?? 100) / PET_BASE_SIZE;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2 - 2 * scale;
+  const dx = (event.clientX - cx) / (94 * scale);
+  const dy = (event.clientY - cy) / (80 * scale);
+  if (dx * dx + dy * dy <= 1) invoke({ type: 'close' });
+});
 document.getElementById('settingsClose')?.addEventListener('click', () => invoke({ type: 'close' }));
+quitAppButton.addEventListener('click', () => invoke({ type: 'quit' }));
 for (const [mode, button] of burstModeButtons) {
   button.addEventListener('click', () => chooseChargeBurst(mode));
 }
- lockScreenButton.addEventListener('click', toggleLockScreen);
- lockCountMinus.addEventListener('click', () => changeLockScreenCount(-1));
- lockCountPlus.addEventListener('click', () => changeLockScreenCount(1));
+for (const [mode, button] of burstEdgeButtons) {
+  button.addEventListener('click', () => chooseChargeBurstEdgeMode(mode));
+}
+burstFoodMinus.addEventListener('click', () => changeChargeBurstFoodRatio(-CHARGE_BURST_FOOD_RATIO_STEP));
+burstFoodPlus.addEventListener('click', () => changeChargeBurstFoodRatio(CHARGE_BURST_FOOD_RATIO_STEP));
+lockScreenButton.addEventListener('click', toggleLockScreen);
+lockCountMinus.addEventListener('click', () => changeLockScreenCount(-1));
+lockCountPlus.addEventListener('click', () => changeLockScreenCount(1));
 initFoodPicker();
+initBurstFoodPicker();
 feedSweetPotatoButton.addEventListener('click', feedSelectedFood);
 tabActions.addEventListener('click', () => setSettingsTab('actions'));
-tabRounds.addEventListener('click', () => setSettingsTab('rounds'));
+tabCombos.addEventListener('click', () => setSettingsTab('combos'));
 tabLiving.addEventListener('click', () => setSettingsTab('living'));
 tabInteract.addEventListener('click', () => setSettingsTab('interact'));
+for (const pane of ACTIONS_PANES) {
+  actionsPaneButtons[pane]?.addEventListener('click', () => setActionsPane(pane));
+}
+for (const pane of INTERACT_PANES) {
+  interactPaneButtons[pane]?.addEventListener('click', () => setInteractPane(pane));
+}
+
+comboNewButton.addEventListener('click', createCombo);
+comboName.addEventListener('change', () => {
+  if (busy || !model || !selectedComboId) return;
+  const label = comboName.value.trim().slice(0, COMBO_LABEL_MAX) || '我的组合';
+  comboName.value = label;
+  updateCombo(selectedComboId, (combo) => {
+    combo.label = label;
+  });
+});
+comboName.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') comboName.blur();
+});
+comboRingToggle.addEventListener('click', () => {
+  if (!model || !selectedComboId) return;
+  const combo = selectedCombo(model);
+  if (!combo) return;
+  const macroId = comboMacroId(combo.id);
+  toggleMenuMacro({
+    kind: 'macro',
+    id: `macro-${macroId}`,
+    macroId,
+    label: combo.label,
+    hint: '组合动作',
+    icon: 'combo',
+    tone: 'sage',
+  });
+});
+comboPreview.addEventListener('click', () => {
+  if (busy || !model || !selectedComboId) return;
+  const combo = selectedCombo(model);
+  if (!combo || combo.steps.length === 0) return;
+  setToast(`试播「${combo.label}」`);
+  pulsePig();
+  invoke({ type: 'macro', macroId: comboMacroId(combo.id), keepOpen: true });
+});
+comboDelete.addEventListener('click', deleteSelectedCombo);
+comboAddBtn.addEventListener('click', () => {
+  if (!selectedComboId) return;
+  addComboStep(selectedComboId, comboAddSelect.value);
+});
 
 api.onModel(applyModel);
 void api.getModel().then((initial) => {

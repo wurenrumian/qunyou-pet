@@ -3,19 +3,35 @@ import path from 'node:path';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
+  CHARGE_BURST_EDGE_DEFAULT,
+  CHARGE_BURST_FOOD_RATIO_DEFAULT,
+  CHARGE_BURST_FOODS_DEFAULT,
   CHARGE_BURST_MODES,
   DEFAULT_MENU_ACTIONS,
+  EDGE_PEEK_SCALE_DEFAULT,
   FOOD_IDS,
+  HEART_COUNT_DEFAULT,
   IPC,
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_ACTION_LIMIT,
   MENU_SELECTABLE_ACTIONS,
+  PET_SCALE_DEFAULT,
   ROUND_ACTION_IDS,
+  comboMacroId,
+  edgePeekLayout,
+  isBuiltinMacroId,
+  petWindowPixels,
   type ActionRounds,
+  type ChargeBurstEdgeMode,
   type ChargeBurstMode,
   type ChargeBurstRequest,
+  type ComboAction,
+  type ComboStep,
+  type EdgeDockSide,
+  type FoodId,
+  type HeartStyle,
   type HitEllipse,
   type MenuAction,
   type PanelCommand,
@@ -28,8 +44,25 @@ import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
 import { createEffectsController, type EffectsController } from './effects-window';
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
 import { createPanelController, type PanelController } from './panel-window';
-import { createPetWindow, PET_WINDOW_SIZE, type PetWindowController } from './pet-window';
-import { defaultPosition, isVisibleOnSomeDisplay, loadAppState, saveAppState } from './state';
+import { createPetWindow, type PetConfig, type PetWindowController } from './pet-window';
+import {
+  clampToDisplay,
+  defaultPosition,
+  isVisibleOnSomeDisplay,
+  loadAppState,
+  normalizeChargeBurstEdgeMode,
+  normalizeChargeBurstFoodRatio,
+  normalizeChargeBurstFoods,
+  normalizeCombos,
+  normalizeEdgeDocked,
+  normalizeEdgePeekScale,
+  normalizeFeedFood,
+  normalizeHeartCount,
+  normalizeHeartStyle,
+  normalizeMenuMacros,
+  normalizePetScale,
+  saveAppState,
+} from './state';
 import { createTray, type TrayController } from './tray';
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -46,8 +79,19 @@ let currentPosition = { x: 0, y: 0 };
 let menuActions: MenuAction[] = [...DEFAULT_MENU_ACTIONS];
 let autoWalk = true;
 let mirror = false;
+let petScale = PET_SCALE_DEFAULT;
+let heartStyle: HeartStyle = 'eyes';
+let heartCount = HEART_COUNT_DEFAULT;
 let actionRounds: ActionRounds = {};
 let chargeBurstMode: ChargeBurstMode = 'random';
+let chargeBurstFoods: FoodId[] = [...CHARGE_BURST_FOODS_DEFAULT];
+let chargeBurstFoodRatio = CHARGE_BURST_FOOD_RATIO_DEFAULT;
+let chargeBurstEdgeMode: ChargeBurstEdgeMode = CHARGE_BURST_EDGE_DEFAULT;
+let feedFood: FoodId = 'sweet-potato';
+let combos: ComboAction[] = [];
+let menuMacros: string[] = [];
+let edgeDocked: EdgeDockSide | null = null;
+let edgePeekScale = EDGE_PEEK_SCALE_DEFAULT;
 let lockScreenCount = LOCK_SCREEN_COUNT_DEFAULT;
 let lockScreenActive = false;
 
@@ -66,19 +110,34 @@ function persistAppState(): void {
     menuActions,
     autoWalk,
     mirror,
+    petScale,
+    heartStyle,
+    heartCount,
     actionRounds,
     chargeBurstMode,
+    chargeBurstFoods,
+    chargeBurstFoodRatio,
+    chargeBurstEdgeMode,
+    feedFood,
+    combos,
+    menuMacros,
+    edgeDocked,
     lockScreenCount,
+    edgePeekScale,
   });
 }
 
-function currentPetConfig(): {
-  autoWalk: boolean;
-  mirror: boolean;
-  actionRounds: ActionRounds;
-  chargeBurstMode: ChargeBurstMode;
-} {
-  return { autoWalk, mirror, actionRounds: { ...actionRounds }, chargeBurstMode };
+function currentPetConfig(): PetConfig {
+  return {
+    autoWalk,
+    mirror,
+    petScale,
+    peekScale: edgePeekScale,
+    heartStyle,
+    heartCount,
+    actionRounds: { ...actionRounds },
+    chargeBurstMode,
+  };
 }
 
 function pushPetConfig(): void {
@@ -150,25 +209,58 @@ function start(): void {
   const primary = screen.getPrimaryDisplay();
   const savedState = loadAppState(stateFile);
   const saved = savedState.position;
-  currentPosition =
-    saved && isVisibleOnSomeDisplay(displays, saved, PET_WINDOW_SIZE)
-      ? saved
-      : defaultPosition(primary.workArea, PET_WINDOW_SIZE);
   menuActions = savedState.menuActions ? [...savedState.menuActions] : [...DEFAULT_MENU_ACTIONS];
   autoWalk = savedState.autoWalk ?? true;
   mirror = savedState.mirror ?? false;
+  petScale = savedState.petScale ?? PET_SCALE_DEFAULT;
+  heartStyle = savedState.heartStyle ?? 'eyes';
+  heartCount = savedState.heartCount ?? HEART_COUNT_DEFAULT;
   actionRounds = savedState.actionRounds ? { ...savedState.actionRounds } : {};
   chargeBurstMode = savedState.chargeBurstMode ?? 'random';
+  chargeBurstFoods = savedState.chargeBurstFoods
+    ? [...savedState.chargeBurstFoods]
+    : [...CHARGE_BURST_FOODS_DEFAULT];
+  chargeBurstFoodRatio = savedState.chargeBurstFoodRatio ?? CHARGE_BURST_FOOD_RATIO_DEFAULT;
+  chargeBurstEdgeMode = savedState.chargeBurstEdgeMode ?? CHARGE_BURST_EDGE_DEFAULT;
+  feedFood = savedState.feedFood ?? 'sweet-potato';
+  combos = (savedState.combos ?? []).map((combo) => ({
+    ...combo,
+    steps: combo.steps.map((step) => ({ ...step })),
+  }));
+  const macroSlots = Math.max(0, MENU_ACTION_LIMIT - menuActions.length);
+  menuMacros = (normalizeMenuMacros(savedState.menuMacros ?? [], combos) ?? []).slice(0, macroSlots);
   lockScreenCount = savedState.lockScreenCount ?? LOCK_SCREEN_COUNT_DEFAULT;
   lockScreenActive = false;
+  const petPixels = petWindowPixels(petScale);
+  edgeDocked = savedState.edgeDocked ? normalizeEdgeDocked(savedState.edgeDocked) : null;
+  edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
+  const peekLayout = edgePeekLayout(petScale, edgePeekScale, edgeDocked ?? 'left');
+  const petSize = edgeDocked
+    ? { width: peekLayout.width, height: peekLayout.height }
+    : { width: petPixels, height: petPixels };
+  if (saved && isVisibleOnSomeDisplay(displays, saved, petSize)) {
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(saved.x + petSize.width / 2),
+      y: Math.round(saved.y + petSize.height / 2),
+    });
+    currentPosition = clampToDisplay(display, saved.x, saved.y, petSize);
+  } else {
+    edgeDocked = null;
+    const normalSize = { width: petPixels, height: petPixels };
+    currentPosition = defaultPosition(primary.workArea, normalSize);
+  }
 
   pet = createPetWindow({
     preloadPath: path.join(__dirname, '../preload/preload.js'),
     htmlPath: path.join(__dirname, '../renderer/index.html'),
     iconPath: path.join(assetsDir, 'tray.png'),
     initialPosition: currentPosition,
-    onPositionCommit: (position) => {
+    initialScalePercent: petScale,
+    initialPeekScale: edgePeekScale,
+    initialDocked: edgeDocked,
+    onPositionCommit: (position, docked) => {
       currentPosition = position;
+      edgeDocked = docked;
       persistAppState();
     },
   });
@@ -231,6 +323,9 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.dragEnd, (event) => {
     if (fromPet(event.sender)) petController.dragEnd();
   });
+  ipcMain.on(IPC.expandPet, (event) => {
+    if (fromPet(event.sender)) petController.expand();
+  });
   ipcMain.on(IPC.wake, (event) => {
     if (fromPet(event.sender)) petController.setSleeping(false);
   });
@@ -248,13 +343,25 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.cancelWalk, (event) => {
     if (fromPet(event.sender)) petController.cancelWalk();
   });
+  ipcMain.on(IPC.toggleLockScreen, (event) => {
+    if (!fromPet(event.sender)) return;
+    setLockScreenActive(!lockScreenActive);
+  });
   ipcMain.on(IPC.chargeBurst, (event, request: unknown) => {
     if (!fromPet(event.sender) || !isChargeBurstRequest(request)) return;
     const bounds = petController.window.getBounds();
-    effects?.burst(request, {
-      x: bounds.x + bounds.width / 2,
-      y: bounds.y + bounds.height / 2,
-    });
+    effects?.burst(
+      {
+        ...request,
+        foods: [...chargeBurstFoods],
+        foodRatio: chargeBurstFoodRatio,
+        edgeMode: chargeBurstEdgeMode,
+      },
+      {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2,
+      },
+    );
   });
   ipcMain.handle(IPC.requestWalk, (event) => {
     if (!fromPet(event.sender)) return { walked: false };
@@ -304,11 +411,29 @@ function buildPanelItems(): PanelItem[] {
     },
     {
       kind: 'action',
+      id: 'hop',
+      action: 'hop',
+      label: '蹦跳',
+      hint: '先蹲下蓄力，再高高弹起，落地回弹',
+      icon: 'hop',
+      tone: 'terracotta',
+    },
+    {
+      kind: 'action',
+      id: 'heart',
+      action: 'heart',
+      label: '红心',
+      hint: '眼冒红心或周身飘起红心',
+      icon: 'heart',
+      tone: 'rose',
+    },
+    {
+      kind: 'action',
       id: 'shake',
       action: 'shake',
       label: '定向抖',
       hint: '沿着小猪面朝的方向前后抖动',
-      icon: 'wiggle',
+      icon: 'shake',
       tone: 'sky',
     },
     {
@@ -436,11 +561,58 @@ function buildPanelItems(): PanelItem[] {
       tone: 'ink',
     },
   ];
-  return items.map((item) =>
-    item.kind === 'action' && isMenuAction(item.action)
-      ? { ...item, selected: menuActions.includes(item.action) }
-      : item,
-  );
+  const macroItems: PanelItem[] = [
+    {
+      kind: 'macro',
+      id: 'macro-charge',
+      macroId: 'charge',
+      label: '蓄力爆猪',
+      hint: '自动蓄力爆开，按当前爆猪设置喷出小猪和食物',
+      icon: 'charge',
+      tone: 'terracotta',
+    },
+    {
+      kind: 'macro',
+      id: 'macro-feed',
+      macroId: 'feed',
+      label: '投喂',
+      hint: '喂给小猪在互动页选中的食物',
+      icon: 'food',
+      tone: 'gold',
+    },
+    {
+      kind: 'macro',
+      id: 'macro-lockScreen',
+      macroId: 'lockScreen',
+      label: '猪猪锁屏',
+      hint: lockScreenActive ? '关闭桌面空降小猪' : '在桌面空降小猪',
+      icon: 'screen',
+      tone: 'sky',
+      active: lockScreenActive,
+    },
+    ...combos.map((combo, index): PanelItem => ({
+      kind: 'macro',
+      id: `macro-${comboMacroId(combo.id)}`,
+      macroId: comboMacroId(combo.id),
+      label: combo.label,
+      hint:
+        combo.steps.length > 0
+          ? `组合动作 · ${combo.steps.length} 步`
+          : '组合动作（先到组合页添加步骤）',
+      icon: 'combo',
+      tone: index % 2 === 0 ? 'sage' : 'rose',
+    })),
+  ];
+  const withMacros: PanelItem[] = [...items.slice(0, -2), ...macroItems, ...items.slice(-2)];
+  return withMacros.map((item) => {
+    if (item.kind === 'action' && isMenuAction(item.action)) {
+      return { ...item, selected: menuActions.includes(item.action) };
+    }
+    if (item.kind === 'macro') {
+      return { ...item, selected: menuMacros.includes(item.macroId) };
+    }
+    return item;
+  });
 }
 
 function buildPanelModel(view: PanelView): PanelModel {
@@ -450,13 +622,33 @@ function buildPanelModel(view: PanelView): PanelModel {
     autoStart: isAutoStartEnabled(),
     autoWalk,
     mirror,
+    petScale,
+    heartStyle,
+    heartCount,
     chargeBurstMode,
+    chargeBurstFoods: [...chargeBurstFoods],
+    chargeBurstFoodRatio,
+    chargeBurstEdgeMode,
+    feedFood,
+    combos: combos.map((combo) => ({ ...combo, steps: combo.steps.map((step) => ({ ...step })) })),
+    menuMacros: [...menuMacros],
     lockScreen: lockScreenActive,
     lockScreenCount,
+    edgePeekScale,
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
   };
+}
+
+function resolveMacroSteps(macroId: string): ComboStep[] | null {
+  if (macroId === 'charge') return [{ id: 'macro-charge', type: 'charge' }];
+  if (macroId === 'feed') return [{ id: 'macro-feed', type: 'feed', food: feedFood }];
+  if (macroId === 'lockScreen') return [{ id: 'macro-lockScreen', type: 'lockScreen' }];
+  if (!macroId.startsWith('combo:')) return null;
+  const combo = combos.find((entry) => comboMacroId(entry.id) === macroId);
+  if (!combo || combo.steps.length === 0) return null;
+  return combo.steps.map((step) => ({ ...step }));
 }
 
 function handlePanelCommand(
@@ -479,7 +671,7 @@ function handlePanelCommand(
       const already = menuActions.includes(command.action);
       if (command.enabled) {
         if (already) return {};
-        if (menuActions.length >= MENU_ACTION_LIMIT) return {};
+        if (menuActions.length + menuMacros.length >= MENU_ACTION_LIMIT) return {};
         menuActions = MENU_SELECTABLE_ACTIONS.filter(
           (action) => action === command.action || menuActions.includes(action),
         );
@@ -500,6 +692,40 @@ function handlePanelCommand(
       persistAppState();
       pushPetConfig();
       return {};
+    case 'set-pet-scale': {
+      const next = normalizePetScale(command.scale);
+      if (next === null || next === petScale) return {};
+      petScale = next;
+      pet?.setScale(petScale);
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-edge-peek-scale': {
+      const next = normalizeEdgePeekScale(command.scale);
+      if (next === null || next === edgePeekScale) return {};
+      edgePeekScale = next;
+      pet?.setPeekScale(edgePeekScale);
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-heart-style': {
+      const next = normalizeHeartStyle(command.style);
+      if (next === null) return {};
+      heartStyle = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-heart-count': {
+      const next = normalizeHeartCount(command.count);
+      if (next === null) return {};
+      heartCount = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
     case 'set-action-round': {
       if (!isRoundAction(command.action)) return {};
       if (!Number.isFinite(command.rounds)) return {};
@@ -521,6 +747,76 @@ function handlePanelCommand(
       persistAppState();
       pushPetConfig();
       return {};
+    case 'set-charge-burst-food': {
+      if (
+        !(FOOD_IDS as readonly string[]).includes(command.food) ||
+        typeof command.enabled !== 'boolean'
+      ) {
+        return {};
+      }
+      const selected = new Set(chargeBurstFoods);
+      if (command.enabled) selected.add(command.food);
+      else selected.delete(command.food);
+      chargeBurstFoods = normalizeChargeBurstFoods([...selected]) ?? [];
+      persistAppState();
+      return {};
+    }
+    case 'set-charge-burst-food-ratio': {
+      const next = normalizeChargeBurstFoodRatio(command.ratio);
+      if (next === null) return {};
+      chargeBurstFoodRatio = next;
+      persistAppState();
+      return {};
+    }
+    case 'set-charge-burst-edge-mode': {
+      const next = normalizeChargeBurstEdgeMode(command.edgeMode);
+      if (next === null) return {};
+      chargeBurstEdgeMode = next;
+      persistAppState();
+      return {};
+    }
+    case 'set-feed-food': {
+      const next = normalizeFeedFood(command.food);
+      if (next === null) return {};
+      feedFood = next;
+      persistAppState();
+      return {};
+    }
+    case 'set-menu-macro': {
+      if (typeof command.macroId !== 'string' || typeof command.enabled !== 'boolean') return {};
+      const macroId = command.macroId;
+      const combo = macroId.startsWith('combo:')
+        ? combos.find((entry) => comboMacroId(entry.id) === macroId)
+        : undefined;
+      if (!isBuiltinMacroId(macroId) && !combo) return {};
+      const already = menuMacros.includes(macroId);
+      if (command.enabled) {
+        if (already) return {};
+        if (menuActions.length + menuMacros.length >= MENU_ACTION_LIMIT) return {};
+        if (combo && combo.steps.length === 0) return {};
+        menuMacros = [...menuMacros, macroId];
+      } else {
+        if (!already) return {};
+        menuMacros = menuMacros.filter((id) => id !== macroId);
+      }
+      persistAppState();
+      return {};
+    }
+    case 'set-combos': {
+      const next = normalizeCombos(command.combos);
+      if (next === null) return {};
+      combos = next;
+      menuMacros = normalizeMenuMacros(menuMacros, combos) ?? [];
+      persistAppState();
+      return {};
+    }
+    case 'macro': {
+      if (typeof command.macroId !== 'string') return {};
+      const steps = resolveMacroSteps(command.macroId);
+      if (!steps) return {};
+      pet?.sendSteps(steps);
+      return command.keepOpen ? {} : { close: true };
+    }
     case 'set-lock-screen':
       if (typeof command.enabled !== 'boolean') return {};
       setLockScreenActive(command.enabled);
