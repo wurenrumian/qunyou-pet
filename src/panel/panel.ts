@@ -673,7 +673,8 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
     }
   }
   const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
-  longPressTuningEl.hidden = fields.length === 0 || interactPane === 'title';
+  longPressTuningEl.hidden =
+    fields.length === 0 || interactPane === 'title' || interactPane === 'idle';
   for (const field of fields) {
     const refs = tuningRows.get(field.key);
     if (!refs) continue;
@@ -1113,9 +1114,9 @@ function setInteractPane(pane: InteractPane): void {
     interactPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     interactPanes[key].hidden = key !== pane;
   }
-  // The title subpage has no long-press controls; hide them so it gets the full height.
-  longPressCard.hidden = pane === 'title';
-  if (pane === 'title') {
+  // Title/random-idle subpages have no long-press controls; hide them to use the full height.
+  longPressCard.hidden = pane === 'title' || pane === 'idle';
+  if (pane === 'title' || pane === 'idle') {
     longPressTuningEl.hidden = true;
   } else if (model) {
     const mode = isLongPressMode(model.longPressMode)

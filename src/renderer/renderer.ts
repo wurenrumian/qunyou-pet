@@ -2297,6 +2297,8 @@ function startDragFeed(payload: DragFeedPayload): void {
   if (dancing) applyDancing(false);
   interruptWalk();
   feeding = true;
+  randomIdleScheduler.sync();
+  updateTitleBubble();
   const token = feedToken;
   const dir = mirrored ? 1 : -1;
   const fx = FACE_X * dir;
