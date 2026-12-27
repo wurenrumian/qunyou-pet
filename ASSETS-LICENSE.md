@@ -9,7 +9,7 @@
 
 ## 2. `assets/` 下的表情包/动图素材
 
-除第 3 条列出的 Noto Emoji 文件外，`assets/` 下的猪主题 GIF/WebP 素材（如 `roll-pig.gif`、`hang-pig.webp`、`revive-pig.webp`、`fall-pig.webp`、`wiggle-pig.webp`、`side-pig.webp`、`duo-pig.webp`、`turn-pig.webp`、`dead-pig.webp`、`dance-pig.webp`；原 `angry-pig.webp` 已按主人要求删除）以及 `assets/pending-stickers/` 里的候选原件与转码源：
+- 除第 3 条列出的 Noto Emoji 文件外，`assets/` 下的猪主题 GIF/WebP 素材（如 `roll-pig.gif`、`hang-pig.webp`、`revive-pig.webp`、`fall-pig.webp`、`wiggle-pig.webp`、`side-pig.webp`、`duo-pig.webp`、`turn-pig.webp`、`dead-pig.webp`、`dance-pig.webp`；原 `angry-pig.webp` 已按主人要求删除）以及 `assets/pending-stickers/` 里的候选原件与转码源、`assets/music/` 下的内置示例曲目（来源与裁剪记录见 [`assets/music/README.md`](./assets/music/README.md)）：
 
 - 版权归各自原作者/权利人所有；本项目仅收录用于**个人、非商业**的本地桌面宠物演示与学习。
 - **不授予任何商业使用许可**；请勿转售、付费分发、用于商业产品/广告/服务，或将其作为素材包再次公开发布/商用。
