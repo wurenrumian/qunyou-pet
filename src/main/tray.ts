@@ -20,7 +20,9 @@ export function createTray(options: TrayOptions): TrayController {
   if (icon.isEmpty()) {
     console.error('[qunyou-pet] tray icon missing or unreadable:', options.iconPath);
   }
-  const tray = new Tray(icon.resize({ width: 16, height: 16, quality: 'best' }));
+  // Keep a crisp 32px source for scaled Windows taskbars (125%/150%/200% DPI)
+  // instead of forcing the badge down to a blurry 16px bitmap up front.
+  const tray = new Tray(icon.resize({ width: 32, height: 32, quality: 'best' }));
   tray.setToolTip('群友');
 
   const refresh = (): void => {
