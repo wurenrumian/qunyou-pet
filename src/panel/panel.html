@@ -20,39 +20,78 @@
 
       <section id="settingsView" class="settings-view" hidden aria-label="群友的猪圈设置">
         <div class="settings-card">
-          <div class="pen-scene">
+          <div id="penScene" class="pen-scene" data-sky="day">
             <svg class="scene-backdrop" viewBox="0 0 580 156" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
               <defs>
                 <linearGradient id="penSky" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#d4eaf0" />
-                  <stop offset="56%" stop-color="#ecf3e4" />
-                  <stop offset="100%" stop-color="#fbf3de" />
+                  <stop class="sky-stop sky-stop-top" offset="0%" />
+                  <stop class="sky-stop sky-stop-mid" offset="56%" />
+                  <stop class="sky-stop sky-stop-bottom" offset="100%" />
                 </linearGradient>
                 <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#ffe188" stop-opacity="0.72" />
-                  <stop offset="52%" stop-color="#f9d876" stop-opacity="0.22" />
-                  <stop offset="100%" stop-color="#f9d876" stop-opacity="0" />
+                  <stop class="sun-glow-core" offset="0%" />
+                  <stop class="sun-glow-mid" offset="52%" />
+                  <stop class="sun-glow-edge" offset="100%" />
                 </radialGradient>
                 <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#bfd79d" />
-                  <stop offset="100%" stop-color="#a6c684" />
+                  <stop class="hill-far-top" offset="0%" />
+                  <stop class="hill-far-bottom" offset="100%" />
                 </linearGradient>
                 <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#9dc37d" />
-                  <stop offset="100%" stop-color="#84ae68" />
+                  <stop class="hill-near-top" offset="0%" />
+                  <stop class="hill-near-bottom" offset="100%" />
                 </linearGradient>
+                <radialGradient id="moonHalo" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#f6f1d8" stop-opacity="0.34" />
+                  <stop offset="58%" stop-color="#f6f1d8" stop-opacity="0.12" />
+                  <stop offset="100%" stop-color="#f6f1d8" stop-opacity="0" />
+                </radialGradient>
               </defs>
-              <rect width="580" height="156" fill="url(#penSky)" />
-              <circle cx="332" cy="48" r="50" fill="url(#sunGlow)" />
-              <circle cx="332" cy="48" r="17" fill="#f7d574" />
-              <g fill="#ffffff" opacity="0.8">
-                <path d="M254 66h38a7.5 7.5 0 0 0 0-15 12 12 0 0 0-22-3.5 8.5 8.5 0 0 0-16 6.5 6 6 0 0 0 0 12Z" />
-                <path d="M480 48h32a6.5 6.5 0 0 0 0-13 9.5 9.5 0 0 0-18-2 7.5 7.5 0 0 0-14 5.5 4.8 4.8 0 0 0 0 9.5Z" opacity="0.72" />
+              <rect class="scene-sky" width="580" height="156" fill="url(#penSky)" />
+              <g class="scene-stars">
+                <circle cx="44" cy="18" r="1.1" />
+                <circle class="star-twinkle" cx="76" cy="42" r="0.8" />
+                <circle cx="112" cy="14" r="1" />
+                <circle class="star-twinkle" cx="150" cy="34" r="0.7" />
+                <circle cx="190" cy="12" r="1.1" />
+                <circle class="star-twinkle" cx="226" cy="48" r="0.8" />
+                <circle cx="262" cy="22" r="1" />
+                <circle cx="300" cy="12" r="0.7" />
+                <circle class="star-twinkle" cx="342" cy="26" r="1.2" />
+                <circle cx="378" cy="14" r="0.8" />
+                <circle class="star-twinkle" cx="412" cy="42" r="1" />
+                <circle cx="452" cy="20" r="0.7" />
+                <circle class="star-twinkle" cx="492" cy="34" r="1.1" />
+                <circle cx="532" cy="16" r="0.9" />
+                <circle class="star-twinkle" cx="556" cy="52" r="0.7" />
+                <circle cx="90" cy="66" r="0.7" />
+                <circle class="star-twinkle" cx="168" cy="58" r="0.8" />
+                <circle cx="248" cy="74" r="0.7" />
+                <circle cx="390" cy="62" r="0.8" />
+                <circle class="star-twinkle" cx="470" cy="70" r="0.7" />
+                <circle cx="514" cy="78" r="0.8" />
+                <circle cx="30" cy="48" r="0.6" />
+                <circle class="star-twinkle" cx="210" cy="30" r="0.6" />
+                <circle cx="318" cy="60" r="0.7" />
+                <circle cx="430" cy="30" r="0.6" />
               </g>
-              <path d="M-20 116Q98 76 238 102T598 92V156H-20Z" fill="url(#hillFar)" />
-              <path d="M-20 124Q148 102 308 114T600 104V156H-20Z" fill="url(#hillNear)" />
-              <path d="M-10 126Q148 104 308 116T600 106" fill="none" stroke="#c7dfaa" stroke-width="2" opacity="0.65" />
-              <g fill="#739c58" opacity="0.55">
+              <g id="sceneMoon" class="scene-moon">
+                <circle class="moon-halo" cx="0" cy="0" r="34" fill="url(#moonHalo)" />
+                <circle class="moon-earthshine" cx="0" cy="0" r="13" />
+                <path id="moonPhasePath" class="moon-lit" d="" />
+              </g>
+              <g id="sceneSun" class="scene-sun">
+                <circle class="sun-glow" cx="0" cy="0" r="48" fill="url(#sunGlow)" />
+                <circle class="sun-disc" cx="0" cy="0" r="17" />
+              </g>
+              <g class="scene-clouds">
+                <path class="cloud cloud-a" d="M254 66h38a7.5 7.5 0 0 0 0-15 12 12 0 0 0-22-3.5 8.5 8.5 0 0 0-16 6.5 6 6 0 0 0 0 12Z" />
+                <path class="cloud cloud-b" d="M480 48h32a6.5 6.5 0 0 0 0-13 9.5 9.5 0 0 0-18-2 7.5 7.5 0 0 0-14 5.5 4.8 4.8 0 0 0 0 9.5Z" />
+              </g>
+              <path class="hill-far" d="M-20 116Q98 76 238 102T598 92V156H-20Z" />
+              <path class="hill-near" d="M-20 124Q148 102 308 114T600 104V156H-20Z" />
+              <path class="hill-ridge" d="M-10 126Q148 104 308 116T600 106" />
+              <g class="hill-grass">
                 <path d="M56 124l3-7 3 7-1-8 4 8" />
                 <path d="M326 119l2.5-6 2.5 6 3-5 1 5" />
                 <path d="M528 117l3-7 3 7" />
@@ -106,6 +145,10 @@
                 <rect y="28" width="580" height="6" fill="#e5c89e" stroke="#b58c59" stroke-width="0.9" />
               </svg>
             </div>
+
+            <span id="skyReadout" class="sky-readout" role="note" aria-label="日出日落与月相" title="日出日落与月相">
+              <span id="skyReadoutText">日出 --:-- · 日落 --:--</span>
+            </span>
           </div>
 
           <div class="settings-pages">

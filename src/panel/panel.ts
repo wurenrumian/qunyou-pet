@@ -42,6 +42,13 @@ import {
   type RoundAction,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
+import {
+  SKY_KIND_LABELS,
+  computeSkyState,
+  formatLocalClock,
+  moonPhasePath,
+  type SkyState,
+} from '../shared/sky';
 import { iconSvg } from './icons';
 
 declare global {
@@ -180,6 +187,13 @@ const statusChip = document.getElementById('statusChip') as HTMLSpanElement;
 const versionText = document.getElementById('versionText') as HTMLSpanElement;
 const quitAppButton = document.getElementById('quitApp') as HTMLButtonElement;
 const penPig = document.getElementById('penPig') as HTMLElement | null;
+const penScene = document.getElementById('penScene') as HTMLDivElement;
+const skyReadout = document.getElementById('skyReadout') as HTMLSpanElement;
+const skyReadoutText = document.getElementById('skyReadoutText') as HTMLSpanElement;
+const sceneSun = penScene.querySelector<SVGGElement>('#sceneSun') as SVGGElement;
+const sceneMoon = penScene.querySelector<SVGGElement>('#sceneMoon') as SVGGElement;
+const moonPhasePathEl = penScene.querySelector<SVGPathElement>('#moonPhasePath') as SVGPathElement;
+const darkThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
 const CHARGE_BURST_LABELS: Record<ChargeBurstMode, string> = {
   random: '随机',
@@ -218,6 +232,9 @@ let scaleTimer: number | null = null;
 let pendingPeekScale: number | null = null;
 let peekScaleTimer: number | null = null;
 let selectedComboId: string | null = null;
+let skyTimer: number | null = null;
+let skyInterval: number | null = null;
+let lastMoonKey = '';
 
 function isMenuAction(value: unknown): value is MenuAction {
   return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
@@ -256,6 +273,104 @@ function pulsePig(): void {
   penPig.classList.remove('is-nudged');
   void penPig.offsetWidth;
   penPig.classList.add('is-nudged');
+}
+
+/* ---------- T-0034: local-time sky, sunrise/sunset and moon phase ---------- */
+
+function sunPosition(state: SkyState): { x: number; y: number } {
+  if (state.kind === 'day') {
+    const progress = state.dayProgress ?? 0.5;
+    return { x: 104 + progress * 386, y: 92 - Math.sin(Math.PI * progress) * 58 };
+  }
+  if (state.kind === 'dawn') return { x: 104, y: 96 };
+  if (state.kind === 'dusk') return { x: 490, y: 96 };
+  return state.nightProgress < 0.5 ? { x: 490, y: 104 } : { x: 104, y: 104 };
+}
+
+function moonPosition(state: SkyState): { x: number; y: number } {
+  const progress = Math.max(0, Math.min(1, state.nightProgress));
+  return { x: 338 - progress * 28, y: 66 - Math.sin(Math.PI * progress) * 26 };
+}
+
+function skyTimingLabel(state: SkyState): string {
+  const rise = formatLocalClock(state.sunrise, state.timeZone);
+  const set = formatLocalClock(state.sunset, state.timeZone);
+  if (rise && set) return `日出 ${rise} · 日落 ${set}`;
+  return state.polar === 'day' ? '极昼 · 太阳不落' : '极夜 · 太阳不升';
+}
+
+function scheduleSkyUpdate(now: Date, state: SkyState): void {
+  if (skyTimer !== null) window.clearTimeout(skyTimer);
+  const untilChange = state.nextChange.getTime() - now.getTime() + 300;
+  const delay = Math.max(1000, Math.min(60 * 60 * 1000, untilChange));
+  skyTimer = window.setTimeout(() => {
+    skyTimer = null;
+    updateSkyScene();
+  }, delay);
+}
+
+function updateSkyScene(): void {
+  const now = new Date();
+  let state: SkyState;
+  try {
+    state = computeSkyState(now);
+  } catch (error) {
+    console.error('[panel] sky update failed', error);
+    return;
+  }
+  const timing = skyTimingLabel(state);
+  penScene.dataset.sky = state.kind;
+  penScene.dataset.moon = state.moon.key;
+  penScene.dataset.locationSource = state.locationSource;
+  penScene.dataset.sunrise = state.sunrise ? String(state.sunrise.getTime()) : '';
+  penScene.dataset.sunset = state.sunset ? String(state.sunset.getTime()) : '';
+  penScene.dataset.moonPhase = state.moon.phase.toFixed(4);
+  penScene.dataset.moonIllumination = state.moon.illumination.toFixed(3);
+  penScene.dataset.sunAltitude = state.sunAltitude.toFixed(1);
+
+  const sun = sunPosition(state);
+  sceneSun.style.transform = `translate(${sun.x.toFixed(1)}px, ${sun.y.toFixed(1)}px)`;
+  const moon = moonPosition(state);
+  sceneMoon.style.transform = `translate(${moon.x.toFixed(1)}px, ${moon.y.toFixed(1)}px)`;
+  const moonKey = `${state.moon.key}:${Math.round(state.moon.phase * 200)}`;
+  if (moonKey !== lastMoonKey) {
+    lastMoonKey = moonKey;
+    moonPhasePathEl.setAttribute('d', moonPhasePath(0, 0, 13, state.moon.phase));
+  }
+
+  const readout = `${timing} · ${state.moon.label}`;
+  if (skyReadoutText.textContent !== readout) skyReadoutText.textContent = readout;
+  const illumination = Math.round(state.moon.illumination * 100);
+  const description = `${SKY_KIND_LABELS[state.kind]} · ${timing} · 月相：${state.moon.label}（照明 ${illumination}%）`;
+  if (skyReadout.title !== description) {
+    skyReadout.title = description;
+    skyReadout.setAttribute('aria-label', description);
+  }
+  scheduleSkyUpdate(now, state);
+}
+
+function syncTheme(): void {
+  document.documentElement.dataset.theme = darkThemeQuery.matches ? 'dark' : 'light';
+}
+
+function stopSkyUpdates(): void {
+  if (skyTimer !== null) {
+    window.clearTimeout(skyTimer);
+    skyTimer = null;
+  }
+  if (skyInterval !== null) {
+    window.clearInterval(skyInterval);
+    skyInterval = null;
+  }
+  darkThemeQuery.removeEventListener('change', syncTheme);
+}
+
+function startSkyUpdates(): void {
+  syncTheme();
+  darkThemeQuery.addEventListener('change', syncTheme);
+  window.addEventListener('pagehide', stopSkyUpdates, { once: true });
+  updateSkyScene();
+  skyInterval = window.setInterval(updateSkyScene, 60_000);
 }
 
 function invoke(command: PanelCommand): void {
@@ -1239,3 +1354,4 @@ api.onModel(applyModel);
 void api.getModel().then((initial) => {
   if (initial) applyModel(initial);
 });
+startSkyUpdates();
