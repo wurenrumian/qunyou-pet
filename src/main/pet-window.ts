@@ -640,19 +640,26 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const rawY = Math.round(current.y + current.height / 2 - targetSize.height / 2);
     const placedPeek = clampToDisplay(display, rawX, rawY, targetSize);
     const peekRect: Rectangle = { x: placedPeek.x, y: placedPeek.y, ...targetSize };
-    // Keep the full animation window at the final peek window's top-left. finishDock only
-    // shrinks the width/height, so the ghost and static peek stay pixel-aligned across the swap.
-    const fullRect: Rectangle = {
-      x: peekRect.x,
-      y: peekRect.y,
-      ...windowSize(),
+    // The animation window must cover BOTH the release bounds and the final peek bounds:
+    // anchoring it only at the peek origin clips the ghost against its inner edge whenever
+    // the pig started farther in from the screen edge (most visibly on right-edge docks).
+    const animLeft = Math.min(current.x, peekRect.x);
+    const animTop = Math.min(current.y, peekRect.y);
+    const animRight = Math.max(current.x + current.width, peekRect.x + peekRect.width);
+    const animBottom = Math.max(current.y + current.height, peekRect.y + peekRect.height);
+    const animRect: Rectangle = {
+      x: animLeft,
+      y: animTop,
+      width: animRight - animLeft,
+      height: animBottom - animTop,
     };
     docking = { side, origin: current, peek: peekRect };
-    win.setBounds(fullRect, false);
+    win.setBounds(animRect, false);
     sendCommand({
       type: 'edge-dock-start',
       side,
-      from: { x: current.x - fullRect.x, y: current.y - fullRect.y },
+      from: { x: current.x - animRect.x, y: current.y - animRect.y },
+      peekOffset: { x: peekRect.x - animRect.x, y: peekRect.y - animRect.y },
     });
     hoveredHintAt = Date.now();
     updatePointer();

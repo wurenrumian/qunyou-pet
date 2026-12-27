@@ -420,10 +420,11 @@ function applyStageHitRegion(): void {
   });
 }
 
-/** While expanding, keep the whole full-size window interactive so a held pointer never drops. */
+/** While expanding/docking, keep the whole animation window interactive so a held pointer never drops. */
 function applyWholeWindowHitRegion(): void {
-  const pixels = petWindowPixels(petScalePercent) / 2;
-  api.setHitRegion({ cx: pixels, cy: pixels, rx: pixels, ry: pixels });
+  const width = window.innerWidth || petWindowPixels(petScalePercent);
+  const height = window.innerHeight || petWindowPixels(petScalePercent);
+  api.setHitRegion({ cx: width / 2, cy: height / 2, rx: width / 2, ry: height / 2 });
 }
 
 function applyPeekStyle(side: EdgeDockSide): void {
@@ -677,15 +678,19 @@ function cancelDockEntrance(notifyMain = true): void {
  * the renderer asks main to swap to the exact peek window; pointerdown/right-click/Esc/blur
  * cancels the ghost and restores the full pet immediately.
  */
-function playDockEntrance(side: EdgeDockSide, from: { x: number; y: number }): void {
+function playDockEntrance(
+  side: EdgeDockSide,
+  from: { x: number; y: number },
+  peekOffset: { x: number; y: number },
+): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
   clearDockVisuals();
   const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
   const boxSize = STAGE_PIG_BOX.size * stageScale;
   const boxX = STAGE_PIG_BOX.left * stageScale;
   const boxY = STAGE_PIG_BOX.top * stageScale;
-  const peekCenterX = layout.left + layout.pigSize / 2;
-  const peekCenterY = layout.top + layout.pigSize / 2;
+  const peekCenterX = peekOffset.x + layout.left + layout.pigSize / 2;
+  const peekCenterY = peekOffset.y + layout.top + layout.pigSize / 2;
   const peekTx = peekCenterX - (boxX + boxSize / 2);
   const peekTy = peekCenterY - (boxY + boxSize / 2);
   const scaleK = layout.pigSize / boxSize;
@@ -2836,7 +2841,7 @@ api.onCommand((command) => {
     });
   } else if (command.type === 'edge-dock-start') {
     skipNextExpandMotion = false;
-    playDockEntrance(command.side, command.from);
+    playDockEntrance(command.side, command.from, command.peekOffset);
   } else if (command.type === 'edge-dock-cancel') {
     cancelDockEntrance(false);
   } else if (command.type === 'long-press-flight') {

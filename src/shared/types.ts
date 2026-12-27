@@ -608,11 +608,13 @@ export type PetCommand =
       from?: { x: number; y: number };
     }
   | {
-      /** Start the mirrored dock-in ghost animation in the edge-aligned full-size window. */
+      /** Start the mirrored dock-in ghost animation in a window covering old + peek bounds. */
     type: 'edge-dock-start';
     side: EdgeDockSide;
-    /** Previous full window top-left offset relative to the docked window origin. */
+    /** Previous full window top-left offset relative to the animation window origin. */
     from: { x: number; y: number };
+    /** Final peek window top-left offset relative to the animation window origin. */
+    peekOffset: { x: number; y: number };
   }
   | { type: 'edge-dock-cancel' }
   | {
