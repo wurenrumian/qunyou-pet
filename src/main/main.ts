@@ -22,6 +22,11 @@ import {
   MENU_ACTION_LIMIT,
   MENU_SELECTABLE_ACTIONS,
   PET_SCALE_DEFAULT,
+  RANDOM_IDLE_ACTIONS,
+  RANDOM_IDLE_ACTIONS_DEFAULT,
+  RANDOM_IDLE_ENABLED_DEFAULT,
+  RANDOM_IDLE_MAX_SEC_DEFAULT,
+  RANDOM_IDLE_MIN_SEC_DEFAULT,
   ROUND_ACTION_IDS,
   comboMacroId,
   edgePeekLayout,
@@ -46,6 +51,7 @@ import {
   type PanelItem,
   type PanelModel,
   type PanelView,
+  type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
@@ -70,6 +76,8 @@ import {
   normalizeLongPressMode,
   normalizeMenuMacros,
   normalizePetScale,
+  normalizeRandomIdleInterval,
+  normalizeRandomIdleSeconds,
   saveAppState,
 } from './state';
 import { createTray, type TrayController } from './tray';
@@ -105,6 +113,10 @@ let edgeDocked: EdgeDockSide | null = null;
 let edgePeekScale = EDGE_PEEK_SCALE_DEFAULT;
 let lockScreenCount = LOCK_SCREEN_COUNT_DEFAULT;
 let lockScreenActive = false;
+let randomIdleEnabled = RANDOM_IDLE_ENABLED_DEFAULT;
+let randomIdleActions: RandomIdleAction[] = [...RANDOM_IDLE_ACTIONS_DEFAULT];
+let randomIdleMinSec = RANDOM_IDLE_MIN_SEC_DEFAULT;
+let randomIdleMaxSec = RANDOM_IDLE_MAX_SEC_DEFAULT;
 
 function isMenuAction(value: unknown): value is MenuAction {
   return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
@@ -137,6 +149,10 @@ function persistAppState(): void {
     edgeDocked,
     lockScreenCount,
     edgePeekScale,
+    randomIdleEnabled,
+    randomIdleActions,
+    randomIdleMinSec,
+    randomIdleMaxSec,
   });
 }
 
@@ -151,11 +167,22 @@ function currentPetConfig(): PetConfig {
     actionRounds: { ...actionRounds },
     longPressMode,
     chargeBurstMode,
+    randomIdleEnabled,
+    randomIdleActions: [...randomIdleActions],
+    randomIdleMinSec,
+    randomIdleMaxSec,
   };
 }
 
 function pushPetConfig(): void {
   pet?.sendConfig(currentPetConfig());
+}
+
+function pushIdleBlockers(): void {
+  pet?.sendIdleBlockers({
+    menuOpen: panel?.isOpen() ?? false,
+    lockScreenActive,
+  });
 }
 
 if (!gotSingleInstanceLock) {
@@ -213,6 +240,7 @@ function setLockScreenActive(enabled: boolean): void {
   lockScreenActive = next;
   lockScreen?.setActive(next);
   panel?.refresh();
+  pushIdleBlockers();
 }
 
 function start(): void {
@@ -249,6 +277,16 @@ function start(): void {
   menuMacros = (normalizeMenuMacros(savedState.menuMacros ?? [], combos) ?? []).slice(0, macroSlots);
   lockScreenCount = savedState.lockScreenCount ?? LOCK_SCREEN_COUNT_DEFAULT;
   lockScreenActive = false;
+  randomIdleEnabled = savedState.randomIdleEnabled ?? RANDOM_IDLE_ENABLED_DEFAULT;
+  randomIdleActions = savedState.randomIdleActions
+    ? [...savedState.randomIdleActions]
+    : [...RANDOM_IDLE_ACTIONS_DEFAULT];
+  const savedIdleInterval = normalizeRandomIdleInterval(
+    savedState.randomIdleMinSec,
+    savedState.randomIdleMaxSec,
+  );
+  randomIdleMinSec = savedIdleInterval.min;
+  randomIdleMaxSec = savedIdleInterval.max;
   const petPixels = petWindowPixels(petScale);
   edgeDocked = savedState.edgeDocked ? normalizeEdgeDocked(savedState.edgeDocked) : null;
   edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
@@ -282,7 +320,10 @@ function start(): void {
       persistAppState();
     },
   });
-  pet.window.webContents.once('did-finish-load', () => pushPetConfig());
+  pet.window.webContents.once('did-finish-load', () => {
+    pushPetConfig();
+    pushIdleBlockers();
+  });
 
   pet.window.on('close', (event) => {
     if (isQuitting) return;
@@ -319,7 +360,10 @@ function start(): void {
     petWindow: pet.window,
     buildModel: buildPanelModel,
     onCommand: handlePanelCommand,
-    onOpenChange: (open) => pet?.setMenuOpen(open),
+    onOpenChange: (open) => {
+      pet?.setMenuOpen(open);
+      pushIdleBlockers();
+    },
   });
 }
 
@@ -784,6 +828,10 @@ function buildPanelModel(view: PanelView): PanelModel {
     lockScreen: lockScreenActive,
     lockScreenCount,
     edgePeekScale,
+    randomIdleEnabled,
+    randomIdleActions: [...randomIdleActions],
+    randomIdleMinSec,
+    randomIdleMaxSec,
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -836,6 +884,44 @@ function handlePanelCommand(
       persistAppState();
       pushPetConfig();
       return {};
+    case 'set-random-idle-enabled':
+      if (typeof command.enabled !== 'boolean') return {};
+      randomIdleEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    case 'set-random-idle-action': {
+      if (
+        !(RANDOM_IDLE_ACTIONS as readonly string[]).includes(command.action) ||
+        typeof command.enabled !== 'boolean'
+      ) {
+        return {};
+      }
+      const selected = new Set(randomIdleActions);
+      if (command.enabled) selected.add(command.action);
+      else selected.delete(command.action);
+      // An empty pool is treated as corrupt state; keep at least one action and use the switch to disable.
+      if (selected.size === 0) return {};
+      randomIdleActions = RANDOM_IDLE_ACTIONS.filter((action) => selected.has(action));
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-random-idle-interval': {
+      if (command.bound !== 'min' && command.bound !== 'max') return {};
+      const next = normalizeRandomIdleSeconds(command.seconds);
+      if (next === null) return {};
+      if (command.bound === 'min') {
+        if (next === randomIdleMinSec) return {};
+        randomIdleMinSec = Math.min(next, randomIdleMaxSec);
+      } else {
+        if (next === randomIdleMaxSec) return {};
+        randomIdleMaxSec = Math.max(next, randomIdleMinSec);
+      }
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
     case 'set-mirror':
       mirror = command.enabled;
       persistAppState();

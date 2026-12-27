@@ -37,6 +37,13 @@ import {
   PET_SCALE_MAX,
   PET_SCALE_MIN,
   PET_SCALE_STEP,
+  RANDOM_IDLE_ACTIONS,
+  RANDOM_IDLE_ACTIONS_DEFAULT,
+  RANDOM_IDLE_ENABLED_DEFAULT,
+  RANDOM_IDLE_MAX_SEC_DEFAULT,
+  RANDOM_IDLE_MIN_SEC_DEFAULT,
+  RANDOM_IDLE_SEC_MAX,
+  RANDOM_IDLE_SEC_MIN,
   ROUND_ACTION_IDS,
   type ActionRounds,
   type ChargeBurstEdgeMode,
@@ -50,6 +57,7 @@ import {
   type LongPressMode,
   type LongPressTuning,
   type MenuAction,
+  type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
 
@@ -84,6 +92,10 @@ export interface PersistedState {
   edgeDocked: EdgeDockSide | null;
   lockScreenCount: number | null;
   edgePeekScale: number | null;
+  randomIdleEnabled: boolean | null;
+  randomIdleActions: RandomIdleAction[] | null;
+  randomIdleMinSec: number | null;
+  randomIdleMaxSec: number | null;
 }
 
 function isMenuAction(value: unknown): value is MenuAction {
@@ -243,6 +255,40 @@ export function normalizeMenuMacros(
   return macros;
 }
 
+export function normalizeRandomIdleEnabled(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+/** Keep valid, unique idle-safe actions in canonical order; empty/invalid pools fall back. */
+export function normalizeRandomIdleActions(value: unknown): RandomIdleAction[] | null {
+  if (!Array.isArray(value)) return null;
+  const picked = new Set(
+    value.filter(
+      (id): id is RandomIdleAction =>
+        typeof id === 'string' && (RANDOM_IDLE_ACTIONS as readonly string[]).includes(id),
+    ),
+  );
+  const ordered = RANDOM_IDLE_ACTIONS.filter((action) => picked.has(action));
+  return ordered.length ? ordered : null;
+}
+
+/** Round and clamp an interval bound to [RANDOM_IDLE_SEC_MIN, RANDOM_IDLE_SEC_MAX]. */
+export function normalizeRandomIdleSeconds(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.min(RANDOM_IDLE_SEC_MAX, Math.max(RANDOM_IDLE_SEC_MIN, Math.round(value)));
+}
+
+/** Normalize a min/max pair; missing or invalid bounds fall back and an inverted range is swapped. */
+export function normalizeRandomIdleInterval(
+  minRaw: unknown,
+  maxRaw: unknown,
+): { min: number; max: number } {
+  let min = normalizeRandomIdleSeconds(minRaw) ?? RANDOM_IDLE_MIN_SEC_DEFAULT;
+  let max = normalizeRandomIdleSeconds(maxRaw) ?? RANDOM_IDLE_MAX_SEC_DEFAULT;
+  if (min > max) [min, max] = [max, min];
+  return { min, max };
+}
+
 function normalizeLockScreenCount(value: unknown): number | null {
   if (
     typeof value !== 'number' ||
@@ -313,6 +359,7 @@ export function loadAppState(file: string): PersistedState {
       Number.isFinite(raw.y)
         ? { x: Math.round(raw.x), y: Math.round(raw.y) }
         : null;
+    const idleInterval = normalizeRandomIdleInterval(raw.randomIdleMinSec, raw.randomIdleMaxSec);
     return {
       position,
       menuActions: normalizeMenuActions(raw.menuActions),
@@ -334,6 +381,10 @@ export function loadAppState(file: string): PersistedState {
       edgeDocked: normalizeEdgeDocked(raw.edgeDocked),
       lockScreenCount: normalizeLockScreenCount(raw.lockScreenCount),
       edgePeekScale: normalizeEdgePeekScale(raw.edgePeekScale),
+      randomIdleEnabled: normalizeRandomIdleEnabled(raw.randomIdleEnabled),
+      randomIdleActions: normalizeRandomIdleActions(raw.randomIdleActions),
+      randomIdleMinSec: idleInterval.min,
+      randomIdleMaxSec: idleInterval.max,
     };
   } catch {
     // First launch or unreadable file: caller falls back to defaults.
@@ -358,6 +409,10 @@ export function loadAppState(file: string): PersistedState {
       edgeDocked: null,
       lockScreenCount: null,
       edgePeekScale: null,
+      randomIdleEnabled: null,
+      randomIdleActions: null,
+      randomIdleMinSec: null,
+      randomIdleMaxSec: null,
     };
   }
 }
@@ -385,9 +440,14 @@ export function saveAppState(
     edgeDocked: EdgeDockSide | null;
     lockScreenCount: number;
     edgePeekScale?: number;
+    randomIdleEnabled: boolean;
+    randomIdleActions: readonly RandomIdleAction[];
+    randomIdleMinSec: number;
+    randomIdleMaxSec: number;
   },
 ): void {
   try {
+    const idleInterval = normalizeRandomIdleInterval(state.randomIdleMinSec, state.randomIdleMaxSec);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(
       file,
@@ -417,6 +477,12 @@ export function saveAppState(
           edgeDocked: normalizeEdgeDocked(state.edgeDocked),
           lockScreenCount: normalizeLockScreenCount(state.lockScreenCount) ?? LOCK_SCREEN_COUNT_DEFAULT,
           edgePeekScale: normalizeEdgePeekScale(state.edgePeekScale) ?? EDGE_PEEK_SCALE_DEFAULT,
+          randomIdleEnabled:
+            normalizeRandomIdleEnabled(state.randomIdleEnabled) ?? RANDOM_IDLE_ENABLED_DEFAULT,
+          randomIdleActions:
+            normalizeRandomIdleActions(state.randomIdleActions) ?? [...RANDOM_IDLE_ACTIONS_DEFAULT],
+          randomIdleMinSec: idleInterval.min,
+          randomIdleMaxSec: idleInterval.max,
         },
         null,
         2,

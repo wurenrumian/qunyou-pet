@@ -97,6 +97,34 @@ export function petWindowPixels(scalePercent: number): number {
   return Math.max(1, Math.round((PET_BASE_SIZE * scalePercent) / 100));
 }
 
+/** Idle-safe transient actions that may be picked by the random idle scheduler. */
+export const RANDOM_IDLE_ACTIONS = [
+  'roll',
+  'hop',
+  'tap',
+  'shake',
+  'tremble',
+  'spin',
+  'spinReverse',
+  'wiggle',
+  'dance2',
+  'heart',
+  'side',
+  'duo',
+  'turn',
+  'hang',
+] as const;
+export type RandomIdleAction = (typeof RANDOM_IDLE_ACTIONS)[number];
+
+/** Random idle-action defaults keep the original "roll every 32–54s" experience. */
+export const RANDOM_IDLE_ENABLED_DEFAULT = true;
+export const RANDOM_IDLE_ACTIONS_DEFAULT: readonly RandomIdleAction[] = ['roll'];
+export const RANDOM_IDLE_MIN_SEC_DEFAULT = 32;
+export const RANDOM_IDLE_MAX_SEC_DEFAULT = 54;
+export const RANDOM_IDLE_SEC_MIN = 2;
+export const RANDOM_IDLE_SEC_MAX = 600;
+export const RANDOM_IDLE_SEC_STEP = 1;
+
 /** Red-heart action styles: hearts replace the eyes, float around the body, or random per run. */
 export const HEART_STYLES = ['eyes', 'around', 'random'] as const;
 export type HeartStyle = (typeof HEART_STYLES)[number];
@@ -424,6 +452,11 @@ export interface PanelModel {
   lockScreenCount: number;
   /** Docked peek size relative to the full pig, 60–120% (persisted setting). */
   edgePeekScale: number;
+  /** Random idle-action scheduler (persisted settings). */
+  randomIdleEnabled: boolean;
+  randomIdleActions: RandomIdleAction[];
+  randomIdleMinSec: number;
+  randomIdleMaxSec: number;
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -435,6 +468,9 @@ export type PanelCommand =
   | { type: 'set-autostart'; enabled: boolean }
   | { type: 'set-menu-action'; action: MenuAction; enabled: boolean }
   | { type: 'set-auto-walk'; enabled: boolean }
+  | { type: 'set-random-idle-enabled'; enabled: boolean }
+  | { type: 'set-random-idle-action'; action: RandomIdleAction; enabled: boolean }
+  | { type: 'set-random-idle-interval'; bound: 'min' | 'max'; seconds: number }
   | { type: 'set-mirror'; enabled: boolean }
   | { type: 'set-pet-scale'; scale: number }
   | { type: 'set-edge-peek-scale'; scale: number }
@@ -480,6 +516,16 @@ export type PetCommand =
       actionRounds: ActionRounds;
       longPressMode: LongPressMode;
       chargeBurstMode: ChargeBurstMode;
+      randomIdleEnabled: boolean;
+      randomIdleActions: RandomIdleAction[];
+      randomIdleMinSec: number;
+      randomIdleMaxSec: number;
+    }
+  | {
+      /** Main-process blockers (panel open / lock-screen overlay) for the idle scheduler. */
+      type: 'idle-blockers';
+      menuOpen: boolean;
+      lockScreenActive: boolean;
     }
   | { type: 'action'; action: PetAction }
   | { type: 'feed'; food: FoodId }

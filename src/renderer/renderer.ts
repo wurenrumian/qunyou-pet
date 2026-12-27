@@ -31,6 +31,7 @@ import {
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
+import { RandomIdleScheduler } from './idle-random';
 
 declare global {
   interface Window {
@@ -54,8 +55,8 @@ const HEART_CYCLE_MS = 2000;
 const FLING_SPEED_PX_PER_S = 1500;
 const IDLE_WALK_MIN_MS = 9000;
 const IDLE_WALK_JITTER_MS = 7000;
-const IDLE_ROLL_MIN_MS = 32000;
-const IDLE_ROLL_JITTER_MS = 22000;
+/** Keep random idle actions from firing until any burst/execute overlay has wound down. */
+const FX_BUSY_MS = 4200;
 
 /* Long-press charge burst */
 const CHARGE_HOLD_MS = 260; // hold before charging starts
@@ -264,8 +265,51 @@ let pointerDownAt = { x: 0, y: 0 };
 let dragSamples: { t: number; x: number; y: number }[] = [];
 
 let idleTimer: number | null = null;
-let idleRollTimer: number | null = null;
 let danceStopTimer: number | null = null;
+let idleWalkPending = false;
+let idleBlockers = { menuOpen: false, lockScreenActive: false };
+let fxBusyUntil = 0;
+let fxBusyTimer: number | null = null;
+
+function isFullyIdleForRandomAction(): boolean {
+  if (document.hidden) return false;
+  if (sleeping || dancing || transient !== null || idleWalkPending) return false;
+  if (dragStarted || activePointerId !== null) return false;
+  if (walking || charging || chargeHoldTimer !== null || feeding) return false;
+  if (
+    edgeDocked !== null ||
+    edgeExpandSide !== null ||
+    dockEntranceSide !== null ||
+    dockedExpansionPending
+  ) {
+    return false;
+  }
+  if (sequenceAbort !== null || flightMode !== null) return false;
+  if (burstAnimations.length > 0) return false;
+  if (idleBlockers.menuOpen || idleBlockers.lockScreenActive) return false;
+  if (performance.now() < fxBusyUntil) return false;
+  return true;
+}
+
+const randomIdleScheduler = new RandomIdleScheduler(isFullyIdleForRandomAction, (action) => {
+  runTransient(action);
+});
+
+function clearFxBusyTimer(): void {
+  if (fxBusyTimer === null) return;
+  window.clearTimeout(fxBusyTimer);
+  fxBusyTimer = null;
+}
+
+function markFxBusy(durationMs = FX_BUSY_MS): void {
+  clearFxBusyTimer();
+  fxBusyUntil = performance.now() + durationMs;
+  fxBusyTimer = window.setTimeout(() => {
+    fxBusyTimer = null;
+    randomIdleScheduler.sync();
+  }, durationMs);
+  randomIdleScheduler.sync();
+}
 
 let lastClickAt = 0;
 let pairStartedDancing = false;
@@ -370,6 +414,7 @@ function stopEdgeExpand(clearPending: boolean): void {
   edgeExpandEl.hidden = true;
   document.body.classList.remove('edge-expanding');
   if (clearPending) clearPendingExpand();
+  randomIdleScheduler.sync();
 }
 
 /** Restart the idle breathe so the real pig appears at the ghost's exact landed pose. */
@@ -402,6 +447,7 @@ function finishEdgeExpand(flush: boolean): void {
     runTransient('bounce');
   }
   if (menu) api.showMenu();
+  randomIdleScheduler.sync();
 }
 
 const EXPAND_PULL = [0, 0.24, 0.58, 1.055, 0.985, 1] as const;
@@ -552,6 +598,7 @@ function cancelDockEntrance(notifyMain = true): void {
   clearDockVisuals();
   if (hadSide && notifyMain) api.cancelDock();
   if (!edgeDocked && edgeExpandSide === null) applyStageHitRegion();
+  randomIdleScheduler.sync();
 }
 
 /**
@@ -602,6 +649,7 @@ function playDockEntrance(side: EdgeDockSide, from: { x: number; y: number }): v
       // Cancelled by pointerdown / right-click / Esc / blur / a newer transition.
     },
   );
+  randomIdleScheduler.sync();
 }
 
 /** Smoothly pull the peek pig out of the screen edge into the full 220px stage. */
@@ -665,6 +713,7 @@ function playEdgeExpand(side: EdgeDockSide, from: { x: number; y: number }): voi
       // Cancelled by drag, blur, re-dock or an immediate landing; cleanup already ran.
     },
   );
+  randomIdleScheduler.sync();
 }
 
 interface ApplyEdgeDockOptions {
@@ -703,6 +752,7 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
       idleTimer = null;
     }
     applyPeekStyle(side);
+    randomIdleScheduler.sync();
     return;
   }
   const wasPending = dockedExpansionPending;
@@ -763,12 +813,14 @@ function scheduleIdleWalk(delay?: number): void {
   if (idleTimer !== null) window.clearTimeout(idleTimer);
   if (!autoWalk || edgeDocked) {
     idleTimer = null;
+    randomIdleScheduler.sync();
     return;
   }
   idleTimer = window.setTimeout(() => {
     idleTimer = null;
     void attemptIdleWalk();
   }, delay ?? IDLE_WALK_MIN_MS + Math.random() * IDLE_WALK_JITTER_MS);
+  randomIdleScheduler.sync();
 }
 
 function applyAutoWalk(next: boolean): void {
@@ -783,6 +835,7 @@ function applyAutoWalk(next: boolean): void {
   } else {
     scheduleIdleWalk();
   }
+  randomIdleScheduler.sync();
 }
 
 async function attemptIdleWalk(): Promise<void> {
@@ -802,12 +855,15 @@ async function attemptIdleWalk(): Promise<void> {
     scheduleIdleWalk();
     return;
   }
+  idleWalkPending = true;
+  randomIdleScheduler.sync();
   let result: WalkResult;
   try {
     result = await api.requestWalk();
   } catch {
     result = { walked: false };
   }
+  idleWalkPending = false;
   if (result.walked && result.direction) {
     // A hold/drag/sleep/feed may have started while requestWalk was in flight; never walk into it.
     if (charging || feeding || sleeping || dragStarted || activePointerId !== null) {
@@ -817,6 +873,7 @@ async function attemptIdleWalk(): Promise<void> {
     }
     walking = true;
     petEl.classList.add('walking', result.direction === 'left' ? 'walk-left' : 'walk-right');
+    randomIdleScheduler.sync();
     return; // main sends walk-end when the walk finishes
   }
   scheduleIdleWalk();
@@ -826,6 +883,7 @@ function stopWalking(): void {
   if (!walking) return;
   walking = false;
   petEl.classList.remove('walking', 'walk-left', 'walk-right');
+  randomIdleScheduler.sync();
 }
 
 function interruptWalk(): void {
@@ -854,6 +912,7 @@ function applyDancing(next: boolean): void {
     }
     settleDancing();
   }
+  randomIdleScheduler.sync();
 }
 
 function toggleDance(): void {
@@ -1598,6 +1657,7 @@ function cancelCharge(): void {
   const done = chargeDone;
   chargeDone = null;
   done?.(false);
+  randomIdleScheduler.sync();
 }
 
 function resolveBurstMode(): ResolvedChargeBurstMode {
@@ -1673,10 +1733,12 @@ function fireBurst(): void {
   chargeProgress = 0;
   clearChargeClasses();
   petEl.style.removeProperty('--charge');
+  markFxBusy();
   const direction = mirrored ? 1 : -1;
   const mode = resolveBurstMode();
   api.chargeBurst({ mode, facing: mirrored ? 'right' : 'left' });
   playBurstRecoil(direction);
+  randomIdleScheduler.sync();
   const done = chargeDone;
   chargeDone = null;
   done?.(true);
@@ -1705,6 +1767,7 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   pairStartedDancing = false;
   if (requirePointer) suppressClick = true;
   charging = true;
+  randomIdleScheduler.sync();
   burstFired = false;
   chargeMode = mode;
   // 蓄力爆猪 fires by itself and shows no aim arrow; the new modes aim at the pointer.
@@ -1787,9 +1850,11 @@ function releaseCharge(): void {
   const charge = chargeProgress;
   const facing = mirrored ? 'right' : 'left';
   const target = { x: chargeTarget.x, y: chargeTarget.y };
+  if (mode !== 'walk') markFxBusy();
   cancelCharge();
   api.longPressExecute({ mode, charge, facing, target });
   if (mode === 'blessing') runTransient('tap');
+  randomIdleScheduler.sync();
 }
 
 /* ---------- Sweet-potato feeding ---------- */
@@ -2078,11 +2143,13 @@ function cancelFeed(completed = false): void {
   const done = feedDone;
   feedDone = null;
   done?.(completed);
+  randomIdleScheduler.sync();
 }
 
 function startFeed(food: FoodId): Promise<boolean> {
   cancelFeed();
   feeding = true;
+  randomIdleScheduler.sync();
   const token = feedToken;
   const dir = mirrored ? 1 : -1;
   const fx = FACE_X * dir;
@@ -2217,6 +2284,7 @@ function clearTransient(): void {
     removeOverlay();
   }
   settleTransient();
+  randomIdleScheduler.sync();
 }
 
 function runTransient(name: TransientAction): void {
@@ -2225,6 +2293,7 @@ function runTransient(name: TransientAction): void {
   if (dancing) applyDancing(false);
   interruptWalk();
   transient = name;
+  randomIdleScheduler.sync();
 
   if (name === 'bounce') {
     clearSpinState();
@@ -2276,6 +2345,7 @@ function runTransient(name: TransientAction): void {
     window.setTimeout(() => {
       if (transient === name) settleTransient();
     }, 900);
+    randomIdleScheduler.sync();
     return;
   }
   transientTimer = window.setTimeout(() => {
@@ -2296,6 +2366,7 @@ function runTransient(name: TransientAction): void {
     clearSpinState();
     removeOverlay();
     settleTransient();
+    randomIdleScheduler.sync();
   }, delay);
 }
 
@@ -2314,6 +2385,7 @@ function applySleeping(next: boolean): void {
     petEl.classList.remove('blinking');
   }
   scheduleIdleWalk();
+  randomIdleScheduler.sync();
 }
 
 /* ---------- Action abstraction: pet animations, charge, feed, lock screen, combos ---------- */
@@ -2496,6 +2568,7 @@ function cancelActionSequence(): void {
   activeSequence = null;
   sequence?.cancel();
   clearComboEffects();
+  randomIdleScheduler.sync();
 }
 
 async function runActionSteps(steps: ComboStep[]): Promise<void> {
@@ -2505,6 +2578,7 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
   const token = sequenceToken;
   const controller = new AbortController();
   sequenceAbort = controller;
+  randomIdleScheduler.sync();
   if (sleeping) {
     api.wake();
     applySleeping(false);
@@ -2523,6 +2597,7 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
       sequenceAbort = null;
     }
     scheduleIdleWalk();
+    randomIdleScheduler.sync();
   }
 }
 
@@ -2548,6 +2623,7 @@ api.onCommand((command) => {
     walking = true;
     petEl.classList.add('walking', command.direction === 'left' ? 'walk-left' : 'walk-right');
     scheduleIdleWalk();
+    randomIdleScheduler.sync();
   } else if (command.type === 'walk-end') {
     stopWalking();
     scheduleIdleWalk();
@@ -2564,6 +2640,12 @@ api.onCommand((command) => {
       : EDGE_PEEK_SCALE_DEFAULT;
     heartStyle = command.heartStyle;
     heartCount = Math.min(HEART_COUNT_MAX, Math.max(HEART_COUNT_MIN, Math.round(command.heartCount)));
+    randomIdleScheduler.setConfig({
+      enabled: command.randomIdleEnabled,
+      actions: command.randomIdleActions,
+      minSec: command.randomIdleMinSec,
+      maxSec: command.randomIdleMaxSec,
+    });
     applyStageScale(command.petScale);
     petEl.classList.toggle('mirrored', mirrored);
     if (mirrorChanged && (feeding || sequenceAbort !== null)) {
@@ -2571,6 +2653,13 @@ api.onCommand((command) => {
       scheduleIdleWalk();
     }
     applyAutoWalk(command.autoWalk);
+    randomIdleScheduler.sync();
+  } else if (command.type === 'idle-blockers') {
+    idleBlockers = {
+      menuOpen: command.menuOpen === true,
+      lockScreenActive: command.lockScreenActive === true,
+    };
+    randomIdleScheduler.sync();
   } else if (command.type === 'action') {
     handleActionCommand(command.action);
   } else if (command.type === 'feed') {
@@ -2596,32 +2685,9 @@ api.onCommand((command) => {
     petEl.classList.toggle('flight-ram', command.mode === 'ram');
     if (command.mode !== null) lastClickAt = 0;
     scheduleIdleWalk();
+    randomIdleScheduler.sync();
   }
 });
-
-/* ---------- Occasional idle roll (翻身) ---------- */
-
-function scheduleIdleRoll(): void {
-  if (idleRollTimer !== null) window.clearTimeout(idleRollTimer);
-  idleRollTimer = window.setTimeout(() => {
-    idleRollTimer = null;
-    if (
-      !sleeping &&
-      !dancing &&
-      transient === null &&
-      !dragStarted &&
-      activePointerId === null &&
-      !walking &&
-      !charging &&
-      !feeding &&
-      edgeDocked === null &&
-      sequenceAbort === null
-    ) {
-      runTransient('roll');
-    }
-    scheduleIdleRoll();
-  }, IDLE_ROLL_MIN_MS + Math.random() * IDLE_ROLL_JITTER_MS);
-}
 
 /* ---------- Click / double-click / multi-click ---------- */
 
@@ -2688,6 +2754,7 @@ function onPointerDown(e: PointerEvent): void {
   cancelActionSequence();
   cancelFeed(); // a click during feeding cancels it cleanly, then click/hold/drag applies
   activePointerId = e.pointerId;
+  randomIdleScheduler.sync();
   dragStarted = false;
   suppressClick = false;
   pointerDownAt = { x: e.screenX, y: e.screenY };
@@ -2723,6 +2790,7 @@ function onPointerMove(e: PointerEvent): void {
     if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
     dragStarted = true;
     suppressClick = false;
+    randomIdleScheduler.sync();
     // The expand transition yields to the drag immediately; the window is already full size.
     if (edgeExpandSide !== null) finishEdgeExpand(false);
     cancelActionSequence();
@@ -2854,11 +2922,15 @@ window.addEventListener('keydown', (e) => {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
 });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return;
-  if (dockEntranceSide !== null) cancelDockEntrance();
-  if (edgeExpandSide !== null) finishEdgeExpand(false);
+  if (document.hidden) {
+    if (dockEntranceSide !== null) cancelDockEntrance();
+    if (edgeExpandSide !== null) finishEdgeExpand(false);
+  }
+  randomIdleScheduler.sync();
 });
 window.addEventListener('pagehide', () => {
+  randomIdleScheduler.dispose();
+  clearFxBusyTimer();
   if (dockEntranceSide !== null) cancelDockEntrance(false);
 });
 
@@ -2872,4 +2944,4 @@ buildPeekPig();
 applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE) * 100));
 scheduleBlink();
 scheduleIdleWalk();
-scheduleIdleRoll();
+randomIdleScheduler.sync();

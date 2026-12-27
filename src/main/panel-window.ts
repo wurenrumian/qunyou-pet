@@ -22,6 +22,9 @@ import {
   PET_ACTIONS,
   PET_SCALE_MAX,
   PET_SCALE_MIN,
+  RANDOM_IDLE_ACTIONS,
+  RANDOM_IDLE_SEC_MAX,
+  RANDOM_IDLE_SEC_MIN,
   ROUND_ACTION_IDS,
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
@@ -35,6 +38,7 @@ import {
   type PanelModel,
   type PanelView,
   type PetAction,
+  type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
 
@@ -110,6 +114,33 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-auto-walk':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-auto-walk', enabled: command.enabled };
+    case 'set-random-idle-enabled':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-random-idle-enabled', enabled: command.enabled };
+    case 'set-random-idle-action':
+      if (
+        typeof command.action !== 'string' ||
+        !(RANDOM_IDLE_ACTIONS as readonly string[]).includes(command.action) ||
+        typeof command.enabled !== 'boolean'
+      ) {
+        return null;
+      }
+      return {
+        type: 'set-random-idle-action',
+        action: command.action as RandomIdleAction,
+        enabled: command.enabled,
+      };
+    case 'set-random-idle-interval':
+      if (
+        (command.bound !== 'min' && command.bound !== 'max') ||
+        typeof command.seconds !== 'number' ||
+        !Number.isInteger(command.seconds) ||
+        command.seconds < RANDOM_IDLE_SEC_MIN ||
+        command.seconds > RANDOM_IDLE_SEC_MAX
+      ) {
+        return null;
+      }
+      return { type: 'set-random-idle-interval', bound: command.bound, seconds: command.seconds };
     case 'set-mirror':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-mirror', enabled: command.enabled };

@@ -35,6 +35,10 @@ import {
   MENU_SELECTABLE_ACTIONS,
   PET_ACTIONS,
   PET_BASE_SIZE,
+  RANDOM_IDLE_ACTIONS,
+  RANDOM_IDLE_SEC_MAX,
+  RANDOM_IDLE_SEC_MIN,
+  RANDOM_IDLE_SEC_STEP,
   ROUND_ACTION_IDS,
   comboMacroId,
   petWindowPixels,
@@ -45,6 +49,7 @@ import {
   type LongPressMode,
   type MenuAction,
   type PetAction,
+  type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
@@ -73,10 +78,10 @@ interface RoundRowRefs {
 }
 
 type ActionsPane = 'ring' | 'rounds';
-type InteractPane = 'burst' | 'lock' | 'heart' | 'feed';
+type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle';
 
 const ACTIONS_PANES: readonly ActionsPane[] = ['ring', 'rounds'];
-const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed'];
+const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle'];
 
 const ICON_PLAY =
   '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.4 5.6a1 1 0 0 1 1.53-.85l9.4 5.92a1 1 0 0 1 0 1.7l-9.4 5.92a1 1 0 0 1-1.53-.85V5.6Z"/></svg>';
@@ -117,7 +122,7 @@ const actionsPanes: Record<ActionsPane, HTMLElement> = {
 const interactPaneButtons: Partial<Record<InteractPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-interact-pane]').forEach((button) => {
   const pane = button.dataset.interactPane;
-  if (pane === 'burst' || pane === 'lock' || pane === 'heart' || pane === 'feed') {
+  if (pane === 'burst' || pane === 'lock' || pane === 'heart' || pane === 'feed' || pane === 'idle') {
     interactPaneButtons[pane] = button;
   }
 });
@@ -126,6 +131,7 @@ const interactPanes: Record<InteractPane, HTMLElement> = {
   lock: document.getElementById('interactLockPanel') as HTMLElement,
   heart: document.getElementById('interactHeartPanel') as HTMLElement,
   feed: document.getElementById('interactFeedPanel') as HTMLElement,
+  idle: document.getElementById('interactIdlePanel') as HTMLElement,
 };
 const autoStartButton = document.getElementById('autoStart') as HTMLButtonElement;
 const autoWalkButton = document.getElementById('autoWalk') as HTMLButtonElement;
@@ -144,6 +150,16 @@ document.querySelectorAll<HTMLButtonElement>('.seg-btn[data-heart-style]').forEa
     heartStyleButtons.set(style as HeartStyle, button);
   }
 });
+const randomIdleEnabledButton = document.getElementById('randomIdleEnabled') as HTMLButtonElement;
+const randomIdleStatus = document.getElementById('randomIdleStatus') as HTMLSpanElement;
+const randomIdleActionsEl = document.getElementById('randomIdleActions') as HTMLDivElement;
+const randomIdleMinMinus = document.getElementById('randomIdleMinMinus') as HTMLButtonElement;
+const randomIdleMinPlus = document.getElementById('randomIdleMinPlus') as HTMLButtonElement;
+const randomIdleMaxMinus = document.getElementById('randomIdleMaxMinus') as HTMLButtonElement;
+const randomIdleMaxPlus = document.getElementById('randomIdleMaxPlus') as HTMLButtonElement;
+const randomIdleMinValue = document.getElementById('randomIdleMinValue') as HTMLSpanElement;
+const randomIdleMaxValue = document.getElementById('randomIdleMaxValue') as HTMLSpanElement;
+const randomIdleSummary = document.getElementById('randomIdleSummary') as HTMLDivElement;
 const lockScreenButton = document.getElementById('lockScreen') as HTMLButtonElement;
 const lockCountMinus = document.getElementById('lockCountMinus') as HTMLButtonElement;
 const lockCountPlus = document.getElementById('lockCountPlus') as HTMLButtonElement;
@@ -240,6 +256,12 @@ const radialButtons = new Map<string, HTMLButtonElement>();
 const actionTiles = new Map<string, ActionTileRefs>();
 const macroTiles = new Map<string, ActionTileRefs>();
 const roundRows = new Map<RoundAction, RoundRowRefs>();
+interface RandomIdleChipRefs {
+  chip: HTMLButtonElement;
+  label: string;
+  hint: string;
+}
+const randomIdleActionChips = new Map<RandomIdleAction, RandomIdleChipRefs>();
 
 let model: PanelModel | null = null;
 let actionsPane: ActionsPane = 'ring';
@@ -616,6 +638,46 @@ function initBurstFoodPicker(): void {
     chip.addEventListener('click', () => toggleChargeBurstFood(food));
     burstFoodPicker.appendChild(chip);
     burstFoodChips.set(food, chip);
+  }
+}
+
+function toggleRandomIdle(): void {
+  if (busy || !model) return;
+  invoke({ type: 'set-random-idle-enabled', enabled: !model.randomIdleEnabled });
+}
+
+function toggleRandomIdleAction(action: RandomIdleAction): void {
+  if (busy || !model) return;
+  const selected = model.randomIdleActions.includes(action);
+  if (selected && model.randomIdleActions.length <= 1) return;
+  invoke({ type: 'set-random-idle-action', action, enabled: !selected });
+}
+
+function changeRandomIdleInterval(bound: 'min' | 'max', delta: number): void {
+  if (busy || !model) return;
+  const current = bound === 'min' ? model.randomIdleMinSec : model.randomIdleMaxSec;
+  const min = bound === 'min' ? RANDOM_IDLE_SEC_MIN : model.randomIdleMinSec;
+  const max = bound === 'min' ? model.randomIdleMaxSec : RANDOM_IDLE_SEC_MAX;
+  const next = Math.min(max, Math.max(min, current + delta * RANDOM_IDLE_SEC_STEP));
+  if (next === current) return;
+  invoke({ type: 'set-random-idle-interval', bound, seconds: next });
+}
+
+function ensureRandomIdleChips(next: PanelModel): void {
+  if (randomIdleActionChips.size > 0) return;
+  for (const action of RANDOM_IDLE_ACTIONS) {
+    const item = next.items.find(
+      (candidate) => candidate.kind === 'action' && candidate.action === action,
+    );
+    const label = item?.label ?? action;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'random-chip';
+    chip.dataset.idleAction = action;
+    chip.textContent = label;
+    chip.addEventListener('click', () => toggleRandomIdleAction(action));
+    randomIdleActionChips.set(action, { chip, label, hint: item?.hint ?? '' });
+    randomIdleActionsEl.appendChild(chip);
   }
 }
 
@@ -1198,6 +1260,44 @@ function syncState(next: PanelModel): void {
   heartCountValue.textContent = `${next.heartCount} 颗`;
   heartCountMinus.disabled = next.heartCount <= HEART_COUNT_MIN;
   heartCountPlus.disabled = next.heartCount >= HEART_COUNT_MAX;
+  ensureRandomIdleChips(next);
+  randomIdleEnabledButton.setAttribute('aria-checked', String(next.randomIdleEnabled));
+  const idleActionCount = next.randomIdleActions.length;
+  const idleActionLabels = next.randomIdleActions.map(
+    (action) => randomIdleActionChips.get(action)?.label ?? action,
+  );
+  const idleStatusText = !next.randomIdleEnabled
+    ? '已关闭 · 空闲时不会自动触发'
+    : idleActionCount === 0
+      ? '动作池为空 · 不会触发'
+      : `空闲时每 ${next.randomIdleMinSec}–${next.randomIdleMaxSec} 秒随机触发 · 已选 ${idleActionCount} 项`;
+  randomIdleStatus.textContent = idleStatusText;
+  randomIdleStatus.title = idleStatusText;
+  for (const [action, refs] of randomIdleActionChips) {
+    const selected = next.randomIdleActions.includes(action);
+    refs.chip.setAttribute('aria-pressed', String(selected));
+    refs.chip.disabled = selected && idleActionCount <= 1;
+    const title =
+      selected && idleActionCount <= 1
+        ? `${refs.label}：至少保留一个动作`
+        : selected
+          ? `${refs.label}：已加入随机动作池`
+          : `${refs.label}：点击加入随机动作池`;
+    refs.chip.title = title;
+    refs.chip.setAttribute('aria-label', refs.hint ? `${title}。${refs.hint}` : title);
+  }
+  randomIdleMinValue.textContent = `${next.randomIdleMinSec} 秒`;
+  randomIdleMaxValue.textContent = `${next.randomIdleMaxSec} 秒`;
+  randomIdleMinMinus.disabled = next.randomIdleMinSec <= RANDOM_IDLE_SEC_MIN;
+  randomIdleMinPlus.disabled = next.randomIdleMinSec >= next.randomIdleMaxSec;
+  randomIdleMaxMinus.disabled = next.randomIdleMaxSec <= next.randomIdleMinSec;
+  randomIdleMaxPlus.disabled = next.randomIdleMaxSec >= RANDOM_IDLE_SEC_MAX;
+  const idleSummary =
+    idleActionCount > 0
+      ? `当前动作池：${idleActionLabels.join('、')}`
+      : '当前动作池：空（勾选动作后才会触发）';
+  randomIdleSummary.textContent = idleSummary;
+  randomIdleSummary.title = idleSummary;
   lockScreenButton.setAttribute('aria-checked', String(next.lockScreen));
   lockCountValue.textContent = `${next.lockScreenCount} 只`;
   lockCountMinus.disabled = next.lockScreenCount <= LOCK_SCREEN_COUNT_MIN;
@@ -1344,6 +1444,11 @@ for (const [mode, button] of burstEdgeButtons) {
 }
 burstFoodMinus.addEventListener('click', () => changeChargeBurstFoodRatio(-CHARGE_BURST_FOOD_RATIO_STEP));
 burstFoodPlus.addEventListener('click', () => changeChargeBurstFoodRatio(CHARGE_BURST_FOOD_RATIO_STEP));
+randomIdleEnabledButton.addEventListener('click', toggleRandomIdle);
+randomIdleMinMinus.addEventListener('click', () => changeRandomIdleInterval('min', -1));
+randomIdleMinPlus.addEventListener('click', () => changeRandomIdleInterval('min', 1));
+randomIdleMaxMinus.addEventListener('click', () => changeRandomIdleInterval('max', -1));
+randomIdleMaxPlus.addEventListener('click', () => changeRandomIdleInterval('max', 1));
 lockScreenButton.addEventListener('click', toggleLockScreen);
 lockCountMinus.addEventListener('click', () => changeLockScreenCount(-1));
 lockCountPlus.addEventListener('click', () => changeLockScreenCount(1));

@@ -313,6 +313,7 @@
                 <button class="subnav-btn" type="button" data-interact-pane="lock" aria-pressed="false">猪猪锁屏</button>
                 <button class="subnav-btn" type="button" data-interact-pane="heart" aria-pressed="false">红心反馈</button>
                 <button class="subnav-btn" type="button" data-interact-pane="feed" aria-pressed="false">投喂零食</button>
+                <button class="subnav-btn" type="button" data-interact-pane="idle" aria-pressed="false">随机待机</button>
               </div>
 
               <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="蓄力爆猪">
@@ -439,6 +440,49 @@
                       <button id="heartCountPlus" class="round-btn" type="button" aria-label="增加每轮红心">+</button>
                     </div>
                   </div>
+                </div>
+              </div>
+
+              <div id="interactIdlePanel" class="interact-panel" role="group" aria-label="随机待机" hidden>
+                <div class="random-idle-card tone-gold" role="group" aria-labelledby="randomIdleTitle">
+                  <div class="random-idle-head">
+                    <span class="row-icon tone-gold" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" />
+                        <circle cx="12" cy="12" r="3.4" />
+                        <path d="M12 10.2a1.8 1.8 0 0 1 1.8 1.8" />
+                      </svg>
+                    </span>
+                    <div class="row-copy">
+                      <strong id="randomIdleTitle">随机待机动作</strong>
+                      <span id="randomIdleStatus" class="random-idle-status" aria-live="polite">空闲时每 32–54 秒随机触发 · 已选 1 项</span>
+                    </div>
+                    <button id="randomIdleEnabled" class="switch" type="button" role="switch" aria-checked="true" aria-label="随机待机动作" title="完全空闲时按设定的间隔随机做一个动作">
+                      <span class="switch-knob"></span>
+                    </button>
+                  </div>
+                  <div class="random-idle-row">
+                    <span class="random-idle-label">可选动作</span>
+                    <div id="randomIdleActions" class="random-idle-chips" role="group" aria-label="随机待机可选动作"></div>
+                  </div>
+                  <div class="random-idle-row">
+                    <span class="random-idle-label">触发间隔</span>
+                    <div class="random-idle-interval">
+                      <div class="stepper random-interval-stepper" role="group" aria-label="最短间隔">
+                        <button id="randomIdleMinMinus" class="round-btn" type="button" aria-label="减少最短间隔">−</button>
+                        <span id="randomIdleMinValue" class="round-value" aria-live="polite">32 秒</span>
+                        <button id="randomIdleMinPlus" class="round-btn" type="button" aria-label="增加最短间隔">+</button>
+                      </div>
+                      <span class="random-idle-tilde" aria-hidden="true">–</span>
+                      <div class="stepper random-interval-stepper" role="group" aria-label="最长间隔">
+                        <button id="randomIdleMaxMinus" class="round-btn" type="button" aria-label="减少最长间隔">−</button>
+                        <span id="randomIdleMaxValue" class="round-value" aria-live="polite">54 秒</span>
+                        <button id="randomIdleMaxPlus" class="round-btn" type="button" aria-label="增加最长间隔">+</button>
+                      </div>
+                      <span class="random-idle-range-hint" title="可在 2–600 秒之间调整，步进 1 秒">2–600 秒</span>
+                    </div>
+                  </div>
+                  <div id="randomIdleSummary" class="random-idle-summary">当前动作池：翻身</div>
                 </div>
               </div>
 

@@ -20,6 +20,7 @@ import {
   type LongPressMode,
   type PetAction,
   type PetCommand,
+  type RandomIdleAction,
   type WalkDirection,
   type WalkResult,
 } from '../shared/types';
@@ -42,6 +43,10 @@ export interface PetConfig {
   actionRounds: ActionRounds;
   longPressMode: LongPressMode;
   chargeBurstMode: ChargeBurstMode;
+  randomIdleEnabled: boolean;
+  randomIdleActions: RandomIdleAction[];
+  randomIdleMinSec: number;
+  randomIdleMaxSec: number;
 }
 
 export interface PetWindowOptions {
@@ -75,6 +80,7 @@ export interface PetWindowController {
   sendFeed(food: FoodId): void;
   sendSteps(steps: ComboStep[]): void;
   sendConfig(config: PetConfig): void;
+  sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean }): void;
   setScale(percent: number): void;
   setPeekScale(percent: number): void;
   expand(): void;
@@ -396,6 +402,18 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       actionRounds: config.actionRounds,
       longPressMode: config.longPressMode,
       chargeBurstMode: config.chargeBurstMode,
+      randomIdleEnabled: config.randomIdleEnabled,
+      randomIdleActions: [...config.randomIdleActions],
+      randomIdleMinSec: config.randomIdleMinSec,
+      randomIdleMaxSec: config.randomIdleMaxSec,
+    });
+  }
+
+  function sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean }): void {
+    sendCommand({
+      type: 'idle-blockers',
+      menuOpen: !!blockers.menuOpen,
+      lockScreenActive: !!blockers.lockScreenActive,
     });
   }
 
@@ -926,6 +944,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendFeed,
     sendSteps,
     sendConfig,
+    sendIdleBlockers,
     setScale,
     setPeekScale,
     expand,
