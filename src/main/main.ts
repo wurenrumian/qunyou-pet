@@ -430,6 +430,9 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.awardXp, (event, source: unknown) => {
     if (fromPet(event.sender)) awardXp(source);
   });
+  ipcMain.on(IPC.dropHover, (event, active: unknown) => {
+    if (fromPet(event.sender) && typeof active === 'boolean') petController.setDropHover(active);
+  });
   ipcMain.on(IPC.dragStart, (event, x: unknown, y: unknown) => {
     if (fromPet(event.sender) && isFiniteNumber(x) && isFiniteNumber(y)) petController.dragStart(x, y);
   });

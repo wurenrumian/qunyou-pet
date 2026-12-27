@@ -88,6 +88,7 @@ export interface PetWindowController {
   expand(): void;
   setHitRegion(region: HitEllipse): void;
   hovered(): void;
+  setDropHover(active: boolean): void;
   dragStart(x: number, y: number): void;
   dragMove(x: number, y: number): void;
   dragEnd(): void;
@@ -187,12 +188,17 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       sandbox: true,
       backgroundThrottling: false,
       spellcheck: false,
+      navigateOnDragDrop: false,
     },
   });
 
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.on('context-menu', (event) => event.preventDefault());
+  // Dropping links/files must never navigate the pet window away from the app.
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // Normalize the initial 3px OS border inflation so the viewport matches the scaled pet size.
   win.setBounds({ x: options.initialPosition.x, y: options.initialPosition.y, ...initialSize }, false);
 
@@ -209,6 +215,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let interactive = false;
   let hoveredHintAt = 0;
   let hoverNotified = false;
+  let dropHover = false;
   let dragging = false;
   let dragAnchor: DragAnchor | null = null;
   let menuOpen = false;
@@ -249,11 +256,16 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function updatePointer(): void {
     if (win.isDestroyed() || !regionReported) return;
     if (flying) {
+      if (dropHover) {
+        dropHover = false;
+        sendCommand({ type: 'drop-hover-end' });
+      }
       setInteractive(false);
       notifyHover(false);
       return;
     }
-    const inside = hitTest(win.getContentBounds(), screen.getCursorScreenPoint());
+    const cursor = screen.getCursorScreenPoint();
+    const inside = hitTest(win.getContentBounds(), cursor);
     const hoverAllowed =
       inside &&
       !dragging &&
@@ -262,9 +274,25 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       !docking &&
       !docked &&
       !sleeping &&
-      walk === null;
+      walk === null &&
+      !dropHover;
     notifyHover(hoverAllowed);
-    if (dragging || menuOpen || aiming) {
+    if (dropHover) {
+      // Safety net for a missed dragleave: once the OS cursor leaves the window, release the
+      // hover pin and restore the regular click-through hit testing.
+      const bounds = win.getBounds();
+      const margin = 12;
+      const insideWindow =
+        cursor.x >= bounds.x - margin &&
+        cursor.x <= bounds.x + bounds.width + margin &&
+        cursor.y >= bounds.y - margin &&
+        cursor.y <= bounds.y + bounds.height + margin;
+      if (!insideWindow) {
+        dropHover = false;
+        sendCommand({ type: 'drop-hover-end' });
+      }
+    }
+    if (dragging || menuOpen || aiming || dropHover) {
       setInteractive(true);
       return;
     }
@@ -518,6 +546,14 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function hovered(): void {
     hoveredHintAt = Date.now();
     setInteractive(true);
+  }
+
+  /** Drag hovering the head: keep the window drop-capable until cleared. */
+  function setDropHover(active: boolean): void {
+    if (win.isDestroyed()) return;
+    dropHover = active;
+    if (active) hoveredHintAt = Date.now();
+    updatePointer();
   }
 
   function dragStart(x: number, y: number): void {
@@ -949,9 +985,16 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     walk = null;
     dragAnchor = null;
     docking = null;
+    dropHover = false;
     stopFlightTimer();
     flying = false;
     flightHome = null;
+  });
+  win.on('hide', () => {
+    if (!dropHover) return;
+    dropHover = false;
+    setInteractive(false);
+    sendCommand({ type: 'drop-hover-end' });
   });
 
   win.loadFile(options.htmlPath).catch((error) => {
@@ -976,6 +1019,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     expand,
     setHitRegion,
     hovered,
+    setDropHover,
     dragStart,
     dragMove,
     dragEnd,

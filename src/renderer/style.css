@@ -1157,3 +1157,150 @@ body.edge-docking #fx {
     transition: none;
   }
 }
+
+/* ---------- Drag-and-drop feeding: head drop zone highlight, hint, morsel, rejection note ---------- */
+
+/* Open mouth overlay sits inside #sway so it follows the pig's lean and mirror flip. */
+.drop-mouth {
+  position: absolute;
+  left: 36px;
+  top: 118px;
+  width: 18px;
+  height: 12px;
+  border-radius: 50% 50% 55% 55% / 62% 62% 38% 38%;
+  background: radial-gradient(ellipse at 50% 32%, #7d2836 0%, #501622 68%, #360f19 100%);
+  box-shadow: inset 0 2px 2px rgba(0, 0, 0, 0.35), 0 0 0 1.5px rgba(255, 198, 176, 0.6);
+  opacity: 0;
+  transform: scaleY(0.35);
+  transform-origin: 50% 20%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.pet.mirrored .drop-mouth {
+  left: auto;
+  right: 36px;
+}
+
+.pet.drop-open .drop-mouth {
+  opacity: 0.95;
+  animation: dropChomp 0.36s ease-in-out infinite alternate;
+}
+
+@keyframes dropChomp {
+  from {
+    transform: scaleY(0.4) scaleX(0.9);
+  }
+  to {
+    transform: scaleY(1.15) scaleX(1.05);
+  }
+}
+
+/* Lean toward the incoming treat with a warm highlight; later than the pose rules so it wins. */
+.pet.drop-open .sway {
+  animation: none;
+  transform: translateX(calc(var(--flip) * -3px)) translateY(2px) rotate(calc(var(--flip) * -2deg));
+}
+
+.pet.drop-open .breathe {
+  filter: drop-shadow(0 0 4px rgba(255, 186, 110, 0.85));
+}
+
+body.drop-hover .edge-peek .peek-pig {
+  filter: drop-shadow(0 0 5px rgba(255, 186, 110, 0.9));
+}
+
+/* Cream paper pill with dark ink stays readable on both light and dark desktop backdrops. */
+.drop-hint,
+.drop-note {
+  position: fixed;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #4a2b1e;
+  background: #fff6e6;
+  border: 1px solid #e39a5c;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  text-align: center;
+  box-shadow: 0 2px 7px rgba(50, 24, 12, 0.38);
+}
+
+.drop-hint[hidden],
+.drop-note[hidden] {
+  display: none;
+}
+
+.drop-note {
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 10px);
+  white-space: normal;
+  border-radius: 10px;
+  border-color: #e0735a;
+  background: #fff1ea;
+  color: #6b2418;
+}
+
+/* Swallowed treat shown at the mouth: safe text card or thumbnail, shrinks/fades on the chomps. */
+.feed-morsel {
+  position: absolute;
+  right: 142px;
+  bottom: 46px;
+  max-width: 70px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-origin: 100% 60%;
+  filter: drop-shadow(0 2px 3px rgba(60, 22, 22, 0.3));
+}
+
+.feed-morsel.mirrored {
+  right: auto;
+  left: 142px;
+  transform-origin: 0% 60%;
+}
+
+.feed-morsel-text {
+  display: block;
+  max-width: 70px;
+  max-height: 66px;
+  overflow: hidden;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1.5px solid #e39a5c;
+  background: #fff6e6;
+  color: #4a2b1e;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-shadow: 0 1px 3px rgba(60, 22, 22, 0.25);
+}
+
+.feed-morsel-img {
+  display: block;
+  width: auto;
+  height: auto;
+  min-width: 24px;
+  min-height: 24px;
+  max-width: 56px;
+  max-height: 56px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  border: 1.5px solid #fff6e6;
+  background: #fff6e6;
+  object-fit: contain;
+  box-shadow: 0 2px 4px rgba(60, 22, 22, 0.3);
+  -webkit-user-drag: none;
+}

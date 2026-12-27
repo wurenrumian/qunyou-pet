@@ -33,6 +33,14 @@ import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
 import { progressionFor } from '../shared/progression';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { RandomIdleScheduler } from './idle-random';
+import {
+  DRAG_FEED_MS,
+  buildMorselElement,
+  buildMorselFrames,
+  createDragFeed,
+  type DragFeedController,
+  type DragFeedPayload,
+} from './drag-feed';
 
 declare global {
   interface Window {
@@ -236,6 +244,8 @@ let feedToken = 0;
 let feedAnimations: Animation[] = [];
 let feedTimers: number[] = [];
 let feedCrumbs: HTMLElement[] = [];
+let feedMorselEl: HTMLElement | null = null;
+let dragFeed: DragFeedController | null = null;
 
 /* Base-action sequence runtime */
 let transientDone: (() => void) | null = null;
@@ -904,6 +914,7 @@ async function attemptIdleWalk(): Promise<void> {
     !walking &&
     !charging &&
     !feeding &&
+    !dragFeed?.isHovering() &&
     edgeDocked === null &&
     sequenceAbort === null;
   if (!canWalk) {
@@ -921,7 +932,7 @@ async function attemptIdleWalk(): Promise<void> {
   idleWalkPending = false;
   if (result.walked && result.direction) {
     // A hold/drag/sleep/feed may have started while requestWalk was in flight; never walk into it.
-    if (charging || feeding || sleeping || dragStarted || activePointerId !== null) {
+    if (charging || feeding || sleeping || dragStarted || activePointerId !== null || dragFeed?.isHovering()) {
       api.cancelWalk();
       scheduleIdleWalk();
       return;
@@ -2197,6 +2208,8 @@ function cancelFeed(completed = false): void {
   cancelAnimations(feedAnimations);
   for (const crumb of feedCrumbs) crumb.remove();
   feedCrumbs = [];
+  feedMorselEl?.remove();
+  feedMorselEl = null;
   foodEl.hidden = true;
   foodEl.classList.remove('left', 'right');
   foodEl.innerHTML = '';
@@ -2262,6 +2275,49 @@ function startFeed(food: FoodId): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();
   feedDone = resolve;
   return promise;
+}
+
+/** Drag-and-drop feeding: quick nibble (same pose track as 喂红薯, compressed) + morsel swallowed. */
+function startDragFeed(payload: DragFeedPayload): void {
+  expandFromDockImmediately();
+  cancelActionSequence();
+  if (sleeping) {
+    api.wake();
+    applySleeping(false);
+  }
+  clearTransient(); // cancels charge, transient, sweet-potato feed, burst recoil and any old morsel
+  if (dancing) applyDancing(false);
+  interruptWalk();
+  feeding = true;
+  const token = feedToken;
+  const dir = mirrored ? 1 : -1;
+  const fx = FACE_X * dir;
+  const fy = FACE_Y;
+  const morsel = buildMorselElement(payload, mirrored);
+  fxEl.appendChild(morsel);
+  feedMorselEl = morsel;
+  trackAnimation(
+    feedAnimations,
+    swayEl.animate(buildFeedFrames(dir, fx, fy), { duration: DRAG_FEED_MS, easing: 'linear', fill: 'none' }),
+  );
+  animateShadow(
+    feedAnimations,
+    'shadow-feed',
+    buildFeedShadowFrames(dir, fx, fy),
+    { duration: DRAG_FEED_MS, easing: 'linear', fill: 'none' },
+  );
+  trackAnimation(
+    feedAnimations,
+    morsel.animate(buildMorselFrames(), { duration: DRAG_FEED_MS, easing: 'linear', fill: 'forwards' }),
+  );
+  feedTimers.push(
+    window.setTimeout(() => {
+      if (token !== feedToken) return;
+      cancelFeed(true);
+      scheduleIdleWalk();
+    }, DRAG_FEED_MS + 20),
+  );
+  scheduleIdleWalk();
 }
 
 function expandFromDockImmediately(): void {
@@ -2688,6 +2744,8 @@ function handleActionCommand(action: PetAction): void {
 api.onCommand((command) => {
   if (command.type === 'sleeping') {
     applySleeping(command.sleeping);
+  } else if (command.type === 'drop-hover-end') {
+    dragFeed?.clearHover();
   } else if (command.type === 'walk-start') {
     stopWalking();
     walking = true;
@@ -2807,6 +2865,7 @@ function onPointerDown(e: PointerEvent): void {
   if (flightMode !== null) return;
   if (!isInsideHit(e.clientX, e.clientY)) return;
   e.preventDefault();
+  dragFeed?.clearHover();
   if (dockEntranceSide !== null) cancelDockEntrance();
   if (edgeDocked) {
     if (sleeping) {
@@ -2981,6 +3040,7 @@ window.addEventListener('contextmenu', (e) => {
   cancelActionSequence();
   cancelCharge();
   cancelFeed();
+  dragFeed?.clearHover();
   if (transient === 'tap') clearTransient();
   if (activePointerId !== null) {
     suppressClick = true;
@@ -3027,6 +3087,19 @@ new Image().src = OVERLAY_SRC.dead;
 buildPeekPig();
 applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE) * 100));
 renderTitleBubbleContent();
+dragFeed = createDragFeed({
+  petEl,
+  swayEl,
+  getMirrored: () => mirrored,
+  getDocked: () => edgeDocked !== null,
+  getScale: () => stageScale,
+  isBlocked: () => activePointerId !== null || dragStarted || charging || flightMode !== null,
+  onFeed: (payload) => {
+    if (flightMode !== null) return;
+    startDragFeed(payload);
+  },
+  onHoverChange: (hovering) => api.dropHover(hovering),
+});
 scheduleBlink();
 scheduleIdleWalk();
 randomIdleScheduler.sync();

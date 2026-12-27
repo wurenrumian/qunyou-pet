@@ -5,6 +5,7 @@ export const IPC = {
   setHitRegion: 'pet:set-hit-region',
   hovered: 'pet:hovered',
   awardXp: 'pet:award-xp',
+  dropHover: 'pet:drop-hover',
   dragStart: 'pet:drag-start',
   dragMove: 'pet:drag-move',
   dragEnd: 'pet:drag-end',
@@ -513,6 +514,7 @@ export interface PanelApi {
 
 export type PetCommand =
   | { type: 'sleeping'; sleeping: boolean }
+  | { type: 'drop-hover-end' }
   | { type: 'walk-start'; direction: WalkDirection }
   | { type: 'walk-end' }
   | {
@@ -568,6 +570,8 @@ export interface PetApi {
   setHitRegion(region: HitEllipse): void;
   hovered(): void;
   awardXp(source: XpSource): void;
+  /** A drag hovers the pig's head: pin interactivity until cleared (leave/Esc/blur/drop). */
+  dropHover(active: boolean): void;
   dragStart(x: number, y: number): void;
   dragMove(x: number, y: number): void;
   dragEnd(): void;
