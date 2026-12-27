@@ -84,6 +84,7 @@ export interface PetWindowController {
   dragEnd(): void;
   setMenuOpen(open: boolean): void;
   setAiming(active: boolean): void;
+  walkTo(target: { x: number; y: number }, facing: WalkDirection): boolean;
   requestWalk(): WalkResult;
   cancelWalk(): void;
   show(): void;
@@ -107,6 +108,8 @@ interface WalkState {
   direction: WalkDirection;
   startX: number;
   startY: number;
+  deltaX: number;
+  deltaY: number;
   distance: number;
   durationMs: number;
   startedAt: number;
@@ -262,9 +265,15 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }
     const t = Math.min(1, (Date.now() - walk.startedAt) / walk.durationMs);
     const eased = 0.5 - 0.5 * Math.cos(Math.PI * t);
-    const dx = Math.round((walk.direction === 'right' ? 1 : -1) * walk.distance * eased);
     // Always pass an explicit size: setPosition re-reads fractional-DPI bounds and accumulates rounding drift.
-    win.setBounds({ x: walk.startX + dx, y: walk.startY, ...windowSize() }, false);
+    win.setBounds(
+      {
+        x: Math.round(walk.startX + walk.deltaX * eased),
+        y: Math.round(walk.startY + walk.deltaY * eased),
+        ...windowSize(),
+      },
+      false,
+    );
     if (t >= 1) finishWalk();
   }
 
@@ -291,9 +300,69 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
     const distance = Math.min(maxDistance, minDistance + Math.random() * (space - minDistance));
     const durationMs = Math.max(420, (distance / (WALK_SPEED_PX_PER_S * scale)) * 1000);
-    walk = { direction, startX: bounds.x, startY: bounds.y, distance, durationMs, startedAt: Date.now() };
+    walk = {
+      direction,
+      startX: bounds.x,
+      startY: bounds.y,
+      deltaX: direction === 'right' ? distance : -distance,
+      deltaY: 0,
+      distance,
+      durationMs,
+      startedAt: Date.now(),
+    };
     walkTimer = setInterval(tickWalk, WALK_TICK_MS);
     return { walked: true, direction };
+  }
+
+  /** Long-press "走过去": stroll straight to the pointer target and stay there. */
+  function walkTo(target: { x: number; y: number }, facing: WalkDirection): boolean {
+    if (
+      walk ||
+      flying ||
+      dragging ||
+      menuOpen ||
+      sleeping ||
+      docking ||
+      docked ||
+      win.isDestroyed() ||
+      !win.isVisible() ||
+      !Number.isFinite(target.x) ||
+      !Number.isFinite(target.y)
+    ) {
+      return false;
+    }
+    const bounds = win.getBounds();
+    const centerX = bounds.x + bounds.width / 2;
+    const centerY = bounds.y + bounds.height / 2;
+    if (Math.hypot(target.x - centerX, target.y - centerY) < 26) return false;
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(target.x),
+      y: Math.round(target.y),
+    });
+    const wa = display.workArea;
+    const size = windowSize();
+    const targetX = Math.min(wa.x + wa.width - size.width, Math.max(wa.x, Math.round(target.x - size.width / 2)));
+    const targetY = Math.min(wa.y + wa.height - size.height, Math.max(wa.y, Math.round(target.y - size.height / 2)));
+    const dx = targetX - bounds.x;
+    const dy = targetY - bounds.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 12) return false;
+    const direction: WalkDirection = Math.abs(dx) > 6 ? (dx > 0 ? 'right' : 'left') : facing;
+    const scale = scalePercent / 100;
+    const durationMs = Math.max(320, Math.min(3400, (distance / (130 * scale)) * 1000));
+    walk = {
+      direction,
+      startX: bounds.x,
+      startY: bounds.y,
+      deltaX: dx,
+      deltaY: dy,
+      distance,
+      durationMs,
+      startedAt: Date.now(),
+    };
+    sendCommand({ type: 'walk-start', direction });
+    walkTimer = setInterval(tickWalk, WALK_TICK_MS);
+    return true;
   }
 
   function setSleeping(next: boolean): void {
@@ -866,6 +935,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     dragEnd,
     setMenuOpen,
     setAiming,
+    walkTo,
     requestWalk,
     cancelWalk,
     show,

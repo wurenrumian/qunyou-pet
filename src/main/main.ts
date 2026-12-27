@@ -413,6 +413,12 @@ function registerIpcHandlers(petController: PetWindowController): void {
       y: Math.round(origin.y),
     });
     const target = resolveAimTarget(origin, request.target, request.facing, display.bounds);
+    if (request.mode === 'walk') {
+      // "走过去": walk the real pet window straight to the pointer; no overlay effect.
+      effects?.clearAim();
+      petController.walkTo(request.target, request.facing);
+      return;
+    }
     const durationMs =
       request.mode === 'sonic'
         ? longPressTuning.sonicDurationMs

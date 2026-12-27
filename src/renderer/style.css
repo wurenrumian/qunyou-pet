@@ -713,6 +713,20 @@ body.edge-docking #fx {
   );
 }
 
+/* 走过去 (walk): aim-only long press — no aura/glow until release. */
+.pet.lp-walk.charging .charge-aura {
+  opacity: 0;
+}
+
+.pet.lp-walk.charging .pig-svg {
+  filter: none;
+}
+
+.pet.lp-walk.charging .shadow {
+  opacity: 1;
+  transform: none;
+}
+
 /* 猪群洪水 (herd): meadow green aura. */
 .pet.lp-herd.charging .charge-aura {
   background: radial-gradient(

@@ -1923,7 +1923,7 @@ button:focus-visible {
   min-height: 0;
 }
 
-/* Long-press mode picker: six actions in one compact row above the interact subpages. */
+/* Long-press mode picker: compact 4-column grid above the interact subpages. */
 .longpress-card {
   flex: none;
   margin-bottom: 10px;
@@ -1953,7 +1953,7 @@ button:focus-visible {
 .longpress-modes {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   min-width: 0;
 }

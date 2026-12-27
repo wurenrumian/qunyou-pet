@@ -14,6 +14,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   ram: '#ffb24a',
   blessing: '#ffe066',
   herd: '#a6eb84',
+  walk: '#8fd8ff',
 };
 
 const BLESSING_FADE_MS = 340;

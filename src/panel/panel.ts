@@ -228,6 +228,7 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
     { key: 'herdDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
     { key: 'herdCount', label: '猪群数量', format: (v) => `${v} 只` },
   ],
+  walk: [],
 };
 
 const CHARGE_BURST_LABELS: Record<ChargeBurstMode, string> = {

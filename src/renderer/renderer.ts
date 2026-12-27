@@ -1528,6 +1528,11 @@ function endAim(): void {
 
 /** Procedural charge pose for the non-burst modes; driven every rAF frame from --charge. */
 function applyProceduralCharge(dt: number): void {
+  if (chargeMode === 'walk') {
+    // Simple aim-only hold: no charge pose/aura; the real walk starts on release.
+    swayEl.style.removeProperty('transform');
+    return;
+  }
   const p = chargeProgress;
   const dir = mirrored ? 1 : -1;
   const t = (performance.now() - chargeStartedAt) / 1000;
@@ -2538,6 +2543,11 @@ function handleActionCommand(action: PetAction): void {
 api.onCommand((command) => {
   if (command.type === 'sleeping') {
     applySleeping(command.sleeping);
+  } else if (command.type === 'walk-start') {
+    stopWalking();
+    walking = true;
+    petEl.classList.add('walking', command.direction === 'left' ? 'walk-left' : 'walk-right');
+    scheduleIdleWalk();
   } else if (command.type === 'walk-end') {
     stopWalking();
     scheduleIdleWalk();

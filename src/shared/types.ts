@@ -193,7 +193,7 @@ export interface ChargeBurstRequest {
 }
 
 /** What a long press on the pig does when the button is held past the threshold. */
-export const LONG_PRESS_MODES = ['burst', 'sonic', 'laser', 'ram', 'blessing', 'herd'] as const;
+export const LONG_PRESS_MODES = ['burst', 'sonic', 'laser', 'ram', 'blessing', 'herd', 'walk'] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
 export const LONG_PRESS_MODE_DEFAULT: LongPressMode = 'burst';
@@ -463,6 +463,7 @@ export interface PanelApi {
 
 export type PetCommand =
   | { type: 'sleeping'; sleeping: boolean }
+  | { type: 'walk-start'; direction: WalkDirection }
   | { type: 'walk-end' }
   | {
       type: 'config';
