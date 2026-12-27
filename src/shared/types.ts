@@ -1,4 +1,5 @@
 import type { XpSource } from './progression';
+import type { VoiceClipId } from './bubble';
 import type {
   MusicAudioCommand,
   MusicAudioEvent,
@@ -15,6 +16,7 @@ export type {
   MusicState,
   MusicTrackId,
 } from './music';
+export type { BubbleTrigger, VoiceClipId } from './bubble';
 
 /** IPC channel names shared by main, preload and renderer. */
 export const IPC = {
@@ -37,6 +39,7 @@ export const IPC = {
   panelViewReady: 'panel:view-ready',
   panelMusic: 'panel:music',
   musicEvent: 'pet:music-event',
+  musicRandom: 'pet:music-random',
   chargeBurst: 'pet:charge-burst',
   chargeBurstPrewarm: 'pet:charge-burst-prewarm',
   longPressAim: 'pet:long-press-aim',
@@ -404,6 +407,7 @@ export type PanelIcon =
   | 'moon'
   | 'sun'
   | 'music'
+  | 'bubble'
   | 'roll'
   | 'spin'
   | 'spinReverse'
@@ -487,6 +491,12 @@ export interface PanelModel {
   xpDailyCap: number;
   /** Built-in music player state (track, play status, progress, volume, loop). */
   music: MusicState;
+  /** Speech-bubble and classic-voice settings (persisted). */
+  bubbleEnabled: boolean;
+  bubbleCustomLines: string[];
+  voiceEnabled: boolean;
+  voiceVolume: number;
+  voiceMuted: boolean;
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -531,6 +541,13 @@ export type PanelCommand =
   | { type: 'music-volume'; volume: number }
   | { type: 'music-toggle-mute' }
   | { type: 'music-loop'; loop: MusicLoopMode }
+  | { type: 'set-bubble-enabled'; enabled: boolean }
+  | { type: 'set-bubble-custom-lines'; lines: string[] }
+  | { type: 'set-voice-enabled'; enabled: boolean }
+  | { type: 'set-voice-volume'; volume: number }
+  | { type: 'set-voice-toggle-mute' }
+  | { type: 'preview-voice'; clipId: VoiceClipId }
+  | { type: 'preview-bubble' }
   | { type: 'view'; view: PanelView }
   | { type: 'quit' }
   | { type: 'close' };
@@ -566,6 +583,13 @@ export type PetCommand =
       randomIdleMaxSec: number;
       petXp: number;
       customTitle: string;
+      bubbleEnabled: boolean;
+      bubbleCustomLines: string[];
+      voiceEnabled: boolean;
+      voiceVolume: number;
+      voiceMuted: boolean;
+      /** Absolute file:// URLs for the bundled voice clips, keyed by clip id. */
+      voiceUrls: Record<string, string>;
     }
   | {
       /** Main-process blockers (panel open / lock-screen overlay) for the idle scheduler. */
@@ -597,6 +621,8 @@ export type PetCommand =
       mode: 'sonic' | 'ram' | null;
     }
   | { type: 'music'; command: MusicAudioCommand }
+  | { type: 'preview-voice'; clipId: VoiceClipId }
+  | { type: 'preview-bubble' }
   | { type: 'panel'; open: boolean }
   | { type: 'window-hidden'; hidden: boolean };
 
@@ -625,5 +651,7 @@ export interface PetApi {
   finishDock(side: EdgeDockSide): void;
   cancelDock(): void;
   musicEvent(event: MusicAudioEvent): void;
+  /** Quick pet button: switch to a random track (different from current when possible) and play it. */
+  musicRandom(): void;
   onCommand(listener: (command: PetCommand) => void): () => void;
 }

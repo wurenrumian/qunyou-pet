@@ -43,6 +43,12 @@ import {
 } from '../shared/types';
 import { isMusicLoopMode, isMusicTrackId } from '../shared/music';
 import type { MusicState } from '../shared/music';
+import {
+  VOICE_VOLUME_MAX,
+  VOICE_VOLUME_MIN,
+  isVoiceClipId,
+  normalizeBubbleCustomLines,
+} from '../shared/bubble';
 
 const MENU_SIZE = { width: 380, height: 380 } as const;
 const SETTINGS_SIZE = { width: 600, height: 720 } as const;
@@ -337,6 +343,34 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'music-loop':
       if (!isMusicLoopMode(command.loop)) return null;
       return { type: 'music-loop', loop: command.loop };
+    case 'set-bubble-enabled':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-bubble-enabled', enabled: command.enabled };
+    case 'set-bubble-custom-lines': {
+      if (!Array.isArray(command.lines) || command.lines.length > 64) return null;
+      if (!command.lines.every((line) => typeof line === 'string')) return null;
+      return { type: 'set-bubble-custom-lines', lines: normalizeBubbleCustomLines(command.lines) };
+    }
+    case 'set-voice-enabled':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-voice-enabled', enabled: command.enabled };
+    case 'set-voice-volume':
+      if (
+        typeof command.volume !== 'number' ||
+        !Number.isInteger(command.volume) ||
+        command.volume < VOICE_VOLUME_MIN ||
+        command.volume > VOICE_VOLUME_MAX
+      ) {
+        return null;
+      }
+      return { type: 'set-voice-volume', volume: command.volume };
+    case 'set-voice-toggle-mute':
+      return { type: 'set-voice-toggle-mute' };
+    case 'preview-voice':
+      if (!isVoiceClipId(command.clipId)) return null;
+      return { type: 'preview-voice', clipId: command.clipId };
+    case 'preview-bubble':
+      return { type: 'preview-bubble' };
     case 'view':
       if (command.view !== 'menu' && command.view !== 'settings') return null;
       return { type: 'view', view: command.view };

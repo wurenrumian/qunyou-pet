@@ -1,0 +1,205 @@
+/** Speech bubbles and built-in classic voice clips shared by main, renderer and panel. */
+
+export const BUBBLE_TRIGGERS = [
+  'click',
+  'feed',
+  'action',
+  'longPress',
+  'levelUp',
+  'sleep',
+  'drag',
+] as const;
+export type BubbleTrigger = (typeof BUBBLE_TRIGGERS)[number];
+
+export const BUBBLE_TRIGGER_LABELS: Record<BubbleTrigger, string> = {
+  click: '点击',
+  feed: '投喂',
+  action: '动作',
+  longPress: '长按',
+  levelUp: '升级',
+  sleep: '睡觉',
+  drag: '拖拽',
+};
+
+/** Custom lines replace built-in small-talk triggers; milestone lines stay specific. */
+export const CUSTOM_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = [
+  'click',
+  'feed',
+  'action',
+  'longPress',
+  'drag',
+];
+
+export const BUBBLE_LINES_MAX = 12;
+export const BUBBLE_LINE_MAX_LENGTH = 24;
+export const BUBBLE_ENABLED_DEFAULT = true;
+
+export const VOICE_ENABLED_DEFAULT = false;
+export const VOICE_MUTED_DEFAULT = false;
+export const VOICE_VOLUME_MIN = 0;
+export const VOICE_VOLUME_MAX = 100;
+export const VOICE_VOLUME_DEFAULT = 75;
+
+export interface VoiceClip {
+  id: string;
+  /** Short label shown in settings. */
+  label: string;
+  /** Onomatopoeia shown under the label in settings. */
+  text: string;
+  file: string;
+  triggers: readonly BubbleTrigger[];
+}
+
+/** Bundled synthesized pig sounds (no spoken TTS lines; see assets/voice/README.md). */
+export const VOICE_CLIPS = [
+  { id: 'oink', label: '哼唧', text: '哼哼唧唧～', file: 'oink.mp3', triggers: ['click'] },
+  { id: 'oink-soft', label: '小声哼唧', text: '哼…哼…', file: 'oink-soft.mp3', triggers: ['click'] },
+  { id: 'munch', label: '吧唧吧唧', text: '吧唧吧唧', file: 'munch.mp3', triggers: ['feed'] },
+  { id: 'grunt', label: '得意哼哼', text: '哼嗒！', file: 'grunt.mp3', triggers: ['action'] },
+  { id: 'effort', label: '使劲哼', text: '嗯——哼！', file: 'effort.mp3', triggers: ['longPress'] },
+  { id: 'squeal', label: '开心尖叫', text: '咿呀——', file: 'squeal.mp3', triggers: ['levelUp'] },
+  { id: 'snore', label: '呼噜', text: '呼噜呼噜…', file: 'snore.mp3', triggers: ['sleep'] },
+  { id: 'squeak', label: '受惊吱哼', text: '吱——哼！', file: 'squeak.mp3', triggers: ['drag'] },
+] as const satisfies readonly VoiceClip[];
+
+export type VoiceClipId = (typeof VOICE_CLIPS)[number]['id'];
+
+export const VOICE_CLIP_IDS: readonly VoiceClipId[] = VOICE_CLIPS.map((clip) => clip.id);
+
+export function isVoiceClipId(value: unknown): value is VoiceClipId {
+  return typeof value === 'string' && VOICE_CLIPS.some((clip) => clip.id === value);
+}
+
+export function voiceClipById(id: VoiceClipId): VoiceClip {
+  return VOICE_CLIPS.find((clip) => clip.id === id) ?? VOICE_CLIPS[0];
+}
+
+export function voiceClipsForTrigger(trigger: BubbleTrigger): Array<(typeof VOICE_CLIPS)[number]> {
+  const out: Array<(typeof VOICE_CLIPS)[number]> = [];
+  for (const clip of VOICE_CLIPS) {
+    if (clip.triggers.some((value) => value === trigger)) out.push(clip);
+  }
+  return out;
+}
+
+export const BUILTIN_BUBBLE_LINES: Record<BubbleTrigger, readonly string[]> = {
+  click: ['别戳啦，再戳要生气了！', '群友你好呀！', '干嘛呀，群友？', '哼哼，摸鱼中~'],
+  feed: ['谢谢投喂，真好吃！', '啊呜一口，好香！', '还有吗？再来点！'],
+  action: ['看我给你表演一个！', '群友看好了！', '这波操作不错吧？'],
+  longPress: ['蓄力中，别松手哦！', '准备放大招！', '再按一会儿……', '要爆啦要爆啦！'],
+  levelUp: ['升级啦！我又变强了！', '称号换了，看到没？'],
+  sleep: ['好困呀，晚安……', '先睡一会儿，别吵我。', '梦中也要摸鱼……'],
+  drag: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
+};
+
+export interface BubbleVoiceSettings {
+  bubbleEnabled: boolean;
+  bubbleCustomLines: string[];
+  voiceEnabled: boolean;
+  voiceVolume: number;
+  voiceMuted: boolean;
+}
+
+export function defaultBubbleVoiceSettings(): BubbleVoiceSettings {
+  return {
+    bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
+    bubbleCustomLines: [],
+    voiceEnabled: VOICE_ENABLED_DEFAULT,
+    voiceVolume: VOICE_VOLUME_DEFAULT,
+    voiceMuted: VOICE_MUTED_DEFAULT,
+  };
+}
+
+export function normalizeBubbleEnabled(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+export function normalizeVoiceEnabled(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+export function normalizeVoiceMuted(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+export function normalizeVoiceVolume(value: unknown): number | null {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    !Number.isInteger(value) ||
+    value < VOICE_VOLUME_MIN ||
+    value > VOICE_VOLUME_MAX
+  ) {
+    return null;
+  }
+  return value;
+}
+
+export type BubbleLineError = 'empty' | 'invalid' | 'control' | 'too-long';
+export type BubbleLineResult =
+  | { ok: true; value: string }
+  | { ok: false; reason: BubbleLineError };
+
+const DISALLOWED_BUBBLE_CHARS = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+
+/** Validate one user-entered bubble line: trimmed, 1-24 code points, no control/format chars. */
+export function validateBubbleLine(raw: unknown): BubbleLineResult {
+  if (typeof raw !== 'string') return { ok: false, reason: 'invalid' };
+  const trimmed = raw.trim();
+  if (trimmed === '') return { ok: false, reason: 'empty' };
+  if (DISALLOWED_BUBBLE_CHARS.test(trimmed)) return { ok: false, reason: 'control' };
+  if (Array.from(trimmed).length > BUBBLE_LINE_MAX_LENGTH) {
+    return { ok: false, reason: 'too-long' };
+  }
+  return { ok: true, value: trimmed };
+}
+
+/** Normalize persisted custom lines: drop bad entries, dedupe, cap at 12. */
+export function normalizeBubbleCustomLines(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const entry of raw) {
+    const result = validateBubbleLine(entry);
+    if (!result.ok || out.includes(result.value)) continue;
+    out.push(result.value);
+    if (out.length >= BUBBLE_LINES_MAX) break;
+  }
+  return out;
+}
+
+function pickNonRepeating<T>(items: readonly T[], last: T | null, rng: () => number): T | null {
+  if (items.length === 0) return null;
+  let pool = items;
+  if (items.length > 1 && last !== null) {
+    const filtered = items.filter((item) => item !== last);
+    if (filtered.length > 0) pool = filtered;
+  }
+  const index = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
+  return pool[index];
+}
+
+/**
+ * Pick a bubble line for a trigger. Custom lines replace the generic small-talk triggers
+ * (click/feed/action/longPress/drag) but keep level-up/sleep milestone lines. Never repeats
+ * the previous line when another candidate exists.
+ */
+export function pickBubbleLine(
+  trigger: BubbleTrigger,
+  customLines: readonly string[],
+  lastLine: string | null,
+  rng: () => number = Math.random,
+): string {
+  const useCustom = customLines.length > 0 && CUSTOM_BUBBLE_TRIGGERS.includes(trigger);
+  const candidates = useCustom ? customLines : BUILTIN_BUBBLE_LINES[trigger];
+  return pickNonRepeating(candidates, lastLine, rng) ?? BUILTIN_BUBBLE_LINES[trigger][0];
+}
+
+/** Pick a voice clip for a trigger, avoiding immediate repeats when there is a choice. */
+export function pickVoiceClipId(
+  trigger: BubbleTrigger,
+  lastClipId: VoiceClipId | null,
+  rng: () => number = Math.random,
+): VoiceClipId | null {
+  const candidates = voiceClipsForTrigger(trigger).map((clip) => clip.id);
+  return pickNonRepeating(candidates, lastClipId, rng);
+}

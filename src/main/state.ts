@@ -80,6 +80,17 @@ import {
   type MusicLoopMode,
   type MusicTrackId,
 } from '../shared/music';
+import {
+  BUBBLE_ENABLED_DEFAULT,
+  VOICE_ENABLED_DEFAULT,
+  VOICE_MUTED_DEFAULT,
+  VOICE_VOLUME_DEFAULT,
+  normalizeBubbleCustomLines,
+  normalizeBubbleEnabled,
+  normalizeVoiceEnabled,
+  normalizeVoiceMuted,
+  normalizeVoiceVolume,
+} from '../shared/bubble';
 
 export interface Point {
   x: number;
@@ -126,6 +137,11 @@ export interface PersistedState {
   musicVolume: number | null;
   musicMuted: boolean | null;
   musicLoop: MusicLoopMode | null;
+  bubbleEnabled: boolean | null;
+  bubbleCustomLines: string[] | null;
+  voiceEnabled: boolean | null;
+  voiceVolume: number | null;
+  voiceMuted: boolean | null;
 }
 
 function isMenuAction(value: unknown): value is MenuAction {
@@ -424,6 +440,13 @@ export function loadAppState(file: string): PersistedState {
       musicVolume: normalizeMusicVolume(raw.musicVolume),
       musicMuted: normalizeMusicMuted(raw.musicMuted),
       musicLoop: normalizeMusicLoop(raw.musicLoop),
+      bubbleEnabled: normalizeBubbleEnabled(raw.bubbleEnabled),
+      bubbleCustomLines: Array.isArray(raw.bubbleCustomLines)
+        ? normalizeBubbleCustomLines(raw.bubbleCustomLines)
+        : null,
+      voiceEnabled: normalizeVoiceEnabled(raw.voiceEnabled),
+      voiceVolume: normalizeVoiceVolume(raw.voiceVolume),
+      voiceMuted: normalizeVoiceMuted(raw.voiceMuted),
     };
   } catch {
     // First launch or unreadable file: caller falls back to defaults.
@@ -461,6 +484,11 @@ export function loadAppState(file: string): PersistedState {
       musicVolume: null,
       musicMuted: null,
       musicLoop: null,
+      bubbleEnabled: null,
+      bubbleCustomLines: null,
+      voiceEnabled: null,
+      voiceVolume: null,
+      voiceMuted: null,
     };
   }
 }
@@ -501,6 +529,11 @@ export function saveAppState(
     musicVolume: number;
     musicMuted: boolean;
     musicLoop: MusicLoopMode;
+    bubbleEnabled?: boolean;
+    bubbleCustomLines?: readonly string[];
+    voiceEnabled?: boolean;
+    voiceVolume?: number;
+    voiceMuted?: boolean;
   },
 ): void {
   try {
@@ -549,6 +582,11 @@ export function saveAppState(
           musicVolume: normalizeMusicVolume(state.musicVolume) ?? MUSIC_VOLUME_DEFAULT,
           musicMuted: normalizeMusicMuted(state.musicMuted) ?? false,
           musicLoop: normalizeMusicLoop(state.musicLoop) ?? MUSIC_LOOP_DEFAULT,
+          bubbleEnabled: normalizeBubbleEnabled(state.bubbleEnabled) ?? BUBBLE_ENABLED_DEFAULT,
+          bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),
+          voiceEnabled: normalizeVoiceEnabled(state.voiceEnabled) ?? VOICE_ENABLED_DEFAULT,
+          voiceVolume: normalizeVoiceVolume(state.voiceVolume) ?? VOICE_VOLUME_DEFAULT,
+          voiceMuted: normalizeVoiceMuted(state.voiceMuted) ?? VOICE_MUTED_DEFAULT,
         },
         null,
         2,

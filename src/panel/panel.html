@@ -653,6 +653,90 @@
               </div>
               <div id="musicPlaylist" class="music-playlist" role="listbox" aria-label="播放列表"></div>
             </section>
+
+            <section id="pageBubble" class="settings-page bubble-page" hidden aria-labelledby="bubbleHeading">
+              <div class="page-head bubble-head">
+                <h2 id="bubbleHeading">气泡与叫声</h2>
+                <span id="bubbleStatus" class="music-status-chip" data-status="idle" aria-live="polite">已开启</span>
+              </div>
+              <div class="page-subnav" role="group" aria-label="气泡与叫声设置">
+                <button class="subnav-btn" type="button" data-bubble-pane="text" aria-pressed="true">气泡文字</button>
+                <button class="subnav-btn" type="button" data-bubble-pane="voice" aria-pressed="false">小猪叫声</button>
+              </div>
+              <div id="bubbleTextPane" class="bubble-pane" role="group" aria-label="气泡文字">
+                <div class="group-card bubble-card">
+                  <div class="setting-row compact-row">
+                    <span class="row-icon tone-rose" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4.5 5.5h15a1.7 1.7 0 0 1 1.7 1.7v7.6a1.7 1.7 0 0 1-1.7 1.7H11l-4.3 3.2v-3.2H4.5a1.7 1.7 0 0 1-1.7-1.7V7.2a1.7 1.7 0 0 1 1.7-1.7Z" />
+                        <path d="M8 9.6h8M8 12.8h5" />
+                      </svg>
+                    </span>
+                    <div class="row-copy">
+                      <strong>气泡文字</strong>
+                      <span>互动时显示</span>
+                    </div>
+                    <button id="bubbleEnabled" class="switch" type="button" role="switch" aria-checked="true" aria-label="气泡文字" title="互动时显示气泡文字">
+                      <span class="switch-knob"></span>
+                    </button>
+                  </div>
+                  <div class="bubble-editor">
+                    <div class="bubble-editor-head">
+                      <label for="bubbleInput">自定义台词</label>
+                      <span id="bubbleInputCounter" class="title-counter">0 / 24</span>
+                    </div>
+                    <div class="bubble-editor-row">
+                      <input id="bubbleInput" class="title-input bubble-input" type="text" maxlength="24" placeholder="输入 1–24 个字符" autocomplete="off" spellcheck="false" />
+                      <button id="bubbleAdd" class="round-pill title-save-btn" type="button">添加</button>
+                      <button id="bubblePreview" class="title-reset-btn" type="button">预览</button>
+                    </div>
+                    <div id="bubbleFeedback" class="title-feedback" role="status" aria-live="polite">未添加时使用内置台词</div>
+                  </div>
+                  <div id="bubbleLines" class="bubble-lines" role="list" aria-label="自定义台词"></div>
+                  <div class="bubble-hint">自定义台词用于点击、投喂、动作、长按和拖拽；升级与睡觉使用专属台词。</div>
+                </div>
+              </div>
+              <div id="bubbleVoicePane" class="bubble-pane" role="group" aria-label="小猪叫声" hidden>
+                <div class="group-card bubble-card">
+                  <div class="setting-row compact-row">
+                    <span class="row-icon tone-gold" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4.5 9.5h3l4-3.2v11.4l-4-3.2h-3z" />
+                        <path d="M14.8 9.2a4 4 0 0 1 0 5.6" />
+                        <path d="M17.2 6.8a7.2 7.2 0 0 1 0 10.4" />
+                      </svg>
+                    </span>
+                    <div class="row-copy">
+                      <strong>小猪叫声</strong>
+                      <span id="voiceStatus">已关闭</span>
+                    </div>
+                    <button id="voiceEnabled" class="switch" type="button" role="switch" aria-checked="false" aria-label="小猪叫声" title="互动时播放小猪叫声">
+                      <span class="switch-knob"></span>
+                    </button>
+                  </div>
+                  <div id="voiceVolumeRow" class="music-volume-row bubble-volume-row">
+                    <button id="voiceMute" class="music-mute-btn" type="button" aria-label="静音" title="静音" aria-pressed="false">
+                      <svg class="icon mute-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4.5 9.5h3l4-3.2v11.4l-4-3.2h-3z" />
+                        <path d="M14.8 9.2a4 4 0 0 1 0 5.6" />
+                        <path d="M17.2 6.8a7.2 7.2 0 0 1 0 10.4" />
+                      </svg>
+                      <svg class="icon mute-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4.5 9.5h3l4-3.2v11.4l-4-3.2h-3z" />
+                        <path d="m15 9.6 4.8 4.8M19.8 9.6 15 14.4" />
+                      </svg>
+                    </button>
+                    <input id="voiceVolume" class="music-range music-volume-range" type="range" min="0" max="100" step="1" value="75" aria-label="叫声音量" />
+                    <span id="voiceVolumeValue" class="music-volume-value">75%</span>
+                  </div>
+                  <div class="music-playlist-head bubble-clip-head">
+                    <span>叫声列表</span>
+                    <span class="music-playlist-hint">点击试听</span>
+                  </div>
+                  <div id="voiceClips" class="voice-clips" role="group" aria-label="可试听的小猪叫声"></div>
+                </div>
+              </div>
+            </section>
           </div>
 
           <nav class="fence-nav" aria-label="设置导航">
@@ -690,6 +774,14 @@
                   <svg class="nav-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 19.8S4.6 15.3 4.6 10.1A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 7.4 3.1c0 5.2-7.4 9.7-7.4 9.7Z" />
                     <path d="M17.8 3.4v3M16.3 4.9h3" />
+                  </svg>
+                </span>
+              </button>
+              <button id="tabBubble" class="nav-item" type="button" aria-label="气泡与叫声" title="气泡与叫声">
+                <span class="nav-pill" aria-hidden="true">
+                  <svg class="nav-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4.5 5.5h15a1.7 1.7 0 0 1 1.7 1.7v7.6a1.7 1.7 0 0 1-1.7 1.7H11l-4.3 3.2v-3.2H4.5a1.7 1.7 0 0 1-1.7-1.7V7.2a1.7 1.7 0 0 1 1.7-1.7Z" />
+                    <path d="M8 9.6h8M8 12.8h5" />
                   </svg>
                 </span>
               </button>

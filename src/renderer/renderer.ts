@@ -34,15 +34,13 @@ import { progressionFor } from '../shared/progression';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { RandomIdleScheduler } from './idle-random';
 import {
-  DRAG_FEED_MS,
-  buildMorselElement,
-  buildMorselFrames,
   createDragFeed,
   type DragFeedController,
   type DragFeedPayload,
 } from './drag-feed';
 import { RendererMusicAudio } from './music-audio';
 import { RhythmBounce } from './rhythm';
+import { BubbleVoiceController } from './bubble-voice';
 
 declare global {
   interface Window {
@@ -177,6 +175,7 @@ const titleBubbleLevelEl = byId<HTMLSpanElement>('titleBubbleLevel');
 const titleBubbleNameEl = byId<HTMLSpanElement>('titleBubbleName');
 const titleBubbleFillEl = byId<HTMLSpanElement>('titleBubbleFill');
 const titleBubbleXpEl = byId<HTMLSpanElement>('titleBubbleXp');
+const quickMusicEl = byId<HTMLButtonElement>('quickMusic');
 const expandPigEl = document.createElement('div');
 expandPigEl.className = 'expand-pig';
 
@@ -218,6 +217,9 @@ let petXp = 0;
 let customTitle = '';
 let hoverInside = false;
 let titleBubbleShown = false;
+let bubbleVoice: BubbleVoiceController | null = null;
+let lastKnownLevel = 1;
+let levelInitialized = false;
 
 let panelOpen = false;
 let musicAudio: RendererMusicAudio | null = null;
@@ -249,7 +251,6 @@ let feedToken = 0;
 let feedAnimations: Animation[] = [];
 let feedTimers: number[] = [];
 let feedCrumbs: HTMLElement[] = [];
-let feedMorselEl: HTMLElement | null = null;
 let dragFeed: DragFeedController | null = null;
 
 /* Base-action sequence runtime */
@@ -1915,6 +1916,7 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
 
 function beginCharge(): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
+  bubbleVoice?.trigger('longPress');
   void startCharging(true, longPressMode);
 }
 
@@ -2216,13 +2218,14 @@ function cancelFeed(completed = false): void {
   cancelAnimations(feedAnimations);
   for (const crumb of feedCrumbs) crumb.remove();
   feedCrumbs = [];
-  feedMorselEl?.remove();
-  feedMorselEl = null;
   foodEl.hidden = true;
   foodEl.classList.remove('left', 'right');
   foodEl.innerHTML = '';
   feeding = false;
-  if (completed) api.awardXp('feed');
+  if (completed) {
+    api.awardXp('feed');
+    bubbleVoice?.trigger('feed');
+  }
   updateTitleBubble();
   const done = feedDone;
   feedDone = null;
@@ -2285,49 +2288,18 @@ function startFeed(food: FoodId): Promise<boolean> {
   return promise;
 }
 
-/** Drag-and-drop feeding: quick nibble (same pose track as 喂红薯, compressed) + morsel swallowed. */
+/** Drag-and-drop feeding: dropped selection feeds one of the existing food sprites. */
 function startDragFeed(payload: DragFeedPayload): void {
-  expandFromDockImmediately();
-  cancelActionSequence();
-  if (sleeping) {
-    api.wake();
-    applySleeping(false);
+  // Pick consistently from the original food set, so dragging text/image uses the same
+  // sprites and crumb/crunch animations as chooser feeding (no custom morsel card).
+  let hash = payload.kind === 'image' ? 2166136261 : 5381;
+  const source = payload.kind === 'image' ? payload.dataUrl : payload.text;
+  for (let i = 0; i < source.length; i += 1) {
+    hash ^= source.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
   }
-  clearTransient(); // cancels charge, transient, sweet-potato feed, burst recoil and any old morsel
-  if (dancing) applyDancing(false);
-  interruptWalk();
-  feeding = true;
-  randomIdleScheduler.sync();
-  updateTitleBubble();
-  const token = feedToken;
-  const dir = mirrored ? 1 : -1;
-  const fx = FACE_X * dir;
-  const fy = FACE_Y;
-  const morsel = buildMorselElement(payload, mirrored);
-  fxEl.appendChild(morsel);
-  feedMorselEl = morsel;
-  trackAnimation(
-    feedAnimations,
-    swayEl.animate(buildFeedFrames(dir, fx, fy), { duration: DRAG_FEED_MS, easing: 'linear', fill: 'none' }),
-  );
-  animateShadow(
-    feedAnimations,
-    'shadow-feed',
-    buildFeedShadowFrames(dir, fx, fy),
-    { duration: DRAG_FEED_MS, easing: 'linear', fill: 'none' },
-  );
-  trackAnimation(
-    feedAnimations,
-    morsel.animate(buildMorselFrames(), { duration: DRAG_FEED_MS, easing: 'linear', fill: 'forwards' }),
-  );
-  feedTimers.push(
-    window.setTimeout(() => {
-      if (token !== feedToken) return;
-      cancelFeed(true);
-      scheduleIdleWalk();
-    }, DRAG_FEED_MS + 20),
-  );
-  scheduleIdleWalk();
+  const food = FOOD_IDS[(hash >>> 0) % FOOD_IDS.length];
+  handleFeedCommand(food);
 }
 
 function expandFromDockImmediately(): void {
@@ -2516,6 +2488,7 @@ function applySleeping(next: boolean): void {
     interruptWalk();
     if (dancing) applyDancing(false);
     petEl.classList.remove('blinking');
+    bubbleVoice?.trigger('sleep');
   }
   scheduleIdleWalk();
   randomIdleScheduler.sync();
@@ -2709,7 +2682,10 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
   expandFromDockImmediately();
   cancelActionSequence();
   if (steps.length === 0) return;
-  if (steps.some((step) => step.type === 'action')) api.awardXp('action');
+  if (steps.some((step) => step.type === 'action')) {
+    api.awardXp('action');
+    bubbleVoice?.trigger('action');
+  }
   const token = sequenceToken;
   const controller = new AbortController();
   sequenceAbort = controller;
@@ -2767,6 +2743,7 @@ function handleActionCommand(action: PetAction): void {
   expandFromDockImmediately();
   cancelActionSequence();
   api.awardXp('action');
+  bubbleVoice?.trigger('action');
   if (sleeping) api.wake();
   if (action === 'dance') {
     toggleDance();
@@ -2801,6 +2778,18 @@ api.onCommand((command) => {
     mirrored = command.mirror;
     petXp = Number.isFinite(command.petXp) ? Math.max(0, Math.floor(command.petXp)) : 0;
     customTitle = typeof command.customTitle === 'string' ? command.customTitle : '';
+    bubbleVoice?.setConfig({
+      bubbleEnabled: command.bubbleEnabled,
+      bubbleCustomLines: command.bubbleCustomLines,
+      voiceEnabled: command.voiceEnabled,
+      voiceVolume: command.voiceVolume,
+      voiceMuted: command.voiceMuted,
+      voiceUrls: command.voiceUrls,
+    });
+    const nextLevel = progressionFor(petXp, customTitle).level;
+    if (levelInitialized && nextLevel > lastKnownLevel) bubbleVoice?.trigger('levelUp');
+    lastKnownLevel = nextLevel;
+    levelInitialized = true;
     longPressMode = isLongPressMode(command.longPressMode)
       ? command.longPressMode
       : LONG_PRESS_MODE_DEFAULT;
@@ -2860,8 +2849,13 @@ api.onCommand((command) => {
     randomIdleScheduler.sync();
   } else if (command.type === 'music') {
     musicAudio?.handleCommand(command.command);
+  } else if (command.type === 'preview-voice') {
+    bubbleVoice?.previewVoice(command.clipId);
+  } else if (command.type === 'preview-bubble') {
+    bubbleVoice?.previewBubble();
   } else if (command.type === 'panel') {
     panelOpen = command.open;
+    if (command.open) bubbleVoice?.dismissBubble();
     rhythm?.refresh();
   } else if (command.type === 'window-hidden') {
     rhythm?.setWindowHidden(command.hidden);
@@ -2873,6 +2867,7 @@ api.onCommand((command) => {
 function registerClick(): void {
   const now = performance.now();
   api.awardXp('click');
+  bubbleVoice?.trigger('click');
   scheduleIdleWalk();
   if (lastClickAt !== 0 && now - lastClickAt < DOUBLE_CLICK_MS) {
     lastClickAt = 0;
@@ -2973,6 +2968,7 @@ function onPointerMove(e: PointerEvent): void {
     if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
     dragStarted = true;
     suppressClick = false;
+    bubbleVoice?.trigger('drag');
     randomIdleScheduler.sync();
     // The expand transition yields to the drag immediately; the window is already full size.
     if (edgeExpandSide !== null) finishEdgeExpand(false);
@@ -3062,6 +3058,7 @@ petEl.addEventListener('lostpointercapture', (e) => finishPointer(e, true));
 // report entry early so the main process flips the window interactive without waiting for its poll.
 window.addEventListener('mousemove', (e) => {
   if (isInsideHit(e.clientX, e.clientY)) api.hovered();
+  else if (document.elementFromPoint(e.clientX, e.clientY) === quickMusicEl) api.hovered();
 });
 
 window.addEventListener('contextmenu', (e) => {
@@ -3120,6 +3117,7 @@ window.addEventListener('pagehide', () => {
   if (dockEntranceSide !== null) cancelDockEntrance(false);
   rhythm?.dispose();
   musicAudio?.dispose();
+  bubbleVoice?.dispose();
 });
 
 /* ---------- Boot ---------- */
@@ -3133,6 +3131,25 @@ rhythm = new RhythmBounce({
 });
 musicAudio = new RendererMusicAudio(api, (playing, trackId) => {
   rhythm?.setAudio(playing, trackId);
+  quickMusicEl.classList.toggle('is-playing', playing);
+  quickMusicEl.setAttribute('aria-pressed', String(playing));
+  const label = playing ? '暂停音乐' : '随机播放一首音乐';
+  quickMusicEl.title = label;
+  quickMusicEl.setAttribute('aria-label', label);
+});
+bubbleVoice = new BubbleVoiceController();
+quickMusicEl.addEventListener('click', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  api.musicRandom();
+  quickMusicEl.classList.remove('is-ping');
+  void quickMusicEl.offsetWidth;
+  quickMusicEl.classList.add('is-ping');
+});
+quickMusicEl.addEventListener('animationend', () => quickMusicEl.classList.remove('is-ping'));
+quickMusicEl.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
 });
 
 // Warm the file cache so the first action only pays for a memory decode.

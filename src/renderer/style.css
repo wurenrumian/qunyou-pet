@@ -1009,7 +1009,9 @@ body.edge-docking #fx {
   /* Shrink with the pet at small sizes (60% -> 0.8x) so it stays clear of the pig body. */
   --tb-fit: clamp(0.8, calc(0.5 + 0.5 * var(--pet-scale, 1)), 1);
   position: fixed;
-  top: 2px;
+  /* Level/nameplate sits below the pig; the old top-center spot is the quick music button. */
+  top: auto;
+  bottom: 2px;
   left: 50%;
   z-index: 30;
   display: flex;
@@ -1027,7 +1029,7 @@ body.edge-docking #fx {
     inset 0 1px 0 var(--tb-glow);
   color: var(--tb-ink);
   transform: translateX(-50%) scale(var(--tb-fit, 1));
-  transform-origin: top center;
+  transform-origin: bottom center;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1042,12 +1044,12 @@ body.edge-docking #fx {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -4px;
+  top: -4px;
   width: 6px;
   height: 6px;
-  border-right: 1px solid var(--tb-border);
-  border-bottom: 1px solid var(--tb-border);
-  border-bottom-right-radius: 2px;
+  border-top: 1px solid var(--tb-border);
+  border-left: 1px solid var(--tb-border);
+  border-top-left-radius: 2px;
   background: var(--tb-bg);
   transform: translateX(-50%) rotate(45deg);
 }
@@ -1158,6 +1160,217 @@ body.edge-docking #fx {
   }
 }
 
+/* ---------- Top-center quick music note (random track) ---------- */
+.quick-music {
+  position: fixed;
+  top: 3px;
+  left: 50%;
+  z-index: 26;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(173, 128, 72, 0.4);
+  background: rgba(255, 250, 240, 0.94);
+  color: #7b5633;
+  box-shadow:
+    0 2px 8px rgba(74, 46, 22, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transform: translateX(-50%);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    transform 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.quick-music svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.quick-music:hover {
+  background: #fff7e8;
+  color: #506d38;
+  transform: translateX(-50%) translateY(-1px) scale(1.06);
+  box-shadow:
+    0 3px 10px rgba(74, 46, 22, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.quick-music:active {
+  transform: translateX(-50%) scale(0.94);
+}
+
+.quick-music.is-playing {
+  border-color: rgba(80, 109, 56, 0.55);
+  background: #eef5e4;
+  color: #506d38;
+}
+
+.quick-music.is-playing svg {
+  animation: quick-music-note 1.15s ease-in-out infinite;
+}
+
+@keyframes quick-music-note {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(5deg);
+  }
+}
+
+.quick-music.is-ping {
+  animation: quick-music-ping 420ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+body.edge-docked .quick-music,
+body.edge-docking .quick-music,
+body.edge-expanding .quick-music {
+  display: none;
+}
+
+@keyframes quick-music-ping {
+  0% {
+    transform: translateX(-50%) scale(1);
+  }
+  40% {
+    transform: translateX(-50%) scale(1.18) rotate(-8deg);
+  }
+  100% {
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+/* ---------- Speech bubble (T-0051): transient text above the pig ---------- */
+.speech-bubble {
+  --sb-bg: rgba(255, 250, 240, 0.97);
+  --sb-border: rgba(173, 128, 72, 0.44);
+  --sb-ink: #3a2c1c;
+  --sb-shadow: rgba(74, 46, 22, 0.24);
+  position: fixed;
+  top: 34px;
+  left: 50%;
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: min(188px, calc(100vw - 14px));
+  padding: 5px 10px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--sb-border);
+  background: var(--sb-bg);
+  box-shadow:
+    0 3px 10px var(--sb-shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: var(--sb-ink);
+  font-size: clamp(10px, 11.5px, 11.5px);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  transform: translateX(-50%);
+  transform-origin: top center;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: speech-bubble-in 160ms cubic-bezier(0.2, 0.75, 0.3, 1);
+}
+
+.speech-bubble[hidden] {
+  display: none;
+}
+
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  left: 68%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  border-right: 1px solid var(--sb-border);
+  border-bottom: 1px solid var(--sb-border);
+  border-bottom-right-radius: 2px;
+  background: var(--sb-bg);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+#speechBubbleText {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+body.edge-docked .speech-bubble,
+body.edge-docking .speech-bubble,
+body.edge-expanding .speech-bubble {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .quick-music {
+    border-color: rgba(243, 220, 180, 0.3);
+    background: rgba(43, 36, 29, 0.95);
+    color: #f0c58d;
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .quick-music:hover {
+    background: rgba(56, 47, 38, 0.98);
+    color: #ffe0ad;
+  }
+
+  .quick-music.is-playing {
+    border-color: rgba(164, 196, 128, 0.5);
+    background: rgba(48, 62, 39, 0.97);
+    color: #c7e2a8;
+  }
+
+  .speech-bubble {
+    --sb-bg: rgba(43, 36, 29, 0.97);
+    --sb-border: rgba(243, 220, 180, 0.3);
+    --sb-ink: #f7efe1;
+    --sb-shadow: rgba(0, 0, 0, 0.48);
+  }
+
+  .speech-bubble {
+    box-shadow:
+      0 3px 10px var(--sb-shadow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+
+@keyframes speech-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-music,
+  .quick-music svg,
+  .speech-bubble {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* ---------- Drag-and-drop feeding: head drop zone highlight, hint, morsel, rejection note ---------- */
 
 /* Open mouth overlay sits inside #sway so it follows the pig's lean and mirror flip. */
@@ -1249,58 +1462,3 @@ body.drop-hover .edge-peek .peek-pig {
   color: #6b2418;
 }
 
-/* Swallowed treat shown at the mouth: safe text card or thumbnail, shrinks/fades on the chomps. */
-.feed-morsel {
-  position: absolute;
-  right: 142px;
-  bottom: 46px;
-  max-width: 70px;
-  pointer-events: none;
-  will-change: transform, opacity;
-  transform-origin: 100% 60%;
-  filter: drop-shadow(0 2px 3px rgba(60, 22, 22, 0.3));
-}
-
-.feed-morsel.mirrored {
-  right: auto;
-  left: 142px;
-  transform-origin: 0% 60%;
-}
-
-.feed-morsel-text {
-  display: block;
-  max-width: 70px;
-  max-height: 66px;
-  overflow: hidden;
-  padding: 4px 6px;
-  box-sizing: border-box;
-  border-radius: 10px;
-  border: 1.5px solid #e39a5c;
-  background: #fff6e6;
-  color: #4a2b1e;
-  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  box-shadow: 0 1px 3px rgba(60, 22, 22, 0.25);
-}
-
-.feed-morsel-img {
-  display: block;
-  width: auto;
-  height: auto;
-  min-width: 24px;
-  min-height: 24px;
-  max-width: 56px;
-  max-height: 56px;
-  box-sizing: border-box;
-  border-radius: 9px;
-  border: 1.5px solid #fff6e6;
-  background: #fff6e6;
-  object-fit: contain;
-  box-shadow: 0 2px 4px rgba(60, 22, 22, 0.3);
-  -webkit-user-drag: none;
-}

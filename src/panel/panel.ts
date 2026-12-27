@@ -64,6 +64,16 @@ import {
   type MusicState,
   type MusicTrackId,
 } from '../shared/music';
+import {
+  BUBBLE_LINES_MAX,
+  BUBBLE_LINE_MAX_LENGTH,
+  VOICE_CLIPS,
+  VOICE_VOLUME_MAX,
+  VOICE_VOLUME_MIN,
+  normalizeVoiceVolume,
+  validateBubbleLine,
+  type VoiceClipId,
+} from '../shared/bubble';
 import { computeSkyState, moonPhasePath, type SkyState } from '../shared/sky';
 import {
   TITLE_MAX_LENGTH,
@@ -97,7 +107,8 @@ interface RoundRowRefs {
 
 type ActionsPane = 'ring' | 'rounds';
 type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title';
-type SettingsTab = 'actions' | 'combos' | 'living' | 'interact' | 'music';
+type SettingsTab = 'actions' | 'combos' | 'living' | 'interact' | 'bubble' | 'music';
+type BubblePane = 'text' | 'voice';
 
 const ACTIONS_PANES: readonly ActionsPane[] = ['ring', 'rounds'];
 const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle', 'title'];
@@ -212,6 +223,9 @@ const feedTitle = document.getElementById('feedTitle') as HTMLElement;
 const foodPicker = document.getElementById('foodPicker') as HTMLDivElement;
 const feedBtnLabel = document.getElementById('feedBtnLabel') as HTMLSpanElement;
 const feedSweetPotatoButton = document.getElementById('feedSweetPotato') as HTMLButtonElement;
+let bubblePane: BubblePane = 'text';
+let bubbleLinesSignature = '';
+let bubbleVolumeDragging = false;
 let selectedFood: FoodId = 'sweet-potato';
 const foodChips = new Map<FoodId, HTMLButtonElement>();
 const burstModeButtons = new Map<ChargeBurstMode, HTMLButtonElement>();
@@ -253,6 +267,32 @@ const versionText = document.getElementById('versionText') as HTMLSpanElement;
 const quitAppButton = document.getElementById('quitApp') as HTMLButtonElement;
 const pageMusic = document.getElementById('pageMusic') as HTMLElement;
 const tabMusic = document.getElementById('tabMusic') as HTMLButtonElement;
+const pageBubble = document.getElementById('pageBubble') as HTMLElement;
+const tabBubble = document.getElementById('tabBubble') as HTMLButtonElement;
+const bubbleStatusChip = document.getElementById('bubbleStatus') as HTMLSpanElement;
+const bubblePaneButtons: Partial<Record<BubblePane, HTMLButtonElement>> = {};
+document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-bubble-pane]').forEach((button) => {
+  const pane = button.dataset.bubblePane;
+  if (pane === 'text' || pane === 'voice') bubblePaneButtons[pane] = button;
+});
+const bubblePanes: Record<BubblePane, HTMLElement> = {
+  text: document.getElementById('bubbleTextPane') as HTMLElement,
+  voice: document.getElementById('bubbleVoicePane') as HTMLElement,
+};
+const bubbleEnabledButton = document.getElementById('bubbleEnabled') as HTMLButtonElement;
+const bubbleInput = document.getElementById('bubbleInput') as HTMLInputElement;
+const bubbleInputCounter = document.getElementById('bubbleInputCounter') as HTMLSpanElement;
+const bubbleAddButton = document.getElementById('bubbleAdd') as HTMLButtonElement;
+const bubblePreviewButton = document.getElementById('bubblePreview') as HTMLButtonElement;
+const bubbleFeedback = document.getElementById('bubbleFeedback') as HTMLDivElement;
+const bubbleLinesEl = document.getElementById('bubbleLines') as HTMLDivElement;
+const voiceEnabledButton = document.getElementById('voiceEnabled') as HTMLButtonElement;
+const voiceStatus = document.getElementById('voiceStatus') as HTMLSpanElement;
+const voiceVolumeRow = document.getElementById('voiceVolumeRow') as HTMLDivElement;
+const voiceMuteButton = document.getElementById('voiceMute') as HTMLButtonElement;
+const voiceVolumeSlider = document.getElementById('voiceVolume') as HTMLInputElement;
+const voiceVolumeValue = document.getElementById('voiceVolumeValue') as HTMLSpanElement;
+const voiceClipsEl = document.getElementById('voiceClips') as HTMLDivElement;
 const musicStatusChip = document.getElementById('musicStatus') as HTMLSpanElement;
 const musicNow = document.getElementById('musicNow') as HTMLDivElement;
 const musicNowTitle = document.getElementById('musicNowTitle') as HTMLElement;
@@ -1126,18 +1166,186 @@ function setInteractPane(pane: InteractPane): void {
   }
 }
 
+function invokeNow(command: PanelCommand): void {
+  void api.invoke(command).catch((error) => console.error('[panel] invoke failed', error));
+}
+
+function setBubbleFeedback(text: string, kind: 'ok' | 'error' | '' = ''): void {
+  bubbleFeedback.textContent = text;
+  if (kind) bubbleFeedback.dataset.kind = kind;
+  else delete bubbleFeedback.dataset.kind;
+}
+
+function setBubblePane(pane: BubblePane): void {
+  bubblePane = pane;
+  for (const key of ['text', 'voice'] as const) {
+    bubblePaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
+    bubblePanes[key].hidden = key !== pane;
+  }
+}
+
+function updateBubbleInputState(): void {
+  const text = bubbleInput.value.trim();
+  const chars = Array.from(text).length;
+  bubbleInputCounter.textContent = `${chars} / ${BUBBLE_LINE_MAX_LENGTH}`;
+  bubbleInputCounter.classList.toggle('is-over', chars > BUBBLE_LINE_MAX_LENGTH);
+  const lines = model?.bubbleCustomLines.length ?? 0;
+  bubbleAddButton.disabled =
+    busy || !model || text === '' || chars > BUBBLE_LINE_MAX_LENGTH || lines >= BUBBLE_LINES_MAX;
+}
+
+function addBubbleLine(): void {
+  if (busy || !model) return;
+  const result = validateBubbleLine(bubbleInput.value);
+  if (!result.ok) {
+    setBubbleFeedback(
+      result.reason === 'empty'
+        ? '请输入台词'
+        : result.reason === 'too-long'
+          ? `最多 ${BUBBLE_LINE_MAX_LENGTH} 个字符`
+          : result.reason === 'control'
+            ? '包含不可用字符'
+            : '台词无效',
+      'error',
+    );
+    return;
+  }
+  if (model.bubbleCustomLines.includes(result.value)) {
+    setBubbleFeedback('这条台词已经有了', 'error');
+    return;
+  }
+  if (model.bubbleCustomLines.length >= BUBBLE_LINES_MAX) {
+    setBubbleFeedback(`最多添加 ${BUBBLE_LINES_MAX} 条台词`, 'error');
+    return;
+  }
+  const nextLines = [...model.bubbleCustomLines, result.value];
+  invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
+    if (!next) {
+      setBubbleFeedback('保存失败，请重试', 'error');
+      return;
+    }
+    bubbleInput.value = '';
+    bubbleInputCounter.textContent = `0 / ${BUBBLE_LINE_MAX_LENGTH}`;
+    bubbleInputCounter.classList.remove('is-over');
+    setBubbleFeedback(`已添加「${result.value}」`, 'ok');
+    updateBubbleInputState();
+  });
+}
+
+function removeBubbleLine(index: number): void {
+  if (busy || !model) return;
+  const nextLines = model.bubbleCustomLines.filter((_, i) => i !== index);
+  invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
+    if (!next) {
+      setBubbleFeedback('删除失败，请重试', 'error');
+      return;
+    }
+    setBubbleFeedback(nextLines.length === 0 ? '未添加时使用内置台词' : '已删除', '');
+    updateBubbleInputState();
+  });
+}
+
+function buildVoiceClips(): void {
+  voiceClipsEl.replaceChildren();
+  for (const clip of VOICE_CLIPS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'voice-clip';
+    button.title = `试听：${clip.text}`;
+    button.setAttribute('aria-label', `试听叫声：${clip.label} — ${clip.text}`);
+    button.innerHTML = `<span class="voice-clip-play" aria-hidden="true">${ICON_PLAY}</span><span class="voice-clip-copy"><strong></strong><span></span></span>`;
+    (button.querySelector('strong') as HTMLElement).textContent = clip.label;
+    (button.querySelector('.voice-clip-copy > span') as HTMLElement).textContent = clip.text;
+    button.addEventListener('click', () => {
+      invokeNow({ type: 'preview-voice', clipId: clip.id as VoiceClipId });
+    });
+    voiceClipsEl.appendChild(button);
+  }
+}
+
+function syncBubblePanel(next: PanelModel): void {
+  bubbleEnabledButton.setAttribute('aria-checked', String(next.bubbleEnabled));
+  bubbleEnabledButton.title = next.bubbleEnabled ? '互动时显示气泡文字' : '已关闭气泡文字';
+  voiceEnabledButton.setAttribute('aria-checked', String(next.voiceEnabled));
+  voiceEnabledButton.title = next.voiceEnabled ? '互动时播放小猪叫声' : '已关闭小猪叫声';
+  const voiceLabel = next.voiceMuted
+    ? '已静音'
+    : next.voiceEnabled
+      ? '互动时播放'
+      : '已关闭';
+  if (voiceStatus.textContent !== voiceLabel) voiceStatus.textContent = voiceLabel;
+
+  voiceMuteButton.setAttribute('aria-pressed', String(next.voiceMuted));
+  const muteLabel = next.voiceMuted ? '取消静音' : '静音';
+  voiceMuteButton.setAttribute('aria-label', muteLabel);
+  voiceMuteButton.title = muteLabel;
+  voiceVolumeRow.dataset.muted = String(next.voiceMuted);
+  if (!bubbleVolumeDragging) {
+    const volume = normalizeVoiceVolume(next.voiceVolume) ?? 75;
+    voiceVolumeSlider.value = String(volume);
+    voiceVolumeValue.textContent = `${volume}%`;
+    setRangeFill(voiceVolumeSlider, volume);
+  }
+
+  bubbleStatusChip.textContent =
+    !next.bubbleEnabled && !next.voiceEnabled
+      ? '已关闭'
+      : !next.bubbleEnabled
+        ? '气泡已关'
+        : !next.voiceEnabled
+          ? '叫声已关'
+          : next.voiceMuted
+            ? '叫声静音'
+            : '已开启';
+  bubbleStatusChip.dataset.status = next.bubbleEnabled || next.voiceEnabled ? 'playing' : 'idle';
+
+  const signature = next.bubbleCustomLines.join('\u0001');
+  if (signature !== bubbleLinesSignature) {
+    bubbleLinesSignature = signature;
+    bubbleLinesEl.replaceChildren();
+    if (next.bubbleCustomLines.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'bubble-empty';
+      empty.textContent = '使用内置台词';
+      bubbleLinesEl.appendChild(empty);
+    } else {
+      next.bubbleCustomLines.forEach((line, index) => {
+        const row = document.createElement('span');
+        row.className = 'bubble-line';
+        row.setAttribute('role', 'listitem');
+        const text = document.createElement('span');
+        text.className = 'bubble-line-text';
+        text.textContent = line;
+        text.title = line;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'bubble-line-remove';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', `删除台词：${line}`);
+        remove.title = '删除台词';
+        remove.addEventListener('click', () => removeBubbleLine(index));
+        row.append(text, remove);
+        bubbleLinesEl.appendChild(row);
+      });
+    }
+  }
+  updateBubbleInputState();
+}
+
 function setSettingsTab(tab: SettingsTab): void {
   app.dataset.tab = tab;
   pageActions.hidden = tab !== 'actions';
   pageCombos.hidden = tab !== 'combos';
   pageLiving.hidden = tab !== 'living';
   pageInteract.hidden = tab !== 'interact';
+  pageBubble.hidden = tab !== 'bubble';
   pageMusic.hidden = tab !== 'music';
   const tabs: [HTMLButtonElement, boolean][] = [
     [tabActions, tab === 'actions'],
     [tabCombos, tab === 'combos'],
     [tabLiving, tab === 'living'],
     [tabInteract, tab === 'interact'],
+    [tabBubble, tab === 'bubble'],
     [tabMusic, tab === 'music'],
   ];
   for (const [button, current] of tabs) {
@@ -1169,6 +1377,7 @@ function renderSettings(next: PanelModel): void {
     selectedComboId = next.combos[0]?.id ?? null;
   }
   setActionsPane(actionsPane);
+  setBubblePane(bubblePane);
   setInteractPane(interactPane);
   setSettingsTab('actions');
 }
@@ -1610,6 +1819,7 @@ function syncState(next: PanelModel): void {
     if (item) syncRadialButton(button, item);
   }
   syncTitlePanel(next);
+  syncBubblePanel(next);
   renderCombos(next);
   applyMusic(next.music);
 }
@@ -1847,7 +2057,48 @@ tabActions.addEventListener('click', () => setSettingsTab('actions'));
 tabCombos.addEventListener('click', () => setSettingsTab('combos'));
 tabLiving.addEventListener('click', () => setSettingsTab('living'));
 tabInteract.addEventListener('click', () => setSettingsTab('interact'));
+tabBubble.addEventListener('click', () => setSettingsTab('bubble'));
 tabMusic.addEventListener('click', () => setSettingsTab('music'));
+bubbleEnabledButton.addEventListener('click', () => {
+  if (!model || busy) return;
+  invoke({ type: 'set-bubble-enabled', enabled: !model.bubbleEnabled });
+});
+voiceEnabledButton.addEventListener('click', () => {
+  if (!model || busy) return;
+  invoke({ type: 'set-voice-enabled', enabled: !model.voiceEnabled });
+});
+voiceMuteButton.addEventListener('click', () => {
+  if (!model || busy) return;
+  invoke({ type: 'set-voice-toggle-mute' });
+});
+bubbleInput.addEventListener('input', () => {
+  updateBubbleInputState();
+  setBubbleFeedback(model?.bubbleCustomLines.length ? `已选 ${model.bubbleCustomLines.length} 条自定义台词` : '未添加时使用内置台词', '');
+});
+bubbleInput.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  addBubbleLine();
+});
+bubbleAddButton.addEventListener('click', addBubbleLine);
+bubblePreviewButton.addEventListener('click', () => {
+  invokeNow({ type: 'preview-bubble' });
+});
+for (const pane of ['text', 'voice'] as const) {
+  bubblePaneButtons[pane]?.addEventListener('click', () => setBubblePane(pane));
+}
+voiceVolumeSlider.addEventListener('input', () => {
+  bubbleVolumeDragging = true;
+  const volume = Math.min(VOICE_VOLUME_MAX, Math.max(VOICE_VOLUME_MIN, Math.round(Number(voiceVolumeSlider.value))));
+  voiceVolumeValue.textContent = `${volume}%`;
+  setRangeFill(voiceVolumeSlider, volume);
+});
+voiceVolumeSlider.addEventListener('change', () => {
+  bubbleVolumeDragging = false;
+  const volume = normalizeVoiceVolume(Number(voiceVolumeSlider.value));
+  if (volume !== null) invokeNow({ type: 'set-voice-volume', volume });
+});
+buildVoiceClips();
 
 musicPlayButton.addEventListener('click', () => invokeMusic({ type: 'music-toggle' }));
 musicPrevButton.addEventListener('click', () => invokeMusic({ type: 'music-prev' }));

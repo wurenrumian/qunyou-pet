@@ -22,6 +22,7 @@ import {
   type PetAction,
   type PetCommand,
   type RandomIdleAction,
+  type VoiceClipId,
   type WalkDirection,
   type WalkResult,
 } from '../shared/types';
@@ -50,6 +51,12 @@ export interface PetConfig {
   randomIdleMaxSec: number;
   petXp: number;
   customTitle: string;
+  bubbleEnabled: boolean;
+  bubbleCustomLines: string[];
+  voiceEnabled: boolean;
+  voiceVolume: number;
+  voiceMuted: boolean;
+  voiceUrls: Record<string, string>;
 }
 
 export interface PetWindowOptions {
@@ -85,6 +92,8 @@ export interface PetWindowController {
   sendConfig(config: PetConfig): void;
   sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean }): void;
   sendMusic(command: MusicAudioCommand): void;
+  sendPreviewVoice(clipId: VoiceClipId): void;
+  sendPreviewBubble(): void;
   setScale(percent: number): void;
   setPeekScale(percent: number): void;
   expand(): void;
@@ -247,6 +256,16 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     return (dx * dx) / (hitRegion.rx * hitRegion.rx) + (dy * dy) / (hitRegion.ry * hitRegion.ry) <= 1;
   }
 
+  /** Small top-center quick-music note rendered above the pig (hidden while docked). */
+  function quickMusicHitTest(bounds: Rectangle, cursor: { x: number; y: number }): boolean {
+    if (docked || docking) return false;
+    const cx = bounds.x + bounds.width / 2;
+    const cy = bounds.y + 19;
+    const dx = cursor.x - cx;
+    const dy = cursor.y - cy;
+    return dx * dx + dy * dy <= 23 * 23;
+  }
+
   /** Tell the renderer whether the title bubble may show (pig hovered and idle enough). */
   function notifyHover(active: boolean): void {
     const next = !!active;
@@ -267,9 +286,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       return;
     }
     const cursor = screen.getCursorScreenPoint();
-    const inside = hitTest(win.getContentBounds(), cursor);
+    const bounds = win.getContentBounds();
+    const insidePig = hitTest(bounds, cursor);
+    const inside = insidePig || quickMusicHitTest(bounds, cursor);
     const hoverAllowed =
-      inside &&
+      insidePig &&
       !dragging &&
       !menuOpen &&
       !aiming &&
@@ -450,6 +471,16 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'music', command });
   }
 
+  function sendPreviewVoice(clipId: VoiceClipId): void {
+    if (win.isDestroyed()) return;
+    sendCommand({ type: 'preview-voice', clipId });
+  }
+
+  function sendPreviewBubble(): void {
+    if (win.isDestroyed()) return;
+    sendCommand({ type: 'preview-bubble' });
+  }
+
   function sendConfig(config: PetConfig): void {
     sendCommand({
       type: 'config',
@@ -468,6 +499,12 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       randomIdleMaxSec: config.randomIdleMaxSec,
       petXp: config.petXp,
       customTitle: config.customTitle,
+      bubbleEnabled: config.bubbleEnabled,
+      bubbleCustomLines: [...config.bubbleCustomLines],
+      voiceEnabled: config.voiceEnabled,
+      voiceVolume: config.voiceVolume,
+      voiceMuted: config.voiceMuted,
+      voiceUrls: { ...config.voiceUrls },
     });
   }
 
@@ -1027,6 +1064,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendConfig,
     sendIdleBlockers,
     sendMusic,
+    sendPreviewVoice,
+    sendPreviewBubble,
     setScale,
     setPeekScale,
     expand,

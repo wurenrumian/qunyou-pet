@@ -1,5 +1,6 @@
 import { app, ipcMain, screen } from 'electron';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
@@ -74,6 +75,16 @@ import {
   type MusicLoopMode,
   type MusicTrackId,
 } from '../shared/music';
+import {
+  BUBBLE_ENABLED_DEFAULT,
+  VOICE_CLIPS,
+  VOICE_ENABLED_DEFAULT,
+  VOICE_MUTED_DEFAULT,
+  VOICE_VOLUME_DEFAULT,
+  isVoiceClipId,
+  normalizeBubbleCustomLines,
+  normalizeVoiceVolume,
+} from '../shared/bubble';
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
 import { createEffectsController, resolveAimTarget, type EffectsController } from './effects-window';
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
@@ -151,6 +162,12 @@ let customTitle = '';
 let xpDailyDate = localDateKey();
 let xpDailyGain = 0;
 let xpCooldowns: XpCooldowns = {};
+let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
+let bubbleCustomLines: string[] = [];
+let voiceEnabled = VOICE_ENABLED_DEFAULT;
+let voiceVolume = VOICE_VOLUME_DEFAULT;
+let voiceMuted = VOICE_MUTED_DEFAULT;
+let voiceUrls: Record<string, string> = {};
 
 function isMenuAction(value: unknown): value is MenuAction {
   return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
@@ -203,6 +220,11 @@ function persistAppState(): void {
     musicVolume,
     musicMuted,
     musicLoop,
+    bubbleEnabled,
+    bubbleCustomLines,
+    voiceEnabled,
+    voiceVolume,
+    voiceMuted,
   });
 }
 
@@ -223,6 +245,12 @@ function currentPetConfig(): PetConfig {
     randomIdleMaxSec,
     petXp,
     customTitle,
+    bubbleEnabled,
+    bubbleCustomLines: [...bubbleCustomLines],
+    voiceEnabled,
+    voiceVolume,
+    voiceMuted,
+    voiceUrls,
   };
 }
 
@@ -325,6 +353,9 @@ function setLockScreenActive(enabled: boolean): void {
 function start(): void {
   const appRoot = app.getAppPath();
   const assetsDir = path.join(appRoot, 'assets');
+  voiceUrls = Object.fromEntries(
+    VOICE_CLIPS.map((clip) => [clip.id, pathToFileURL(path.join(assetsDir, 'voice', clip.file)).href]),
+  );
   stateFile = path.join(app.getPath('userData'), 'state.json');
   const displays = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
@@ -375,6 +406,11 @@ function start(): void {
   musicVolume = savedState.musicVolume ?? MUSIC_VOLUME_DEFAULT;
   musicMuted = savedState.musicMuted ?? false;
   musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
+  bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
+  bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
+  voiceEnabled = savedState.voiceEnabled ?? VOICE_ENABLED_DEFAULT;
+  voiceVolume = savedState.voiceVolume ?? VOICE_VOLUME_DEFAULT;
+  voiceMuted = savedState.voiceMuted ?? VOICE_MUTED_DEFAULT;
   const petPixels = petWindowPixels(petScale);
   edgeDocked = savedState.edgeDocked ? normalizeEdgeDocked(savedState.edgeDocked) : null;
   edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
@@ -630,6 +666,10 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.musicEvent, (event, payload: unknown) => {
     if (!fromPet(event.sender) || !isMusicAudioEvent(payload)) return;
     music?.handleEvent(payload);
+  });
+  ipcMain.on(IPC.musicRandom, (event) => {
+    if (!fromPet(event.sender)) return;
+    music?.toggleRandom();
   });
 }
 
@@ -952,6 +992,11 @@ function buildPanelModel(view: PanelView): PanelModel {
     xpToday: xpGainedToday(xpDailyDate, xpDailyGain),
     xpDailyCap: XP_DAILY_CAP,
     music: music?.getState() ?? defaultMusicState(),
+    bubbleEnabled,
+    bubbleCustomLines: [...bubbleCustomLines],
+    voiceEnabled,
+    voiceVolume,
+    voiceMuted,
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -1258,6 +1303,52 @@ function handlePanelCommand(
     case 'music-loop':
       if (!isMusicLoopMode(command.loop)) return {};
       music?.setLoop(command.loop);
+      return {};
+    case 'set-bubble-enabled': {
+      if (typeof command.enabled !== 'boolean') return {};
+      if (bubbleEnabled === command.enabled) return {};
+      bubbleEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-bubble-custom-lines': {
+      if (!Array.isArray(command.lines)) return {};
+      const next = normalizeBubbleCustomLines(command.lines);
+      if (JSON.stringify(next) === JSON.stringify(bubbleCustomLines)) return {};
+      bubbleCustomLines = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-voice-enabled': {
+      if (typeof command.enabled !== 'boolean') return {};
+      if (voiceEnabled === command.enabled) return {};
+      voiceEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-voice-volume': {
+      const next = normalizeVoiceVolume(command.volume);
+      if (next === null || next === voiceVolume) return {};
+      voiceVolume = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-voice-toggle-mute': {
+      voiceMuted = !voiceMuted;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'preview-voice':
+      if (!isVoiceClipId(command.clipId)) return {};
+      pet?.sendPreviewVoice(command.clipId);
+      return {};
+    case 'preview-bubble':
+      pet?.sendPreviewBubble();
       return {};
     case 'view':
       return { view: command.view };

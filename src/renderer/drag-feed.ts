@@ -3,8 +3,8 @@
  *
  * External drags (Windows Explorer, browsers, other apps) land on the pig's head zone;
  * this module owns the drop-zone hit test, safe DataTransfer extraction/validation,
- * the hover highlight + hint and the gentle rejection note. The actual nibble animation
- * and morsel rendering stay in renderer.ts so they share the existing feed cleanup path.
+ * the hover highlight + hint and the gentle rejection note. The actual feeding animation
+ * uses one of the original per-food sprites in renderer.ts so it shares the regular feed path.
  */
 
 /** Max characters fed from a text drop (code points, beyond this the text is truncated with a notice). */
@@ -16,15 +16,6 @@ export const MAX_IMAGE_PIXELS = MAX_IMAGE_SIDE * MAX_IMAGE_SIDE;
 const MAX_HTML_CHARS = 1_500_000;
 const MAX_DATA_URL_CHARS = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 512;
 const THUMB_MAX = 112;
-
-/** Morsel nibble timeline, compressed from the 2940ms sweet-potato feed animation. */
-export const DRAG_FEED_MS = 1900;
-const FEED_WALK_MS = 520;
-const FEED_BITE_MS = 500;
-const FEED_BITE_COUNT = 4;
-const FEED_CHOMP_U = 0.42;
-const FEED_RETURN_MS = 420;
-const FEED_TOTAL_MS = FEED_WALK_MS + FEED_BITE_COUNT * FEED_BITE_MS + FEED_RETURN_MS;
 
 /** Head drop ellipse, in unscaled 220px stage coordinates (unmirrored pig faces left). */
 const HEAD = { cx: 76, cy: 112, rx: 50, ry: 48 } as const;
@@ -532,58 +523,6 @@ export async function extractFeedPayload(data: DataTransfer): Promise<DragFeedRe
   } catch {
     return fail('unreadable', '这个小猪啃不动，换段文字或图片吧');
   }
-}
-
-/* ---------- Morsel DOM + frames ---------- */
-
-export function buildMorselElement(payload: DragFeedPayload, mirrored: boolean): HTMLElement {
-  const el = document.createElement('div');
-  el.className = `feed-morsel feed-morsel-${payload.kind}${mirrored ? ' mirrored' : ''}`;
-  el.dataset.kind = payload.kind;
-  if (payload.kind === 'text') {
-    const text = document.createElement('span');
-    text.className = 'feed-morsel-text';
-    // User text is always rendered as text, never as markup.
-    text.textContent = payload.text;
-    el.appendChild(text);
-  } else {
-    const img = document.createElement('img');
-    img.className = 'feed-morsel-img';
-    img.alt = '';
-    img.draggable = false;
-    img.src = payload.dataUrl;
-    el.appendChild(img);
-  }
-  return el;
-}
-
-/** Pop-in, four chomps shrinking toward the mouth, then swallow/fade. Offsets match buildFeedFrames. */
-export function buildMorselFrames(): Keyframe[] {
-  const frames: Keyframe[] = [];
-  const push = (tMs: number, transform: string, opacity: number): void => {
-    const offset = Math.min(1, Math.max(0, tMs / FEED_TOTAL_MS));
-    const last = frames[frames.length - 1];
-    if (last && offset <= (last.offset as number)) return;
-    frames.push({ offset, transform, opacity });
-  };
-  push(0, 'scale(0.22) translateY(10px) rotate(-12deg)', 0);
-  push(140, 'scale(1.08) translateY(-2px) rotate(5deg)', 1);
-  push(230, 'scale(1) translateY(0) rotate(0deg)', 1);
-  for (let k = 0; k < FEED_BITE_COUNT; k += 1) {
-    const chompAt = FEED_WALK_MS + (k + FEED_CHOMP_U) * FEED_BITE_MS;
-    const before = 1 - k / FEED_BITE_COUNT;
-    const after = 1 - (k + 1) / FEED_BITE_COUNT;
-    const wobble = k % 2 === 0 ? 6 : -6;
-    push(chompAt - 90, `scale(${(before * 1.04).toFixed(3)}) rotate(${wobble}deg)`, 1);
-    push(chompAt, `scale(${Math.max(0.08, after * 0.92).toFixed(3)}) rotate(${-wobble}deg)`, 1);
-    if (k === FEED_BITE_COUNT - 1) {
-      push(chompAt + 70, 'scale(0.03) rotate(8deg)', 0);
-    } else {
-      push(chompAt + 90, `scale(${after.toFixed(3)}) rotate(0deg)`, 1);
-    }
-  }
-  push(FEED_TOTAL_MS, 'scale(0.03) rotate(8deg)', 0);
-  return frames;
 }
 
 /* ---------- Drop-zone controller ---------- */

@@ -47,6 +47,8 @@ export interface MusicController {
   toggle(): void;
   next(): void;
   prev(): void;
+  /** Quick note button: pause while playing, otherwise pick a random track and play. */
+  toggleRandom(): void;
   select(trackId: MusicTrackId): void;
   seek(positionMs: number): void;
   setVolume(volume: number): void;
@@ -214,6 +216,18 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
     switchTrack(MUSIC_TRACKS[nextIndex].id, keepPlaying);
   }
 
+  function toggleRandom(): void {
+    if (disposed) return;
+    if (status === 'playing' || status === 'loading') {
+      pause();
+      return;
+    }
+    const others = MUSIC_TRACKS.filter((track) => track.id !== trackId);
+    const pool = others.length > 0 ? others : MUSIC_TRACKS;
+    const next = pool[Math.min(pool.length - 1, Math.floor(Math.random() * pool.length))];
+    switchTrack(next.id, true);
+  }
+
   function select(nextId: MusicTrackId): void {
     if (disposed || !isMusicTrackId(nextId)) return;
     if (nextId === trackId) {
@@ -356,6 +370,7 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
     toggle,
     next: () => step(1),
     prev: () => step(-1),
+    toggleRandom,
     select,
     seek,
     setVolume,
