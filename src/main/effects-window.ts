@@ -449,19 +449,32 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       if (!isValidAimRequest(request) || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
         return;
       }
+      // Aim preview follows the real pointer only. While the pointer is still on
+      // (or just beside) the pig, do not invent a long facing-direction arrow.
+      const pointerDistance = Math.hypot(request.target.x - origin.x, request.target.y - origin.y);
+      if (!Number.isFinite(pointerDistance) || pointerDistance < AIM_MIN_DISTANCE) {
+        if (aimDisplayId !== null) stopAim(true);
+        return;
+      }
       const display = displayFor(request.target, origin);
       const entry = ensureOverlay(display);
       if (aimDisplayId !== null && aimDisplayId !== display.id) stopAim(true);
       aimDisplayId = display.id;
       disarmIdle(entry);
       const bounds = display.bounds;
-      const resolved = resolveAim(origin, request.target, request.facing, bounds);
+      const targetScreen = {
+        x: clamp(request.target.x, bounds.x + AIM_EDGE_MARGIN, bounds.x + bounds.width - AIM_EDGE_MARGIN),
+        y: clamp(request.target.y, bounds.y + AIM_EDGE_MARGIN, bounds.y + bounds.height - AIM_EDGE_MARGIN),
+      };
       const payload: EffectsAimPayload = {
         mode: request.mode,
         charge: normalizeCharge(request.charge),
         facing: request.facing,
-        origin: resolved.origin,
-        target: resolved.target,
+        origin: {
+          x: clamp(origin.x - bounds.x, 0, bounds.width),
+          y: clamp(origin.y - bounds.y, 0, bounds.height),
+        },
+        target: { x: targetScreen.x - bounds.x, y: targetScreen.y - bounds.y },
         unit: normalizeUnit(unit),
         width: bounds.width,
         height: bounds.height,

@@ -553,12 +553,13 @@ body.edge-docking #fx {
   height: 200px;
   border-radius: 50%;
   background: radial-gradient(
-    circle at 50% 52%,
-    rgba(255, 228, 150, 0.85) 0%,
-    rgba(255, 178, 86, 0.55) 34%,
-    rgba(255, 132, 62, 0.22) 56%,
-    rgba(255, 132, 62, 0) 72%
+    circle closest-side at 50% 52%,
+    rgba(255, 228, 150, 0.8) 0%,
+    rgba(255, 178, 86, 0.46) 36%,
+    rgba(255, 132, 62, 0.16) 68%,
+    rgba(255, 132, 62, 0) 100%
   );
+  filter: blur(2px);
   opacity: 0;
   transform: scale(0.72);
   pointer-events: none;
@@ -617,11 +618,11 @@ body.edge-docking #fx {
 
 .pet.lp-sonic.charging .charge-aura {
   background: radial-gradient(
-    circle at 50% 52%,
-    rgba(208, 246, 255, 0.85) 0%,
-    rgba(104, 208, 255, 0.52) 34%,
-    rgba(70, 136, 255, 0.2) 56%,
-    rgba(70, 136, 255, 0) 72%
+    circle closest-side at 50% 52%,
+    rgba(208, 246, 255, 0.78) 0%,
+    rgba(104, 208, 255, 0.44) 36%,
+    rgba(70, 136, 255, 0.14) 68%,
+    rgba(70, 136, 255, 0) 100%
   );
 }
 
@@ -635,11 +636,11 @@ body.edge-docking #fx {
 /* 镭射眼 (laser): red aura + two red eye overlays above the eyelids, mirrored with the SVG. */
 .pet.lp-laser.charging .charge-aura {
   background: radial-gradient(
-    circle at 50% 52%,
-    rgba(255, 214, 196, 0.82) 0%,
-    rgba(255, 92, 70, 0.5) 34%,
-    rgba(214, 40, 28, 0.2) 56%,
-    rgba(214, 40, 28, 0) 72%
+    circle closest-side at 50% 52%,
+    rgba(255, 214, 196, 0.72) 0%,
+    rgba(255, 92, 70, 0.42) 36%,
+    rgba(214, 40, 28, 0.13) 68%,
+    rgba(214, 40, 28, 0) 100%
   );
 }
 
@@ -693,33 +694,33 @@ body.edge-docking #fx {
 /* 碎屏冲撞 (ram): hotter orange charge aura. */
 .pet.lp-ram.charging .charge-aura {
   background: radial-gradient(
-    circle at 50% 52%,
-    rgba(255, 236, 176, 0.9) 0%,
-    rgba(255, 156, 72, 0.6) 34%,
-    rgba(230, 84, 36, 0.24) 56%,
-    rgba(230, 84, 36, 0) 72%
+    circle closest-side at 50% 52%,
+    rgba(255, 236, 176, 0.82) 0%,
+    rgba(255, 156, 72, 0.5) 36%,
+    rgba(230, 84, 36, 0.16) 68%,
+    rgba(230, 84, 36, 0) 100%
   );
 }
 
 /* 贴㊗️ (blessing): warm golden-rose aura. */
 .pet.lp-blessing.charging .charge-aura {
   background: radial-gradient(
-    circle at 50% 52%,
-    rgba(255, 248, 196, 0.9) 0%,
-    rgba(255, 190, 110, 0.56) 34%,
-    rgba(236, 96, 110, 0.2) 56%,
-    rgba(236, 96, 110, 0) 72%
+    circle closest-side at 50% 52%,
+    rgba(255, 248, 196, 0.82) 0%,
+    rgba(255, 190, 110, 0.48) 36%,
+    rgba(236, 96, 110, 0.14) 68%,
+    rgba(236, 96, 110, 0) 100%
   );
 }
 
 /* 猪群洪水 (herd): meadow green aura. */
 .pet.lp-herd.charging .charge-aura {
   background: radial-gradient(
-    circle at 50% 52%,
-    rgba(236, 252, 196, 0.86) 0%,
-    rgba(164, 222, 108, 0.52) 34%,
-    rgba(96, 170, 80, 0.2) 56%,
-    rgba(96, 170, 80, 0) 72%
+    circle closest-side at 50% 52%,
+    rgba(236, 252, 196, 0.8) 0%,
+    rgba(164, 222, 108, 0.44) 36%,
+    rgba(96, 170, 80, 0.14) 68%,
+    rgba(96, 170, 80, 0) 100%
   );
 }
 
@@ -745,13 +746,69 @@ body.edge-docking #fx {
 }
 
 .pet.flight-ram .sway {
-  filter: drop-shadow(0 0 10px rgba(255, 160, 80, 0.8));
+  animation: ram-slam 0.7s cubic-bezier(0.25, 0.7, 0.3, 1) both;
+  filter: drop-shadow(0 0 12px rgba(255, 160, 80, 0.9));
+  transform-origin: 50% 78%;
 }
 
 .pet.flight-ram .shadow {
-  animation: none;
-  opacity: 0.82;
-  transform: scale(0.9, 1);
+  animation: ram-slam-shadow 0.7s linear both;
+}
+
+@keyframes ram-slam {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  9% {
+    transform: translateY(-2px) rotate(1.2deg) scale(1.12, 0.89);
+  }
+  17% {
+    transform: translateY(3px) rotate(2deg) scale(1.15, 0.84);
+  }
+  28% {
+    transform: translateY(-3px) rotate(-1.6deg) scale(0.9, 1.11);
+  }
+  40% {
+    transform: translateY(1px) rotate(1.1deg) scale(1.1, 0.91);
+  }
+  52% {
+    transform: translateY(-1px) rotate(-0.8deg) scale(0.95, 1.05);
+  }
+  65% {
+    transform: translateY(0) rotate(0.4deg) scale(1.035, 0.975);
+  }
+  82% {
+    transform: translateY(0) rotate(0deg) scale(0.99, 1.01);
+  }
+}
+
+@keyframes ram-slam-shadow {
+  0%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  9% {
+    transform: scale(0.86, 1);
+    opacity: 0.7;
+  }
+  17% {
+    transform: scale(1.14, 1);
+    opacity: 1;
+  }
+  28% {
+    transform: scale(0.72, 0.9);
+    opacity: 0.55;
+  }
+  45% {
+    transform: scale(1.08, 1);
+    opacity: 0.9;
+  }
+  65% {
+    transform: scale(0.88, 1);
+    opacity: 0.72;
+  }
 }
 
 .charge-burst {

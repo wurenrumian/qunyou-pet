@@ -144,9 +144,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimUnder: SVGLineElement | null = null;
   let aimDash: SVGLineElement | null = null;
   let aimHead: SVGPathElement | null = null;
-  let aimRingUnder: SVGCircleElement | null = null;
-  let aimRing: SVGCircleElement | null = null;
-  let aimDot: SVGCircleElement | null = null;
   let aimGrad: SVGLinearGradientElement | null = null;
   let aimGradStart: SVGStopElement | null = null;
   let aimGradEnd: SVGStopElement | null = null;
@@ -170,10 +167,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimUnder = svgNode('line', { class: 'aim-under' });
     aimDash = svgNode('line', { class: 'aim-dash', stroke: 'url(#lp-aim-stroke)' });
     aimHead = svgNode('path', { class: 'aim-head', fill: 'url(#lp-aim-stroke)' });
-    aimRingUnder = svgNode('circle', { class: 'aim-ring-under' });
-    aimRing = svgNode('circle', { class: 'aim-ring' });
-    aimDot = svgNode('circle', { class: 'aim-dot' });
-    svg.append(defs, aimUnder, aimDash, aimHead, aimRingUnder, aimRing, aimDot);
+    svg.append(defs, aimUnder, aimDash, aimHead);
     aimLayer.appendChild(svg);
     aimSvg = svg;
   }
@@ -185,18 +179,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
     ensureAimElements();
     const svg = aimSvg;
-    if (
-      !svg ||
-      !aimUnder ||
-      !aimDash ||
-      !aimHead ||
-      !aimRingUnder ||
-      !aimRing ||
-      !aimDot ||
-      !aimGrad ||
-      !aimGradStart ||
-      !aimGradEnd
-    ) {
+    if (!svg || !aimUnder || !aimDash || !aimHead || !aimGrad || !aimGradStart || !aimGradEnd) {
       return;
     }
     const { origin, target, width, height, unit } = payload;
@@ -214,9 +197,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const py = ux;
     const charge = clamp(payload.charge, 0, 1);
     const accent = AIM_ACCENTS[payload.mode];
-    const headLength = 18 + 4 * charge + 6 * unit;
-    const headHalf = 8.5 + 2 * charge + 3 * unit;
-    const startDistance = Math.min(46 * unit, length * 0.4);
+    const headLength = 15 + 3 * charge + 4 * unit;
+    const headHalf = 7.5 + 1.8 * charge + 2.5 * unit;
+    const startDistance = Math.min(34 * unit, length * 0.35);
     const sx = origin.x + ux * startDistance;
     const sy = origin.y + uy * startDistance;
     const tipX = target.x;
@@ -257,17 +240,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       `L ${notchX.toFixed(1)} ${notchY.toFixed(1)} ` +
       `L ${(baseX - px * headHalf).toFixed(1)} ${(baseY - py * headHalf).toFixed(1)} Z`;
     aimHead.setAttribute('d', headPath);
-    const ringRadius = 6.5 + 3.2 * charge + 2 * unit;
-    for (const ring of [aimRingUnder, aimRing]) {
-      ring.setAttribute('cx', tipX.toFixed(1));
-      ring.setAttribute('cy', tipY.toFixed(1));
-      ring.setAttribute('r', ringRadius.toFixed(1));
-    }
-    aimRingUnder.setAttribute('stroke-width', String(5 + 1.2 * charge));
-    aimRing.setAttribute('stroke-width', String(2.1 + 1.1 * charge));
-    aimDot.setAttribute('cx', tipX.toFixed(1));
-    aimDot.setAttribute('cy', tipY.toFixed(1));
-    aimDot.setAttribute('r', String(2.5 + 1.1 * charge));
   }
 
   /* ---------- Shared particle helpers ---------- */
@@ -315,7 +287,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
   function runLaser(payload: EffectsExecutePayload): void {
     const layer = createLayer('laser');
-    const dir = directionOf(payload);
     const unit = payload.unit;
     const lifeMs = clamp(payload.durationMs, 200, 4000);
     const eyeOffsets: Point[] = [
@@ -325,7 +296,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     if (payload.facing === 'right') {
       for (const eye of eyeOffsets) eye.x = -eye.x;
     }
-    const exit = rayExit(payload.origin, dir, payload.width, payload.height) + 36;
+    // Both beams converge on the aim marker; they stop there instead of passing
+    // through and continuing to the screen edge.
+    const hitX = clamp(payload.target.x, 0, payload.width);
+    const hitY = clamp(payload.target.y, 0, payload.height);
 
     const svg = svgNode('svg', {
       class: 'lp-laser-svg',
@@ -338,8 +312,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     for (const offset of eyeOffsets) {
       const sx = clamp(payload.origin.x + offset.x, -80, payload.width + 80);
       const sy = clamp(payload.origin.y + offset.y, -80, payload.height + 80);
-      const ex = sx + dir.x * exit;
-      const ey = sy + dir.y * exit;
+      const ex = hitX;
+      const ey = hitY;
       eyeStarts.push({ x: sx, y: sy });
       const attrs = {
         x1: sx.toFixed(1),
@@ -374,8 +348,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       );
     }
 
-    const hitX = clamp(payload.origin.x + dir.x * exit, 0, payload.width);
-    const hitY = clamp(payload.origin.y + dir.y * exit, 0, payload.height);
     const impact = document.createElement('div');
     impact.className = 'lp-laser-impact';
     impact.style.left = `${hitX.toFixed(1)}px`;
@@ -384,23 +356,43 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     waitAnim(
       impact,
       [
-        { transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0.95 },
-        { transform: 'translate(-50%, -50%) scale(1.9)', opacity: 0.5, offset: 0.45 },
-        { transform: 'translate(-50%, -50%) scale(2.4)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) scale(0.3)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) scale(1.05)', opacity: 1, offset: 0.07 },
+        { transform: 'translate(-50%, -50%) scale(0.92)', opacity: 0.95, offset: 0.35 },
+        { transform: 'translate(-50%, -50%) scale(1.5)', opacity: 0.55, offset: 0.72 },
+        { transform: 'translate(-50%, -50%) scale(1.55)', opacity: 0 },
       ],
       { duration: lifeMs, easing: 'ease-out', fill: 'forwards' },
     );
+
+    // Persistent burning spot where the marker was, so the hit target stays obvious
+    // while the beams are active.
+    const burn = document.createElement('div');
+    burn.className = 'lp-laser-burn';
+    burn.style.left = `${hitX.toFixed(1)}px`;
+    burn.style.top = `${hitY.toFixed(1)}px`;
+    layer.appendChild(burn);
+
+    for (let i = 0; i < 2; i += 1) {
+      const ring = document.createElement('div');
+      ring.className = 'lp-laser-hit-ring';
+      ring.style.left = `${hitX.toFixed(1)}px`;
+      ring.style.top = `${hitY.toFixed(1)}px`;
+      ring.style.animationDelay = `${i * 120}ms`;
+      layer.appendChild(ring);
+    }
+
     spawnSparks(
       layer,
       hitX,
       hitY,
-      10,
+      16,
       ['#ffd9a0', '#ff5a2e', '#fff2c4'],
-      24,
-      94,
+      28,
+      112,
       3,
-      8,
-      Math.min(700, Math.max(260, lifeMs * 0.75)),
+      9,
+      Math.min(720, Math.max(280, lifeMs * 0.8)),
     );
 
     const anim = svg.animate(
@@ -550,43 +542,60 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
     const flash = document.createElement('div');
     flash.className = 'lp-ram-flash';
-    flash.style.background = `radial-gradient(circle at ${target.x.toFixed(1)}px ${target.y.toFixed(1)}px, rgba(255,255,255,0.96) 0%, rgba(255,224,176,0.7) 16%, rgba(255,145,86,0.3) 38%, rgba(255,120,70,0) 68%)`;
+    flash.style.background = `radial-gradient(circle at ${target.x.toFixed(1)}px ${target.y.toFixed(1)}px, rgba(255,255,255,1) 0%, rgba(255,244,214,0.95) 12%, rgba(255,190,112,0.82) 26%, rgba(255,112,58,0.44) 48%, rgba(255,100,56,0) 74%)`;
     layer.appendChild(flash);
     waitAnim(
       flash,
       [
         { opacity: 0 },
-        { opacity: 0.95, offset: 0.12 },
-        { opacity: 0.55, offset: 0.4 },
+        { opacity: 1, offset: 0.07 },
+        { opacity: 0.86, offset: 0.16 },
+        { opacity: 0.52, offset: 0.42 },
         { opacity: 0 },
       ],
-      { duration: 470, easing: 'ease-out', fill: 'forwards' },
+      { duration: 560, easing: 'ease-out', fill: 'forwards' },
     );
 
     const edge = document.createElement('div');
     edge.className = 'lp-ram-edge';
     layer.appendChild(edge);
-    waitAnim(edge, [{ opacity: 0 }, { opacity: 0.9, offset: 0.16 }, { opacity: 0.35, offset: 0.55 }, { opacity: 0 }], {
-      duration: 620,
+    waitAnim(edge, [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 0.62, offset: 0.4 }, { opacity: 0 }], {
+      duration: 700,
       easing: 'ease-out',
       fill: 'forwards',
     });
 
-    const ringCount = 3;
+    const core = document.createElement('div');
+    core.className = 'lp-ram-core';
+    core.style.left = `${target.x.toFixed(1)}px`;
+    core.style.top = `${target.y.toFixed(1)}px`;
+    layer.appendChild(core);
+    waitAnim(
+      core,
+      [
+        { transform: 'translate(-50%, -50%) scale(0.18)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) scale(1.05)', opacity: 1, offset: 0.14 },
+        { transform: 'translate(-50%, -50%) scale(1.55)', opacity: 0.82, offset: 0.45 },
+        { transform: 'translate(-50%, -50%) scale(2.15)', opacity: 0 },
+      ],
+      { duration: 520, easing: 'cubic-bezier(0.12, 0.72, 0.25, 1)', fill: 'forwards' },
+    );
+
+    const ringCount = 5;
     for (let i = 0; i < ringCount; i += 1) {
       const ring = document.createElement('div');
       ring.className = 'lp-ram-ring';
       ring.style.left = `${target.x.toFixed(1)}px`;
       ring.style.top = `${target.y.toFixed(1)}px`;
       layer.appendChild(ring);
-      const reach = (300 + 180 * charge) * (1 + i * 0.28);
+      const reach = (330 + 200 * charge) * (1 + i * 0.2);
       waitAnim(
         ring,
         [
-          { transform: 'translate(-50%, -50%) scale(0.12)', opacity: 0.9 },
+          { transform: 'translate(-50%, -50%) scale(0.1)', opacity: 0.98 },
           { transform: `translate(-50%, -50%) scale(${(reach / 100).toFixed(2)})`, opacity: 0 },
         ],
-        { duration: 560 + i * 140, delay: i * 55, easing: 'cubic-bezier(0.12, 0.7, 0.25, 1)', fill: 'forwards' },
+        { duration: 500 + i * 95, delay: i * 42, easing: 'cubic-bezier(0.1, 0.74, 0.24, 1)', fill: 'forwards' },
       );
     }
 
@@ -595,22 +604,22 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const cracks = buildCracks(width, height, target, charge);
     shake.appendChild(cracks);
     layer.appendChild(shake);
-    const jitter: Keyframe[] = [{ transform: 'translate(0px, 0px)' }];
-    const jitterFrames = 10;
+    const jitter: Keyframe[] = [{ transform: 'translate(0px, 0px) rotate(0deg)' }];
+    const jitterFrames = 16;
     for (let i = 1; i <= jitterFrames; i += 1) {
       const decay = 1 - i / (jitterFrames + 1);
-      const amp = 11 * decay;
+      const amp = 20 * decay;
       jitter.push({
-        transform: `translate(${rand(-amp, amp).toFixed(1)}px, ${rand(-amp, amp).toFixed(1)}px)`,
+        transform: `translate(${rand(-amp, amp).toFixed(1)}px, ${rand(-amp, amp).toFixed(1)}px) rotate(${rand(-0.35, 0.35).toFixed(2)}deg)`,
         offset: i / (jitterFrames + 1),
       });
     }
-    jitter.push({ transform: 'translate(0px, 0px)' });
-    shake.animate(jitter, { duration: 430, easing: 'linear', fill: 'none' });
+    jitter.push({ transform: 'translate(0px, 0px) rotate(0deg)' });
+    shake.animate(jitter, { duration: 540, easing: 'linear', fill: 'none' });
 
-    spawnSparks(layer, target.x, target.y, 16, ['#fff1cf', '#ffb066', '#f6e7cf', '#ff7a45'], 40, 190, 4, 10, 640);
+    spawnSparks(layer, target.x, target.y, 28, ['#fff1cf', '#ffb066', '#f6e7cf', '#ff7a45'], 56, 240, 4, 12, 720);
 
-    const shardCount = 9;
+    const shardCount = 16;
     for (let i = 0; i < shardCount; i += 1) {
       const shard = document.createElement('div');
       shard.className = 'lp-ram-shard';
@@ -678,6 +687,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     sticker.style.height = `${size.toFixed(1)}px`;
     const emoji = document.createElement('span');
     emoji.className = 'lp-sticker-emoji';
+    emoji.style.fontSize = `${(size * 0.84).toFixed(1)}px`;
     emoji.textContent = '㊗️';
     sticker.appendChild(emoji);
     layer.appendChild(sticker);
@@ -755,38 +765,43 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const unit = clamp(payload.unit, 0.8, 1.15);
     const back = rayExit(payload.origin, { x: -dir.x, y: -dir.y }, payload.width, payload.height) + 110;
     const forward = rayExit(payload.origin, dir, payload.width, payload.height) + 100;
-    const centerPerp = payload.width / 2 * perp.x + payload.height / 2 * perp.y;
-    const bandHalf =
-      Math.min(430, (Math.abs(perp.x) * payload.width + Math.abs(perp.y) * payload.height) * 0.46);
+    // A compact ~3–4-lane stampede (not a wide front row and not a cramped single-file
+    // blob): every pig gets a spread-out lane, and launch times are staggered over the run.
+    const bandHalf = 92 * unit;
     const totalSeconds = clamp(payload.durationMs / 1000, 0.8, 8);
     const count = clamp(Math.round(payload.count), 4, 80);
 
-    // Dust behind the herd, appended first so piglets run in front of it.
-    for (let i = 0; i < 26; i += 1) {
+    // Visible dust trail along the stream; appended before the piglets so they
+    // stay readable while the puffs billow and rise around them.
+    for (let i = 0; i < 96; i += 1) {
       const dust = document.createElement('div');
       dust.className = 'lp-herd-dust';
-      const size = rand(12, 30) * unit;
+      const size = rand(34, 78) * unit;
       dust.style.width = `${size.toFixed(1)}px`;
-      dust.style.height = `${(size * 0.72).toFixed(1)}px`;
-      const along = rand(-back * 0.6, forward * 0.7);
-      const lateral = centerPerp + rand(-bandHalf, bandHalf);
+      dust.style.height = `${(size * 0.78).toFixed(1)}px`;
+      const delay = rand(0, totalSeconds * 0.62);
+      const pathU = clamp(delay / (totalSeconds * 0.78), 0.02, 0.98);
+      const along = -back + (back + forward) * pathU;
+      const lateral = rand(-bandHalf * 0.86, bandHalf * 0.86);
       const x = payload.origin.x + dir.x * along + perp.x * lateral;
-      const y = payload.origin.y + dir.y * along + perp.y * lateral;
+      const y = payload.origin.y + dir.y * along + perp.y * lateral + rand(2, 16);
       dust.style.left = `${x.toFixed(1)}px`;
       dust.style.top = `${y.toFixed(1)}px`;
       layer.appendChild(dust);
-      const delay = rand(totalSeconds * 0.02, totalSeconds * 0.55) * 1000;
       waitAnim(
         dust,
         [
           { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0 },
-          { transform: 'translate(-50%, -50%) scale(1)', opacity: 0.62, offset: 0.25 },
-          { transform: 'translate(-50%, -130%) scale(1.7)', opacity: 0 },
+          { transform: 'translate(-50%, -45%) scale(1)', opacity: 0.8, offset: 0.28 },
+          {
+            transform: `translate(calc(-50% + ${(-dir.x * rand(8, 26)).toFixed(1)}px), calc(-50% - ${(20 + size * 0.35).toFixed(1)}px)) scale(${rand(1.45, 1.9).toFixed(2)})`,
+            opacity: 0,
+          },
         ],
         {
-          duration: rand(totalSeconds * 0.2, totalSeconds * 0.32) * 1000,
-          delay,
-          easing: 'ease-out',
+          duration: rand(560, 860),
+          delay: delay * 1000,
+          easing: 'cubic-bezier(0.16, 0.7, 0.3, 1)',
           fill: 'backwards',
         },
       );
@@ -797,6 +812,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       size: number;
       delay: number;
       travel: number;
+      /** Initial position along the path (0 = behind entry edge, 1 = past exit). */
+      startU: number;
       lateral: number;
       wobble: number;
       phase: number;
@@ -807,27 +824,35 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
     const runners: Runner[] = [];
     const vertical = Math.abs(dir.y) > Math.abs(dir.x);
+    // Four lanes of a marching column spread along the axis: about four pig-widths wide
+    // (not a screen-wide row) with clear gaps down each lane (not a cramped clump).
+    const laneCount = Math.min(4, count);
+    const rows = Math.max(1, Math.ceil(count / laneCount));
     for (let i = 0; i < count; i += 1) {
-      const size = rand(38, 86) * unit;
+      const size = rand(42, 74) * unit;
       const pig = createPig(size);
       pig.classList.add('lp-herd-pig');
       pig.style.opacity = '0';
       layer.appendChild(pig);
-      const lateral = centerPerp + rand(-bandHalf, bandHalf);
-      const delay = rand(0, totalSeconds * 0.1 + (i / count) * totalSeconds * 0.04);
-      const travel = rand(totalSeconds * 0.72, totalSeconds * 0.84);
+      const lane = i % laneCount;
+      const row = Math.floor(i / laneCount);
+      const lateral = ((lane + 0.5) / laneCount) * 2 - 1;
+      const startU = -0.1 + ((row + 0.5) / rows) * 1.04 + rand(-0.018, 0.018);
+      const delay = rand(0, totalSeconds * 0.035);
+      const travel = rand(totalSeconds * 0.82, totalSeconds * 0.92);
       runners.push({
         el: pig,
         size,
         delay,
         travel,
-        lateral: lateral + rand(-16, 16),
-        wobble: rand(6, 18),
+        startU,
+        lateral: lateral * bandHalf * 0.82 + rand(-7, 7),
+        wobble: rand(3, 7),
         phase: rand(0, Math.PI * 2),
         hopCycles: rand(3.5, 6),
-        hopHeight: rand(8, 22),
+        hopHeight: rand(7, 16),
         flip: dir.x > 0.15 ? -1 : 1,
-        tilt: vertical ? (dir.y > 0 ? 0.34 : -0.34) : 0,
+        tilt: vertical ? (dir.y > 0 ? 0.28 : -0.28) : 0,
       });
     }
 
@@ -840,18 +865,19 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           if (!runner.el.isConnected) continue;
           const local = elapsed - runner.delay;
           if (local < 0) continue;
-          const u = local / runner.travel;
+          const u = runner.startU + local / runner.travel;
           if (u >= 1) {
             runner.el.remove();
             remaining -= 1;
             continue;
           }
           const along = -back + (back + forward) * u;
-          const lateral = runner.lateral + Math.sin(u * Math.PI * 4 + runner.phase) * runner.wobble;
+          const lateral =
+            runner.lateral + Math.sin(u * Math.PI * 2.4 + runner.phase * 0.35) * runner.wobble;
           const hop = Math.abs(Math.sin(u * Math.PI * runner.hopCycles + runner.phase)) * runner.hopHeight;
           const x = payload.origin.x + dir.x * along + perp.x * lateral;
           const y = payload.origin.y + dir.y * along + perp.y * lateral - hop;
-          const edgeFade = smoothstep(0, 0.055, u) * (1 - smoothstep(0.93, 1, u));
+          const edgeFade = smoothstep(0, 0.07, u) * (1 - smoothstep(0.92, 1, u));
           const bounce = 1 + 0.1 * Math.sin(u * Math.PI * runner.hopCycles * 2 + runner.phase);
           const rot = runner.tilt + Math.sin(u * Math.PI * 5 + runner.phase) * 0.1;
           runner.el.style.transform =
@@ -886,9 +912,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimUnder = null;
     aimDash = null;
     aimHead = null;
-    aimRingUnder = null;
-    aimRing = null;
-    aimDot = null;
     aimGrad = null;
     aimGradStart = null;
     aimGradEnd = null;

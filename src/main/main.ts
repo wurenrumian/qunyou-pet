@@ -392,6 +392,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.longPressAim, (event, request: unknown) => {
     if (!fromPet(event.sender) || !isLongPressAimRequest(request)) return;
     const bounds = petController.window.getBounds();
+    petController.setAiming(true);
     effects?.aim(
       request,
       { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
@@ -400,6 +401,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
   });
   ipcMain.on(IPC.longPressAimEnd, (event) => {
     if (!fromPet(event.sender)) return;
+    petController.setAiming(false);
     effects?.clearAim();
   });
   ipcMain.on(IPC.longPressExecute, (event, request: unknown) => {

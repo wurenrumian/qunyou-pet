@@ -1452,10 +1452,10 @@ function stopHeart(): void {
 
 /* ---------- Long-press charge + burst ---------- */
 
-// Escalating tremble for 蓄力爆猪: a generated track whose jitter amplitude, rotation and
-// frequency climb with t (envelope t^1.55, frequency 8.5Hz -> 32.5Hz). The pig now grows
-// to 1.16× while charging, so horizontal/lateral amplitudes are bounded to keep the scaled
-// body inside the 220px window at every frame; vertical jitter keeps the old energy.
+// Escalating tremble for 蓄力爆猪: a generated track whose climb is readable from early charge
+// (envelope t^1.15) with a strong upward biased vertical rattle, 1.87° max rotation and higher
+// frequency. The pig grows to 1.16× while charging, so horizontal jitter stays bounded inside the
+// 220px window; the vertical oscillation is mostly upward, where the scaled body has room.
 function buildChargeFrames(direction: number): Keyframe[] {
   const frames: Keyframe[] = [];
   const random = seededRandom(0xc4a26e);
@@ -1466,11 +1466,11 @@ function buildChargeFrames(direction: number): Keyframe[] {
   let phaseR = 2.1;
   for (let i = 0; i <= CHARGE_STEPS; i += 1) {
     const t = i / CHARGE_STEPS;
-    const e = Math.pow(t, 1.55);
-    const ampX = 0.25 + 1.3 * e;
-    const ampY = 0.75 + 4.5 * e;
-    const freq = 8.5 + 24 * Math.pow(t, 1.35);
-    const rotAmp = 0.25 + 0.95 * e;
+    const e = Math.pow(t, 1.15);
+    const ampX = 0.35 + 1.8 * e;
+    const ampY = 1.5 + 11 * e;
+    const freq = 10.5 + 23 * Math.pow(t, 1.05);
+    const rotAmp = 0.35 + 1.35 * e;
     const noiseX = (random() * 2 - 1) * 0.5;
     const noiseY = (random() * 2 - 1) * 0.5;
     const noiseR = (random() * 2 - 1) * 0.45;
@@ -1478,12 +1478,12 @@ function buildChargeFrames(direction: number): Keyframe[] {
       frames.push({ offset: 0, transform: 'translate(0px, 0px) rotate(0deg)' });
     } else {
       const jx = (Math.sin(phase) + noiseX) * ampX * 0.55;
-      const jy = (Math.sin(phaseY) + noiseY) * ampY * 0.5;
-      const brace = -direction * (0.25 + 0.55 * e);
+      const jy = (Math.sin(phaseY) + noiseY) * ampY * 0.5 - e * 4;
+      const brace = -direction * (0.25 + 0.7 * e);
       const rot = (Math.sin(phaseR) * 0.65 + noiseR) * rotAmp * direction;
       frames.push({
         offset: t,
-        transform: `translate(${(jx + brace).toFixed(2)}px, ${(jy + e * 1.2).toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`,
+        transform: `translate(${(jx + brace).toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`,
       });
     }
     phase += 2 * Math.PI * freq * dtSec;

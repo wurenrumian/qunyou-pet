@@ -83,6 +83,7 @@ export interface PetWindowController {
   dragMove(x: number, y: number): void;
   dragEnd(): void;
   setMenuOpen(open: boolean): void;
+  setAiming(active: boolean): void;
   requestWalk(): WalkResult;
   cancelWalk(): void;
   show(): void;
@@ -198,6 +199,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let dragging = false;
   let dragAnchor: DragAnchor | null = null;
   let menuOpen = false;
+  let aiming = false;
   let pointerTimer: NodeJS.Timeout | null = null;
   let walk: WalkState | null = null;
   let walkTimer: NodeJS.Timeout | null = null;
@@ -230,7 +232,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       setInteractive(false);
       return;
     }
-    if (dragging || menuOpen) {
+    if (dragging || menuOpen || aiming) {
       setInteractive(true);
       return;
     }
@@ -645,9 +647,12 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const db = display.bounds;
     const targetX = Math.min(db.x + db.width - halfW, Math.max(db.x + halfW, target.x));
     const targetY = Math.min(db.y + db.height - halfH, Math.max(db.y + halfH, target.y));
-    const DASH_MS = 150;
-    const SHAKE_MS = 180;
-    const RETURN_MS = 240;
+    const DASH_MS = 120;
+    const SHAKE_MS = 320;
+    const RETURN_MS = 260;
+    const awayLength = Math.hypot(homeX - targetX, homeY - targetY);
+    const awayX = awayLength > 0.5 ? (homeX - targetX) / awayLength : 0;
+    const awayY = awayLength > 0.5 ? (homeY - targetY) / awayLength : 0;
     let phase: 'dash' | 'shake' | 'return' = 'dash';
     let phaseStart = performance.now();
     let impacted = false;
@@ -664,7 +669,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       const now = performance.now();
       if (phase === 'dash') {
         const u = Math.min(1, (now - phaseStart) / DASH_MS);
-        const ease = u * u;
+        const ease = u * u * u;
         const x = homeX + (targetX - homeX) * ease;
         const y = homeY + (targetY - homeY) * ease;
         win.setBounds(
@@ -685,9 +690,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         }
       } else if (phase === 'shake') {
         const u = Math.min(1, (now - phaseStart) / SHAKE_MS);
-        const amp = 10 * (1 - u * 0.8);
-        const x = targetX + (Math.random() * 2 - 1) * amp;
-        const y = targetY + (Math.random() * 2 - 1) * amp;
+        // A sharp knockback pulse away from the impact, then a decaying high-amplitude rattle.
+        const knockback = Math.sin(Math.min(1, u * 1.35) * Math.PI) * 26 * (1 - u * 0.35);
+        const amp = 18 * (1 - u * 0.82);
+        const x = targetX + awayX * knockback + (Math.random() * 2 - 1) * amp;
+        const y = targetY + awayY * knockback + (Math.random() * 2 - 1) * amp;
         win.setBounds(
           { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
           false,
@@ -788,6 +795,13 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }
   }
 
+  /** Keep the capturing pet window interactive while a long-press aim is held off-body. */
+  function setAiming(active: boolean): void {
+    if (aiming === active) return;
+    aiming = active;
+    updatePointer();
+  }
+
   function show(): void {
     if (win.isDestroyed()) return;
     win.showInactive();
@@ -851,6 +865,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     dragMove,
     dragEnd,
     setMenuOpen,
+    setAiming,
     requestWalk,
     cancelWalk,
     show,
