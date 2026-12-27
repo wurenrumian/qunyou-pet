@@ -347,7 +347,19 @@ let overlayEl: HTMLImageElement | null = null;
 let actionToken = 0;
 
 function isInsideHit(clientX: number, clientY: number): boolean {
-  if (edgeDocked || edgeExpandSide !== null || dockEntranceSide !== null) return true;
+  if (edgeExpandSide !== null || dockEntranceSide !== null) return true;
+  if (edgeDocked) {
+    const layout = edgePeekLayout(petScalePercent, peekScalePercent, edgeDocked);
+    const cx = layout.boxX + layout.width / 2;
+    const cy = layout.boxY + layout.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    return (
+      (dx * dx) / ((layout.width / 2) * (layout.width / 2)) +
+        (dy * dy) / ((layout.height / 2) * (layout.height / 2)) <=
+      1
+    );
+  }
   const dx = clientX / stageScale - HIT.cx;
   const dy = clientY / stageScale - HIT.cy;
   return (dx * dx) / (HIT.rx * HIT.rx) + (dy * dy) / (HIT.ry * HIT.ry) <= 1;
@@ -429,14 +441,16 @@ function applyWholeWindowHitRegion(): void {
 
 function applyPeekStyle(side: EdgeDockSide): void {
   const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
+  edgePeekEl.style.setProperty('--peek-box-x', `${layout.boxX}px`);
+  edgePeekEl.style.setProperty('--peek-box-y', `${layout.boxY}px`);
   edgePeekEl.style.setProperty('--peek-window-w', `${layout.width}px`);
   edgePeekEl.style.setProperty('--peek-window-h', `${layout.height}px`);
   edgePeekEl.style.setProperty('--peek-size', `${layout.pigSize}px`);
   edgePeekEl.style.setProperty('--peek-top', `${layout.top}px`);
   edgePeekEl.style.setProperty('--peek-left', `${layout.left}px`);
   api.setHitRegion({
-    cx: layout.width / 2,
-    cy: layout.height / 2,
+    cx: layout.boxX + layout.width / 2,
+    cy: layout.boxY + layout.height / 2,
     rx: layout.width / 2,
     ry: layout.height / 2,
   });
@@ -678,19 +692,16 @@ function cancelDockEntrance(notifyMain = true): void {
  * the renderer asks main to swap to the exact peek window; pointerdown/right-click/Esc/blur
  * cancels the ghost and restores the full pet immediately.
  */
-function playDockEntrance(
-  side: EdgeDockSide,
-  from: { x: number; y: number },
-  peekOffset: { x: number; y: number },
-): void {
+function playDockEntrance(side: EdgeDockSide): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
   clearDockVisuals();
+  petEl.classList.remove('dragging');
   const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
   const boxSize = STAGE_PIG_BOX.size * stageScale;
   const boxX = STAGE_PIG_BOX.left * stageScale;
   const boxY = STAGE_PIG_BOX.top * stageScale;
-  const peekCenterX = peekOffset.x + layout.left + layout.pigSize / 2;
-  const peekCenterY = peekOffset.y + layout.top + layout.pigSize / 2;
+  const peekCenterX = layout.boxX + layout.left + layout.pigSize / 2;
+  const peekCenterY = layout.boxY + layout.top + layout.pigSize / 2;
   const peekTx = peekCenterX - (boxX + boxSize / 2);
   const peekTy = peekCenterY - (boxY + boxSize / 2);
   const scaleK = layout.pigSize / boxSize;
@@ -709,7 +720,7 @@ function playDockEntrance(
   updateTitleBubble();
   const token = dockEntranceToken;
   const animation = expandPigEl.animate(
-    buildDockKeyframes(peekTx, peekTy, peekFlip, scaleK, endFlip, from.x, from.y),
+    buildDockKeyframes(peekTx, peekTy, peekFlip, scaleK, endFlip, 0, 0),
     { duration: EDGE_EXPAND_MS, easing: 'linear', fill: 'forwards' },
   );
   animation.id = 'peek-enter';
@@ -717,8 +728,9 @@ function playDockEntrance(
   animation.finished.then(
     () => {
       if (token !== dockEntranceToken || dockEntranceSide !== side) return;
-      // Keep the fill:forwards animation as the held final pose until edge-docked swaps
-      // to the static peek; clearDockVisuals() then cancels it with the DOM handoff.
+      // Atomically swap ghost -> static peek in the same paint frame (the window stays
+      // full-size, so no OS bounds jump occurs), then notify main to commit state.
+      applyEdgeDocked(side);
       api.finishDock(side);
     },
     () => {
@@ -800,6 +812,11 @@ interface ApplyEdgeDockOptions {
 function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOptions = {}): void {
   const { expandFrom, skipExpandMotion = false } = options;
   const previous = edgeDocked;
+  if (side !== null && previous === side && dockEntranceSide === null && edgeExpandSide === null) {
+    // Already landed on this static peek (e.g. main echoing edge-docked after atomic swap).
+    applyPeekStyle(side);
+    return;
+  }
   if (side !== null) {
     // Docking straight over an in-flight expand lands it cleanly and drops deferred work.
     if (edgeExpandSide !== null) finishEdgeExpand(false);
@@ -2841,7 +2858,7 @@ api.onCommand((command) => {
     });
   } else if (command.type === 'edge-dock-start') {
     skipNextExpandMotion = false;
-    playDockEntrance(command.side, command.from, command.peekOffset);
+    playDockEntrance(command.side);
   } else if (command.type === 'edge-dock-cancel') {
     cancelDockEntrance(false);
   } else if (command.type === 'long-press-flight') {
@@ -3014,13 +3031,21 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
     // Capture already lost.
   }
   if (wasDragging) {
-    petEl.classList.remove('dragging');
-    api.dragEnd();
-    if (!cancelled && !edgeDocked) {
-      const speed = sampledSpeed();
-      runTransient(speed > FLING_SPEED_PX_PER_S ? 'spin' : 'bounce');
-    }
-    scheduleIdleWalk();
+    const speed = cancelled ? 0 : sampledSpeed();
+    void api.dragEnd().then(({ docked }) => {
+      if (docked) return;
+      petEl.classList.remove('dragging');
+      if (
+        !cancelled &&
+        !edgeDocked &&
+        dockEntranceSide === null &&
+        activePointerId === null &&
+        !dragStarted
+      ) {
+        runTransient(speed > FLING_SPEED_PX_PER_S ? 'spin' : 'bounce');
+      }
+      scheduleIdleWalk();
+    });
     return;
   }
   if (wasCharging) {
@@ -3169,6 +3194,16 @@ dragFeed = createDragFeed({
   swayEl,
   getMirrored: () => mirrored,
   getDocked: () => edgeDocked !== null,
+  getPeekRect: () => {
+    if (!edgeDocked) return null;
+    const layout = edgePeekLayout(petScalePercent, peekScalePercent, edgeDocked);
+    return {
+      left: layout.boxX,
+      top: layout.boxY,
+      width: layout.width,
+      height: layout.height,
+    };
+  },
   getScale: () => stageScale,
   isBlocked: () => activePointerId !== null || dragStarted || charging || flightMode !== null,
   onFeed: (payload) => {

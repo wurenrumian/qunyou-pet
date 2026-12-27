@@ -102,7 +102,7 @@ export interface PetWindowController {
   setDropHover(active: boolean): void;
   dragStart(x: number, y: number): void;
   dragMove(x: number, y: number): void;
-  dragEnd(): void;
+  dragEnd(): boolean;
   setMenuOpen(open: boolean): void;
   setAiming(active: boolean): void;
   walkTo(target: { x: number; y: number }, facing: WalkDirection): boolean;
@@ -122,7 +122,8 @@ interface PendingDock {
   side: EdgeDockSide;
   /** Bounds at drag release; restored if the dock-in is cancelled mid-animation. */
   origin: Rectangle;
-  peek: Rectangle;
+  /** Final full-size window bounds flush against the docked screen edge. */
+  flush: Rectangle;
 }
 
 interface WalkState {
@@ -163,12 +164,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let peekScalePercent = normalizePeekScale(options.initialPeekScale ?? EDGE_PEEK_SCALE_DEFAULT);
   let docked: EdgeDockSide | null = options.initialDocked ?? null;
   const EDGE_DOCK_SNAP = 24;
-  const peekSize = (): { width: number; height: number } => {
-    const layout = edgePeekLayout(scalePercent, peekScalePercent, docked ?? 'left');
-    return { width: layout.width, height: layout.height };
-  };
+  const DOCK_GLIDE_MS = 120;
+  // Keep the pet window full-size even while docked; transparent space outside the
+  // peek clip box stays click-through via hitRegion, so dock/expand swaps never trigger
+  // an OS window-origin jump or blank DWM frame.
   const windowSize = (): { width: number; height: number } => {
-    if (docked) return peekSize();
     const pixels = petWindowPixels(scalePercent);
     return { width: pixels, height: pixels };
   };
@@ -215,6 +215,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   let sleeping = false;
   let docking: PendingDock | null = null;
+  let dockGlideTimer: NodeJS.Timeout | null = null;
   const initialRatio = petWindowPixels(scalePercent) / PET_BASE_SIZE;
   let hitRegion: HitEllipse = {
     cx: 110 * initialRatio,
@@ -560,7 +561,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       x: Math.round(old.x + old.width / 2),
       y: Math.round(old.y + old.height / 2),
     });
-    const size = peekSize();
+    const size = windowSize();
     const wa = display.workArea;
     const rawX = docked === 'left' ? wa.x : wa.x + wa.width - size.width;
     const rawY = Math.round(old.y + old.height / 2 - size.height / 2);
@@ -576,7 +577,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     if (flying) abortFlight();
     if (docking) cancelPendingDock(true);
     peekScalePercent = next;
-    if (docked) resizeDockedWindow();
+    // Window stays full-size when docked; renderer updates the peek clip box & hitRegion in place.
+    updatePointer();
   }
 
   function setHitRegion(region: HitEllipse): void {
@@ -624,9 +626,20 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     win.setBounds({ x: next.x, y: next.y, ...size }, false);
   }
 
+  function stopDockGlide(): void {
+    if (dockGlideTimer === null) return;
+    clearInterval(dockGlideTimer);
+    dockGlideTimer = null;
+  }
+
+  function sameRect(a: Rectangle, b: Rectangle): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  }
+
   /**
-   * Start the symmetric dock-in: the window stays full-size at the screen edge while the
-   * renderer plays the mirrored ghost animation; only finishDock() shrinks it to the peek.
+   * Start the symmetric dock-in: keep the window full-size so finishDock() never jumps
+   * window origin or clips the backbuffer. If the user released 1–24px from the edge,
+   * smoothly glide the window flush over the first 120ms while the ghost dives inward.
    */
   function startDockAnimation(
     side: EdgeDockSide,
@@ -634,57 +647,67 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     current: Rectangle,
   ): void {
     if (docking) cancelPendingDock(true);
+    stopDockGlide();
     const wa = display.workArea;
-    const targetSize = peekSize();
-    const rawX = side === 'left' ? wa.x : wa.x + wa.width - targetSize.width;
-    const rawY = Math.round(current.y + current.height / 2 - targetSize.height / 2);
-    const placedPeek = clampToDisplay(display, rawX, rawY, targetSize);
-    const peekRect: Rectangle = { x: placedPeek.x, y: placedPeek.y, ...targetSize };
-    // The animation window must cover BOTH the release bounds and the final peek bounds:
-    // anchoring it only at the peek origin clips the ghost against its inner edge whenever
-    // the pig started farther in from the screen edge (most visibly on right-edge docks).
-    const animLeft = Math.min(current.x, peekRect.x);
-    const animTop = Math.min(current.y, peekRect.y);
-    const animRight = Math.max(current.x + current.width, peekRect.x + peekRect.width);
-    const animBottom = Math.max(current.y + current.height, peekRect.y + peekRect.height);
-    const animRect: Rectangle = {
-      x: animLeft,
-      y: animTop,
-      width: animRight - animLeft,
-      height: animBottom - animTop,
-    };
-    docking = { side, origin: current, peek: peekRect };
-    win.setBounds(animRect, false);
-    sendCommand({
-      type: 'edge-dock-start',
-      side,
-      from: { x: current.x - animRect.x, y: current.y - animRect.y },
-      peekOffset: { x: peekRect.x - animRect.x, y: peekRect.y - animRect.y },
-    });
+    const size = windowSize();
+    const rawX = side === 'left' ? wa.x : wa.x + wa.width - size.width;
+    const placed = clampToDisplay(display, rawX, current.y, size);
+    const flushRect: Rectangle = { x: placed.x, y: placed.y, ...size };
+    docking = { side, origin: current, flush: flushRect };
+    sendCommand({ type: 'edge-dock-start', side });
+    if (!sameRect(current, flushRect)) {
+      const startedAt = performance.now();
+      const dx = flushRect.x - current.x;
+      const dy = flushRect.y - current.y;
+      dockGlideTimer = setInterval(() => {
+        if (!docking || win.isDestroyed()) {
+          stopDockGlide();
+          return;
+        }
+        const u = Math.min(1, (performance.now() - startedAt) / DOCK_GLIDE_MS);
+        const ease = 1 - Math.pow(1 - u, 3);
+        win.setBounds(
+          {
+            x: Math.round(current.x + dx * ease),
+            y: Math.round(current.y + dy * ease),
+            width: flushRect.width,
+            height: flushRect.height,
+          },
+          false,
+        );
+        if (u >= 1) stopDockGlide();
+      }, WALK_TICK_MS);
+    }
     hoveredHintAt = Date.now();
     updatePointer();
   }
 
-  /** Renderer finished the dock-in ghost animation: land on the exact peek window. */
+  /** Renderer finished the dock-in ghost animation and atomically swapped to the static peek. */
   function finishDock(side: EdgeDockSide): void {
     if (!docking || docking.side !== side || win.isDestroyed()) return;
+    stopDockGlide();
     const pending = docking;
     docking = null;
     docked = pending.side;
-    win.setBounds(pending.peek, false);
+    if (!sameRect(win.getBounds(), pending.flush)) {
+      win.setBounds(pending.flush, false);
+    }
     sendCommand({ type: 'edge-docked', side: pending.side });
-    options.onPositionCommit({ x: pending.peek.x, y: pending.peek.y }, pending.side);
+    options.onPositionCommit({ x: pending.flush.x, y: pending.flush.y }, pending.side);
     hoveredHintAt = Date.now();
     updatePointer();
   }
 
   function cancelPendingDock(notifyRenderer: boolean): void {
+    stopDockGlide();
     if (!docking) return;
     const pending = docking;
     docking = null;
     if (win.isDestroyed()) return;
     if (notifyRenderer) sendCommand({ type: 'edge-dock-cancel' });
-    win.setBounds(pending.origin, false);
+    if (!sameRect(win.getBounds(), pending.origin)) {
+      win.setBounds({ x: pending.origin.x, y: pending.origin.y, ...windowSize() }, false);
+    }
     options.onPositionCommit({ x: pending.origin.x, y: pending.origin.y }, null);
     hoveredHintAt = Date.now();
     updatePointer();
@@ -928,33 +951,36 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function expand(): void {
     if (flying) abortFlight();
     if (!docked || win.isDestroyed()) return;
-    const old = win.getBounds();
-    const centerX = old.x + old.width / 2;
-    const centerY = old.y + old.height / 2;
+    const prevSide = docked;
+    const cur = win.getBounds();
     const display = screen.getDisplayNearestPoint({
-      x: Math.round(centerX),
-      y: Math.round(centerY),
+      x: Math.round(cur.x + cur.width / 2),
+      y: Math.round(cur.y + cur.height / 2),
     });
     docked = null;
     const nextSize = windowSize();
-    const placed = clampToDisplay(
-      display,
-      Math.round(centerX - nextSize.width / 2),
-      Math.round(centerY - nextSize.height / 2),
-      nextSize,
-    );
-    win.setBounds({ x: placed.x, y: placed.y, ...nextSize }, false);
-    sendCommand({ type: 'edge-docked', side: null, from: { x: old.x - placed.x, y: old.y - placed.y } });
+    const placed = clampToDisplay(display, cur.x, cur.y, nextSize);
+    const nextRect: Rectangle = { x: placed.x, y: placed.y, ...nextSize };
+    if (!sameRect(cur, nextRect)) {
+      win.setBounds(nextRect, false);
+    }
+    const layout = edgePeekLayout(scalePercent, peekScalePercent, prevSide);
+    sendCommand({
+      type: 'edge-docked',
+      side: null,
+      from: { x: layout.boxX, y: layout.boxY },
+    });
     options.onPositionCommit(placed, null);
-    // Keep the window interactive across the resize until the renderer reports its expand hit box.
+    // Keep the window interactive across the expand until the renderer reports its full hit ellipse.
     hoveredHintAt = Date.now();
     updatePointer();
   }
 
-  function dragEnd(): void {
-    if (!dragAnchor) return;
+  function dragEnd(): boolean {
+    if (!dragAnchor) return false;
     dragAnchor = null;
     dragging = false;
+    let startedDock = false;
     if (!win.isDestroyed()) {
       const bounds = win.getBounds();
       const centerX = bounds.x + bounds.width / 2;
@@ -968,24 +994,17 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       const nearRight = wa.x + wa.width - (bounds.x + bounds.width) <= EDGE_DOCK_SNAP;
       if (nearLeft || nearRight) {
         startDockAnimation(nearLeft ? 'left' : 'right', display, bounds);
+        startedDock = true;
       } else if (docked) {
-        // Dragged away from the screen side: restore the full pig around the pointer.
         docked = null;
-        const nextSize = windowSize();
-        const placed = clampToDisplay(
-          display,
-          Math.round(centerX - nextSize.width / 2),
-          Math.round(centerY - nextSize.height / 2),
-          nextSize,
-        );
-        win.setBounds({ x: placed.x, y: placed.y, ...nextSize }, false);
         sendCommand({ type: 'edge-docked', side: null });
-        options.onPositionCommit(placed, null);
+        options.onPositionCommit({ x: bounds.x, y: bounds.y }, null);
       } else {
         options.onPositionCommit({ x: bounds.x, y: bounds.y }, null);
       }
     }
     updatePointer();
+    return startedDock;
   }
 
   function setMenuOpen(open: boolean): void {
@@ -1040,6 +1059,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }
     walk = null;
     dragAnchor = null;
+    stopDockGlide();
     docking = null;
     dropHover = false;
     stopFlightTimer();

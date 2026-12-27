@@ -414,20 +414,28 @@ function start(): void {
   const petPixels = petWindowPixels(petScale);
   edgeDocked = savedState.edgeDocked ? normalizeEdgeDocked(savedState.edgeDocked) : null;
   edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
+  const fullSize = { width: petPixels, height: petPixels };
   const peekLayout = edgePeekLayout(petScale, edgePeekScale, edgeDocked ?? 'left');
-  const petSize = edgeDocked
-    ? { width: peekLayout.width, height: peekLayout.height }
-    : { width: petPixels, height: petPixels };
-  if (saved && isVisibleOnSomeDisplay(displays, saved, petSize)) {
+  if (saved && isVisibleOnSomeDisplay(displays, saved, fullSize)) {
     const display = screen.getDisplayNearestPoint({
-      x: Math.round(saved.x + petSize.width / 2),
-      y: Math.round(saved.y + petSize.height / 2),
+      x: Math.round(saved.x + (edgeDocked ? peekLayout.width : fullSize.width) / 2),
+      y: Math.round(saved.y + (edgeDocked ? peekLayout.height : fullSize.height) / 2),
     });
-    currentPosition = clampToDisplay(display, saved.x, saved.y, petSize);
+    if (edgeDocked) {
+      const wa = display.workArea;
+      // Migrate legacy peek-sized saved bounds (whose x sat at wa.right - peekWidth).
+      const isLegacyRight =
+        edgeDocked === 'right' &&
+        Math.abs(saved.x + peekLayout.width - (wa.x + wa.width)) <= 6;
+      const rawX = edgeDocked === 'left' ? wa.x : wa.x + wa.width - fullSize.width;
+      const rawY = isLegacyRight ? saved.y - peekLayout.boxY : saved.y;
+      currentPosition = clampToDisplay(display, rawX, rawY, fullSize);
+    } else {
+      currentPosition = clampToDisplay(display, saved.x, saved.y, fullSize);
+    }
   } else {
     edgeDocked = null;
-    const normalSize = { width: petPixels, height: petPixels };
-    currentPosition = defaultPosition(primary.workArea, normalSize);
+    currentPosition = defaultPosition(primary.workArea, fullSize);
   }
 
   pet = createPetWindow({
@@ -529,9 +537,9 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.dragMove, (event, x: unknown, y: unknown) => {
     if (fromPet(event.sender) && isFiniteNumber(x) && isFiniteNumber(y)) petController.dragMove(x, y);
   });
-  ipcMain.on(IPC.dragEnd, (event) => {
-    if (fromPet(event.sender)) petController.dragEnd();
-  });
+  ipcMain.handle(IPC.dragEnd, (event) => ({
+    docked: fromPet(event.sender) ? petController.dragEnd() : false,
+  }));
   ipcMain.on(IPC.expandPet, (event) => {
     if (fromPet(event.sender)) petController.expand();
   });

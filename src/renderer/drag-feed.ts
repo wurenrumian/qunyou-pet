@@ -62,10 +62,18 @@ const MSG_EMPTY = '没有拖到文字或图片，小猪没吃到东西';
 
 /* ---------- Drop-zone geometry ---------- */
 
+export interface PeekRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface HeadPointOptions {
   mirrored: boolean;
-  /** Side-docked peek window: only the head/front is visible, so the whole peek responds. */
+  /** Side-docked peek window: only the peek clip box responds. */
   docked: boolean;
+  peekRect?: PeekRect | null;
   /** Stage scale (window CSS pixels per 220px stage pixel). */
   scale: number;
 }
@@ -73,7 +81,11 @@ export interface HeadPointOptions {
 export function isHeadDropPoint(clientX: number, clientY: number, opts: HeadPointOptions): boolean {
   if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return false;
   const scale = opts.scale > 0 ? opts.scale : 1;
-  if (opts.docked) return true;
+  if (opts.docked) {
+    if (!opts.peekRect) return true;
+    const { left, top, width, height } = opts.peekRect;
+    return clientX >= left && clientX <= left + width && clientY >= top && clientY <= top + height;
+  }
   const x = clientX / scale;
   const y = clientY / scale;
   const cx = opts.mirrored ? STAGE_SIZE - HEAD.cx : HEAD.cx;
@@ -85,7 +97,15 @@ export function isHeadDropPoint(clientX: number, clientY: number, opts: HeadPoin
 /** Centre of the head zone in window CSS pixels, used to place the hover hint. */
 export function headZoneCenter(opts: HeadPointOptions): { x: number; y: number } {
   const scale = opts.scale > 0 ? opts.scale : 1;
-  if (opts.docked) return { x: window.innerWidth / 2, y: 24 };
+  if (opts.docked) {
+    if (opts.peekRect) {
+      return {
+        x: opts.peekRect.left + opts.peekRect.width / 2,
+        y: Math.max(4, opts.peekRect.top + 8),
+      };
+    }
+    return { x: window.innerWidth / 2, y: 24 };
+  }
   return {
     x: (opts.mirrored ? STAGE_SIZE - HEAD.cx : HEAD.cx) * scale,
     y: HEAD.cy * scale,
@@ -532,6 +552,7 @@ export interface DragFeedOptions {
   swayEl: HTMLElement;
   getMirrored: () => boolean;
   getDocked: () => boolean;
+  getPeekRect?: () => PeekRect | null;
   getScale: () => number;
   /** True while a pointer gesture/charge/flight owns the window; drag hover waits it out. */
   isBlocked: () => boolean;
@@ -577,6 +598,7 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
   const headOpts = (): HeadPointOptions => ({
     mirrored: options.getMirrored(),
     docked: options.getDocked(),
+    peekRect: options.getPeekRect?.() ?? null,
     scale: options.getScale(),
   });
 
@@ -585,12 +607,12 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
     hintEl.style.top = '4px';
     hintEl.style.left = '0px';
     hintEl.style.transform = '';
-    if (options.getDocked()) {
+    const center = headZoneCenter(headOpts());
+    if (options.getDocked() && !options.getPeekRect?.()) {
       hintEl.style.left = '50%';
       hintEl.style.transform = 'translateX(-50%)';
       return;
     }
-    const center = headZoneCenter(headOpts());
     const hintWidth = hintEl.offsetWidth || 92;
     const left = Math.min(width - hintWidth - 4, Math.max(4, center.x - hintWidth / 2));
     hintEl.style.left = `${Math.round(left)}px`;

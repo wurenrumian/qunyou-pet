@@ -94,6 +94,9 @@ export interface EdgePeekLayout {
   pigSize: number;
   top: number;
   left: number;
+  /** Top-left of the peek clip box inside the full-size pet window. */
+  boxX: number;
+  boxY: number;
   factor: number;
 }
 
@@ -104,6 +107,7 @@ export function edgePeekLayout(
   side: EdgeDockSide,
 ): EdgePeekLayout {
   const factor = (petScalePercent / 100) * (peekScalePercent / 100);
+  const fullSize = petWindowPixels(petScalePercent);
   const width = Math.max(1, Math.round(EDGE_PEEK_BASE_WIDTH * factor));
   const height = Math.max(1, Math.round(EDGE_PEEK_BASE_HEIGHT * factor));
   const pigSize = EDGE_PEEK_PIG_BASE * factor;
@@ -113,6 +117,8 @@ export function edgePeekLayout(
     pigSize,
     top: EDGE_PEEK_TOP_BASE * factor,
     left: side === 'left' ? (EDGE_PEEK_BASE_WIDTH - EDGE_PEEK_PIG_BASE) * factor : 0,
+    boxX: side === 'left' ? 0 : Math.max(0, fullSize - width),
+    boxY: Math.round((fullSize - height) / 2),
     factor,
   };
 }
@@ -608,14 +614,10 @@ export type PetCommand =
       from?: { x: number; y: number };
     }
   | {
-      /** Start the mirrored dock-in ghost animation in a window covering old + peek bounds. */
-    type: 'edge-dock-start';
-    side: EdgeDockSide;
-    /** Previous full window top-left offset relative to the animation window origin. */
-    from: { x: number; y: number };
-    /** Final peek window top-left offset relative to the animation window origin. */
-    peekOffset: { x: number; y: number };
-  }
+      /** Start the mirrored dock-in ghost animation inside the full-size pet window. */
+      type: 'edge-dock-start';
+      side: EdgeDockSide;
+    }
   | { type: 'edge-dock-cancel' }
   | {
       /** The real pet window is playing the sonic bounce / ram dash; toggle its flight pose. */
@@ -637,7 +639,7 @@ export interface PetApi {
   dropHover(active: boolean): void;
   dragStart(x: number, y: number): void;
   dragMove(x: number, y: number): void;
-  dragEnd(): void;
+  dragEnd(): Promise<{ docked: boolean }>;
   wake(): void;
   showMenu(): void;
   setDancing(dancing: boolean): void;
