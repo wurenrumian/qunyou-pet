@@ -212,9 +212,60 @@ export const FOOD_META: Record<FoodId, FoodMeta> = {
 
 export type FoodSvgVariant = 'desk' | 'panel' | 'chip';
 
+/** Ink extents of each food drawing in the shared SVG coordinate space (steam included). */
+interface FoodArtBounds {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+const FOOD_ART_BOUNDS: Record<FoodId, FoodArtBounds> = {
+  'sweet-potato': { x: 3.9, y: 1.8, w: 58, h: 55.2 },
+  'big-sweet-potato': { x: -2.2, y: 2.1, w: 72.6, h: 56.8 },
+  corn: { x: 4.3, y: 1.6, w: 55.8, h: 67.3 },
+  carrot: { x: 3.8, y: 5.5, w: 63.7, h: 50.6 },
+  apple: { x: 8.5, y: 5.9, w: 42.7, h: 47 },
+  watermelon: { x: 2.9, y: 5.5, w: 59.2, h: 54.9 },
+};
+
+/** The desktop sprite keeps its original framing because feed anchors depend on it. */
+const DESK_VIEW_BOX: Record<FoodId, string> = {
+  'sweet-potato': '0 0 64 56',
+  'big-sweet-potato': '0 2 68 54',
+  corn: '0 0 64 68',
+  carrot: '0 0 64 56',
+  apple: '0 0 60 56',
+  watermelon: '0 0 64 56',
+};
+
+/**
+ * Frame the food's full ink bounds inside a fixed viewport aspect with even padding.
+ * Panel previews render at 84×54 CSS px and chips use a square box, so the viewBox
+ * matches the box aspect and every artwork keeps the same margin on its long axis.
+ */
+function fitViewBox(bounds: FoodArtBounds, frameW: number, frameH: number, pad: number): string {
+  const scale = Math.min((frameW - pad * 2) / bounds.w, (frameH - pad * 2) / bounds.h);
+  const viewW = frameW / scale;
+  const viewH = frameH / scale;
+  const x = bounds.x + bounds.w / 2 - viewW / 2;
+  const y = bounds.y + bounds.h / 2 - viewH / 2;
+  return `${x.toFixed(2)} ${y.toFixed(2)} ${viewW.toFixed(2)} ${viewH.toFixed(2)}`;
+}
+
+let foodSvgSerial = 0;
+
 /** Build an inline Noto-style lineless flat-vector SVG for the given food. */
 export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
-  const id = `fd_${food}_${variant}`;
+  // Unique per instance: the panel renders each food in both pickers, and duplicate
+  // paint-server ids can resolve to defs that sit inside the currently hidden panel.
+  const id = `fd_${food}_${variant}_${++foodSvgSerial}`;
+  const vb =
+    variant === 'desk'
+      ? DESK_VIEW_BOX[food]
+      : variant === 'panel'
+        ? fitViewBox(FOOD_ART_BOUNDS[food], 84, 54, 3)
+        : fitViewBox(FOOD_ART_BOUNDS[food], 64, 64, 5);
   const isDesk = variant === 'desk';
   const showSteam = variant !== 'chip';
   const steamColor = isDesk ? '#FFF6E4' : '#C4986E';
@@ -224,11 +275,10 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
 
   switch (food) {
     case 'sweet-potato': {
-      const vb = variant === 'panel' ? '4 0 58 50' : '0 0 64 56';
       const steam = showSteam
         ? `<g${steamClass} fill="none" stroke-linecap="round"><path d="M31 12.5 C29 9.2 32.6 6.8 30.8 3.2" stroke="${steamColor}" stroke-width="2.1" opacity="${op1}" /><path d="M40.5 10.5 C38.7 7.2 42.3 5 40.5 1.8" stroke="${steamColor}" stroke-width="1.85" opacity="${op2}" /></g>`
         : '';
-      return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">
+      return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <clipPath id="${id}_clip"><path d="M 40.00 -13.40 C 28.50 -13.40 15.50 -11.60 4.00 2.00 C 14.50 15.00 28.50 13.40 40.00 13.40 A 10.00 13.40 0 0 0 40.00 -13.40 Z" /></clipPath>
           <linearGradient id="${id}_body" x1="8" y1="12" x2="36" y2="-13" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#76223E" /><stop offset="50%" stop-color="#A13A5A" /><stop offset="100%" stop-color="#C15574" /></linearGradient>
@@ -265,8 +315,7 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
 
     case 'big-sweet-potato': {
       // Pure whole plump roasted sweet potato: no butter, no cut face, no extras — just complete and chunky!
-      const vb = variant === 'panel' ? '2 6 64 46' : '0 2 68 54';
-      return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">
+      return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <clipPath id="${id}_clip"><path d="M -27.5 1.2 C -17.5 -14.5 13.5 -17.5 27.5 -1.0 C 29.2 0.8 29.2 2.4 27.5 3.6 C 14.5 17.8 -16.5 17.2 -27.5 4.2 C -29.0 2.6 -28.8 2.0 -27.5 1.2 Z" /></clipPath>
           <linearGradient id="${id}_body" x1="-18" y1="15" x2="18" y2="-16" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#721F3A" /><stop offset="48%" stop-color="#A13B5B" /><stop offset="100%" stop-color="#C65A79" /></linearGradient>
@@ -297,7 +346,6 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
     }
 
     case 'corn': {
-      const vb = variant === 'panel' ? '7 2 50 62' : '0 0 64 68';
       const steam = showSteam
         ? `<g${steamClass} fill="none" stroke-linecap="round"><path d="M33 11.5 C31.2 8.2 34.8 5.8 33 2.4" stroke="${steamColor}" stroke-width="2.0" opacity="${op1}" /><path d="M42.5 10.2 C40.7 7.0 44.3 4.8 42.5 1.6" stroke="${steamColor}" stroke-width="1.8" opacity="${op2}" /></g>`
         : '';
@@ -323,7 +371,7 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
           }).join('');
         })
         .join('');
-      return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">
+      return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <clipPath id="${id}_cob"><path d="M 0 -25.8 C 7.4 -25.8 10.9 -17.5 11.2 2.5 C 11.5 13.5 6.8 18.8 0 18.8 C -6.8 18.8 -11.5 13.5 -11.2 2.5 C -10.9 -17.5 -7.4 -25.8 0 -25.8 Z" /></clipPath>
           <linearGradient id="${id}_ll" x1="-18" y1="4" x2="2" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#87C455" /><stop offset="100%" stop-color="#589438" /></linearGradient>
@@ -349,8 +397,7 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
     }
 
     case 'carrot': {
-      const vb = variant === 'panel' ? '5 6 54 44' : '0 0 64 56';
-      return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">
+      return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <clipPath id="${id}_body"><path d="M 42 -10 C 48 -6 48 6 42 10 C 30 16 14 10 3 2 C 1.8 1.2 1.8 -1.2 3 -2 C 14 -10 30 -16 42 -10 Z" /></clipPath>
           <linearGradient id="${id}_grad" x1="12" y1="-12" x2="38" y2="12" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF9A3C" /><stop offset="55%" stop-color="#F7771E" /><stop offset="100%" stop-color="#DB5714" /></linearGradient>
@@ -373,8 +420,7 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
     }
 
     case 'apple': {
-      const vb = variant === 'panel' ? '6 4 48 49' : '0 0 60 56';
-      return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">
+      return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <radialGradient id="${id}_red" cx="22" cy="24" r="24" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF7B70" /><stop offset="52%" stop-color="#E8423F" /><stop offset="100%" stop-color="#B5222C" /></radialGradient>
         </defs>
@@ -391,8 +437,7 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
     }
 
     case 'watermelon': {
-      const vb = variant === 'panel' ? '6 8 52 44' : '0 0 64 56';
-      return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">
+      return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <linearGradient id="${id}_pink" x1="16" y1="14" x2="48" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF717D" /><stop offset="60%" stop-color="#F24B5B" /><stop offset="100%" stop-color="#CF2D43" /></linearGradient>
         </defs>
