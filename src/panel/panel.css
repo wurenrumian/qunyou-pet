@@ -2406,22 +2406,16 @@ button:focus-visible {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
-  height: 64px;
+  height: 58px;
   padding: 0 14px;
 }
 
 .nav-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
+  display: grid;
+  place-items: center;
   height: 50px;
   border-radius: 14px;
   color: var(--ink-muted);
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1.15;
   transition:
     color 0.16s ease,
     transform 0.15s ease;
@@ -2449,11 +2443,13 @@ button:focus-visible {
 }
 
 .nav-item:hover .nav-pill {
+  background: var(--nav-hover-bg);
+  border-color: var(--nav-hover-border);
   background: var(--nav-hover-pill);
 }
 
 .nav-item:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .nav-item.is-current {

@@ -99,9 +99,9 @@ interface DragAnchor {
 
 interface PendingDock {
   side: EdgeDockSide;
-  displayId: number;
+  /** Bounds at drag release; restored if the dock-in is cancelled mid-animation. */
+  origin: Rectangle;
   peek: Rectangle;
-  full: Rectangle;
 }
 
 interface WalkState {
@@ -514,20 +514,19 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const rawY = Math.round(current.y + current.height / 2 - targetSize.height / 2);
     const placedPeek = clampToDisplay(display, rawX, rawY, targetSize);
     const peekRect: Rectangle = { x: placedPeek.x, y: placedPeek.y, ...targetSize };
-    const fullSize = windowSize();
+    // Keep the full animation window at the final peek window's top-left. finishDock only
+    // shrinks the width/height, so the ghost and static peek stay pixel-aligned across the swap.
     const fullRect: Rectangle = {
-      x: side === 'left' ? wa.x : wa.x + wa.width - fullSize.width,
-      y: current.y,
-      width: fullSize.width,
-      height: fullSize.height,
+      x: peekRect.x,
+      y: peekRect.y,
+      ...windowSize(),
     };
-    docking = { side, displayId: display.id, peek: peekRect, full: fullRect };
+    docking = { side, origin: current, peek: peekRect };
     win.setBounds(fullRect, false);
     sendCommand({
       type: 'edge-dock-start',
       side,
       from: { x: current.x - fullRect.x, y: current.y - fullRect.y },
-      peekOffset: { x: peekRect.x - fullRect.x, y: peekRect.y - fullRect.y },
     });
     hoveredHintAt = Date.now();
     updatePointer();
@@ -548,11 +547,12 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function cancelPendingDock(notifyRenderer: boolean): void {
     if (!docking) return;
+    const pending = docking;
     docking = null;
     if (win.isDestroyed()) return;
     if (notifyRenderer) sendCommand({ type: 'edge-dock-cancel' });
-    const bounds = win.getBounds();
-    options.onPositionCommit({ x: bounds.x, y: bounds.y }, null);
+    win.setBounds(pending.origin, false);
+    options.onPositionCommit({ x: pending.origin.x, y: pending.origin.y }, null);
     hoveredHintAt = Date.now();
     updatePointer();
   }

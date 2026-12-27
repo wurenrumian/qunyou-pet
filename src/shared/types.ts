@@ -488,13 +488,11 @@ export type PetCommand =
     }
   | {
       /** Start the mirrored dock-in ghost animation in the edge-aligned full-size window. */
-      type: 'edge-dock-start';
-      side: EdgeDockSide;
-      /** Previous full window top-left offset relative to the new edge-aligned window. */
-      from: { x: number; y: number };
-      /** Final peek window top-left relative to the edge-aligned full window. */
-      peekOffset: { x: number; y: number };
-    }
+    type: 'edge-dock-start';
+    side: EdgeDockSide;
+    /** Previous full window top-left offset relative to the docked window origin. */
+    from: { x: number; y: number };
+  }
   | { type: 'edge-dock-cancel' }
   | {
       /** The real pet window is playing the sonic bounce / ram dash; toggle its flight pose. */

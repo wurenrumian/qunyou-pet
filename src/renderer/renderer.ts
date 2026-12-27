@@ -315,6 +315,8 @@ function applyWholeWindowHitRegion(): void {
 
 function applyPeekStyle(side: EdgeDockSide): void {
   const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
+  edgePeekEl.style.setProperty('--peek-window-w', `${layout.width}px`);
+  edgePeekEl.style.setProperty('--peek-window-h', `${layout.height}px`);
   edgePeekEl.style.setProperty('--peek-size', `${layout.pigSize}px`);
   edgePeekEl.style.setProperty('--peek-top', `${layout.top}px`);
   edgePeekEl.style.setProperty('--peek-left', `${layout.left}px`);
@@ -558,19 +560,15 @@ function cancelDockEntrance(notifyMain = true): void {
  * the renderer asks main to swap to the exact peek window; pointerdown/right-click/Esc/blur
  * cancels the ghost and restores the full pet immediately.
  */
-function playDockEntrance(
-  side: EdgeDockSide,
-  from: { x: number; y: number },
-  peekOffset: { x: number; y: number },
-): void {
+function playDockEntrance(side: EdgeDockSide, from: { x: number; y: number }): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
   clearDockVisuals();
   const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
   const boxSize = STAGE_PIG_BOX.size * stageScale;
   const boxX = STAGE_PIG_BOX.left * stageScale;
   const boxY = STAGE_PIG_BOX.top * stageScale;
-  const peekCenterX = peekOffset.x + layout.left + layout.pigSize / 2;
-  const peekCenterY = peekOffset.y + layout.top + layout.pigSize / 2;
+  const peekCenterX = layout.left + layout.pigSize / 2;
+  const peekCenterY = layout.top + layout.pigSize / 2;
   const peekTx = peekCenterX - (boxX + boxSize / 2);
   const peekTy = peekCenterY - (boxY + boxSize / 2);
   const scaleK = layout.pigSize / boxSize;
@@ -596,8 +594,8 @@ function playDockEntrance(
   animation.finished.then(
     () => {
       if (token !== dockEntranceToken || dockEntranceSide !== side) return;
-      dockEntranceAnim = null;
-      // Ghost holds its peeking end pose until main shrinks the window and sends edge-docked.
+      // Keep the fill:forwards animation as the held final pose until edge-docked swaps
+      // to the static peek; clearDockVisuals() then cancels it with the DOM handoff.
       api.finishDock(side);
     },
     () => {
@@ -2587,7 +2585,7 @@ api.onCommand((command) => {
     });
   } else if (command.type === 'edge-dock-start') {
     skipNextExpandMotion = false;
-    playDockEntrance(command.side, command.from, command.peekOffset);
+    playDockEntrance(command.side, command.from);
   } else if (command.type === 'edge-dock-cancel') {
     cancelDockEntrance(false);
   } else if (command.type === 'long-press-flight') {

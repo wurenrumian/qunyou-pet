@@ -27,7 +27,10 @@ body.edge-docked #stage {
 
 .edge-peek {
   position: fixed;
-  inset: 0;
+  left: 0;
+  top: 0;
+  width: var(--peek-window-w, 100%);
+  height: var(--peek-window-h, 100%);
   overflow: hidden;
   cursor: grab;
 }
