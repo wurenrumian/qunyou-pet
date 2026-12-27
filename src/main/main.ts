@@ -49,7 +49,7 @@ import {
   type RoundAction,
 } from '../shared/types';
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
-import { createEffectsController, type EffectsController } from './effects-window';
+import { createEffectsController, resolveAimTarget, type EffectsController } from './effects-window';
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
 import { createPanelController, type PanelController } from './panel-window';
 import { createPetWindow, type PetConfig, type PetWindowController } from './pet-window';
@@ -405,6 +405,12 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.longPressExecute, (event, request: unknown) => {
     if (!fromPet(event.sender) || !isLongPressExecuteRequest(request)) return;
     const bounds = petController.window.getBounds();
+    const origin = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(origin.x),
+      y: Math.round(origin.y),
+    });
+    const target = resolveAimTarget(origin, request.target, request.facing, display.bounds);
     const durationMs =
       request.mode === 'sonic'
         ? longPressTuning.sonicDurationMs
@@ -415,16 +421,35 @@ function registerIpcHandlers(petController: PetWindowController): void {
             : request.mode === 'blessing'
               ? longPressTuning.blessingHoldMs
               : longPressTuning.herdDurationMs;
-    effects?.execute(
-      request,
-      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
-      petScale / 100,
-      {
+    if (request.mode === 'sonic') {
+      // The real pet window flies: spin + gravity + bounces, then returns home untouched.
+      effects?.clearAim();
+      petController.playSonicFlight({
+        target,
+        charge: request.charge,
         durationMs,
-        maxBounces: request.mode === 'sonic' ? longPressTuning.sonicMaxBounces : 0,
-        count: request.mode === 'herd' ? longPressTuning.herdCount : 0,
-      },
-    );
+        maxBounces: longPressTuning.sonicMaxBounces,
+      });
+      return;
+    }
+    if (request.mode === 'ram') {
+      // The real pet window dashes to the target; the overlay only paints the impact cracks.
+      effects?.clearAim();
+      petController.playRamDash(target, () => {
+        // Use the same pet-display-resolved target the real pig dashed to.
+        effects?.execute({ ...request, target }, origin, petScale / 100, {
+          durationMs,
+          maxBounces: 0,
+          count: 0,
+        });
+      });
+      return;
+    }
+    effects?.execute(request, origin, petScale / 100, {
+      durationMs,
+      maxBounces: 0,
+      count: request.mode === 'herd' ? longPressTuning.herdCount : 0,
+    });
   });
   ipcMain.handle(IPC.requestWalk, (event) => {
     if (!fromPet(event.sender)) return { walked: false };

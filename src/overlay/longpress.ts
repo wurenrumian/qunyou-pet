@@ -16,13 +16,6 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   herd: '#a6eb84',
 };
 
-const SONIC_FADE_MS = 320;
-/** Gravity for the sonic pinball run; paired with a distance-scaled launch speed. */
-const SONIC_GRAVITY = 560;
-/** Horizontal/vertical bounce energy kept on each wall hit. */
-const SONIC_WALL_RESTITUTION = 0.95;
-const SONIC_FLOOR_RESTITUTION = 0.86;
-const RAM_TRAVEL_MS = 150;
 const BLESSING_FADE_MS = 340;
 const STICKER_SIZE = 108;
 
@@ -101,7 +94,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   const tasks = new Set<Task>();
   let rafId = 0;
   let lastTs = 0;
-  const liveGhosts: Element[] = [];
 
   function frame(ts: number): void {
     rafId = 0;
@@ -151,23 +143,37 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimSvg: SVGSVGElement | null = null;
   let aimUnder: SVGLineElement | null = null;
   let aimDash: SVGLineElement | null = null;
-  let aimHeadUnder: SVGPolygonElement | null = null;
-  let aimHead: SVGPolygonElement | null = null;
+  let aimHead: SVGPathElement | null = null;
   let aimRingUnder: SVGCircleElement | null = null;
   let aimRing: SVGCircleElement | null = null;
   let aimDot: SVGCircleElement | null = null;
+  let aimGrad: SVGLinearGradientElement | null = null;
+  let aimGradStart: SVGStopElement | null = null;
+  let aimGradEnd: SVGStopElement | null = null;
 
   function ensureAimElements(): void {
     if (aimSvg) return;
     const svg = svgNode('svg', { class: 'lp-aim', 'aria-hidden': 'true' });
+    const defs = svgNode('defs', {});
+    aimGrad = svgNode('linearGradient', {
+      id: 'lp-aim-stroke',
+      gradientUnits: 'userSpaceOnUse',
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+    });
+    aimGradStart = svgNode('stop', { offset: '0%', 'stop-color': '#ffd27a', 'stop-opacity': 0.72 });
+    aimGradEnd = svgNode('stop', { offset: '100%', 'stop-color': '#fff8e2', 'stop-opacity': 1 });
+    aimGrad.append(aimGradStart, aimGradEnd);
+    defs.append(aimGrad);
     aimUnder = svgNode('line', { class: 'aim-under' });
-    aimDash = svgNode('line', { class: 'aim-dash' });
-    aimHeadUnder = svgNode('polygon', { class: 'aim-head-under' });
-    aimHead = svgNode('polygon', { class: 'aim-head' });
+    aimDash = svgNode('line', { class: 'aim-dash', stroke: 'url(#lp-aim-stroke)' });
+    aimHead = svgNode('path', { class: 'aim-head', fill: 'url(#lp-aim-stroke)' });
     aimRingUnder = svgNode('circle', { class: 'aim-ring-under' });
     aimRing = svgNode('circle', { class: 'aim-ring' });
     aimDot = svgNode('circle', { class: 'aim-dot' });
-    svg.append(aimUnder, aimDash, aimHeadUnder, aimHead, aimRingUnder, aimRing, aimDot);
+    svg.append(defs, aimUnder, aimDash, aimHead, aimRingUnder, aimRing, aimDot);
     aimLayer.appendChild(svg);
     aimSvg = svg;
   }
@@ -179,7 +185,18 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
     ensureAimElements();
     const svg = aimSvg;
-    if (!svg || !aimUnder || !aimDash || !aimHeadUnder || !aimHead || !aimRingUnder || !aimRing || !aimDot) {
+    if (
+      !svg ||
+      !aimUnder ||
+      !aimDash ||
+      !aimHead ||
+      !aimRingUnder ||
+      !aimRing ||
+      !aimDot ||
+      !aimGrad ||
+      !aimGradStart ||
+      !aimGradEnd
+    ) {
       return;
     }
     const { origin, target, width, height, unit } = payload;
@@ -196,8 +213,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const px = -uy;
     const py = ux;
     const charge = clamp(payload.charge, 0, 1);
-    const headLength = 15 + 5 * charge + 6 * unit;
-    const headHalf = 7 + 2.5 * charge + 3 * unit;
+    const accent = AIM_ACCENTS[payload.mode];
+    const headLength = 18 + 4 * charge + 6 * unit;
+    const headHalf = 8.5 + 2 * charge + 3 * unit;
     const startDistance = Math.min(46 * unit, length * 0.4);
     const sx = origin.x + ux * startDistance;
     const sy = origin.y + uy * startDistance;
@@ -205,20 +223,24 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const tipY = target.y;
     const baseX = tipX - ux * headLength;
     const baseY = tipY - uy * headLength;
-    const lineEndX = tipX - ux * headLength * 0.55;
-    const lineEndY = tipY - uy * headLength * 0.55;
-    const headPoints = [
-      `${tipX.toFixed(1)},${tipY.toFixed(1)}`,
-      `${(baseX + px * headHalf).toFixed(1)},${(baseY + py * headHalf).toFixed(1)}`,
-      `${(baseX - px * headHalf).toFixed(1)},${(baseY - py * headHalf).toFixed(1)}`,
-    ].join(' ');
+    const notchX = tipX - ux * headLength * 0.62;
+    const notchY = tipY - uy * headLength * 0.62;
+    const lineEndX = tipX - ux * headLength * 0.82;
+    const lineEndY = tipY - uy * headLength * 0.82;
 
     svg.setAttribute('width', String(width));
     svg.setAttribute('height', String(height));
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.dataset.mode = payload.mode;
     svg.style.display = 'block';
-    svg.style.setProperty('--aim-accent', AIM_ACCENTS[payload.mode]);
+    svg.style.setProperty('--aim-accent', accent);
+
+    aimGrad.setAttribute('x1', sx.toFixed(1));
+    aimGrad.setAttribute('y1', sy.toFixed(1));
+    aimGrad.setAttribute('x2', tipX.toFixed(1));
+    aimGrad.setAttribute('y2', tipY.toFixed(1));
+    aimGradStart.setAttribute('stop-color', accent);
+    aimGradEnd.setAttribute('stop-color', '#fff8e2');
 
     for (const line of [aimUnder, aimDash]) {
       line.setAttribute('x1', sx.toFixed(1));
@@ -226,21 +248,26 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       line.setAttribute('x2', lineEndX.toFixed(1));
       line.setAttribute('y2', lineEndY.toFixed(1));
     }
-    aimUnder.setAttribute('stroke-width', String(8 + 2 * charge));
-    aimDash.setAttribute('stroke-width', String(3.4 + 1.6 * charge));
-    aimDash.setAttribute('stroke-dasharray', `${(9 + 4 * charge).toFixed(1)} ${(8 + 3 * charge).toFixed(1)}`);
-    aimHeadUnder.setAttribute('points', headPoints);
-    aimHead.setAttribute('points', headPoints);
-    const ringRadius = 6.5 + 3.5 * charge + 2 * unit;
+    aimUnder.setAttribute('stroke-width', String(6.2 + 1.4 * charge));
+    aimDash.setAttribute('stroke-width', String(3.1 + 1.1 * charge));
+    aimDash.setAttribute('stroke-dasharray', '10 9');
+    const headPath =
+      `M ${tipX.toFixed(1)} ${tipY.toFixed(1)} ` +
+      `L ${(baseX + px * headHalf).toFixed(1)} ${(baseY + py * headHalf).toFixed(1)} ` +
+      `L ${notchX.toFixed(1)} ${notchY.toFixed(1)} ` +
+      `L ${(baseX - px * headHalf).toFixed(1)} ${(baseY - py * headHalf).toFixed(1)} Z`;
+    aimHead.setAttribute('d', headPath);
+    const ringRadius = 6.5 + 3.2 * charge + 2 * unit;
     for (const ring of [aimRingUnder, aimRing]) {
       ring.setAttribute('cx', tipX.toFixed(1));
       ring.setAttribute('cy', tipY.toFixed(1));
       ring.setAttribute('r', ringRadius.toFixed(1));
     }
-    aimRing.setAttribute('stroke-width', String(2.4 + 1.4 * charge));
+    aimRingUnder.setAttribute('stroke-width', String(5 + 1.2 * charge));
+    aimRing.setAttribute('stroke-width', String(2.1 + 1.1 * charge));
     aimDot.setAttribute('cx', tipX.toFixed(1));
     aimDot.setAttribute('cy', tipY.toFixed(1));
-    aimDot.setAttribute('r', String(2.6 + 1.2 * charge));
+    aimDot.setAttribute('r', String(2.5 + 1.1 * charge));
   }
 
   /* ---------- Shared particle helpers ---------- */
@@ -282,118 +309,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         { duration: life, easing: 'cubic-bezier(0.12, 0.7, 0.3, 1)', fill: 'forwards' },
       );
     }
-  }
-
-  /* ---------- Sonic: spinning launch + pinball bounces ---------- */
-
-  function runSonic(payload: EffectsExecutePayload): void {
-    const layer = createLayer('sonic');
-    const dir = directionOf(payload);
-    const unit = clamp(payload.unit, 0.7, 1.25);
-    const size = (112 + 34 * payload.charge) * unit;
-    // Bounding radius of the spinning painted pig (~0.64 * size): keeps every rotated frame inside.
-    const half = size * 0.64;
-    const lifeSeconds = clamp(payload.durationMs / 1000, 0.5, 6);
-    const maxBounces = Math.max(1, Math.round(payload.maxBounces));
-    // Launch speed grows with how far the aim was moved away from the pig, plus charge.
-    const aimDistance = Math.hypot(payload.target.x - payload.origin.x, payload.target.y - payload.origin.y);
-    const speed = Math.min(2400, 900 + aimDistance * 2.2 + 380 * payload.charge);
-    let x = payload.origin.x;
-    let y = payload.origin.y;
-    let vx = dir.x * speed;
-    let vy = dir.y * speed;
-    let rot = 0;
-    // Spin much faster while flying; sign follows the launch direction so it rolls with the dash.
-    const omega = (26 + 14 * payload.charge + speed / 140) * (dir.x >= 0 ? 1 : -1);
-    let trailClock = 0;
-    let bounces = 0;
-    /** Set once the bounce cap is hit; the pig fades out in place instead of running forever. */
-    let fadeStartAt = -1;
-
-    const pig = createPig(size);
-    pig.classList.add('lp-sonic-pig');
-    pig.dataset.maxBounces = String(maxBounces);
-    layer.appendChild(pig);
-
-    const end = (): void => {
-      pig.remove();
-      layer.remove();
-    };
-    const start = performance.now();
-    addTask(
-      start,
-      (elapsed, dt) => {
-        const capEnd = fadeStartAt >= 0 ? fadeStartAt + 0.28 : lifeSeconds;
-        const endAt = Math.min(lifeSeconds, capEnd);
-        if (elapsed >= endAt) return false;
-        const fadeWindow = fadeStartAt >= 0 ? 0.28 : SONIC_FADE_MS / 1000;
-        const fade = clamp((endAt - elapsed) / fadeWindow, 0, 1);
-        x += vx * dt;
-        y += vy * dt;
-        vy += SONIC_GRAVITY * dt;
-        rot += omega * dt;
-        const minX = half;
-        const maxX = Math.max(minX, payload.width - half);
-        const minY = half;
-        const maxY = Math.max(minY, payload.height - half);
-        let bounced = false;
-        if (x < minX) {
-          x = minX;
-          vx = Math.abs(vx) * SONIC_WALL_RESTITUTION;
-          bounced = true;
-        } else if (x > maxX) {
-          x = maxX;
-          vx = -Math.abs(vx) * SONIC_WALL_RESTITUTION;
-          bounced = true;
-        }
-        if (y < minY) {
-          y = minY;
-          vy = Math.abs(vy) * SONIC_WALL_RESTITUTION;
-          bounced = true;
-        } else if (y > maxY) {
-          y = maxY;
-          vy = -Math.abs(vy) * SONIC_FLOOR_RESTITUTION;
-          bounced = true;
-        }
-        if (bounced) {
-          bounces += 1;
-          pig.dataset.bounces = String(bounces);
-          spawnSparks(layer, x, y, 7, ['#fff4c9', '#8ae8ff', '#ffffff'], 30, 92, 4, 9, 340);
-          if (bounces >= maxBounces && fadeStartAt < 0) fadeStartAt = elapsed;
-        }
-        trailClock += dt;
-        if (trailClock >= 0.038) {
-          trailClock = 0;
-          const ghost = createPig(size);
-          ghost.classList.add('lp-ghost');
-          ghost.style.transform = `translate3d(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px, 0) rotate(${rot.toFixed(3)}rad) scale(0.92)`;
-          layer.insertBefore(ghost, pig);
-          liveGhosts.push(ghost);
-          const anim = ghost.animate(
-            [{ opacity: 0.34 }, { opacity: 0 }],
-            { duration: 240, easing: 'linear', fill: 'forwards' },
-          );
-          const cleanup = (): void => {
-            ghost.remove();
-            const index = liveGhosts.indexOf(ghost);
-            if (index >= 0) liveGhosts.splice(index, 1);
-          };
-          anim.finished.then(cleanup, cleanup);
-          while (liveGhosts.length > 22) {
-            const oldest = liveGhosts.shift();
-            oldest?.remove();
-          }
-        }
-        const pop = Math.min(1, elapsed / 0.12);
-        const scale = (0.88 + 0.12 * pop) * (fade < 1 ? 0.86 + 0.14 * fade : 1);
-        pig.style.transform =
-          `translate3d(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px, 0) ` +
-          `rotate(${rot.toFixed(4)}rad) scale(${scale.toFixed(3)})`;
-        pig.style.opacity = fade.toFixed(3);
-        return true;
-      },
-      end,
-    );
   }
 
   /* ---------- Laser eyes ---------- */
@@ -737,47 +652,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     fade.finished.then(cleanup, cleanup);
   }
 
-  function runRam(payload: EffectsExecutePayload): void {
-    const layer = createLayer('ram-dash');
-    const dir = directionOf(payload);
-    const unit = clamp(payload.unit, 0.75, 1.2);
-    const size = (96 + 26 * payload.charge) * unit;
-    const pig = createPig(size);
-    pig.classList.add('lp-ram-pig');
-    layer.appendChild(pig);
-    const startX = payload.origin.x;
-    const startY = payload.origin.y;
-    const dx = payload.target.x - startX;
-    const dy = payload.target.y - startY;
-    const tilt = dir.x >= 0 ? 0.2 : -0.2;
-    let impacted = false;
-    const start = performance.now();
-    addTask(
-      start,
-      (elapsed) => {
-        const t = clamp((elapsed * 1000) / RAM_TRAVEL_MS, 0, 1);
-        if (t < 1) {
-          const ease = t * t;
-          const x = startX + dx * ease;
-          const y = startY + dy * ease;
-          const scale = 0.92 + 0.26 * ease;
-          pig.style.transform =
-            `translate3d(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px, 0) ` +
-            `rotate(${(tilt * ease).toFixed(3)}rad) scale(${scale.toFixed(3)})`;
-          pig.style.opacity = '1';
-          return true;
-        }
-        if (!impacted) {
-          impacted = true;
-          pig.remove();
-          runRamImpact(payload.target, payload.charge, payload.width, payload.height, payload.durationMs);
-        }
-        return false;
-      },
-      () => layer.remove(),
-    );
-  }
-
   /* ---------- Blessing: throw the ㊗️ sticker and stick it on the target ---------- */
 
   function runBlessing(payload: EffectsExecutePayload): void {
@@ -992,10 +866,11 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   }
 
   function execute(payload: EffectsExecutePayload): void {
-    if (payload.mode === 'sonic') runSonic(payload);
-    else if (payload.mode === 'laser') runLaser(payload);
-    else if (payload.mode === 'ram') runRam(payload);
-    else if (payload.mode === 'blessing') runBlessing(payload);
+    if (payload.mode === 'laser') runLaser(payload);
+    // Sonic and ram drive the real pet window in main; ram only paints its impact cracks here.
+    else if (payload.mode === 'ram') {
+      runRamImpact(payload.target, payload.charge, payload.width, payload.height, payload.durationMs);
+    } else if (payload.mode === 'blessing') runBlessing(payload);
     else if (payload.mode === 'herd') runHerd(payload);
   }
 
@@ -1005,17 +880,18 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     lastTs = 0;
     for (const task of [...tasks]) task.end();
     tasks.clear();
-    liveGhosts.length = 0;
     fxLayer.replaceChildren();
     aimLayer.replaceChildren();
     aimSvg = null;
     aimUnder = null;
     aimDash = null;
-    aimHeadUnder = null;
     aimHead = null;
     aimRingUnder = null;
     aimRing = null;
     aimDot = null;
+    aimGrad = null;
+    aimGradStart = null;
+    aimGradEnd = null;
   }
 
   return { setAim, execute, dispose };

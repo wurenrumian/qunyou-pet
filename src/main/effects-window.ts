@@ -173,13 +173,13 @@ function sameRect(a: Rectangle, b: Rectangle): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-/** Resolve the pointer target in display-local overlay px, with facing fallback near the pig. */
-function resolveAim(
+/** Resolve the pointer target in screen px, with a facing-direction fallback near the pig. */
+export function resolveAimTarget(
   originScreen: { x: number; y: number },
   targetScreen: { x: number; y: number },
   facing: WalkDirection,
   bounds: Rectangle,
-): { origin: { x: number; y: number }; target: { x: number; y: number } } {
+): { x: number; y: number } {
   const dx = targetScreen.x - originScreen.x;
   const dy = targetScreen.y - originScreen.y;
   let tx = targetScreen.x;
@@ -192,12 +192,23 @@ function resolveAim(
   }
   tx = clamp(tx, bounds.x + AIM_EDGE_MARGIN, bounds.x + bounds.width - AIM_EDGE_MARGIN);
   ty = clamp(ty, bounds.y + AIM_EDGE_MARGIN, bounds.y + bounds.height - AIM_EDGE_MARGIN);
+  return { x: tx, y: ty };
+}
+
+/** Resolve the pointer target in display-local overlay px, with facing fallback near the pig. */
+function resolveAim(
+  originScreen: { x: number; y: number },
+  targetScreen: { x: number; y: number },
+  facing: WalkDirection,
+  bounds: Rectangle,
+): { origin: { x: number; y: number }; target: { x: number; y: number } } {
+  const screenTarget = resolveAimTarget(originScreen, targetScreen, facing, bounds);
   return {
     origin: {
       x: clamp(originScreen.x - bounds.x, 0, bounds.width),
       y: clamp(originScreen.y - bounds.y, 0, bounds.height),
     },
-    target: { x: tx - bounds.x, y: ty - bounds.y },
+    target: { x: screenTarget.x - bounds.x, y: screenTarget.y - bounds.y },
   };
 }
 

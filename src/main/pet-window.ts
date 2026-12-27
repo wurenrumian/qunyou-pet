@@ -60,6 +60,15 @@ export interface PetWindowController {
   isSleeping(): boolean;
   finishDock(side: EdgeDockSide): void;
   cancelDock(): void;
+  /** Drive the real pet window across the display, bouncing with gravity, then glide home. */
+  playSonicFlight(options: {
+    target: { x: number; y: number };
+    charge: number;
+    durationMs: number;
+    maxBounces: number;
+  }): void;
+  /** Dash the real pet window to the target, shake there, trigger impact, then glide home. */
+  playRamDash(target: { x: number; y: number }, onImpact: () => void): void;
   setSleeping(sleeping: boolean): void;
   sendAction(action: PetAction): void;
   sendFeed(food: FoodId): void;
@@ -192,6 +201,9 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let pointerTimer: NodeJS.Timeout | null = null;
   let walk: WalkState | null = null;
   let walkTimer: NodeJS.Timeout | null = null;
+  const SONIC_GRAVITY = 560;
+  let flightTimer: NodeJS.Timeout | null = null;
+  let flying = false;
 
   function sendCommand(command: PetCommand): void {
     if (win.isDestroyed() || win.webContents.isDestroyed()) return;
@@ -214,6 +226,10 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function updatePointer(): void {
     if (win.isDestroyed() || !regionReported) return;
+    if (flying) {
+      setInteractive(false);
+      return;
+    }
     if (dragging || menuOpen) {
       setInteractive(true);
       return;
@@ -315,6 +331,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function setScale(percent: number): void {
     const next = normalizeScale(percent);
     if (next === scalePercent || win.isDestroyed()) return;
+    if (flying) abortFlight();
     if (docking) cancelPendingDock(true);
     if (docked) {
       scalePercent = next;
@@ -368,6 +385,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function setPeekScale(percent: number): void {
     const next = normalizePeekScale(percent);
     if (next === peekScalePercent || win.isDestroyed()) return;
+    if (flying) abortFlight();
     if (docking) cancelPendingDock(true);
     peekScalePercent = next;
     if (docked) resizeDockedWindow();
@@ -387,6 +405,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function dragStart(x: number, y: number): void {
     if (win.isDestroyed()) return;
+    if (flying) abortFlight();
     if (docking) cancelPendingDock(true);
     finishWalk();
     const bounds = win.getBounds();
@@ -472,7 +491,232 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     cancelPendingDock(false);
   }
 
+  let flightHome: Rectangle | null = null;
+
+  function stopFlightTimer(): void {
+    if (flightTimer === null) return;
+    clearTimeout(flightTimer);
+    flightTimer = null;
+  }
+
+  /** Stop any pet-window flight and put the real pig back at its persisted home bounds. */
+  function abortFlight(): void {
+    if (!flying) return;
+    stopFlightTimer();
+    flying = false;
+    const home = flightHome;
+    flightHome = null;
+    if (home && !win.isDestroyed()) win.setBounds(home, false);
+    if (!win.isDestroyed()) sendCommand({ type: 'long-press-flight', mode: null });
+    updatePointer();
+  }
+
+  /**
+   * Sonic: the real pet window (not a clone) spins across the display with gravity and
+   * wall/floor bounces; when the duration or bounce cap is reached it glides back home,
+   * leaving the persisted window position untouched.
+   */
+  function playSonicFlight(options: {
+    target: { x: number; y: number };
+    charge: number;
+    durationMs: number;
+    maxBounces: number;
+  }): void {
+    if (win.isDestroyed() || flying || docking) return;
+    const home = win.getBounds();
+    const width = home.width;
+    const height = home.height;
+    const halfW = width / 2;
+    const halfH = height / 2;
+    const homeX = home.x + halfW;
+    const homeY = home.y + halfH;
+    const display = screen.getDisplayNearestPoint({ x: Math.round(homeX), y: Math.round(homeY) });
+    const db = display.bounds;
+    const minX = db.x + halfW;
+    const maxX = db.x + db.width - halfW;
+    const minY = db.y + halfH;
+    const maxY = db.y + db.height - halfH;
+    let x = Math.min(maxX, Math.max(minX, homeX));
+    let y = Math.min(maxY, Math.max(minY, homeY));
+    const dx = options.target.x - homeX;
+    const dy = options.target.y - homeY;
+    const distance = Math.hypot(dx, dy);
+    const dir = distance < 0.5 ? { x: 1, y: 0 } : { x: dx / distance, y: dy / distance };
+    const speed = Math.min(2400, 900 + distance * 2.2 + 380 * options.charge);
+    let vx = dir.x * speed;
+    let vy = dir.y * speed;
+    const life = Math.min(6, Math.max(0.5, options.durationMs / 1000));
+    const maxBounces = Math.max(1, Math.round(options.maxBounces));
+    let elapsed = 0;
+    let bounces = 0;
+    let fadeStartAt = -1;
+    let phase: 'fly' | 'return' = 'fly';
+    let returnStart = 0;
+    let returnFromX = x;
+    let returnFromY = y;
+    let last = performance.now();
+
+    flightHome = home;
+    flying = true;
+    stopFlightTimer();
+    updatePointer();
+    sendCommand({ type: 'long-press-flight', mode: 'sonic' });
+
+    const step = (): void => {
+      flightTimer = null;
+      if (!flying) return;
+      const now = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      if (phase === 'fly') {
+        elapsed += dt;
+        const capEnd = fadeStartAt >= 0 ? Math.min(life, fadeStartAt + 0.28) : life;
+        if (elapsed >= capEnd) {
+          phase = 'return';
+          returnStart = now;
+          returnFromX = x;
+          returnFromY = y;
+        } else {
+          x += vx * dt;
+          y += vy * dt;
+          vy += SONIC_GRAVITY * dt;
+          let bounced = false;
+          if (x < minX) {
+            x = minX;
+            vx = Math.abs(vx) * 0.95;
+            bounced = true;
+          } else if (x > maxX) {
+            x = maxX;
+            vx = -Math.abs(vx) * 0.95;
+            bounced = true;
+          }
+          if (y < minY) {
+            y = minY;
+            vy = Math.abs(vy) * 0.95;
+            bounced = true;
+          } else if (y > maxY) {
+            y = maxY;
+            vy = -Math.abs(vy) * 0.86;
+            bounced = true;
+          }
+          if (bounced) {
+            bounces += 1;
+            if (bounces >= maxBounces && fadeStartAt < 0) fadeStartAt = elapsed;
+          }
+          win.setBounds(
+            { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
+            false,
+          );
+        }
+      }
+      if (phase === 'return') {
+        const u = Math.min(1, (now - returnStart) / 280);
+        const ease = u * u * (3 - 2 * u);
+        x = returnFromX + (homeX - returnFromX) * ease;
+        y = returnFromY + (homeY - returnFromY) * ease;
+        win.setBounds(
+          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
+          false,
+        );
+        if (u >= 1) {
+          abortFlight();
+          return;
+        }
+      }
+      flightTimer = setTimeout(step, 16);
+    };
+    step();
+  }
+
+  /**
+   * Ram: the real pet window dashes to the target, shakes there while the overlay cracks the
+   * screen, then glides back to its persisted home bounds.
+   */
+  function playRamDash(target: { x: number; y: number }, onImpact: () => void): void {
+    if (win.isDestroyed() || flying || docking) return;
+    const home = win.getBounds();
+    const width = home.width;
+    const height = home.height;
+    const halfW = width / 2;
+    const halfH = height / 2;
+    const homeX = home.x + halfW;
+    const homeY = home.y + halfH;
+    const display = screen.getDisplayNearestPoint({ x: Math.round(homeX), y: Math.round(homeY) });
+    const db = display.bounds;
+    const targetX = Math.min(db.x + db.width - halfW, Math.max(db.x + halfW, target.x));
+    const targetY = Math.min(db.y + db.height - halfH, Math.max(db.y + halfH, target.y));
+    const DASH_MS = 150;
+    const SHAKE_MS = 180;
+    const RETURN_MS = 240;
+    let phase: 'dash' | 'shake' | 'return' = 'dash';
+    let phaseStart = performance.now();
+    let impacted = false;
+
+    flightHome = home;
+    flying = true;
+    stopFlightTimer();
+    updatePointer();
+    sendCommand({ type: 'long-press-flight', mode: 'ram' });
+
+    const step = (): void => {
+      flightTimer = null;
+      if (!flying) return;
+      const now = performance.now();
+      if (phase === 'dash') {
+        const u = Math.min(1, (now - phaseStart) / DASH_MS);
+        const ease = u * u;
+        const x = homeX + (targetX - homeX) * ease;
+        const y = homeY + (targetY - homeY) * ease;
+        win.setBounds(
+          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
+          false,
+        );
+        if (u >= 1) {
+          phase = 'shake';
+          phaseStart = now;
+          if (!impacted) {
+            impacted = true;
+            try {
+              onImpact();
+            } catch (error) {
+              console.error('[qunyou-pet] ram impact failed:', error);
+            }
+          }
+        }
+      } else if (phase === 'shake') {
+        const u = Math.min(1, (now - phaseStart) / SHAKE_MS);
+        const amp = 10 * (1 - u * 0.8);
+        const x = targetX + (Math.random() * 2 - 1) * amp;
+        const y = targetY + (Math.random() * 2 - 1) * amp;
+        win.setBounds(
+          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
+          false,
+        );
+        if (u >= 1) {
+          phase = 'return';
+          phaseStart = now;
+        }
+      } else {
+        const u = Math.min(1, (now - phaseStart) / RETURN_MS);
+        const ease = u * u * (3 - 2 * u);
+        const x = targetX + (homeX - targetX) * ease;
+        const y = targetY + (homeY - targetY) * ease;
+        win.setBounds(
+          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
+          false,
+        );
+        if (u >= 1) {
+          abortFlight();
+          return;
+        }
+      }
+      flightTimer = setTimeout(step, 16);
+    };
+    step();
+  }
+
   function expand(): void {
+    if (flying) abortFlight();
     if (!docked || win.isDestroyed()) return;
     const old = win.getBounds();
     const centerX = old.x + old.width / 2;
@@ -577,6 +821,9 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     walk = null;
     dragAnchor = null;
     docking = null;
+    stopFlightTimer();
+    flying = false;
+    flightHome = null;
   });
 
   win.loadFile(options.htmlPath).catch((error) => {
@@ -588,6 +835,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     isSleeping: () => sleeping,
     finishDock,
     cancelDock,
+    playSonicFlight,
+    playRamDash,
     setSleeping,
     sendAction,
     sendFeed,

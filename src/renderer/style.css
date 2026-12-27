@@ -723,6 +723,37 @@ body.edge-docking #fx {
   );
 }
 
+/* T-0063: sonic / ram drive the real pet window (main process moves it); these pose the real pig. */
+.pet.flight-sonic .sway {
+  animation: sonic-flight-spin 0.24s linear infinite;
+  transform-origin: 50.4% 53.1%;
+}
+
+.pet.flight-sonic .shadow {
+  animation: none;
+  opacity: 0.55;
+  transform: scale(0.82, 1);
+}
+
+@keyframes sonic-flight-spin {
+  from {
+    transform: rotate(0deg) scale(0.9);
+  }
+  to {
+    transform: rotate(360deg) scale(0.9);
+  }
+}
+
+.pet.flight-ram .sway {
+  filter: drop-shadow(0 0 10px rgba(255, 160, 80, 0.8));
+}
+
+.pet.flight-ram .shadow {
+  animation: none;
+  opacity: 0.82;
+  transform: scale(0.9, 1);
+}
+
 .charge-burst {
   position: absolute;
   left: 20px;

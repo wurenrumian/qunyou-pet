@@ -198,6 +198,7 @@ let skipNextExpandMotion = false;
 
 let charging = false;
 let burstFired = false;
+let flightMode: 'sonic' | 'ram' | null = null;
 let suppressClick = false;
 let chargeHoldTimer: number | null = null;
 let chargeRaf: number | null = null;
@@ -1703,7 +1704,8 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   charging = true;
   burstFired = false;
   chargeMode = mode;
-  chargeAim = requirePointer;
+  // 蓄力爆猪 fires by itself and shows no aim arrow; the new modes aim at the pointer.
+  chargeAim = requirePointer && mode !== 'burst';
   chargeProgress = 0;
   sonicAngle = 0;
   chargeSeed = Math.random() * 1000;
@@ -2578,6 +2580,12 @@ api.onCommand((command) => {
     playDockEntrance(command.side, command.from, command.peekOffset);
   } else if (command.type === 'edge-dock-cancel') {
     cancelDockEntrance(false);
+  } else if (command.type === 'long-press-flight') {
+    flightMode = command.mode;
+    petEl.classList.toggle('flight-sonic', command.mode === 'sonic');
+    petEl.classList.toggle('flight-ram', command.mode === 'ram');
+    if (command.mode !== null) lastClickAt = 0;
+    scheduleIdleWalk();
   }
 });
 
@@ -2640,6 +2648,7 @@ function sampledSpeed(): number {
 
 function onPointerDown(e: PointerEvent): void {
   if (e.button !== 0 || activePointerId !== null) return;
+  if (flightMode !== null) return;
   if (!isInsideHit(e.clientX, e.clientY)) return;
   e.preventDefault();
   if (dockEntranceSide !== null) cancelDockEntrance();
@@ -2794,6 +2803,7 @@ window.addEventListener('mousemove', (e) => {
 
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  if (flightMode !== null) return;
   if (dockEntranceSide !== null) cancelDockEntrance();
   if (edgeDocked) {
     cancelActionSequence();

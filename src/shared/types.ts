@@ -494,7 +494,12 @@ export type PetCommand =
       /** Final peek window top-left relative to the edge-aligned full window. */
       peekOffset: { x: number; y: number };
     }
-  | { type: 'edge-dock-cancel' };
+  | { type: 'edge-dock-cancel' }
+  | {
+      /** The real pet window is playing the sonic bounce / ram dash; toggle its flight pose. */
+      type: 'long-press-flight';
+      mode: 'sonic' | 'ram' | null;
+    };
 
 /** API exposed to the renderer through contextBridge as `window.pet`. */
 export interface PetApi {
