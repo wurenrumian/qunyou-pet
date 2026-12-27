@@ -426,8 +426,10 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       nextSize,
     );
     win.setBounds({ x: placed.x, y: placed.y, ...nextSize }, false);
-    sendCommand({ type: 'edge-docked', side: null });
+    sendCommand({ type: 'edge-docked', side: null, from: { x: old.x - placed.x, y: old.y - placed.y } });
     options.onPositionCommit(placed, null);
+    // Keep the window interactive across the resize until the renderer reports its expand hit box.
+    hoveredHintAt = Date.now();
     updatePointer();
   }
 

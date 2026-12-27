@@ -381,7 +381,12 @@ export type PetCommand =
   | { type: 'action'; action: PetAction }
   | { type: 'feed'; food: FoodId }
   | { type: 'run-steps'; steps: ComboStep[] }
-  | { type: 'edge-docked'; side: EdgeDockSide | null };
+  | {
+      type: 'edge-docked';
+      side: EdgeDockSide | null;
+      /** Expanding from a side peek: old peek window top-left in new-window CSS pixels. */
+      from?: { x: number; y: number };
+    };
 
 /** API exposed to the renderer through contextBridge as `window.pet`. */
 export interface PetApi {

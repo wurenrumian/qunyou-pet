@@ -63,6 +63,38 @@ body.edge-docked #stage {
   transform: scaleX(-1);
 }
 
+/* Peek-to-full expand: the window is already the full size, the ghost pig is
+   WAAPI-animated from the old peek pose into the full stage box while the real
+   stage (kept laid out for pointer capture) hides its visuals until landing. */
+.edge-expand {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.edge-expand[hidden] {
+  display: none;
+}
+
+.edge-expand .expand-pig {
+  position: absolute;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.edge-expand .expand-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+body.edge-expanding #pet > *,
+body.edge-expanding #fx {
+  visibility: hidden;
+}
+
 @keyframes peekBob {
   0%,
   100% {

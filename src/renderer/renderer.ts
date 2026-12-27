@@ -151,6 +151,9 @@ const burstEl = byId<HTMLDivElement>('charge-burst');
 const fxEl = byId<HTMLDivElement>('fx');
 const foodEl = byId<HTMLDivElement>('food');
 const edgePeekEl = byId<HTMLDivElement>('edgePeek');
+const edgeExpandEl = byId<HTMLDivElement>('edgeExpand');
+const expandPigEl = document.createElement('div');
+expandPigEl.className = 'expand-pig';
 
 let sleeping = false;
 let dancing = false;
@@ -178,6 +181,12 @@ let peekScalePercent = EDGE_PEEK_SCALE_DEFAULT;
 let edgeDockStateKnown = false;
 let peekEntranceAnimation: Animation | null = null;
 let peekEntranceToken = 0;
+let edgeExpandSide: EdgeDockSide | null = null;
+let edgeExpandAnim: Animation | null = null;
+let edgeExpandToken = 0;
+let pendingExpandClicks = 0;
+let pendingExpandMenu = false;
+let skipNextExpandMotion = false;
 
 let charging = false;
 let burstFired = false;
@@ -245,7 +254,7 @@ let overlayEl: HTMLImageElement | null = null;
 let actionToken = 0;
 
 function isInsideHit(clientX: number, clientY: number): boolean {
-  if (edgeDocked) return true;
+  if (edgeDocked || edgeExpandSide !== null) return true;
   const dx = clientX / stageScale - HIT.cx;
   const dy = clientY / stageScale - HIT.cy;
   return (dx * dx) / (HIT.rx * HIT.rx) + (dy * dy) / (HIT.ry * HIT.ry) <= 1;
@@ -262,14 +271,26 @@ function applyStageScale(percent: number): void {
   stageEl.style.transform = stageScale === 1 ? '' : `scale(${stageScale})`;
   if (edgeDocked) {
     applyPeekStyle(edgeDocked);
+  } else if (edgeExpandSide !== null) {
+    applyWholeWindowHitRegion();
   } else {
-    api.setHitRegion({
-      cx: HIT.cx * stageScale,
-      cy: HIT.cy * stageScale,
-      rx: HIT.rx * stageScale,
-      ry: HIT.ry * stageScale,
-    });
+    applyStageHitRegion();
   }
+}
+
+function applyStageHitRegion(): void {
+  api.setHitRegion({
+    cx: HIT.cx * stageScale,
+    cy: HIT.cy * stageScale,
+    rx: HIT.rx * stageScale,
+    ry: HIT.ry * stageScale,
+  });
+}
+
+/** While expanding, keep the whole full-size window interactive so a held pointer never drops. */
+function applyWholeWindowHitRegion(): void {
+  const pixels = petWindowPixels(petScalePercent) / 2;
+  api.setHitRegion({ cx: pixels, cy: pixels, rx: pixels, ry: pixels });
 }
 
 function applyPeekStyle(side: EdgeDockSide): void {
@@ -288,16 +309,25 @@ function applyPeekStyle(side: EdgeDockSide): void {
 function buildPeekPig(): void {
   const source = document.getElementById('pig');
   if (!source) return;
-  const clone = source.cloneNode(true) as SVGSVGElement;
-  clone.removeAttribute('id');
-  clone.removeAttribute('aria-label');
-  clone.setAttribute('aria-hidden', 'true');
-  clone.classList.remove('sprite', 'pig-svg');
-  clone.classList.add('peek-pig');
-  edgePeekEl.replaceChildren(clone);
+  const peek = source.cloneNode(true) as SVGSVGElement;
+  peek.removeAttribute('id');
+  peek.removeAttribute('aria-label');
+  peek.setAttribute('aria-hidden', 'true');
+  peek.classList.remove('sprite', 'pig-svg');
+  peek.classList.add('peek-pig');
+  edgePeekEl.replaceChildren(peek);
+  const ghost = peek.cloneNode(true) as SVGSVGElement;
+  ghost.classList.remove('peek-pig');
+  ghost.classList.add('expand-svg');
+  expandPigEl.replaceChildren(ghost);
+  edgeExpandEl.replaceChildren(expandPigEl);
 }
 
 const PEEK_ENTER_MS = 440;
+/** Peek-to-full transition duration; short enough to never delay dragging or clicks. */
+const EDGE_EXPAND_MS = 300;
+/** Sway box inside the 220px stage (keep in sync with `.sway` in style.css). */
+const STAGE_PIG_BOX = { left: 16, top: 12, size: 188 };
 
 function stopPeekEntrance(): void {
   peekEntranceToken += 1;
@@ -364,9 +394,212 @@ function playPeekEntrance(side: EdgeDockSide): void {
   );
 }
 
-function applyEdgeDocked(side: EdgeDockSide | null, animateEntrance = false): void {
+function clearPendingExpand(): void {
+  pendingExpandClicks = 0;
+  pendingExpandMenu = false;
+}
+
+/** Stop any peek-to-full ghost overlay; `clearPending` drops deferred click/menu work. */
+function stopEdgeExpand(clearPending: boolean): void {
+  edgeExpandToken += 1;
+  edgeExpandSide = null;
+  if (edgeExpandAnim) {
+    try {
+      edgeExpandAnim.cancel();
+    } catch {
+      // Already finished or cancelled.
+    }
+    edgeExpandAnim = null;
+  }
+  edgeExpandEl.hidden = true;
+  document.body.classList.remove('edge-expanding');
+  if (clearPending) clearPendingExpand();
+}
+
+/** Restart the idle breathe so the real pig appears at the ghost's exact landed pose. */
+function restartBreathe(): void {
+  breatheEl.style.animation = 'none';
+  void breatheEl.offsetWidth;
+  breatheEl.style.removeProperty('animation');
+}
+
+/**
+ * Land the expand overlay immediately (or from its finished animation).
+ * `flush` runs deferred click bounces / menu; false cancels them (drag, blur, re-dock).
+ */
+function finishEdgeExpand(flush: boolean): void {
+  const wasActive = edgeExpandSide !== null;
+  const clicks = flush ? pendingExpandClicks : 0;
+  const menu = flush ? pendingExpandMenu : false;
+  stopEdgeExpand(true);
+  if (!wasActive) return;
+  applyStageHitRegion();
+  restartBreathe();
+  if (!flush) {
+    // Cancelled mid-press (Esc/blur/re-dock): the eventual pointerup must not register as a click.
+    if (activePointerId !== null && !dragStarted) suppressClick = true;
+    return;
+  }
+  if (clicks > 0) {
+    for (let i = 0; i < clicks; i += 1) registerClick();
+  } else if (!sleeping && activePointerId === null) {
+    runTransient('bounce');
+  }
+  if (menu) api.showMenu();
+}
+
+const EXPAND_PULL = [0, 0.24, 0.58, 1.055, 0.985, 1] as const;
+const EXPAND_AT = [0, 0.3, 0.46, 0.62, 0.82, 1] as const;
+
+/**
+ * Ghost keyframes: slide from the peek's screen position into the full stage box with a
+ * stretch as it is pulled out, squash through the mirror flip when needed, then overshoot
+ * and settle. Every frame uses the same transform list so WAAPI interpolates per component.
+ */
+function buildExpandKeyframes(
+  startTx: number,
+  startTy: number,
+  startSx: number,
+  startSy: number,
+  startOpacity: number,
+  scaleK: number,
+  endFlip: number,
+): Keyframe[] {
+  const startFlip = startSx < 0 ? -1 : 1;
+  const flipping = startFlip !== endFlip;
+  const frames: Keyframe[] = [];
+  for (let i = 0; i < EXPAND_AT.length; i += 1) {
+    const q = EXPAND_PULL[i];
+    const t = EXPAND_AT[i];
+    const base = scaleK + (1 - scaleK) * q;
+    let sx: number;
+    let sy: number;
+    if (i === 0) {
+      sx = startSx;
+      sy = startSy;
+    } else if (i === EXPAND_AT.length - 1) {
+      sx = endFlip;
+      sy = 1;
+    } else if (flipping) {
+      // Pull out stretched while still facing the peek way, snap through the turn, then spring.
+      const sign = i <= 2 ? startFlip : endFlip;
+      const kx = i === 1 ? 1.055 : i === 2 ? 0.18 : i === 3 ? 1.085 : 0.972;
+      const ky = i === 1 ? 0.95 : i === 2 ? 1.04 : i === 3 ? 0.925 : 1.028;
+      sx = sign * base * kx;
+      sy = base * ky;
+    } else {
+      const kx = i === 1 ? 1.06 : i === 2 ? 0.965 : i === 3 ? 1.055 : 0.975;
+      const ky = i === 1 ? 0.95 : i === 2 ? 1.03 : i === 3 ? 0.955 : 1.025;
+      sx = endFlip * base * kx;
+      sy = base * ky;
+    }
+    const opacity = i === 0 ? startOpacity : i === 1 ? Math.min(1, startOpacity + 0.7 * (1 - startOpacity)) : 1;
+    frames.push({
+      offset: t,
+      transform: `translate(${(startTx * (1 - q)).toFixed(2)}px, ${(startTy * (1 - q)).toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+      opacity: opacity.toFixed(3),
+      ...(i < EXPAND_AT.length - 1
+        ? {
+            easing:
+              i === 0
+                ? 'cubic-bezier(0.28, 0.62, 0.36, 1)'
+                : i === 1
+                  ? 'cubic-bezier(0.4, 0, 0.6, 1)'
+                  : i === 2
+                    ? 'cubic-bezier(0.18, 0.72, 0.32, 1)'
+                    : i === 3
+                      ? 'cubic-bezier(0.36, 0, 0.42, 1)'
+                      : 'cubic-bezier(0.25, 0.4, 0.4, 1)',
+          }
+        : {}),
+    });
+  }
+  return frames;
+}
+
+/** Smoothly pull the peek pig out of the screen edge into the full 220px stage. */
+function playEdgeExpand(side: EdgeDockSide, from: { x: number; y: number }): void {
+  const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
+  const peekPig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
+  let matrix = new DOMMatrixReadOnly();
+  let opacity = 1;
+  let bobX = 0;
+  let bobY = 0;
+  if (peekPig) {
+    const cs = getComputedStyle(peekPig);
+    if (cs.transform && cs.transform !== 'none') matrix = new DOMMatrixReadOnly(cs.transform);
+    const readOpacity = Number.parseFloat(cs.opacity);
+    if (Number.isFinite(readOpacity)) opacity = readOpacity;
+    if (cs.translate && cs.translate !== 'none') {
+      const parts = cs.translate.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+      if (parts && parts.length >= 2) {
+        bobX = Number.parseFloat(parts[0]);
+        bobY = Number.parseFloat(parts[1]);
+      }
+    }
+  }
+  const boxSize = STAGE_PIG_BOX.size * stageScale;
+  const boxX = STAGE_PIG_BOX.left * stageScale;
+  const boxY = STAGE_PIG_BOX.top * stageScale;
+  const peekCenterX = from.x + layout.left + layout.pigSize / 2;
+  const peekCenterY = from.y + layout.top + layout.pigSize / 2;
+  const startTx = peekCenterX - (boxX + boxSize / 2) + matrix.e + bobX;
+  const startTy = peekCenterY - (boxY + boxSize / 2) + matrix.f + bobY;
+  const scaleK = layout.pigSize / boxSize;
+  const startSx = matrix.a * scaleK;
+  const startSy = matrix.d * scaleK;
+  const endFlip = mirrored ? -1 : 1;
+
+  stopPeekEntrance();
+  stopEdgeExpand(false);
+  edgePeekEl.hidden = true;
+  expandPigEl.style.left = `${boxX}px`;
+  expandPigEl.style.top = `${boxY}px`;
+  expandPigEl.style.width = `${boxSize}px`;
+  expandPigEl.style.height = `${boxSize}px`;
+  edgeExpandEl.hidden = false;
+  document.body.classList.add('edge-expanding');
+  edgeExpandSide = side;
+  applyWholeWindowHitRegion();
+  const token = edgeExpandToken;
+  const animation = expandPigEl.animate(
+    buildExpandKeyframes(startTx, startTy, startSx, startSy, opacity, scaleK, endFlip),
+    { duration: EDGE_EXPAND_MS, easing: 'linear', fill: 'forwards' },
+  );
+  animation.id = 'edge-expand';
+  edgeExpandAnim = animation;
+  animation.finished.then(
+    () => {
+      if (token !== edgeExpandToken || edgeExpandSide === null) return;
+      // finishEdgeExpand cancels the held (fill: forwards) animation so no WAAPI is left behind.
+      finishEdgeExpand(true);
+    },
+    () => {
+      // Cancelled by drag, blur, re-dock or an immediate landing; cleanup already ran.
+    },
+  );
+}
+
+interface ApplyEdgeDockOptions {
+  animateEntrance?: boolean;
+  expandFrom?: { x: number; y: number };
+  skipExpandMotion?: boolean;
+}
+
+function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOptions = {}): void {
+  const { animateEntrance = false, expandFrom, skipExpandMotion = false } = options;
   const previous = edgeDocked;
   const entersDock = animateEntrance && previous === null && side !== null;
+  if (side !== null) {
+    // Docking straight over an in-flight expand lands it cleanly and drops deferred work.
+    if (edgeExpandSide !== null) finishEdgeExpand(false);
+  }
+  const expandsMotion = side === null && previous !== null && expandFrom !== undefined && !skipExpandMotion;
+  if (expandsMotion) {
+    // Capture the peek's live pose (mirror flip, bob, entrance) before the docked
+    // body class / data-side selector is cleared below.
+    playEdgeExpand(previous, expandFrom);
+  }
   edgeDocked = side;
   const docked = side !== null;
   document.body.classList.toggle('edge-docked', docked);
@@ -385,31 +618,46 @@ function applyEdgeDocked(side: EdgeDockSide | null, animateEntrance = false): vo
     applyPeekStyle(side);
     if (entersDock) playPeekEntrance(side);
     else stopPeekEntrance();
-  } else {
-    stopPeekEntrance();
-    api.setHitRegion({
-      cx: HIT.cx * stageScale,
-      cy: HIT.cy * stageScale,
-      rx: HIT.rx * stageScale,
-      ry: HIT.ry * stageScale,
-    });
-    if (dockedExpansionPending) {
-      dockedExpansionPending = false;
-      if (activePointerId !== null) {
-        try {
-          petEl.setPointerCapture(activePointerId);
-        } catch {
-          // Pointer ended while the window was expanding.
-        }
-      }
-      edgePeekEl.hidden = true;
-      scheduleIdleWalk();
-      return;
-    }
-    edgePeekEl.hidden = true;
-    if (previous !== null && !sleeping) runTransient('bounce');
-    scheduleIdleWalk();
+    return;
   }
+  const wasPending = dockedExpansionPending;
+  if (wasPending) {
+    dockedExpansionPending = false;
+    if (activePointerId !== null) {
+      try {
+        // Hand capture over while the peek surface is still attached; the full pet stays laid out.
+        petEl.setPointerCapture(activePointerId);
+      } catch {
+        // Pointer ended while the window was expanding.
+      }
+    }
+  }
+  if (expandsMotion) {
+    // Ghost overlay is already running from playEdgeExpand above.
+  } else if (edgeExpandSide !== null) {
+    // Already animating a prior expand; keep it running.
+  } else {
+    if (previous !== null) stopPeekEntrance();
+    edgePeekEl.hidden = true;
+    document.body.classList.remove('edge-expanding');
+    applyStageHitRegion();
+  }
+  if (!expandsMotion && edgeExpandSide === null) {
+    if (skipExpandMotion) {
+      clearPendingExpand();
+    } else {
+      const clicks = pendingExpandClicks;
+      const menu = pendingExpandMenu;
+      clearPendingExpand();
+      if (clicks > 0) {
+        for (let i = 0; i < clicks; i += 1) registerClick();
+      } else if (previous !== null && !wasPending && !sleeping) {
+        runTransient('bounce');
+      }
+      if (menu) api.showMenu();
+    }
+  }
+  scheduleIdleWalk();
 }
 
 /* ---------- Random blink ---------- */
@@ -504,6 +752,7 @@ function interruptWalk(): void {
 /* ---------- 蹦迪 ---------- */
 
 function applyDancing(next: boolean): void {
+  if (next && edgeExpandSide !== null) finishEdgeExpand(false);
   dancing = next;
   petEl.classList.toggle('dancing', next);
   api.setDancing(next);
@@ -1315,6 +1564,7 @@ function startCharging(requirePointer: boolean): Promise<boolean> {
 }
 
 function beginCharge(): void {
+  if (edgeExpandSide !== null) finishEdgeExpand(false);
   void startCharging(true);
 }
 
@@ -1659,9 +1909,15 @@ function startFeed(food: FoodId): Promise<boolean> {
   return promise;
 }
 
+function expandFromDockImmediately(): void {
+  if (!edgeDocked) return;
+  skipNextExpandMotion = true;
+  api.expandPet();
+}
+
 function handleFeedCommand(food: FoodId): void {
   if (!(FOOD_IDS as readonly string[]).includes(food)) return;
-  if (edgeDocked) api.expandPet();
+  expandFromDockImmediately();
   cancelActionSequence();
   if (sleeping) {
     api.wake();
@@ -1740,6 +1996,7 @@ function clearTransient(): void {
 }
 
 function runTransient(name: TransientAction): void {
+  if (edgeExpandSide !== null) finishEdgeExpand(false);
   clearTransient();
   if (dancing) applyDancing(false);
   interruptWalk();
@@ -2018,7 +2275,7 @@ function cancelActionSequence(): void {
 }
 
 async function runActionSteps(steps: ComboStep[]): Promise<void> {
-  if (edgeDocked) api.expandPet();
+  expandFromDockImmediately();
   cancelActionSequence();
   if (steps.length === 0) return;
   const token = sequenceToken;
@@ -2048,7 +2305,7 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
 /* ---------- Commands from main ---------- */
 
 function handleActionCommand(action: PetAction): void {
-  if (edgeDocked) api.expandPet();
+  expandFromDockImmediately();
   cancelActionSequence();
   if (sleeping) api.wake();
   if (action === 'dance') {
@@ -2093,7 +2350,13 @@ api.onCommand((command) => {
     // only later transitions from expanded/dragging into a side play the dock-in.
     const initialSync = !edgeDockStateKnown;
     edgeDockStateKnown = true;
-    applyEdgeDocked(command.side, !initialSync);
+    const skipMotion = skipNextExpandMotion;
+    skipNextExpandMotion = false;
+    applyEdgeDocked(command.side, {
+      animateEntrance: !initialSync,
+      expandFrom: command.side === null && !skipMotion ? command.from : undefined,
+      skipExpandMotion: skipMotion,
+    });
   }
 });
 
@@ -2211,6 +2474,8 @@ function onPointerMove(e: PointerEvent): void {
     if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
     dragStarted = true;
     suppressClick = false;
+    // The expand transition yields to the drag immediately; the window is already full size.
+    if (edgeExpandSide !== null) finishEdgeExpand(false);
     cancelActionSequence();
     clearTransient(); // also cancels charge / feed / burst recoil
     if (dancing) applyDancing(false);
@@ -2266,7 +2531,13 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
     return;
   }
   if (edgeDocked) {
+    pendingExpandClicks += 1;
     api.expandPet();
+    scheduleIdleWalk();
+    return;
+  }
+  if (edgeExpandSide !== null) {
+    pendingExpandClicks += 1;
     scheduleIdleWalk();
     return;
   }
@@ -2293,8 +2564,13 @@ window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (edgeDocked) {
     cancelActionSequence();
+    pendingExpandMenu = true;
     api.expandPet();
-    window.setTimeout(() => api.showMenu(), 90);
+    return;
+  }
+  if (edgeExpandSide !== null) {
+    // A second right-click while the peek is still pulling out cancels the queued menu.
+    pendingExpandMenu = !pendingExpandMenu;
     return;
   }
   cancelActionSequence();
@@ -2311,6 +2587,16 @@ window.addEventListener('contextmenu', (e) => {
 });
 
 window.addEventListener('dragstart', (e) => e.preventDefault());
+// Losing focus mid-expand lands the full pig at once and drops deferred click/menu work.
+window.addEventListener('blur', () => {
+  if (edgeExpandSide !== null) finishEdgeExpand(false);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && edgeExpandSide !== null) finishEdgeExpand(false);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && edgeExpandSide !== null) finishEdgeExpand(false);
+});
 
 /* ---------- Boot ---------- */
 
