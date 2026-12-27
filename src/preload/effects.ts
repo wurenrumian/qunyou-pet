@@ -4,8 +4,11 @@ import {
   CHARGE_BURST_FOOD_RATIO_MAX,
   FOOD_IDS,
   IPC,
+  LONG_PRESS_MODES,
   type ChargeBurstEdgeMode,
   type FoodId,
+  type LongPressEffectMode,
+  type LongPressMode,
   type ResolvedChargeBurstMode,
   type WalkDirection,
 } from '../shared/types';
@@ -29,9 +32,47 @@ export interface EffectsBurstPayload {
   height: number;
 }
 
+/** Long-press aim preview sent to a display's overlay; `null` clears the arrow. */
+export interface EffectsAimPayload {
+  mode: LongPressMode;
+  charge: number;
+  facing: WalkDirection;
+  /** Pet body centre in overlay CSS px. */
+  origin: { x: number; y: number };
+  /** Resolved aim point in overlay CSS px. */
+  target: { x: number; y: number };
+  /** Current pet scale factor (1 at 100%) for eye/body offsets. */
+  unit: number;
+  width: number;
+  height: number;
+}
+
+/** Long-press release effect executed in the overlay, in overlay CSS px. */
+export interface EffectsExecutePayload {
+  mode: LongPressEffectMode;
+  charge: number;
+  facing: WalkDirection;
+  origin: { x: number; y: number };
+  target: { x: number; y: number };
+  unit: number;
+  floorY: number;
+  width: number;
+  height: number;
+  /** Tuned effect duration: sonic life, laser life, ram crack stay, sticker hold, herd total. */
+  durationMs: number;
+  /** Sonic bounce cap; 0 for modes that do not bounce. */
+  maxBounces: number;
+  /** Herd pig count; 0 for other modes. */
+  count: number;
+}
+
 export interface EffectsApi {
   /** Subscribe to burst commands; returns an unsubscribe function. */
   onBurst(listener: (payload: EffectsBurstPayload) => void): () => void;
+  /** Subscribe to long-press aim previews (`null` clears the arrow). */
+  onAim(listener: (payload: EffectsAimPayload | null) => void): () => void;
+  /** Subscribe to long-press release effects. */
+  onExecute(listener: (payload: EffectsExecutePayload) => void): () => void;
 }
 
 declare global {
@@ -45,6 +86,89 @@ function finite(value: unknown): value is number {
 }
 
 /** Runtime shape check so malformed IPC payloads never reach the renderer physics loop. */
+function finitePoint(value: unknown): { x: number; y: number } | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const point = value as Record<string, unknown>;
+  return finite(point.x) && finite(point.y) ? { x: point.x, y: point.y } : null;
+}
+
+function parseViewport(value: Record<string, unknown>): { width: number; height: number } | null {
+  const { width, height } = value;
+  if (!finite(width) || !finite(height) || width <= 0 || height <= 0) return null;
+  return { width, height };
+}
+
+function parseAimPayload(value: unknown): EffectsAimPayload | null {
+  if (value === null) return null;
+  if (typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  if (
+    typeof raw.mode !== 'string' ||
+    !(LONG_PRESS_MODES as readonly string[]).includes(raw.mode) ||
+    !finite(raw.charge) ||
+    (raw.facing !== 'left' && raw.facing !== 'right') ||
+    !finite(raw.unit) ||
+    raw.unit <= 0
+  ) {
+    return null;
+  }
+  const origin = finitePoint(raw.origin);
+  const target = finitePoint(raw.target);
+  const viewport = parseViewport(raw);
+  if (!origin || !target || !viewport) return null;
+  return {
+    mode: raw.mode as LongPressMode,
+    charge: Math.min(1, Math.max(0, raw.charge)),
+    facing: raw.facing,
+    origin,
+    target,
+    unit: raw.unit,
+    width: viewport.width,
+    height: viewport.height,
+  };
+}
+
+function parseExecutePayload(value: unknown): EffectsExecutePayload | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (
+    typeof raw.mode !== 'string' ||
+    raw.mode === 'burst' ||
+    !(LONG_PRESS_MODES as readonly string[]).includes(raw.mode) ||
+    !finite(raw.charge) ||
+    (raw.facing !== 'left' && raw.facing !== 'right') ||
+    !finite(raw.unit) ||
+    raw.unit <= 0 ||
+    !finite(raw.floorY) ||
+    !finite(raw.durationMs) ||
+    raw.durationMs < 100 ||
+    !finite(raw.maxBounces) ||
+    raw.maxBounces < 0 ||
+    !finite(raw.count) ||
+    raw.count < 0
+  ) {
+    return null;
+  }
+  const origin = finitePoint(raw.origin);
+  const target = finitePoint(raw.target);
+  const viewport = parseViewport(raw);
+  if (!origin || !target || !viewport) return null;
+  return {
+    mode: raw.mode as LongPressEffectMode,
+    charge: Math.min(1, Math.max(0, raw.charge)),
+    facing: raw.facing,
+    origin,
+    target,
+    unit: raw.unit,
+    floorY: raw.floorY,
+    width: viewport.width,
+    height: viewport.height,
+    durationMs: raw.durationMs,
+    maxBounces: Math.round(raw.maxBounces),
+    count: Math.round(raw.count),
+  };
+}
+
 function parsePayload(value: unknown): EffectsBurstPayload | null {
   if (typeof value !== 'object' || value === null) return null;
   const { origin, mode, facing, foods, foodRatio, edgeMode, floorY, width, height } =
@@ -92,6 +216,31 @@ const api: EffectsApi = {
     ipcRenderer.on(IPC.effectsBurst, wrapped);
     return () => {
       ipcRenderer.removeListener(IPC.effectsBurst, wrapped);
+    };
+  },
+  onAim(listener) {
+    const wrapped = (_event: IpcRendererEvent, raw: unknown) => {
+      // `null` is the explicit clear signal; malformed payloads are dropped instead.
+      if (raw === null) {
+        listener(null);
+        return;
+      }
+      const payload = parseAimPayload(raw);
+      if (payload) listener(payload);
+    };
+    ipcRenderer.on(IPC.effectsAim, wrapped);
+    return () => {
+      ipcRenderer.removeListener(IPC.effectsAim, wrapped);
+    };
+  },
+  onExecute(listener) {
+    const wrapped = (_event: IpcRendererEvent, raw: unknown) => {
+      const payload = parseExecutePayload(raw);
+      if (payload) listener(payload);
+    };
+    ipcRenderer.on(IPC.effectsExecute, wrapped);
+    return () => {
+      ipcRenderer.removeListener(IPC.effectsExecute, wrapped);
     };
   },
 };

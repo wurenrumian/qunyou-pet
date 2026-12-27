@@ -23,11 +23,15 @@ import {
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
   HEART_STYLES,
+  LONG_PRESS_MODES,
+  LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_TUNING_DEFAULTS,
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_ACTION_LIMIT,
   MENU_SELECTABLE_ACTIONS,
+  normalizeLongPressTuning,
   PET_ACTIONS,
   PET_SCALE_DEFAULT,
   PET_SCALE_MAX,
@@ -43,6 +47,8 @@ import {
   type EdgeDockSide,
   type FoodId,
   type HeartStyle,
+  type LongPressMode,
+  type LongPressTuning,
   type MenuAction,
   type RoundAction,
 } from '../shared/types';
@@ -66,6 +72,8 @@ export interface PersistedState {
   heartStyle: HeartStyle | null;
   heartCount: number | null;
   actionRounds: ActionRounds | null;
+  longPressMode: LongPressMode | null;
+  longPressTuning: LongPressTuning | null;
   chargeBurstMode: ChargeBurstMode | null;
   chargeBurstFoods: FoodId[] | null;
   chargeBurstFoodRatio: number | null;
@@ -88,6 +96,16 @@ function isRoundAction(value: unknown): value is RoundAction {
 
 function isChargeBurstMode(value: unknown): value is ChargeBurstMode {
   return typeof value === 'string' && (CHARGE_BURST_MODES as readonly string[]).includes(value);
+}
+
+export function normalizeLongPressMode(value: unknown): LongPressMode | null {
+  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value)
+    ? (value as LongPressMode)
+    : null;
+}
+
+function isLongPressMode(value: unknown): value is LongPressMode {
+  return normalizeLongPressMode(value) !== null;
 }
 
 function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeMode {
@@ -304,6 +322,8 @@ export function loadAppState(file: string): PersistedState {
       heartStyle: normalizeHeartStyle(raw.heartStyle),
       heartCount: normalizeHeartCount(raw.heartCount),
       actionRounds: normalizeActionRounds(raw.actionRounds),
+      longPressMode: isLongPressMode(raw.longPressMode) ? raw.longPressMode : null,
+      longPressTuning: normalizeLongPressTuning(raw.longPressTuning),
       chargeBurstMode: isChargeBurstMode(raw.chargeBurstMode) ? raw.chargeBurstMode : null,
       chargeBurstFoods: normalizeChargeBurstFoods(raw.chargeBurstFoods),
       chargeBurstFoodRatio: normalizeChargeBurstFoodRatio(raw.chargeBurstFoodRatio),
@@ -326,6 +346,8 @@ export function loadAppState(file: string): PersistedState {
       heartStyle: null,
       heartCount: null,
       actionRounds: null,
+      longPressMode: null,
+      longPressTuning: null,
       chargeBurstMode: null,
       chargeBurstFoods: null,
       chargeBurstFoodRatio: null,
@@ -351,6 +373,8 @@ export function saveAppState(
     heartStyle: HeartStyle;
     heartCount: number;
     actionRounds: ActionRounds;
+    longPressMode: LongPressMode;
+    longPressTuning: LongPressTuning;
     chargeBurstMode: ChargeBurstMode;
     chargeBurstFoods: readonly FoodId[];
     chargeBurstFoodRatio: number;
@@ -378,6 +402,10 @@ export function saveAppState(
           heartStyle: normalizeHeartStyle(state.heartStyle) ?? 'eyes',
           heartCount: normalizeHeartCount(state.heartCount) ?? HEART_COUNT_DEFAULT,
           actionRounds: normalizeActionRounds(state.actionRounds) ?? {},
+          longPressMode: isLongPressMode(state.longPressMode) ? state.longPressMode : LONG_PRESS_MODE_DEFAULT,
+          longPressTuning: normalizeLongPressTuning(state.longPressTuning) ?? {
+            ...LONG_PRESS_TUNING_DEFAULTS,
+          },
           chargeBurstMode: isChargeBurstMode(state.chargeBurstMode) ? state.chargeBurstMode : 'random',
           chargeBurstFoods: normalizeChargeBurstFoods(state.chargeBurstFoods) ?? [...CHARGE_BURST_FOODS_DEFAULT],
           chargeBurstFoodRatio:

@@ -1,5 +1,6 @@
 import type { EffectsBurstPayload } from '../preload/effects';
 import { renderFoodSvg } from '../shared/foods';
+import { createLongPressFx } from './longpress';
 import type {
   ChargeBurstEdgeMode,
   FoodId,
@@ -317,10 +318,14 @@ function spawn(payload: EffectsBurstPayload): void {
   startLoop();
 }
 
+const longPressFx = createLongPressFx(stage, template);
 window.effects.onBurst(spawn);
+window.effects.onAim((payload) => longPressFx.setAim(payload));
+window.effects.onExecute((payload) => longPressFx.execute(payload));
 window.addEventListener('pagehide', () => {
   if (rafId !== 0) cancelAnimationFrame(rafId);
   rafId = 0;
   for (const p of particles) p.el.remove();
   particles = [];
+  longPressFx.dispose();
 });

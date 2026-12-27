@@ -1,20 +1,38 @@
-import { BrowserWindow, screen, type Rectangle } from 'electron';
+import { BrowserWindow, screen, type Display, type Rectangle } from 'electron';
 import {
   CHARGE_BURST_EDGE_MODES,
   CHARGE_BURST_FOOD_RATIO_MAX,
   FOOD_IDS,
   IPC,
+  LONG_PRESS_MODES,
   type ChargeBurstEdgeMode,
   type ChargeBurstRequest,
   type FoodId,
+  type LongPressAimRequest,
+  type LongPressEffectMode,
+  type LongPressExecuteRequest,
+  type LongPressMode,
   type ResolvedChargeBurstMode,
+  type WalkDirection,
 } from '../shared/types';
-import type { EffectsBurstPayload } from '../preload/effects';
+import type {
+  EffectsAimPayload,
+  EffectsBurstPayload,
+  EffectsExecutePayload,
+} from '../preload/effects';
 
-/** Renderer particles live at most ~3.8s; close the overlay slightly after the last burst. */
+/** Renderer particles/effects live at most ~3.4s; close the overlay slightly after the last effect. */
 const IDLE_CLOSE_MS = 4100;
 /** Upper bound on bursts queued while an overlay page is still loading. */
 const MAX_QUEUED_BURSTS = 8;
+/** Upper bound on all queued outbound commands while loading. */
+const MAX_QUEUED_COMMANDS = 32;
+/** Pointer this close to the pig centre aims along the facing direction instead. */
+const AIM_MIN_DISTANCE = 26;
+/** Default aim distance along the facing direction when the pointer is on the pig. */
+const AIM_FALLBACK_DISTANCE = 260;
+/** Keep the resolved aim point this far inside the display edge. */
+const AIM_EDGE_MARGIN = 6;
 
 export interface EffectsBurstRequest extends ChargeBurstRequest {
   foods: readonly FoodId[];
@@ -22,8 +40,25 @@ export interface EffectsBurstRequest extends ChargeBurstRequest {
   edgeMode: ChargeBurstEdgeMode;
 }
 
+export interface EffectsExecuteSettings {
+  durationMs: number;
+  maxBounces: number;
+  count: number;
+}
+
 export interface EffectsController {
   burst(request: EffectsBurstRequest, origin: { x: number; y: number }): void;
+  /** Show/update the dashed aim arrow; repeat calls while holding keep the overlay alive. */
+  aim(request: LongPressAimRequest, origin: { x: number; y: number }, unit: number): void;
+  /** Remove the aim arrow and let the overlay idle out. */
+  clearAim(): void;
+  /** Execute the released long-press mode; clears any aim arrow first. */
+  execute(
+    request: LongPressExecuteRequest,
+    origin: { x: number; y: number },
+    unit: number,
+    settings: EffectsExecuteSettings,
+  ): void;
   close(): void;
 }
 
@@ -35,17 +70,42 @@ export interface EffectsControllerOptions {
   iconPath: string;
 }
 
+type Outbound =
+  | { kind: 'burst'; payload: EffectsBurstPayload }
+  | { kind: 'aim'; payload: EffectsAimPayload | null }
+  | { kind: 'execute'; payload: EffectsExecutePayload };
+
 interface OverlayEntry {
   readonly displayId: number;
   readonly win: BrowserWindow;
   loaded: boolean;
   shown: boolean;
-  readonly queue: EffectsBurstPayload[];
-  idleTimer: ReturnType<typeof setTimeout> | null;
+  readonly queue: Outbound[];
+  idleTimer: NodeJS.Timeout | null;
+  aimActive: boolean;
 }
 
 function isResolvedMode(value: unknown): value is ResolvedChargeBurstMode {
   return value === 'all' || value === 'forward' || value === 'fountain';
+}
+
+function isLongPressMode(value: unknown): value is LongPressMode {
+  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
+}
+
+function isLongPressEffectMode(value: unknown): value is LongPressEffectMode {
+  return isLongPressMode(value) && value !== 'burst';
+}
+
+function isFinitePoint(value: unknown): value is { x: number; y: number } {
+  if (typeof value !== 'object' || value === null) return false;
+  const point = value as Record<string, unknown>;
+  return (
+    typeof point.x === 'number' &&
+    Number.isFinite(point.x) &&
+    typeof point.y === 'number' &&
+    Number.isFinite(point.y)
+  );
 }
 
 function isValidRequest(request: ChargeBurstRequest): boolean {
@@ -54,6 +114,30 @@ function isValidRequest(request: ChargeBurstRequest): boolean {
     request !== null &&
     isResolvedMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right')
+  );
+}
+
+function isValidAimRequest(request: LongPressAimRequest): boolean {
+  return (
+    typeof request === 'object' &&
+    request !== null &&
+    isLongPressMode(request.mode) &&
+    (request.facing === 'left' || request.facing === 'right') &&
+    typeof request.charge === 'number' &&
+    Number.isFinite(request.charge) &&
+    isFinitePoint(request.target)
+  );
+}
+
+function isValidExecuteRequest(request: LongPressExecuteRequest): boolean {
+  return (
+    typeof request === 'object' &&
+    request !== null &&
+    isLongPressEffectMode(request.mode) &&
+    (request.facing === 'left' || request.facing === 'right') &&
+    typeof request.charge === 'number' &&
+    Number.isFinite(request.charge) &&
+    isFinitePoint(request.target)
   );
 }
 
@@ -71,26 +155,82 @@ function normalizeEdgeMode(edgeMode: ChargeBurstEdgeMode): ChargeBurstEdgeMode {
   return (CHARGE_BURST_EDGE_MODES as readonly string[]).includes(edgeMode) ? edgeMode : 'bounce';
 }
 
+function normalizeCharge(charge: number): number {
+  if (!Number.isFinite(charge)) return 0;
+  return Math.min(1, Math.max(0, charge));
+}
+
+function normalizeUnit(unit: number): number {
+  if (!Number.isFinite(unit)) return 1;
+  return Math.min(4, Math.max(0.2, unit));
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return value < min ? min : value > max ? max : value;
+}
+
 function sameRect(a: Rectangle, b: Rectangle): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
+/** Resolve the pointer target in display-local overlay px, with facing fallback near the pig. */
+function resolveAim(
+  originScreen: { x: number; y: number },
+  targetScreen: { x: number; y: number },
+  facing: WalkDirection,
+  bounds: Rectangle,
+): { origin: { x: number; y: number }; target: { x: number; y: number } } {
+  const dx = targetScreen.x - originScreen.x;
+  const dy = targetScreen.y - originScreen.y;
+  let tx = targetScreen.x;
+  let ty = targetScreen.y;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) < AIM_MIN_DISTANCE) {
+    const direction = facing === 'left' ? -1 : 1;
+    const distance = Math.max(80, Math.min(AIM_FALLBACK_DISTANCE, bounds.width * 0.42));
+    tx = originScreen.x + direction * distance;
+    ty = originScreen.y;
+  }
+  tx = clamp(tx, bounds.x + AIM_EDGE_MARGIN, bounds.x + bounds.width - AIM_EDGE_MARGIN);
+  ty = clamp(ty, bounds.y + AIM_EDGE_MARGIN, bounds.y + bounds.height - AIM_EDGE_MARGIN);
+  return {
+    origin: {
+      x: clamp(originScreen.x - bounds.x, 0, bounds.width),
+      y: clamp(originScreen.y - bounds.y, 0, bounds.height),
+    },
+    target: { x: tx - bounds.x, y: ty - bounds.y },
+  };
+}
+
 /**
- * Owns the click-through particle overlay windows, one per display, created lazily on burst
- * and destroyed once the burst's particles have had time to finish.
+ * Owns the click-through effect overlay windows, one per display, created lazily on first
+ * effect (burst, aim preview or executed long-press mode) and destroyed once the effects and
+ * any aim preview have finished.
  */
 export function createEffectsController(options: EffectsControllerOptions): EffectsController {
   const overlays = new Map<number, OverlayEntry>();
   let closed = false;
+  let aimDisplayId: number | null = null;
+
+  function disarmIdle(entry: OverlayEntry): void {
+    if (!entry.idleTimer) return;
+    clearTimeout(entry.idleTimer);
+    entry.idleTimer = null;
+  }
+
+  function armIdle(entry: OverlayEntry): void {
+    disarmIdle(entry);
+    entry.idleTimer = setTimeout(() => {
+      entry.idleTimer = null;
+      destroyOverlay(entry.displayId);
+    }, IDLE_CLOSE_MS);
+  }
 
   function destroyOverlay(displayId: number): void {
     const entry = overlays.get(displayId);
     if (!entry) return;
     overlays.delete(displayId);
-    if (entry.idleTimer) {
-      clearTimeout(entry.idleTimer);
-      entry.idleTimer = null;
-    }
+    if (aimDisplayId === displayId) aimDisplayId = null;
+    disarmIdle(entry);
     entry.queue.length = 0;
     if (!entry.win.isDestroyed()) entry.win.destroy();
   }
@@ -101,27 +241,59 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     entry.win.showInactive();
   }
 
-  function sendPayload(entry: OverlayEntry, payload: EffectsBurstPayload): void {
+  function sendNow(entry: OverlayEntry, outbound: Outbound): void {
     if (entry.win.isDestroyed()) return;
     const contents = entry.win.webContents;
     if (contents.isDestroyed()) return;
-    contents.send(IPC.effectsBurst, payload);
+    if (outbound.kind === 'burst') contents.send(IPC.effectsBurst, outbound.payload);
+    else if (outbound.kind === 'aim') contents.send(IPC.effectsAim, outbound.payload);
+    else contents.send(IPC.effectsExecute, outbound.payload);
     showEntry(entry);
   }
 
-  function deliver(entry: OverlayEntry, payload: EffectsBurstPayload): void {
+  function deliverBurst(entry: OverlayEntry, payload: EffectsBurstPayload): void {
     if (entry.loaded) {
-      sendPayload(entry, payload);
+      sendNow(entry, { kind: 'burst', payload });
       return;
     }
-    entry.queue.push(payload);
-    if (entry.queue.length > MAX_QUEUED_BURSTS) entry.queue.shift();
+    let bursts = 0;
+    for (const item of entry.queue) if (item.kind === 'burst') bursts += 1;
+    if (bursts >= MAX_QUEUED_BURSTS) {
+      const index = entry.queue.findIndex((item) => item.kind === 'burst');
+      if (index >= 0) entry.queue.splice(index, 1);
+    }
+    if (entry.queue.length >= MAX_QUEUED_COMMANDS) entry.queue.shift();
+    entry.queue.push({ kind: 'burst', payload });
+  }
+
+  function deliverAim(entry: OverlayEntry, payload: EffectsAimPayload | null): void {
+    if (entry.loaded) {
+      sendNow(entry, { kind: 'aim', payload });
+      return;
+    }
+    // Only the latest pending aim matters while the page is loading.
+    for (let i = entry.queue.length - 1; i >= 0; i -= 1) {
+      if (entry.queue[i].kind === 'aim') entry.queue.splice(i, 1);
+    }
+    if (payload) {
+      if (entry.queue.length >= MAX_QUEUED_COMMANDS) entry.queue.shift();
+      entry.queue.push({ kind: 'aim', payload });
+    }
+  }
+
+  function deliverExecute(entry: OverlayEntry, payload: EffectsExecutePayload): void {
+    if (entry.loaded) {
+      sendNow(entry, { kind: 'execute', payload });
+      return;
+    }
+    if (entry.queue.length >= MAX_QUEUED_COMMANDS) entry.queue.shift();
+    entry.queue.push({ kind: 'execute', payload });
   }
 
   function flushQueue(entry: OverlayEntry): void {
     if (entry.queue.length === 0) return;
     const queued = entry.queue.splice(0, entry.queue.length);
-    for (const payload of queued) sendPayload(entry, payload);
+    for (const outbound of queued) sendNow(entry, outbound);
   }
 
   function createOverlay(displayId: number, bounds: Rectangle): OverlayEntry {
@@ -162,6 +334,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       shown: false,
       queue: [],
       idleTimer: null,
+      aimActive: false,
     };
     overlays.set(displayId, entry);
 
@@ -179,11 +352,9 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       showEntry(entry);
     });
     win.on('closed', () => {
-      if (entry.idleTimer) {
-        clearTimeout(entry.idleTimer);
-        entry.idleTimer = null;
-      }
+      disarmIdle(entry);
       entry.queue.length = 0;
+      if (aimDisplayId === displayId) aimDisplayId = null;
       if (overlays.get(displayId) === entry) overlays.delete(displayId);
     });
 
@@ -193,10 +364,43 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     return entry;
   }
 
+  function ensureOverlay(display: Display): OverlayEntry {
+    const bounds = display.bounds;
+    let entry = overlays.get(display.id);
+    if (entry && entry.win.isDestroyed()) {
+      destroyOverlay(display.id);
+      entry = undefined;
+    }
+    if (!entry) return createOverlay(display.id, bounds);
+    disarmIdle(entry);
+    if (!sameRect(entry.win.getBounds(), bounds)) entry.win.setBounds(bounds, false);
+    if (!entry.shown) showEntry(entry);
+    return entry;
+  }
+
+  /** Stop any current aim preview on whichever overlay holds it. */
+  function stopAim(arm: boolean): void {
+    if (aimDisplayId === null) return;
+    const entry = overlays.get(aimDisplayId);
+    aimDisplayId = null;
+    if (!entry) return;
+    entry.aimActive = false;
+    deliverAim(entry, null);
+    if (arm) armIdle(entry);
+  }
+
   const onDisplayRemoved = (_event: Electron.Event, display: Electron.Display): void => {
     destroyOverlay(display.id);
   };
   screen.on('display-removed', onDisplayRemoved);
+
+  function displayFor(target: { x: number; y: number }, origin: { x: number; y: number }): Display {
+    const hasTarget = Number.isFinite(target.x) && Number.isFinite(target.y);
+    const point = hasTarget
+      ? { x: Math.round(target.x), y: Math.round(target.y) }
+      : { x: Math.round(origin.x), y: Math.round(origin.y) };
+    return screen.getDisplayNearestPoint(point);
+  }
 
   return {
     burst(request, origin) {
@@ -209,22 +413,8 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       const display = screen.getDisplayNearestPoint(point);
       const bounds = display.bounds;
       const workArea = display.workArea;
-
-      let entry = overlays.get(display.id);
-      if (entry && entry.win.isDestroyed()) {
-        destroyOverlay(display.id);
-        entry = undefined;
-      }
-      if (!entry) {
-        entry = createOverlay(display.id, bounds);
-      } else {
-        if (entry.idleTimer) {
-          clearTimeout(entry.idleTimer);
-          entry.idleTimer = null;
-        }
-        if (!sameRect(entry.win.getBounds(), bounds)) entry.win.setBounds(bounds, false);
-        if (!entry.shown) showEntry(entry);
-      }
+      const entry = ensureOverlay(display);
+      if (aimDisplayId === display.id) stopAim(false);
 
       // Overlay covers the full display bounds; the pet sits inside the work area, so the floor
       // is the work-area bottom and particles never draw over the taskbar below it.
@@ -239,19 +429,75 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         width: bounds.width,
         height: bounds.height,
       };
-      deliver(entry, payload);
+      deliverBurst(entry, payload);
+      armIdle(entry);
+    },
 
-      const overlay = entry;
-      overlay.idleTimer = setTimeout(() => {
-        overlay.idleTimer = null;
-        destroyOverlay(display.id);
-      }, IDLE_CLOSE_MS);
+    aim(request, origin, unit) {
+      if (closed) return;
+      if (!isValidAimRequest(request) || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
+        return;
+      }
+      const display = displayFor(request.target, origin);
+      const entry = ensureOverlay(display);
+      if (aimDisplayId !== null && aimDisplayId !== display.id) stopAim(true);
+      aimDisplayId = display.id;
+      disarmIdle(entry);
+      const bounds = display.bounds;
+      const resolved = resolveAim(origin, request.target, request.facing, bounds);
+      const payload: EffectsAimPayload = {
+        mode: request.mode,
+        charge: normalizeCharge(request.charge),
+        facing: request.facing,
+        origin: resolved.origin,
+        target: resolved.target,
+        unit: normalizeUnit(unit),
+        width: bounds.width,
+        height: bounds.height,
+      };
+      entry.aimActive = true;
+      deliverAim(entry, payload);
+    },
+
+    clearAim() {
+      if (closed) return;
+      stopAim(true);
+    },
+
+    execute(request, origin, unit, settings) {
+      if (closed) return;
+      if (!isValidExecuteRequest(request) || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
+        return;
+      }
+      const display = displayFor(request.target, origin);
+      const entry = ensureOverlay(display);
+      stopAim(true);
+      const bounds = display.bounds;
+      const workArea = display.workArea;
+      const resolved = resolveAim(origin, request.target, request.facing, bounds);
+      const payload: EffectsExecutePayload = {
+        mode: request.mode,
+        charge: normalizeCharge(request.charge),
+        facing: request.facing,
+        origin: resolved.origin,
+        target: resolved.target,
+        unit: normalizeUnit(unit),
+        floorY: workArea.y + workArea.height - bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        durationMs: Number.isFinite(settings.durationMs) ? Math.max(100, settings.durationMs) : 1700,
+        maxBounces: Number.isFinite(settings.maxBounces) ? Math.max(0, Math.round(settings.maxBounces)) : 0,
+        count: Number.isFinite(settings.count) ? Math.max(0, Math.round(settings.count)) : 0,
+      };
+      deliverExecute(entry, payload);
+      armIdle(entry);
     },
 
     close() {
       if (closed) return;
       closed = true;
       screen.removeListener('display-removed', onDisplayRemoved);
+      aimDisplayId = null;
       for (const displayId of [...overlays.keys()]) destroyOverlay(displayId);
       overlays.clear();
     },

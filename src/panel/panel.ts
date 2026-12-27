@@ -2,6 +2,8 @@ import type {
   ComboAction,
   ComboEffect,
   ComboStep,
+  LongPressTuning,
+  LongPressTuningKey,
   PanelApi,
   PanelCommand,
   PanelIcon,
@@ -24,6 +26,9 @@ import {
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
   HEART_STYLES,
+  LONG_PRESS_MODES,
+  LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_TUNING_RANGES,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_ACTION_LIMIT,
@@ -37,6 +42,7 @@ import {
   type ChargeBurstMode,
   type FoodId,
   type HeartStyle,
+  type LongPressMode,
   type MenuAction,
   type PetAction,
   type RoundAction,
@@ -155,6 +161,14 @@ document.querySelectorAll<HTMLButtonElement>('.mode-btn[data-burst-mode]').forEa
   const mode = button.dataset.burstMode;
   if (isChargeBurstMode(mode)) burstModeButtons.set(mode, button);
 });
+const longPressModeButtons = new Map<LongPressMode, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('.longpress-btn[data-long-press-mode]').forEach((button) => {
+  const mode = button.dataset.longPressMode;
+  if (isLongPressMode(mode)) longPressModeButtons.set(mode, button);
+});
+const interactBurstModes = document.getElementById('interactBurstModes') as HTMLDivElement;
+const interactBurstOptions = document.getElementById('interactBurstOptions') as HTMLDivElement;
+const longPressTuningEl = document.getElementById('longPressTuning') as HTMLDivElement;
 const burstFoodPicker = document.getElementById('burstFoodPicker') as HTMLDivElement;
 const burstFoodMinus = document.getElementById('burstFoodMinus') as HTMLButtonElement;
 const burstFoodPlus = document.getElementById('burstFoodPlus') as HTMLButtonElement;
@@ -185,6 +199,36 @@ const sceneSun = penScene.querySelector<SVGGElement>('#sceneSun') as SVGGElement
 const sceneMoon = penScene.querySelector<SVGGElement>('#sceneMoon') as SVGGElement;
 const moonPhasePathEl = penScene.querySelector<SVGPathElement>('#moonPhasePath') as SVGPathElement;
 const darkThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+type TuningMode = Exclude<LongPressMode, 'burst'>;
+
+interface TuningFieldDef {
+  key: LongPressTuningKey;
+  label: string;
+  format: (value: number) => string;
+}
+
+interface TuningRowRefs {
+  label: string;
+  value: HTMLSpanElement;
+  minus: HTMLButtonElement;
+  plus: HTMLButtonElement;
+  format: (value: number) => string;
+}
+
+const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
+  sonic: [
+    { key: 'sonicDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
+    { key: 'sonicMaxBounces', label: '最大反弹', format: (v) => `${v} 次` },
+  ],
+  laser: [{ key: 'laserDurationMs', label: '持续时间', format: (v) => `${v} ms` }],
+  ram: [{ key: 'ramCrackMs', label: '碎裂停留', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  blessing: [{ key: 'blessingHoldMs', label: '贴纸停留', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  herd: [
+    { key: 'herdDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
+    { key: 'herdCount', label: '猪群数量', format: (v) => `${v} 只` },
+  ],
+};
 
 const CHARGE_BURST_LABELS: Record<ChargeBurstMode, string> = {
   random: '随机',
@@ -217,6 +261,8 @@ const roundRows = new Map<RoundAction, RoundRowRefs>();
 let model: PanelModel | null = null;
 let actionsPane: ActionsPane = 'ring';
 let interactPane: InteractPane = 'burst';
+let renderedTuningMode: LongPressMode | null = null;
+const tuningRows = new Map<LongPressTuningKey, TuningRowRefs>();
 let busy = false;
 let pendingScale: number | null = null;
 let scaleTimer: number | null = null;
@@ -237,6 +283,10 @@ function isRoundAction(value: unknown): value is RoundAction {
 
 function isChargeBurstMode(value: unknown): value is ChargeBurstMode {
   return typeof value === 'string' && (CHARGE_BURST_MODES as readonly string[]).includes(value);
+}
+
+function isLongPressMode(value: unknown): value is LongPressMode {
+  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
 }
 
 function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeMode {
@@ -493,6 +543,87 @@ function changeHeartCount(delta: number): void {
   if (next === model.heartCount) return;
   setToast(`周身飘心：每轮 ${next} 颗`);
   invoke({ type: 'set-heart-count', count: next });
+}
+
+function chooseLongPressMode(mode: LongPressMode): void {
+  if (busy || !model || model.longPressMode === mode) return;
+  invoke({ type: 'set-long-press-mode', mode });
+}
+
+function changeLongPressTuning(
+  key: LongPressTuningKey,
+  label: string,
+  format: (value: number) => string,
+  delta: number,
+): void {
+  if (busy || !model) return;
+  const range = LONG_PRESS_TUNING_RANGES[key];
+  const current = model.longPressTuning[key];
+  const next = Math.min(range.max, Math.max(range.min, current + delta * range.step));
+  if (next === current) return;
+  setToast(`${label}：${format(next)}`);
+  invoke({ type: 'set-long-press-tuning', key, value: next });
+}
+
+function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): void {
+  if (renderedTuningMode !== mode) {
+    renderedTuningMode = mode;
+    tuningRows.clear();
+    longPressTuningEl.replaceChildren();
+    const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
+    longPressTuningEl.hidden = fields.length === 0;
+    for (const field of fields) {
+      const row = document.createElement('div');
+      row.className = 'option-row tuning-row';
+      const label = document.createElement('span');
+      label.className = 'option-label';
+      label.textContent = field.label;
+      const stepper = document.createElement('div');
+      stepper.className = 'stepper tuning-stepper';
+      stepper.setAttribute('role', 'group');
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      minus.className = 'round-btn';
+      minus.textContent = '−';
+      minus.setAttribute('aria-label', `减少${field.label}`);
+      const value = document.createElement('span');
+      value.className = 'round-value';
+      value.setAttribute('aria-live', 'polite');
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.className = 'round-btn';
+      plus.textContent = '+';
+      plus.setAttribute('aria-label', `增加${field.label}`);
+      stepper.append(minus, value, plus);
+      row.append(label, stepper);
+      longPressTuningEl.append(row);
+      minus.addEventListener('click', () =>
+        changeLongPressTuning(field.key, field.label, field.format, -1),
+      );
+      plus.addEventListener('click', () =>
+        changeLongPressTuning(field.key, field.label, field.format, 1),
+      );
+      tuningRows.set(field.key, {
+        label: field.label,
+        value,
+        minus,
+        plus,
+        format: field.format,
+      });
+    }
+  }
+  const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
+  for (const field of fields) {
+    const refs = tuningRows.get(field.key);
+    if (!refs) continue;
+    const range = LONG_PRESS_TUNING_RANGES[field.key];
+    const current = tuning[field.key];
+    const text = refs.format(current);
+    refs.value.textContent = text;
+    refs.minus.disabled = current <= range.min;
+    refs.plus.disabled = current >= range.max;
+    refs.value.parentElement?.setAttribute('aria-label', `${refs.label}：${text}`);
+  }
 }
 
 function chooseChargeBurst(mode: ChargeBurstMode): void {
@@ -1137,6 +1268,16 @@ function syncState(next: PanelModel): void {
   lockCountMinus.disabled = next.lockScreenCount <= LOCK_SCREEN_COUNT_MIN;
   lockCountPlus.disabled = next.lockScreenCount >= LOCK_SCREEN_COUNT_MAX;
   if (selectedFood !== next.feedFood) renderSelectedFood(next.feedFood);
+  const longPressMode = isLongPressMode(next.longPressMode)
+    ? next.longPressMode
+    : LONG_PRESS_MODE_DEFAULT;
+  for (const [mode, button] of longPressModeButtons) {
+    button.setAttribute('aria-pressed', String(longPressMode === mode));
+  }
+  const burstSelected = longPressMode === 'burst';
+  interactBurstModes.hidden = !burstSelected;
+  interactBurstOptions.hidden = !burstSelected;
+  renderLongPressTuning(longPressMode, next.longPressTuning);
   for (const [mode, button] of burstModeButtons) {
     button.setAttribute('aria-pressed', String(next.chargeBurstMode === mode));
   }
@@ -1257,6 +1398,9 @@ window.addEventListener('contextmenu', (event) => {
 });
 document.getElementById('settingsClose')?.addEventListener('click', () => invoke({ type: 'close' }));
 quitAppButton.addEventListener('click', () => invoke({ type: 'quit' }));
+for (const [mode, button] of longPressModeButtons) {
+  button.addEventListener('click', () => chooseLongPressMode(mode));
+}
 for (const [mode, button] of burstModeButtons) {
   button.addEventListener('click', () => chooseChargeBurst(mode));
 }

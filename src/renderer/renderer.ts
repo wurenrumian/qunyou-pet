@@ -8,6 +8,8 @@ import {
   HEART_COUNT_DEFAULT,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
+  LONG_PRESS_MODES,
+  LONG_PRESS_MODE_DEFAULT,
   PET_BASE_SIZE,
   PET_SCALE_DEFAULT,
   edgePeekLayout,
@@ -20,6 +22,8 @@ import {
   type FoodId,
   type HeartStyle,
   type HitEllipse,
+  type LongPressEffectMode,
+  type LongPressMode,
   type PetAction,
   type PetApi,
   type ResolvedChargeBurstMode,
@@ -59,6 +63,10 @@ const CHARGE_DURATION_MS = 1450; // full charge time while held
 const CHARGE_STEPS = 110; // keyframes in the escalating tremble track
 const BURST_RECOIL_MS = 430;
 const RANDOM_BURST_MODES: readonly ResolvedChargeBurstMode[] = ['all', 'forward', 'fountain'];
+/** T-0053: 蓄力爆猪 grows from 1.0 to ~1.16 while charging (feet-anchored, see style.css). */
+const BURST_GROWTH = 0.16;
+/** Minimum interval between continuous aim updates while the charge rAF runs. */
+const AIM_SEND_INTERVAL_MS = 70;
 
 /* Sweet-potato feeding */
 const FEED_WALK_MS = 520; // waddle over to the food
@@ -178,9 +186,9 @@ let stageScale = 1;
 let edgeDocked: EdgeDockSide | null = null;
 let dockedExpansionPending = false;
 let peekScalePercent = EDGE_PEEK_SCALE_DEFAULT;
-let edgeDockStateKnown = false;
-let peekEntranceAnimation: Animation | null = null;
-let peekEntranceToken = 0;
+let dockEntranceSide: EdgeDockSide | null = null;
+let dockEntranceAnim: Animation | null = null;
+let dockEntranceToken = 0;
 let edgeExpandSide: EdgeDockSide | null = null;
 let edgeExpandAnim: Animation | null = null;
 let edgeExpandToken = 0;
@@ -197,6 +205,17 @@ let chargeBurstTimer: number | null = null;
 let chargeStartedAt = 0;
 let chargeAnimations: Animation[] = [];
 let burstAnimations: Animation[] = [];
+let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
+let chargeMode: LongPressMode = 'burst';
+let chargeAim = false;
+let chargeProgress = 0;
+let chargeTarget = { x: 0, y: 0 };
+let lastAimSentAt = 0;
+let sonicAngle = 0;
+let chargeSeed = 0;
+let chargeLastTs = 0;
+let pointerScreen = { x: 0, y: 0 };
+const CHARGE_MODE_CLASSES = LONG_PRESS_MODES.map((mode) => `lp-${mode}`);
 
 let feeding = false;
 let feedToken = 0;
@@ -254,7 +273,7 @@ let overlayEl: HTMLImageElement | null = null;
 let actionToken = 0;
 
 function isInsideHit(clientX: number, clientY: number): boolean {
-  if (edgeDocked || edgeExpandSide !== null) return true;
+  if (edgeDocked || edgeExpandSide !== null || dockEntranceSide !== null) return true;
   const dx = clientX / stageScale - HIT.cx;
   const dy = clientY / stageScale - HIT.cy;
   return (dx * dx) / (HIT.rx * HIT.rx) + (dy * dy) / (HIT.ry * HIT.ry) <= 1;
@@ -323,76 +342,10 @@ function buildPeekPig(): void {
   edgeExpandEl.replaceChildren(expandPigEl);
 }
 
-const PEEK_ENTER_MS = 440;
-/** Peek-to-full transition duration; short enough to never delay dragging or clicks. */
+/** Peek-to-full / full-to-peek shared transition duration so dock and expand stay symmetric. */
 const EDGE_EXPAND_MS = 300;
 /** Sway box inside the 220px stage (keep in sync with `.sway` in style.css). */
 const STAGE_PIG_BOX = { left: 16, top: 12, size: 188 };
-
-function stopPeekEntrance(): void {
-  peekEntranceToken += 1;
-  if (peekEntranceAnimation) {
-    try {
-      peekEntranceAnimation.cancel();
-    } catch {
-      // Already finished or cancelled.
-    }
-    peekEntranceAnimation = null;
-  }
-  edgePeekEl.classList.remove('entering');
-}
-
-/** One-shot dock-in: slide in from beyond the screen edge, squash gently, settle into peekBob. */
-function playPeekEntrance(side: EdgeDockSide): void {
-  stopPeekEntrance();
-  const pig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
-  if (!pig) return;
-  const token = peekEntranceToken;
-  // +x leaves through the right screen edge; -x leaves through the left. The mirror flip is
-  // folded into every keyframe so the kicker never flips the side-docked pig mid-slide.
-  const dir = side === 'left' ? -1 : 1;
-  const flip = side === 'left' ? -1 : 1;
-  const pose = (
-    offset: number,
-    tx: number,
-    sx: number,
-    sy: number,
-    opacity: number,
-    easing?: string,
-  ): Keyframe => ({
-    offset,
-    transform: `translate(${(tx * dir).toFixed(1)}px, 0px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) scaleX(${flip})`,
-    opacity: opacity.toFixed(3),
-    ...(easing ? { easing } : {}),
-  });
-  edgePeekEl.classList.add('entering');
-  const animation = pig.animate(
-    [
-      pose(0, 26, 0.9, 1.08, 0.55, 'cubic-bezier(0.2, 0.75, 0.3, 1)'),
-      pose(0.56, -3, 1.05, 0.95, 1, 'cubic-bezier(0.3, 0.6, 0.4, 1)'),
-      pose(0.8, 1, 0.985, 1.015, 1, 'ease-out'),
-      pose(1, 0, 1, 1, 1),
-    ],
-    { duration: PEEK_ENTER_MS, easing: 'linear', fill: 'none' },
-  );
-  animation.id = 'peek-enter';
-  peekEntranceAnimation = animation;
-  animation.finished.then(
-    () => {
-      if (token !== peekEntranceToken) return;
-      peekEntranceAnimation = null;
-      edgePeekEl.classList.remove('entering');
-      try {
-        animation.cancel();
-      } catch {
-        // Already inactive.
-      }
-    },
-    () => {
-      // Interrupted by expansion or a fresh dock; stopPeekEntrance already cleaned up.
-    },
-  );
-}
 
 function clearPendingExpand(): void {
   pendingExpandClicks = 0;
@@ -517,6 +470,141 @@ function buildExpandKeyframes(
   return frames;
 }
 
+/** Mirror a cubic-bezier easing for a time-reversed animation segment. */
+function reverseEasing(easing: string | undefined): string | undefined {
+  if (!easing) return undefined;
+  const match = easing.match(
+    /^cubic-bezier\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)$/,
+  );
+  if (!match) return easing;
+  const [x1, y1, x2, y2] = match.slice(1).map(Number);
+  const fmt = (value: number): string => Number(value.toFixed(4)).toString();
+  return `cubic-bezier(${fmt(1 - x2)}, ${fmt(1 - y2)}, ${fmt(1 - x1)}, ${fmt(1 - y1)})`;
+}
+
+/**
+ * Dock-in ghost track: the exact time-reverse of buildExpandKeyframes (full stage → peek pose).
+ * The old full-window offset `from` fades out over the move so the pig starts where it was
+ * released even though the window snapped flush to the screen edge before the animation.
+ */
+function buildDockKeyframes(
+  peekTx: number,
+  peekTy: number,
+  peekFlip: number,
+  scaleK: number,
+  endFlip: number,
+  fromX: number,
+  fromY: number,
+): Keyframe[] {
+  const forward = buildExpandKeyframes(peekTx, peekTy, peekFlip * scaleK, scaleK, 1, scaleK, endFlip);
+  const frames: Keyframe[] = [];
+  const count = forward.length;
+  for (let j = 0; j < count; j += 1) {
+    const src = forward[count - 1 - j];
+    const srcOffset = typeof src.offset === 'number' ? src.offset : 1 - j / (count - 1);
+    const offset = 1 - srcOffset;
+    const transform = String(src.transform ?? '');
+    const match = transform.match(
+      /^translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)\s*scale\((-?[\d.]+),\s*(-?[\d.]+)\)$/,
+    );
+    let nextTransform = transform;
+    if (match) {
+      const tx = Number(match[1]) + fromX * (1 - offset);
+      const ty = Number(match[2]) + fromY * (1 - offset);
+      nextTransform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${match[3]}, ${match[4]})`;
+    }
+    const easing =
+      j < count - 1
+        ? reverseEasing(String(forward[count - 2 - j].easing ?? '') || undefined)
+        : undefined;
+    frames.push({
+      offset,
+      transform: nextTransform,
+      opacity: src.opacity,
+      ...(easing ? { easing } : {}),
+    });
+  }
+  return frames;
+}
+
+/** Hide/cancel the dock-in ghost (never touches IPC; callers decide whether to notify main). */
+function clearDockVisuals(): void {
+  dockEntranceToken += 1;
+  if (dockEntranceAnim) {
+    try {
+      dockEntranceAnim.cancel();
+    } catch {
+      // Already finished or cancelled.
+    }
+    dockEntranceAnim = null;
+  }
+  dockEntranceSide = null;
+  edgeExpandEl.hidden = true;
+  document.body.classList.remove('edge-docking');
+}
+
+function cancelDockEntrance(notifyMain = true): void {
+  if (dockEntranceSide === null && dockEntranceAnim === null) return;
+  const hadSide = dockEntranceSide !== null;
+  clearDockVisuals();
+  if (hadSide && notifyMain) api.cancelDock();
+  if (!edgeDocked && edgeExpandSide === null) applyStageHitRegion();
+}
+
+/**
+ * Symmetric dock-in: the full-size ghost whips toward the screen edge with the same pull,
+ * flip-through, overshoot and landing poses as the peek→full expand, reversed. When it lands
+ * the renderer asks main to swap to the exact peek window; pointerdown/right-click/Esc/blur
+ * cancels the ghost and restores the full pet immediately.
+ */
+function playDockEntrance(
+  side: EdgeDockSide,
+  from: { x: number; y: number },
+  peekOffset: { x: number; y: number },
+): void {
+  if (edgeExpandSide !== null) finishEdgeExpand(false);
+  clearDockVisuals();
+  const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
+  const boxSize = STAGE_PIG_BOX.size * stageScale;
+  const boxX = STAGE_PIG_BOX.left * stageScale;
+  const boxY = STAGE_PIG_BOX.top * stageScale;
+  const peekCenterX = peekOffset.x + layout.left + layout.pigSize / 2;
+  const peekCenterY = peekOffset.y + layout.top + layout.pigSize / 2;
+  const peekTx = peekCenterX - (boxX + boxSize / 2);
+  const peekTy = peekCenterY - (boxY + boxSize / 2);
+  const scaleK = layout.pigSize / boxSize;
+  const peekFlip = side === 'left' ? -1 : 1;
+  const endFlip = mirrored ? -1 : 1;
+
+  edgePeekEl.hidden = true;
+  expandPigEl.style.left = `${boxX}px`;
+  expandPigEl.style.top = `${boxY}px`;
+  expandPigEl.style.width = `${boxSize}px`;
+  expandPigEl.style.height = `${boxSize}px`;
+  edgeExpandEl.hidden = false;
+  document.body.classList.add('edge-docking');
+  dockEntranceSide = side;
+  applyWholeWindowHitRegion();
+  const token = dockEntranceToken;
+  const animation = expandPigEl.animate(
+    buildDockKeyframes(peekTx, peekTy, peekFlip, scaleK, endFlip, from.x, from.y),
+    { duration: EDGE_EXPAND_MS, easing: 'linear', fill: 'forwards' },
+  );
+  animation.id = 'peek-enter';
+  dockEntranceAnim = animation;
+  animation.finished.then(
+    () => {
+      if (token !== dockEntranceToken || dockEntranceSide !== side) return;
+      dockEntranceAnim = null;
+      // Ghost holds its peeking end pose until main shrinks the window and sends edge-docked.
+      api.finishDock(side);
+    },
+    () => {
+      // Cancelled by pointerdown / right-click / Esc / blur / a newer transition.
+    },
+  );
+}
+
 /** Smoothly pull the peek pig out of the screen edge into the full 220px stage. */
 function playEdgeExpand(side: EdgeDockSide, from: { x: number; y: number }): void {
   const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
@@ -550,7 +638,7 @@ function playEdgeExpand(side: EdgeDockSide, from: { x: number; y: number }): voi
   const startSy = matrix.d * scaleK;
   const endFlip = mirrored ? -1 : 1;
 
-  stopPeekEntrance();
+  clearDockVisuals();
   stopEdgeExpand(false);
   edgePeekEl.hidden = true;
   expandPigEl.style.left = `${boxX}px`;
@@ -581,15 +669,13 @@ function playEdgeExpand(side: EdgeDockSide, from: { x: number; y: number }): voi
 }
 
 interface ApplyEdgeDockOptions {
-  animateEntrance?: boolean;
   expandFrom?: { x: number; y: number };
   skipExpandMotion?: boolean;
 }
 
 function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOptions = {}): void {
-  const { animateEntrance = false, expandFrom, skipExpandMotion = false } = options;
+  const { expandFrom, skipExpandMotion = false } = options;
   const previous = edgeDocked;
-  const entersDock = animateEntrance && previous === null && side !== null;
   if (side !== null) {
     // Docking straight over an in-flight expand lands it cleanly and drops deferred work.
     if (edgeExpandSide !== null) finishEdgeExpand(false);
@@ -606,6 +692,8 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
   if (side) edgePeekEl.dataset.side = side;
   else delete edgePeekEl.dataset.side;
   if (docked) {
+    // Drop any dock-in ghost (its end pose matches the static peek) or in-flight expand ghost.
+    clearDockVisuals();
     edgePeekEl.hidden = false;
     cancelActionSequence();
     clearTransient();
@@ -616,8 +704,6 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
       idleTimer = null;
     }
     applyPeekStyle(side);
-    if (entersDock) playPeekEntrance(side);
-    else stopPeekEntrance();
     return;
   }
   const wasPending = dockedExpansionPending;
@@ -637,7 +723,7 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
   } else if (edgeExpandSide !== null) {
     // Already animating a prior expand; keep it running.
   } else {
-    if (previous !== null) stopPeekEntrance();
+    if (previous !== null) clearDockVisuals();
     edgePeekEl.hidden = true;
     document.body.classList.remove('edge-expanding');
     applyStageHitRegion();
@@ -1365,9 +1451,10 @@ function stopHeart(): void {
 
 /* ---------- Long-press charge + burst ---------- */
 
-// Escalating tremble: a single generated track whose jitter amplitude, rotation and
-// frequency all climb with t (envelope t^1.55, frequency 8.5Hz -> 32.5Hz). Early frames
-// stay near 1px / 1deg; late frames reach ~9px / ~5deg, so the escalation is measurable.
+// Escalating tremble for 蓄力爆猪: a generated track whose jitter amplitude, rotation and
+// frequency climb with t (envelope t^1.55, frequency 8.5Hz -> 32.5Hz). The pig now grows
+// to 1.16× while charging, so horizontal/lateral amplitudes are bounded to keep the scaled
+// body inside the 220px window at every frame; vertical jitter keeps the old energy.
 function buildChargeFrames(direction: number): Keyframe[] {
   const frames: Keyframe[] = [];
   const random = seededRandom(0xc4a26e);
@@ -1379,24 +1466,23 @@ function buildChargeFrames(direction: number): Keyframe[] {
   for (let i = 0; i <= CHARGE_STEPS; i += 1) {
     const t = i / CHARGE_STEPS;
     const e = Math.pow(t, 1.55);
-    const amp = 1.1 + 8.4 * e;
+    const ampX = 0.25 + 1.3 * e;
+    const ampY = 0.75 + 4.5 * e;
     const freq = 8.5 + 24 * Math.pow(t, 1.35);
-    const rotAmp = 0.9 + 4.2 * e;
+    const rotAmp = 0.25 + 0.95 * e;
     const noiseX = (random() * 2 - 1) * 0.5;
     const noiseY = (random() * 2 - 1) * 0.5;
     const noiseR = (random() * 2 - 1) * 0.45;
     if (i === 0) {
-      frames.push({ offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' });
+      frames.push({ offset: 0, transform: 'translate(0px, 0px) rotate(0deg)' });
     } else {
-      const jx = (Math.sin(phase) + noiseX) * amp * 0.62;
-      const jy = (Math.sin(phaseY) + noiseY) * amp * 0.5;
-      const brace = -direction * (1.2 + 3.4 * e);
+      const jx = (Math.sin(phase) + noiseX) * ampX * 0.55;
+      const jy = (Math.sin(phaseY) + noiseY) * ampY * 0.5;
+      const brace = -direction * (0.25 + 0.55 * e);
       const rot = (Math.sin(phaseR) * 0.65 + noiseR) * rotAmp * direction;
-      const sx = 1 - 0.07 * e;
-      const sy = 1 + 0.04 * e;
       frames.push({
         offset: t,
-        transform: `translate(${(jx + brace).toFixed(2)}px, ${(jy + e * 1.2).toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
+        transform: `translate(${(jx + brace).toFixed(2)}px, ${(jy + e * 1.2).toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`,
       });
     }
     phase += 2 * Math.PI * freq * dtSec;
@@ -1406,8 +1492,83 @@ function buildChargeFrames(direction: number): Keyframe[] {
   return frames;
 }
 
+function isLongPressMode(value: unknown): value is LongPressMode {
+  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
+}
+
 function cancelBurstRecoil(): void {
   cancelAnimations(burstAnimations);
+}
+
+function clearChargeClasses(): void {
+  petEl.classList.remove('charging', ...CHARGE_MODE_CLASSES);
+  swayEl.style.removeProperty('transform');
+}
+
+/** Send the current aim state to the main-process overlay (pointer-driven charges only). */
+function sendAim(force = false): void {
+  if (!chargeAim || !charging) return;
+  const now = performance.now();
+  if (!force && now - lastAimSentAt < AIM_SEND_INTERVAL_MS) return;
+  lastAimSentAt = now;
+  api.longPressAim({
+    mode: chargeMode,
+    charge: chargeProgress,
+    facing: mirrored ? 'right' : 'left',
+    target: { x: chargeTarget.x, y: chargeTarget.y },
+  });
+}
+
+function endAim(): void {
+  if (!chargeAim) return;
+  chargeAim = false;
+  api.longPressAimEnd();
+}
+
+/** Procedural charge pose for the non-burst modes; driven every rAF frame from --charge. */
+function applyProceduralCharge(dt: number): void {
+  const p = chargeProgress;
+  const dir = mirrored ? 1 : -1;
+  const t = (performance.now() - chargeStartedAt) / 1000;
+  const seed = chargeSeed;
+  let transform: string;
+  if (chargeMode === 'sonic') {
+    // Accelerating spin around the body centre; already fast early and climbs hard with charge.
+    // Scaled to ~0.88 while rotating (like the standalone spin action) so no corner is clipped.
+    sonicAngle += (4.5 + 32 * Math.pow(p, 1.1)) * dt * dir;
+    const wobble = Math.sin(t * 21) * 1.4 * p;
+    const pulse = 0.885 + 0.012 * Math.sin(t * 16);
+    transform = `translate(${wobble.toFixed(2)}px, ${(Math.cos(t * 17) * 1.6 * p).toFixed(2)}px) rotate(${sonicAngle.toFixed(4)}rad) scale(${pulse.toFixed(3)})`;
+  } else if (chargeMode === 'laser') {
+    const amp = 0.3 + 1.3 * p;
+    const jx = Math.sin(t * 47) * amp;
+    const jy = Math.cos(t * 41 + 0.8) * amp * 0.7;
+    const rot = Math.sin(t * 35) * (0.22 + 0.85 * p) * dir;
+    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`;
+  } else if (chargeMode === 'ram') {
+    const amp = 0.8 + 4.6 * Math.pow(p, 1.5);
+    const ph = t * (26 + 64 * p);
+    const jx = (Math.sin(ph * 1.7 + seed) + 0.5 * Math.sin(ph * 3.1 + seed * 2)) * amp * 0.55;
+    const jy = (Math.cos(ph * 1.3 + seed) + 0.45 * Math.sin(ph * 2.6 + seed)) * amp * 0.45 + p * 1.4;
+    const rot = (Math.sin(ph * 2.2 + seed * 3) * 0.6 + 0.4 * Math.sin(ph * 3.7 + seed)) * (0.5 + 2.6 * p) * dir;
+    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 - 0.03 * p).toFixed(3)}, ${(1 + 0.03 * p).toFixed(3)})`;
+  } else if (chargeMode === 'blessing') {
+    const amp = 0.55 + 3.2 * Math.pow(p, 1.3);
+    const ph = t * (30 + 80 * p);
+    const jx = (Math.sin(ph * 1.9 + seed) + 0.5 * Math.sin(ph * 4.1 + seed * 2)) * amp * 0.6;
+    const jy = (Math.cos(ph * 2.3 + seed) + 0.5 * Math.sin(ph * 3.3 + seed)) * amp * 0.45;
+    const rot = (Math.sin(ph * 2.9 + seed) * 0.7 + 0.3 * Math.sin(ph * 4.7 + seed)) * (0.45 + 2 * p) * dir;
+    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`;
+  } else {
+    // herd: heavier ground-shaking buildup.
+    const amp = 0.8 + 4.2 * Math.pow(p, 1.4);
+    const ph = t * (20 + 46 * p);
+    const jx = (Math.sin(ph * 1.4 + seed) + 0.5 * Math.sin(ph * 2.8 + seed * 2)) * amp * 0.55;
+    const jy = (Math.cos(ph * 1.8 + seed) + 0.5 * Math.sin(ph * 2.4 + seed)) * amp * 0.4;
+    const rot = Math.sin(ph * 2.1 + seed) * 0.7 * (0.45 + 1.8 * p) * dir;
+    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 - 0.02 * p).toFixed(3)}, ${(1 + 0.025 * p).toFixed(3)})`;
+  }
+  swayEl.style.transform = transform;
 }
 
 function cancelCharge(): void {
@@ -1424,9 +1585,11 @@ function cancelCharge(): void {
     chargeBurstTimer = null;
   }
   cancelAnimations(chargeAnimations);
+  endAim();
   charging = false;
   burstFired = false;
-  petEl.classList.remove('charging');
+  chargeProgress = 0;
+  clearChargeClasses();
   petEl.style.removeProperty('--charge');
   const done = chargeDone;
   chargeDone = null;
@@ -1441,10 +1604,13 @@ function resolveBurstMode(): ResolvedChargeBurstMode {
 
 function playBurstRecoil(direction: number): void {
   cancelBurstRecoil();
+  // Starts from the enlarged charging pose (scale 1.16, feet-anchored) so the release has no
+  // size pop, then pops outward, lifts, lands and settles back to the base transform.
+  const grown = 1 + BURST_GROWTH;
   const recoil = swayEl.animate(
     [
-      { offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
-      { offset: 0.18, transform: `translate(${(-direction * 3).toFixed(1)}px, 5px) rotate(${(-direction * 3).toFixed(1)}deg) scale(1.1, 0.84)` },
+      { offset: 0, transform: `translate(0px, 0px) rotate(0deg) scale(${grown.toFixed(2)}, ${grown.toFixed(2)})` },
+      { offset: 0.18, transform: `translate(${(-direction * 3).toFixed(1)}px, 5px) rotate(${(-direction * 3).toFixed(1)}deg) scale(${(grown + 0.06).toFixed(2)}, 0.9)` },
       { offset: 0.45, transform: `translate(${(direction * 2).toFixed(1)}px, -9px) rotate(${(direction * 3).toFixed(1)}deg) scale(0.92, 1.1)` },
       { offset: 0.72, transform: `translate(0px, 2px) rotate(${(-direction * 1.2).toFixed(1)}deg) scale(1.03, 0.97)` },
       { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
@@ -1461,15 +1627,15 @@ function playBurstRecoil(direction: number): void {
   );
   trackAnimation(burstAnimations, recoil);
   trackAnimation(burstAnimations, ring);
-  // Starts at the fully-charged braced shadow (matching .pet.charging .shadow), squashes on
-  // the recoil, lifts, lands, and settles back to the ground anchor.
+  // Starts at the enlarged charging shadow (matching .pet.lp-burst.charging .shadow), squashes
+  // on the recoil, lifts, lands, and settles back to the ground anchor.
   animateShadow(
     burstAnimations,
     'shadow-burst',
     shadowFrames([
-      { at: 0, scaleX: 0.88, opacity: 0.72 },
-      { at: 0.18, scaleX: 1.12, opacity: 1 },
-      { at: 0.45, scaleX: 0.76, opacity: 0.6 },
+      { at: 0, scaleX: grown, opacity: 1 },
+      { at: 0.18, scaleX: grown + 0.1, opacity: 1 },
+      { at: 0.45, scaleX: 0.78, opacity: 0.6 },
       { at: 0.72, scaleX: 1.05, opacity: 0.95 },
       { at: 1 },
     ]),
@@ -1497,9 +1663,11 @@ function fireBurst(): void {
     chargeBurstTimer = null;
   }
   cancelAnimations(chargeAnimations);
+  endAim();
   charging = false;
   burstFired = false;
-  petEl.classList.remove('charging');
+  chargeProgress = 0;
+  clearChargeClasses();
   petEl.style.removeProperty('--charge');
   const direction = mirrored ? 1 : -1;
   const mode = resolveBurstMode();
@@ -1510,11 +1678,17 @@ function fireBurst(): void {
   done?.(true);
 }
 
-function startCharging(requirePointer: boolean): Promise<boolean> {
+/**
+ * Start a long-press charge. Pointer holds use the selected long-press mode (burst keeps its
+ * old auto-fire-at-full semantics; other modes wait for release); programmatic charge macros
+ * always use the original burst behaviour.
+ */
+function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): Promise<boolean> {
   if (requirePointer) {
     chargeHoldTimer = null;
     if (activePointerId === null || dragStarted || charging) return Promise.resolve(false);
   }
+  if (mode !== 'burst' && !requirePointer) mode = 'burst';
   if (sleeping) {
     api.wake();
     if (requirePointer) return Promise.resolve(false);
@@ -1528,44 +1702,87 @@ function startCharging(requirePointer: boolean): Promise<boolean> {
   if (requirePointer) suppressClick = true;
   charging = true;
   burstFired = false;
+  chargeMode = mode;
+  chargeAim = requirePointer;
+  chargeProgress = 0;
+  sonicAngle = 0;
+  chargeSeed = Math.random() * 1000;
+  chargeLastTs = 0;
+  chargeTarget = { x: pointerScreen.x, y: pointerScreen.y };
+  lastAimSentAt = 0;
   chargeStartedAt = performance.now();
-  petEl.classList.add('charging');
+  clearChargeClasses();
+  petEl.classList.add('charging', `lp-${mode}`);
   petEl.style.setProperty('--charge', '0');
   const { promise: done, resolve: resolveCharge } = Promise.withResolvers<boolean>();
   chargeDone = resolveCharge;
   const direction = mirrored ? 1 : -1;
-  trackAnimation(
-    chargeAnimations,
-    swayEl.animate(buildChargeFrames(direction), {
-      duration: CHARGE_DURATION_MS,
-      easing: 'linear',
-      fill: 'none',
-    }),
-  );
-  const tick = (): void => {
+  if (mode === 'burst') {
+    trackAnimation(
+      chargeAnimations,
+      swayEl.animate(buildChargeFrames(direction), {
+        duration: CHARGE_DURATION_MS,
+        easing: 'linear',
+        fill: 'none',
+      }),
+    );
+  }
+  const tick = (now: number): void => {
     chargeRaf = null;
     if (!charging || burstFired) return;
-    const elapsed = performance.now() - chargeStartedAt;
-    const p = Math.min(1, elapsed / CHARGE_DURATION_MS);
+    const elapsed = now - chargeStartedAt;
+    const dt = chargeLastTs === 0 ? 1 / 60 : Math.min(0.05, (now - chargeLastTs) / 1000);
+    chargeLastTs = now;
+    const p = Math.min(1, Math.max(0, elapsed / CHARGE_DURATION_MS));
+    const previous = chargeProgress;
+    chargeProgress = p;
     petEl.style.setProperty('--charge', p.toFixed(3));
-    if (p >= 1) {
-      fireBurst();
-      return;
+    if (mode === 'burst') {
+      if (p >= 1) {
+        fireBurst();
+        return;
+      }
+      if (chargeAim && now - lastAimSentAt >= AIM_SEND_INTERVAL_MS) sendAim(true);
+    } else {
+      applyProceduralCharge(dt);
+      // No auto-fire for new modes: hold at full charge (still spinning/shaking) until release.
+      if (chargeAim && (p < 1 || previous < 1) && now - lastAimSentAt >= AIM_SEND_INTERVAL_MS) {
+        sendAim(true);
+      }
     }
     chargeRaf = window.requestAnimationFrame(tick);
   };
+  sendAim(true);
   chargeRaf = window.requestAnimationFrame(tick);
-  // Authoritative full-charge trigger in case rAF is throttled.
-  chargeBurstTimer = window.setTimeout(() => {
-    chargeBurstTimer = null;
-    fireBurst();
-  }, CHARGE_DURATION_MS + 16);
+  if (mode === 'burst') {
+    // Authoritative full-charge trigger in case rAF is throttled.
+    chargeBurstTimer = window.setTimeout(() => {
+      chargeBurstTimer = null;
+      fireBurst();
+    }, CHARGE_DURATION_MS + 16);
+  }
   return done;
 }
 
 function beginCharge(): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
-  void startCharging(true);
+  void startCharging(true, longPressMode);
+}
+
+/** Release while charging: burst keeps old auto-fire; other modes execute on the pointer aim. */
+function releaseCharge(): void {
+  if (!charging) return;
+  if (chargeMode === 'burst') {
+    cancelCharge();
+    return;
+  }
+  const mode = chargeMode as LongPressEffectMode;
+  const charge = chargeProgress;
+  const facing = mirrored ? 'right' : 'left';
+  const target = { x: chargeTarget.x, y: chargeTarget.y };
+  cancelCharge();
+  api.longPressExecute({ mode, charge, facing, target });
+  if (mode === 'blessing') runTransient('tap');
 }
 
 /* ---------- Sweet-potato feeding ---------- */
@@ -2326,6 +2543,9 @@ api.onCommand((command) => {
     actionRounds = { ...command.actionRounds };
     const mirrorChanged = mirrored !== command.mirror;
     mirrored = command.mirror;
+    longPressMode = isLongPressMode(command.longPressMode)
+      ? command.longPressMode
+      : LONG_PRESS_MODE_DEFAULT;
     chargeBurstMode = command.chargeBurstMode;
     peekScalePercent = Number.isFinite(command.peekScale)
       ? Math.min(EDGE_PEEK_SCALE_MAX, Math.max(EDGE_PEEK_SCALE_MIN, Math.round(command.peekScale)))
@@ -2346,17 +2566,18 @@ api.onCommand((command) => {
   } else if (command.type === 'run-steps') {
     void runActionSteps(command.steps);
   } else if (command.type === 'edge-docked') {
-    // The first edge-docked command mirrors the persisted startup state (initialDocked);
-    // only later transitions from expanded/dragging into a side play the dock-in.
-    const initialSync = !edgeDockStateKnown;
-    edgeDockStateKnown = true;
+    // Startup restore lands straight on the static peek; undocking plays the expand ghost.
     const skipMotion = skipNextExpandMotion;
     skipNextExpandMotion = false;
     applyEdgeDocked(command.side, {
-      animateEntrance: !initialSync,
       expandFrom: command.side === null && !skipMotion ? command.from : undefined,
       skipExpandMotion: skipMotion,
     });
+  } else if (command.type === 'edge-dock-start') {
+    skipNextExpandMotion = false;
+    playDockEntrance(command.side, command.from, command.peekOffset);
+  } else if (command.type === 'edge-dock-cancel') {
+    cancelDockEntrance(false);
   }
 });
 
@@ -2421,6 +2642,7 @@ function onPointerDown(e: PointerEvent): void {
   if (e.button !== 0 || activePointerId !== null) return;
   if (!isInsideHit(e.clientX, e.clientY)) return;
   e.preventDefault();
+  if (dockEntranceSide !== null) cancelDockEntrance();
   if (edgeDocked) {
     if (sleeping) {
       api.wake();
@@ -2450,6 +2672,7 @@ function onPointerDown(e: PointerEvent): void {
   dragStarted = false;
   suppressClick = false;
   pointerDownAt = { x: e.screenX, y: e.screenY };
+  pointerScreen = { x: e.screenX, y: e.screenY };
   dragSamples = [{ t: performance.now(), x: e.screenX, y: e.screenY }];
   try {
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -2467,6 +2690,13 @@ function onPointerDown(e: PointerEvent): void {
 function onPointerMove(e: PointerEvent): void {
   if (e.pointerId !== activePointerId) return;
   if (dockedExpansionPending) return;
+  pointerScreen = { x: e.screenX, y: e.screenY };
+  if (charging) {
+    // Charging/aim state never turns into a drag: pointer movement moves the aim target.
+    chargeTarget = { x: e.screenX, y: e.screenY };
+    sendAim(true);
+    return;
+  }
   const now = performance.now();
   if (!dragStarted) {
     const dx = e.screenX - pointerDownAt.x;
@@ -2521,8 +2751,10 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
     return;
   }
   if (wasCharging) {
-    // Long press is never a click. A fired burst keeps its short recoil; a partial charge is wiped.
-    cancelCharge();
+    // Long press is never a click. Burst keeps its old release semantics (auto-fired at full,
+    // partial release cancels); the new modes execute toward the current aim on release.
+    if (cancelled) cancelCharge();
+    else releaseCharge();
     scheduleIdleWalk();
     return;
   }
@@ -2562,6 +2794,7 @@ window.addEventListener('mousemove', (e) => {
 
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  if (dockEntranceSide !== null) cancelDockEntrance();
   if (edgeDocked) {
     cancelActionSequence();
     pendingExpandMenu = true;
@@ -2589,13 +2822,24 @@ window.addEventListener('contextmenu', (e) => {
 window.addEventListener('dragstart', (e) => e.preventDefault());
 // Losing focus mid-expand lands the full pig at once and drops deferred click/menu work.
 window.addEventListener('blur', () => {
+  if (dockEntranceSide !== null) cancelDockEntrance();
   if (edgeExpandSide !== null) finishEdgeExpand(false);
 });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && edgeExpandSide !== null) finishEdgeExpand(false);
+  if (e.key !== 'Escape') return;
+  if (dockEntranceSide !== null) {
+    cancelDockEntrance();
+    return;
+  }
+  if (edgeExpandSide !== null) finishEdgeExpand(false);
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && edgeExpandSide !== null) finishEdgeExpand(false);
+  if (!document.hidden) return;
+  if (dockEntranceSide !== null) cancelDockEntrance();
+  if (edgeExpandSide !== null) finishEdgeExpand(false);
+});
+window.addEventListener('pagehide', () => {
+  if (dockEntranceSide !== null) cancelDockEntrance(false);
 });
 
 /* ---------- Boot ---------- */

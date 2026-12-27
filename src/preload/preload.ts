@@ -2,7 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   IPC,
   type ChargeBurstRequest,
+  type EdgeDockSide,
   type HitEllipse,
+  type LongPressAimRequest,
+  type LongPressExecuteRequest,
   type PetApi,
   type PetCommand,
   type WalkResult,
@@ -20,8 +23,14 @@ const api: PetApi = {
   requestWalk: () => ipcRenderer.invoke(IPC.requestWalk) as Promise<WalkResult>,
   cancelWalk: () => ipcRenderer.send(IPC.cancelWalk),
   chargeBurst: (request: ChargeBurstRequest) => ipcRenderer.send(IPC.chargeBurst, request),
+  longPressAim: (request: LongPressAimRequest) => ipcRenderer.send(IPC.longPressAim, request),
+  longPressAimEnd: () => ipcRenderer.send(IPC.longPressAimEnd),
+  longPressExecute: (request: LongPressExecuteRequest) =>
+    ipcRenderer.send(IPC.longPressExecute, request),
   toggleLockScreen: () => ipcRenderer.send(IPC.toggleLockScreen),
   expandPet: () => ipcRenderer.send(IPC.expandPet),
+  finishDock: (side: EdgeDockSide) => ipcRenderer.send(IPC.finishDock, side),
+  cancelDock: () => ipcRenderer.send(IPC.cancelDock),
   onCommand: (listener: (command: PetCommand) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, command: PetCommand) => listener(command);
     ipcRenderer.on(IPC.command, wrapped);

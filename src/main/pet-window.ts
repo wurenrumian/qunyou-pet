@@ -17,6 +17,7 @@ import {
   type FoodId,
   type HeartStyle,
   type HitEllipse,
+  type LongPressMode,
   type PetAction,
   type PetCommand,
   type WalkDirection,
@@ -39,6 +40,7 @@ export interface PetConfig {
   heartStyle: HeartStyle;
   heartCount: number;
   actionRounds: ActionRounds;
+  longPressMode: LongPressMode;
   chargeBurstMode: ChargeBurstMode;
 }
 
@@ -56,6 +58,8 @@ export interface PetWindowOptions {
 export interface PetWindowController {
   readonly window: BrowserWindow;
   isSleeping(): boolean;
+  finishDock(side: EdgeDockSide): void;
+  cancelDock(): void;
   setSleeping(sleeping: boolean): void;
   sendAction(action: PetAction): void;
   sendFeed(food: FoodId): void;
@@ -80,6 +84,13 @@ interface DragAnchor {
   cursorY: number;
   winX: number;
   winY: number;
+}
+
+interface PendingDock {
+  side: EdgeDockSide;
+  displayId: number;
+  peek: Rectangle;
+  full: Rectangle;
 }
 
 interface WalkState {
@@ -164,6 +175,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   win.setBounds({ x: options.initialPosition.x, y: options.initialPosition.y, ...initialSize }, false);
 
   let sleeping = false;
+  let docking: PendingDock | null = null;
   const initialRatio = petWindowPixels(scalePercent) / PET_BASE_SIZE;
   let hitRegion: HitEllipse = {
     cx: 110 * initialRatio,
@@ -295,6 +307,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       heartStyle: config.heartStyle,
       heartCount: config.heartCount,
       actionRounds: config.actionRounds,
+      longPressMode: config.longPressMode,
       chargeBurstMode: config.chargeBurstMode,
     });
   }
@@ -302,6 +315,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function setScale(percent: number): void {
     const next = normalizeScale(percent);
     if (next === scalePercent || win.isDestroyed()) return;
+    if (docking) cancelPendingDock(true);
     if (docked) {
       scalePercent = next;
       resizeDockedWindow();
@@ -354,6 +368,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function setPeekScale(percent: number): void {
     const next = normalizePeekScale(percent);
     if (next === peekScalePercent || win.isDestroyed()) return;
+    if (docking) cancelPendingDock(true);
     peekScalePercent = next;
     if (docked) resizeDockedWindow();
   }
@@ -372,6 +387,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function dragStart(x: number, y: number): void {
     if (win.isDestroyed()) return;
+    if (docking) cancelPendingDock(true);
     finishWalk();
     const bounds = win.getBounds();
     dragAnchor = { cursorX: x, cursorY: y, winX: bounds.x, winY: bounds.y };
@@ -392,20 +408,68 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     win.setBounds({ x: next.x, y: next.y, ...size }, false);
   }
 
-  function dockToEdge(
+  /**
+   * Start the symmetric dock-in: the window stays full-size at the screen edge while the
+   * renderer plays the mirrored ghost animation; only finishDock() shrinks it to the peek.
+   */
+  function startDockAnimation(
     side: EdgeDockSide,
     display: Electron.Display,
     current: Rectangle,
   ): void {
+    if (docking) cancelPendingDock(true);
     const wa = display.workArea;
     const targetSize = peekSize();
     const rawX = side === 'left' ? wa.x : wa.x + wa.width - targetSize.width;
     const rawY = Math.round(current.y + current.height / 2 - targetSize.height / 2);
-    const placed = clampToDisplay(display, rawX, rawY, targetSize);
-    docked = side;
-    win.setBounds({ x: placed.x, y: placed.y, ...targetSize }, false);
-    sendCommand({ type: 'edge-docked', side });
-    options.onPositionCommit(placed, side);
+    const placedPeek = clampToDisplay(display, rawX, rawY, targetSize);
+    const peekRect: Rectangle = { x: placedPeek.x, y: placedPeek.y, ...targetSize };
+    const fullSize = windowSize();
+    const fullRect: Rectangle = {
+      x: side === 'left' ? wa.x : wa.x + wa.width - fullSize.width,
+      y: current.y,
+      width: fullSize.width,
+      height: fullSize.height,
+    };
+    docking = { side, displayId: display.id, peek: peekRect, full: fullRect };
+    win.setBounds(fullRect, false);
+    sendCommand({
+      type: 'edge-dock-start',
+      side,
+      from: { x: current.x - fullRect.x, y: current.y - fullRect.y },
+      peekOffset: { x: peekRect.x - fullRect.x, y: peekRect.y - fullRect.y },
+    });
+    hoveredHintAt = Date.now();
+    updatePointer();
+  }
+
+  /** Renderer finished the dock-in ghost animation: land on the exact peek window. */
+  function finishDock(side: EdgeDockSide): void {
+    if (!docking || docking.side !== side || win.isDestroyed()) return;
+    const pending = docking;
+    docking = null;
+    docked = pending.side;
+    win.setBounds(pending.peek, false);
+    sendCommand({ type: 'edge-docked', side: pending.side });
+    options.onPositionCommit({ x: pending.peek.x, y: pending.peek.y }, pending.side);
+    hoveredHintAt = Date.now();
+    updatePointer();
+  }
+
+  function cancelPendingDock(notifyRenderer: boolean): void {
+    if (!docking) return;
+    docking = null;
+    if (win.isDestroyed()) return;
+    if (notifyRenderer) sendCommand({ type: 'edge-dock-cancel' });
+    const bounds = win.getBounds();
+    options.onPositionCommit({ x: bounds.x, y: bounds.y }, null);
+    hoveredHintAt = Date.now();
+    updatePointer();
+  }
+
+  /** Renderer cancelled its dock-in animation (pointerdown/right-click/Esc/blur). */
+  function cancelDock(): void {
+    cancelPendingDock(false);
   }
 
   function expand(): void {
@@ -449,7 +513,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       const nearLeft = bounds.x - wa.x <= EDGE_DOCK_SNAP;
       const nearRight = wa.x + wa.width - (bounds.x + bounds.width) <= EDGE_DOCK_SNAP;
       if (nearLeft || nearRight) {
-        dockToEdge(nearLeft ? 'left' : 'right', display, bounds);
+        startDockAnimation(nearLeft ? 'left' : 'right', display, bounds);
       } else if (docked) {
         // Dragged away from the screen side: restore the full pig around the pointer.
         docked = null;
@@ -512,6 +576,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }
     walk = null;
     dragAnchor = null;
+    docking = null;
   });
 
   win.loadFile(options.htmlPath).catch((error) => {
@@ -521,6 +586,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   return {
     window: win,
     isSleeping: () => sleeping,
+    finishDock,
+    cancelDock,
     setSleeping,
     sendAction,
     sendFeed,

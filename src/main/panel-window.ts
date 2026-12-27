@@ -13,6 +13,9 @@ import {
   HEART_COUNT_MIN,
   HEART_STYLES,
   IPC,
+  LONG_PRESS_MODES,
+  LONG_PRESS_TUNING_KEYS,
+  normalizeLongPressTuningValue,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_SELECTABLE_ACTIONS,
@@ -25,6 +28,8 @@ import {
   type ComboAction,
   type FoodId,
   type HeartStyle,
+  type LongPressMode,
+  type LongPressTuningKey,
   type MenuAction,
   type PanelCommand,
   type PanelModel,
@@ -52,7 +57,10 @@ export interface PanelControllerOptions {
 
 export interface PanelController {
   open(): void;
+  /** Hide the open panel (destroying only settings/preload), keeping the preheated menu warm. */
   close(): void;
+  /** Tear down every panel window (app quit). */
+  destroy(): void;
   isOpen(): boolean;
   refresh(): void;
 }
@@ -159,6 +167,25 @@ function parseCommand(raw: unknown): PanelCommand | null {
         action: command.action as RoundAction,
         rounds: command.rounds,
       };
+    case 'set-long-press-mode':
+      if (
+        typeof command.mode !== 'string' ||
+        !(LONG_PRESS_MODES as readonly string[]).includes(command.mode)
+      ) {
+        return null;
+      }
+      return { type: 'set-long-press-mode', mode: command.mode as LongPressMode };
+    case 'set-long-press-tuning': {
+      if (
+        typeof command.key !== 'string' ||
+        !(LONG_PRESS_TUNING_KEYS as readonly string[]).includes(command.key)
+      ) {
+        return null;
+      }
+      const value = normalizeLongPressTuningValue(command.key, command.value);
+      if (value === null) return null;
+      return { type: 'set-long-press-tuning', key: command.key as LongPressTuningKey, value };
+    }
     case 'set-charge-burst-mode':
       if (
         typeof command.mode !== 'string' ||
@@ -251,15 +278,15 @@ function clamp(value: number, min: number, max: number): number {
 
 export function createPanelController(options: PanelControllerOptions): PanelController {
   // Menu (380x380) and settings (600x720) are separate windows with fixed bounds.
-  // Settings is preloaded hidden beside the menu; switching just swaps visible
-  // windows, so the radial ring is never resized/repositioned into the settings
-  // bounds and settings never flashes inside the old square.
+  // The menu is preheated hidden once and reused: opening only updates bounds/model and
+  // shows it; closing hides it and destroys the settings preload/active settings window.
   const entries = new Map<number, PanelEntry>();
+  let menuEntry: PanelEntry | null = null;
   let active: PanelEntry | null = null;
   let settingsPreload: PanelEntry | null = null;
   let pendingSettings = false;
   let pendingResolvers: (() => void)[] = [];
-  let closing = false;
+  let destroying = false;
 
   function petBounds(): Rectangle {
     if (options.petWindow.isDestroyed()) return { x: 0, y: 0, width: 220, height: 220 };
@@ -297,31 +324,10 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     return { x, y, width: size.width, height: size.height };
   }
 
-  function close(): void {
-    if (closing) return;
-    closing = true;
-    const toDestroy = new Set<BrowserWindow>();
-    if (active) toDestroy.add(active.window);
-    if (settingsPreload) toDestroy.add(settingsPreload.window);
-    for (const entry of entries.values()) {
-      if (entry.blurTimer !== null) {
-        clearTimeout(entry.blurTimer);
-        entry.blurTimer = null;
-      }
-      toDestroy.add(entry.window);
-    }
-    entries.clear();
-    active = null;
-    settingsPreload = null;
-    pendingSettings = false;
-    const resolvers = pendingResolvers;
-    pendingResolvers = [];
-    options.onOpenChange(false);
-    for (const panel of toDestroy) {
-      if (!panel.isDestroyed()) panel.destroy();
-    }
-    closing = false;
-    for (const resolve of resolvers) resolve();
+  function clearBlurTimer(entry: PanelEntry): void {
+    if (entry.blurTimer === null) return;
+    clearTimeout(entry.blurTimer);
+    entry.blurTimer = null;
   }
 
   function resolvePending(): void {
@@ -330,21 +336,65 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     for (const resolve of resolvers) resolve();
   }
 
-  function maybeSwapSettings(): void {
-    if (!pendingSettings || !active || active.view !== 'menu') return;
-    const to = settingsPreload;
-    if (!to || to.window.isDestroyed() || !to.ready || !to.painted) return;
-    const from = active;
-    pendingSettings = false;
+  function hideEntry(entry: PanelEntry): void {
+    clearBlurTimer(entry);
+    if (!entry.window.isDestroyed()) entry.window.hide();
+  }
+
+  function destroyEntry(entry: PanelEntry): void {
+    clearBlurTimer(entry);
+    entries.delete(entry.webContentsId);
+    if (entry === menuEntry) menuEntry = null;
+    if (entry === settingsPreload) settingsPreload = null;
+    if (entry === active) active = null;
+    if (!entry.window.isDestroyed()) entry.window.destroy();
+  }
+
+  function destroyAll(): void {
+    destroying = true;
+    const all = [...entries.values()];
+    for (const entry of all) clearBlurTimer(entry);
+    entries.clear();
+    menuEntry = null;
+    active = null;
     settingsPreload = null;
-    active = to;
-    from.window.destroy();
-    if (!to.window.isDestroyed()) {
-      to.window.show();
-      to.window.focus();
-      to.window.webContents.send(IPC.panelModelChanged, options.buildModel('settings'));
-    }
+    pendingSettings = false;
     resolvePending();
+    for (const entry of all) {
+      if (!entry.window.isDestroyed()) entry.window.destroy();
+    }
+    destroying = false;
+  }
+
+  /** Close everything for app quit. */
+  function destroy(): void {
+    destroyAll();
+    options.onOpenChange(false);
+  }
+
+  /** Hide the menu (keep it warm) and destroy settings windows; still notifies open-change. */
+  function close(): void {
+    if (destroying) return;
+    const wasOpen = active !== null || settingsPreload !== null;
+    const settingsToDestroy: PanelEntry[] = [];
+    for (const entry of entries.values()) {
+      if (entry !== menuEntry) settingsToDestroy.push(entry);
+    }
+    if (menuEntry) hideEntry(menuEntry);
+    active = null;
+    settingsPreload = null;
+    pendingSettings = false;
+    resolvePending();
+    for (const entry of settingsToDestroy) destroyEntry(entry);
+    if (wasOpen) options.onOpenChange(false);
+  }
+
+  function ensureMenuEntry(): PanelEntry {
+    if (menuEntry && !menuEntry.window.isDestroyed()) return menuEntry;
+    const entry = createWindow('menu');
+    menuEntry = entry;
+    loadWindow(entry);
+    return entry;
   }
 
   function ensureSettingsPreload(): PanelEntry {
@@ -358,9 +408,41 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   function loadWindow(entry: PanelEntry): void {
     void entry.window.loadFile(options.htmlPath).catch((error) => {
       console.error('[qunyou-pet] failed to load panel:', error);
-      if (closing) return;
+      if (destroying || entry.window.isDestroyed()) return;
       if (active === entry || settingsPreload === entry) close();
+      else if (entry === menuEntry) destroyEntry(entry);
     });
+  }
+
+  function revealMenu(entry: PanelEntry): void {
+    if (destroying || active !== entry || entry.window.isDestroyed() || !entry.ready) return;
+    const bounds = boundsFor('menu');
+    entry.window.setBounds(bounds, false);
+    entry.window.webContents.send(IPC.panelModelChanged, options.buildModel('menu'));
+    if (!entry.window.isVisible()) {
+      entry.window.show();
+    }
+    entry.window.focus();
+    ensureSettingsPreload();
+  }
+
+  function maybeSwapSettings(): void {
+    if (!pendingSettings || !active || active.view !== 'menu') return;
+    const to = settingsPreload;
+    if (!to || to.window.isDestroyed() || !to.ready || !to.painted) return;
+    const from = active;
+    pendingSettings = false;
+    settingsPreload = null;
+    active = to;
+    if (from === menuEntry) hideEntry(from);
+    else if (!from.window.isDestroyed()) from.window.destroy();
+    if (!to.window.isDestroyed()) {
+      to.window.setBounds(boundsFor('settings'), false);
+      to.window.show();
+      to.window.focus();
+      to.window.webContents.send(IPC.panelModelChanged, options.buildModel('settings'));
+    }
+    resolvePending();
   }
 
   function createWindow(view: PanelView): PanelEntry {
@@ -410,30 +492,26 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     entries.set(entry.webContentsId, entry);
 
     if (view === 'menu') {
-      const reveal = (): void => {
-        if (closing || active !== entry || panel.isDestroyed()) return;
-        if (!panel.isVisible()) {
-          panel.show();
-          panel.focus();
-        }
-        ensureSettingsPreload();
-      };
-      panel.once('ready-to-show', reveal);
+      panel.once('ready-to-show', () => {
+        if (active === entry) revealMenu(entry);
+      });
+      // If the renderer reported ready ahead of the event, revealMenu shows it; otherwise the
+      // viewReady IPC reveals it. This 120ms fallback covers a missed did-finish handshake.
       panel.webContents.once('did-finish-load', () => {
         setTimeout(() => {
-          if (active === entry && !panel.isDestroyed() && !panel.isVisible()) reveal();
+          if (panel.isDestroyed()) return;
+          // Fallback if the viewReady IPC was missed: the page is loaded, so mark it usable.
+          if (!entry.ready) entry.ready = true;
+          if (active === entry) revealMenu(entry);
         }, 120);
       });
     }
     panel.on('focus', () => {
-      if (entry.blurTimer !== null) {
-        clearTimeout(entry.blurTimer);
-        entry.blurTimer = null;
-      }
+      clearBlurTimer(entry);
     });
     panel.on('blur', () => {
-      if (closing || active !== entry) return;
-      if (entry.blurTimer !== null) clearTimeout(entry.blurTimer);
+      if (destroying || active !== entry) return;
+      clearBlurTimer(entry);
       // A right-click on the pet (when the ring is clamped away from it) blurs the
       // panel just before the pet's contextmenu arrives. Give that toggle IPC time
       // to close the ring instead of closing on blur and letting the IPC reopen it.
@@ -445,44 +523,54 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       const delay = cursorOnPet ? 320 : 120;
       entry.blurTimer = setTimeout(() => {
         entry.blurTimer = null;
-        if (closing || active !== entry || panel.isDestroyed()) return;
+        if (destroying || active !== entry || panel.isDestroyed()) return;
         if (!panel.isFocused()) close();
       }, delay);
     });
     panel.on('closed', () => {
-      if (entry.blurTimer !== null) {
-        clearTimeout(entry.blurTimer);
-        entry.blurTimer = null;
-      }
+      clearBlurTimer(entry);
       if (entries.get(entry.webContentsId) === entry) entries.delete(entry.webContentsId);
-      if (closing) return;
+      if (destroying) return;
+      if (entry === menuEntry) menuEntry = null;
+      if (entry === settingsPreload) settingsPreload = null;
       if (active === entry) {
         active = null;
-        close();
-      } else if (settingsPreload === entry) {
+        const wasPending = pendingSettings;
+        pendingSettings = false;
         settingsPreload = null;
-        if (pendingSettings) close();
+        resolvePending();
+        // Unexpected menu/settings window loss: drop any other panel windows cleanly.
+        for (const other of [...entries.values()]) destroyEntry(other);
+        options.onOpenChange(false);
+        if (wasPending) close();
+      } else if (entry === settingsPreload && pendingSettings) {
+        close();
       }
     });
     return entry;
   }
 
   function open(): void {
+    if (destroying) return;
     if (active && !active.window.isDestroyed()) {
       active.window.focus();
       return;
     }
-    closing = false;
     pendingSettings = false;
     pendingResolvers = [];
-    const menu = createWindow('menu');
+    const menu = ensureMenuEntry();
     active = menu;
     options.onOpenChange(true);
-    loadWindow(menu);
+    if (menu.ready) {
+      // Preheated: update bounds + model and show immediately.
+      revealMenu(menu);
+      return;
+    }
+    // Not ready yet: revealMenu runs from panelViewReady / ready-to-show.
   }
 
   function refresh(): void {
-    if (!active || active.window.isDestroyed() || closing) return;
+    if (!active || active.window.isDestroyed() || destroying) return;
     active.window.webContents.send(IPC.panelModelChanged, options.buildModel(active.view));
   }
 
@@ -494,10 +582,11 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
 
   ipcMain.on(IPC.panelViewReady, (event) => {
     const entry = entries.get(event.sender.id);
-    if (!entry || closing || entry.window.isDestroyed()) return;
+    if (!entry || destroying || entry.window.isDestroyed()) return;
     entry.ready = true;
     if (entry.view === 'menu') {
       entry.painted = true;
+      if (active === entry) revealMenu(entry);
       return;
     }
     if (entry.painted || entry.flushing) return;
@@ -515,6 +604,8 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   ipcMain.handle(IPC.panelInvoke, (event, raw: unknown) => {
     const entry = entries.get(event.sender.id);
     if (!entry || entry.window.isDestroyed()) return null;
+    // Only the visible panel may run commands; hidden warm menu / preloaded settings stay inert.
+    if (entry !== active || destroying) return null;
     const command = parseCommand(raw);
     if (!command) return options.buildModel(entry.view);
     if (command.type === 'close') {
@@ -527,7 +618,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       return null;
     }
     if (outcome.view && outcome.view !== entry.view) {
-      if (outcome.view === 'settings' && entry === active && entry.view === 'menu') {
+      if (outcome.view === 'settings' && entry.view === 'menu') {
         pendingSettings = true;
         ensureSettingsPreload();
         const { promise, resolve } = Promise.withResolvers<PanelModel | null>();
@@ -542,9 +633,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     return options.buildModel(entry.view);
   });
 
+  // Preheat the hidden menu window immediately so the first right-click shows it instantly.
+  ensureMenuEntry();
+
   return {
     open,
     close,
+    destroy,
     isOpen: () => active !== null && !active.window.isDestroyed(),
     refresh,
   };

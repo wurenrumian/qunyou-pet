@@ -16,9 +16,16 @@ export const IPC = {
   panelModelChanged: 'panel:model-changed',
   panelViewReady: 'panel:view-ready',
   chargeBurst: 'pet:charge-burst',
+  longPressAim: 'pet:long-press-aim',
+  longPressAimEnd: 'pet:long-press-aim-end',
+  longPressExecute: 'pet:long-press-execute',
   toggleLockScreen: 'pet:toggle-lock-screen',
   expandPet: 'pet:expand',
+  finishDock: 'pet:finish-dock',
+  cancelDock: 'pet:cancel-dock',
   effectsBurst: 'effects:burst',
+  effectsAim: 'effects:aim',
+  effectsExecute: 'effects:execute',
   lockScreenState: 'lockscreen:state',
 } as const;
 
@@ -185,6 +192,92 @@ export interface ChargeBurstRequest {
   facing: WalkDirection;
 }
 
+/** What a long press on the pig does when the button is held past the threshold. */
+export const LONG_PRESS_MODES = ['burst', 'sonic', 'laser', 'ram', 'blessing', 'herd'] as const;
+export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
+export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
+export const LONG_PRESS_MODE_DEFAULT: LongPressMode = 'burst';
+
+/** Tunable effect parameters per non-burst long-press mode, persisted in state.json. */
+export const LONG_PRESS_TUNING_KEYS = [
+  'sonicDurationMs',
+  'sonicMaxBounces',
+  'laserDurationMs',
+  'ramCrackMs',
+  'blessingHoldMs',
+  'herdDurationMs',
+  'herdCount',
+] as const;
+export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
+export type LongPressTuning = Record<LongPressTuningKey, number>;
+
+export interface LongPressTuningRange {
+  min: number;
+  max: number;
+  step: number;
+}
+
+export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTuningRange> = {
+  sonicDurationMs: { min: 800, max: 4000, step: 200 },
+  sonicMaxBounces: { min: 2, max: 16, step: 1 },
+  laserDurationMs: { min: 300, max: 1600, step: 100 },
+  ramCrackMs: { min: 600, max: 3000, step: 200 },
+  blessingHoldMs: { min: 400, max: 4000, step: 200 },
+  herdDurationMs: { min: 1200, max: 4000, step: 200 },
+  herdCount: { min: 16, max: 60, step: 2 },
+};
+
+export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
+  sonicDurationMs: 2400,
+  sonicMaxBounces: 8,
+  laserDurationMs: 700,
+  ramCrackMs: 1800,
+  blessingHoldMs: 2200,
+  herdDurationMs: 2600,
+  herdCount: 42,
+};
+
+/** Snap a tuning value to its step and reject values outside the range. */
+export function normalizeLongPressTuningValue(key: unknown, value: unknown): number | null {
+  if (typeof key !== 'string' || !(LONG_PRESS_TUNING_KEYS as readonly string[]).includes(key)) {
+    return null;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const range = LONG_PRESS_TUNING_RANGES[key as LongPressTuningKey];
+  const stepped = Math.round(value / range.step) * range.step;
+  if (stepped < range.min || stepped > range.max) return null;
+  return stepped;
+}
+
+/** Merge a persisted tuning object with defaults; malformed/missing fields fall back per key. */
+export function normalizeLongPressTuning(raw: unknown): LongPressTuning | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const source = raw as Record<string, unknown>;
+  const next: LongPressTuning = { ...LONG_PRESS_TUNING_DEFAULTS };
+  for (const key of LONG_PRESS_TUNING_KEYS) {
+    const value = normalizeLongPressTuningValue(key, source[key]);
+    if (value !== null) next[key] = value;
+  }
+  return next;
+}
+
+/** Screen-space aim request sent while charging; target is the pointer's screen position. */
+export interface LongPressAimRequest {
+  mode: LongPressMode;
+  /** 0..1 accumulated charge. */
+  charge: number;
+  facing: WalkDirection;
+  target: { x: number; y: number };
+}
+
+/** Screen-space release request for a non-burst long-press mode. */
+export interface LongPressExecuteRequest {
+  mode: LongPressEffectMode;
+  charge: number;
+  facing: WalkDirection;
+  target: { x: number; y: number };
+}
+
 export const FOOD_IDS = [
   'sweet-potato',
   'big-sweet-potato',
@@ -309,6 +402,8 @@ export interface PanelModel {
   petScale: number;
   heartStyle: HeartStyle;
   heartCount: number;
+  longPressMode: LongPressMode;
+  longPressTuning: LongPressTuning;
   chargeBurstMode: ChargeBurstMode;
   chargeBurstFoods: FoodId[];
   chargeBurstFoodRatio: number;
@@ -342,6 +437,8 @@ export type PanelCommand =
   | { type: 'set-heart-style'; style: HeartStyle }
   | { type: 'set-heart-count'; count: number }
   | { type: 'set-action-round'; action: RoundAction; rounds: number }
+  | { type: 'set-long-press-mode'; mode: LongPressMode }
+  | { type: 'set-long-press-tuning'; key: LongPressTuningKey; value: number }
   | { type: 'set-charge-burst-mode'; mode: ChargeBurstMode }
   | { type: 'set-charge-burst-food'; food: FoodId; enabled: boolean }
   | { type: 'set-charge-burst-food-ratio'; ratio: number }
@@ -376,6 +473,7 @@ export type PetCommand =
       heartStyle: HeartStyle;
       heartCount: number;
       actionRounds: ActionRounds;
+      longPressMode: LongPressMode;
       chargeBurstMode: ChargeBurstMode;
     }
   | { type: 'action'; action: PetAction }
@@ -386,7 +484,17 @@ export type PetCommand =
       side: EdgeDockSide | null;
       /** Expanding from a side peek: old peek window top-left in new-window CSS pixels. */
       from?: { x: number; y: number };
-    };
+    }
+  | {
+      /** Start the mirrored dock-in ghost animation in the edge-aligned full-size window. */
+      type: 'edge-dock-start';
+      side: EdgeDockSide;
+      /** Previous full window top-left offset relative to the new edge-aligned window. */
+      from: { x: number; y: number };
+      /** Final peek window top-left relative to the edge-aligned full window. */
+      peekOffset: { x: number; y: number };
+    }
+  | { type: 'edge-dock-cancel' };
 
 /** API exposed to the renderer through contextBridge as `window.pet`. */
 export interface PetApi {
@@ -401,7 +509,12 @@ export interface PetApi {
   requestWalk(): Promise<WalkResult>;
   cancelWalk(): void;
   chargeBurst(request: ChargeBurstRequest): void;
+  longPressAim(request: LongPressAimRequest): void;
+  longPressAimEnd(): void;
+  longPressExecute(request: LongPressExecuteRequest): void;
   toggleLockScreen(): void;
   expandPet(): void;
+  finishDock(side: EdgeDockSide): void;
+  cancelDock(): void;
   onCommand(listener: (command: PetCommand) => void): () => void;
 }

@@ -12,6 +12,10 @@ import {
   FOOD_IDS,
   HEART_COUNT_DEFAULT,
   IPC,
+  LONG_PRESS_MODES,
+  LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_TUNING_DEFAULTS,
+  normalizeLongPressTuningValue,
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
@@ -33,6 +37,10 @@ import {
   type FoodId,
   type HeartStyle,
   type HitEllipse,
+  type LongPressAimRequest,
+  type LongPressExecuteRequest,
+  type LongPressMode,
+  type LongPressTuning,
   type MenuAction,
   type PanelCommand,
   type PanelItem,
@@ -59,6 +67,7 @@ import {
   normalizeFeedFood,
   normalizeHeartCount,
   normalizeHeartStyle,
+  normalizeLongPressMode,
   normalizeMenuMacros,
   normalizePetScale,
   saveAppState,
@@ -83,6 +92,8 @@ let petScale = PET_SCALE_DEFAULT;
 let heartStyle: HeartStyle = 'eyes';
 let heartCount = HEART_COUNT_DEFAULT;
 let actionRounds: ActionRounds = {};
+let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
+let longPressTuning: LongPressTuning = { ...LONG_PRESS_TUNING_DEFAULTS };
 let chargeBurstMode: ChargeBurstMode = 'random';
 let chargeBurstFoods: FoodId[] = [...CHARGE_BURST_FOODS_DEFAULT];
 let chargeBurstFoodRatio = CHARGE_BURST_FOOD_RATIO_DEFAULT;
@@ -114,6 +125,8 @@ function persistAppState(): void {
     heartStyle,
     heartCount,
     actionRounds,
+    longPressMode,
+    longPressTuning: { ...longPressTuning },
     chargeBurstMode,
     chargeBurstFoods,
     chargeBurstFoodRatio,
@@ -136,6 +149,7 @@ function currentPetConfig(): PetConfig {
     heartStyle,
     heartCount,
     actionRounds: { ...actionRounds },
+    longPressMode,
     chargeBurstMode,
   };
 }
@@ -190,7 +204,7 @@ function quit(): void {
   effects?.close();
   lockScreen?.close();
   lockScreenActive = false;
-  panel?.close();
+  panel?.destroy();
   app.quit();
 }
 
@@ -216,6 +230,10 @@ function start(): void {
   heartStyle = savedState.heartStyle ?? 'eyes';
   heartCount = savedState.heartCount ?? HEART_COUNT_DEFAULT;
   actionRounds = savedState.actionRounds ? { ...savedState.actionRounds } : {};
+  longPressMode = normalizeLongPressMode(savedState.longPressMode) ?? LONG_PRESS_MODE_DEFAULT;
+  longPressTuning = savedState.longPressTuning
+    ? { ...savedState.longPressTuning }
+    : { ...LONG_PRESS_TUNING_DEFAULTS };
   chargeBurstMode = savedState.chargeBurstMode ?? 'random';
   chargeBurstFoods = savedState.chargeBurstFoods
     ? [...savedState.chargeBurstFoods]
@@ -326,6 +344,14 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.expandPet, (event) => {
     if (fromPet(event.sender)) petController.expand();
   });
+  ipcMain.on(IPC.finishDock, (event, side: unknown) => {
+    if (fromPet(event.sender) && (side === 'left' || side === 'right')) {
+      petController.finishDock(side);
+    }
+  });
+  ipcMain.on(IPC.cancelDock, (event) => {
+    if (fromPet(event.sender)) petController.cancelDock();
+  });
   ipcMain.on(IPC.wake, (event) => {
     if (fromPet(event.sender)) petController.setSleeping(false);
   });
@@ -363,6 +389,43 @@ function registerIpcHandlers(petController: PetWindowController): void {
       },
     );
   });
+  ipcMain.on(IPC.longPressAim, (event, request: unknown) => {
+    if (!fromPet(event.sender) || !isLongPressAimRequest(request)) return;
+    const bounds = petController.window.getBounds();
+    effects?.aim(
+      request,
+      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+      petScale / 100,
+    );
+  });
+  ipcMain.on(IPC.longPressAimEnd, (event) => {
+    if (!fromPet(event.sender)) return;
+    effects?.clearAim();
+  });
+  ipcMain.on(IPC.longPressExecute, (event, request: unknown) => {
+    if (!fromPet(event.sender) || !isLongPressExecuteRequest(request)) return;
+    const bounds = petController.window.getBounds();
+    const durationMs =
+      request.mode === 'sonic'
+        ? longPressTuning.sonicDurationMs
+        : request.mode === 'laser'
+          ? longPressTuning.laserDurationMs
+          : request.mode === 'ram'
+            ? longPressTuning.ramCrackMs
+            : request.mode === 'blessing'
+              ? longPressTuning.blessingHoldMs
+              : longPressTuning.herdDurationMs;
+    effects?.execute(
+      request,
+      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+      petScale / 100,
+      {
+        durationMs,
+        maxBounces: request.mode === 'sonic' ? longPressTuning.sonicMaxBounces : 0,
+        count: request.mode === 'herd' ? longPressTuning.herdCount : 0,
+      },
+    );
+  });
   ipcMain.handle(IPC.requestWalk, (event) => {
     if (!fromPet(event.sender)) return { walked: false };
     return petController.requestWalk();
@@ -375,6 +438,39 @@ function isChargeBurstRequest(value: unknown): value is ChargeBurstRequest {
   return (
     (request.mode === 'all' || request.mode === 'forward' || request.mode === 'fountain') &&
     (request.facing === 'left' || request.facing === 'right')
+  );
+}
+
+function isScreenPoint(value: unknown): value is { x: number; y: number } {
+  if (typeof value !== 'object' || value === null) return false;
+  const point = value as Record<string, unknown>;
+  return isFiniteNumber(point.x) && isFiniteNumber(point.y);
+}
+
+function isLongPressModeValue(value: unknown): value is LongPressMode {
+  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
+}
+
+function isLongPressAimRequest(value: unknown): value is LongPressAimRequest {
+  if (typeof value !== 'object' || value === null) return false;
+  const request = value as Record<string, unknown>;
+  return (
+    isLongPressModeValue(request.mode) &&
+    (request.facing === 'left' || request.facing === 'right') &&
+    isFiniteNumber(request.charge) &&
+    isScreenPoint(request.target)
+  );
+}
+
+function isLongPressExecuteRequest(value: unknown): value is LongPressExecuteRequest {
+  if (typeof value !== 'object' || value === null) return false;
+  const request = value as Record<string, unknown>;
+  return (
+    isLongPressModeValue(request.mode) &&
+    request.mode !== 'burst' &&
+    (request.facing === 'left' || request.facing === 'right') &&
+    isFiniteNumber(request.charge) &&
+    isScreenPoint(request.target)
   );
 }
 
@@ -634,6 +730,8 @@ function buildPanelModel(view: PanelView): PanelModel {
     petScale,
     heartStyle,
     heartCount,
+    longPressMode,
+    longPressTuning: { ...longPressTuning },
     chargeBurstMode,
     chargeBurstFoods: [...chargeBurstFoods],
     chargeBurstFoodRatio,
@@ -748,6 +846,21 @@ function handlePanelCommand(
       actionRounds = next;
       persistAppState();
       pushPetConfig();
+      return {};
+    }
+    case 'set-long-press-mode': {
+      const next = normalizeLongPressMode(command.mode);
+      if (next === null) return {};
+      longPressMode = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-long-press-tuning': {
+      const value = normalizeLongPressTuningValue(command.key, command.value);
+      if (value === null) return {};
+      longPressTuning = { ...longPressTuning, [command.key]: value };
+      persistAppState();
       return {};
     }
     case 'set-charge-burst-mode':

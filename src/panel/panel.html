@@ -294,6 +294,20 @@
               <div class="page-head">
                 <h2 id="interactHeading">互动玩法</h2>
               </div>
+              <div class="longpress-card" role="group" aria-labelledby="longPressHeading">
+                <div class="longpress-row">
+                  <span id="longPressHeading" class="longpress-label">长按行为</span>
+                  <div id="longPressModes" class="longpress-modes" role="group" aria-label="长按行为">
+                    <button id="longPressModeBurst" class="longpress-btn" type="button" data-long-press-mode="burst" aria-pressed="true" title="越蓄越大，满蓄自动爆出小猪和食物">蓄力爆猪</button>
+                    <button id="longPressModeSonic" class="longpress-btn" type="button" data-long-press-mode="sonic" aria-pressed="false" title="蓄力旋转加速，松手高速冲撞并四处反弹">旋转冲撞</button>
+                    <button id="longPressModeLaser" class="longpress-btn" type="button" data-long-press-mode="laser" aria-pressed="false" title="双眼蓄起红光，松手射出镭射眼">镭射眼</button>
+                    <button id="longPressModeRam" class="longpress-btn" type="button" data-long-press-mode="ram" aria-pressed="false" title="蓄力震动，松手冲撞落点并震裂屏幕">碎屏冲撞</button>
+                    <button id="longPressModeBlessing" class="longpress-btn" type="button" data-long-press-mode="blessing" aria-pressed="false" title="蓄力抖动，松手把㊗️贴到指针处">贴㊗️</button>
+                    <button id="longPressModeHerd" class="longpress-btn" type="button" data-long-press-mode="herd" aria-pressed="false" title="蓄力震动，松手沿指针方向放出猪群洪水">猪群洪水</button>
+                  </div>
+                </div>
+              </div>
+              <div id="longPressTuning" class="option-card longpress-tuning" role="group" aria-label="长按模式参数" hidden></div>
               <div class="page-subnav" role="group" aria-label="互动设置">
                 <button class="subnav-btn" type="button" data-interact-pane="burst" aria-pressed="true">蓄力爆猪</button>
                 <button class="subnav-btn" type="button" data-interact-pane="lock" aria-pressed="false">猪猪锁屏</button>
@@ -302,7 +316,7 @@
               </div>
 
               <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="蓄力爆猪">
-                <div class="mode-grid" role="group" aria-label="蓄力爆猪方式">
+                <div id="interactBurstModes" class="mode-grid" role="group" aria-label="蓄力爆猪方式">
                   <button id="burstModeRandom" class="mode-btn tone-gold" type="button" data-burst-mode="random" aria-pressed="false" title="每轮随机挑一种">
                     <span class="mode-top">
                       <span class="mode-icon" aria-hidden="true">
@@ -354,7 +368,7 @@
                     </span>
                   </button>
                 </div>
-                <div class="option-card" aria-label="爆猪额外设置">
+                <div id="interactBurstOptions" class="option-card" aria-label="爆猪额外设置">
                   <div class="option-row">
                     <span class="option-label">混入食物</span>
                     <div id="burstFoodPicker" class="burst-food-picker" role="group" aria-label="爆出的食物种类"></div>

@@ -36,11 +36,6 @@ body.edge-docked #stage {
   display: none;
 }
 
-/* Entrance is driven by WAAPI on .peek-pig; hold the idle bob at its start until it ends. */
-.edge-peek.entering .peek-pig {
-  animation-play-state: paused;
-}
-
 .edge-peek:active {
   cursor: grabbing;
 }
@@ -91,7 +86,9 @@ body.edge-docked #stage {
 }
 
 body.edge-expanding #pet > *,
-body.edge-expanding #fx {
+body.edge-expanding #fx,
+body.edge-docking #pet > *,
+body.edge-docking #fx {
   visibility: hidden;
 }
 
@@ -576,6 +573,7 @@ body.edge-expanding #fx {
 /* Braced tremble narrows the footprint as the charge builds; cancelled charges release it. */
 .pet.charging .shadow {
   animation: none;
+  transition: none;
   opacity: calc(1 - 0.28 * var(--charge));
   transform: scale(calc(1 - 0.12 * var(--charge)), 1);
 }
@@ -583,9 +581,146 @@ body.edge-expanding #fx {
 /* Glow strength and size follow --charge continuously (no stepped charge-1/2/3 classes). */
 .pet.charging .pig-svg {
   filter:
-    drop-shadow(0 0 calc(10px * var(--charge)) rgba(255, 196, 110, 0.72))
-    drop-shadow(0 0 calc(18px * var(--charge)) rgba(255, 120, 60, 0.32))
+    drop-shadow(0 0 calc(2.5px * var(--charge)) rgba(255, 196, 110, 0.72))
+    drop-shadow(0 0 calc(4px * var(--charge)) rgba(255, 120, 60, 0.32))
     saturate(calc(1 + 0.22 * var(--charge)));
+}
+
+/* Long-press charge styles shared setup: inline/procedural transforms must not lag behind rAF. */
+.pet.charging .sway {
+  transition: none;
+}
+
+/* T-0053: 蓄力爆猪 grows smoothly from 1.0 to ~1.16 as --charge climbs, anchored at the feet.
+   The round body scale lives on #breathe (individual `scale` multiplies the idle breathe
+   transform) so the ground shadow stays flat and the WAAPI tremble keeps its own transform. */
+.pet.lp-burst.charging .sway {
+  transform-origin: 50.4% 53.1%;
+}
+
+.pet.lp-burst.charging .breathe {
+  animation: none;
+  transform-origin: 50% 92%;
+  scale: calc(1 + 0.16 * var(--charge));
+}
+
+/* A bigger grounded pig casts a wider, fully opaque shadow (T-0030 rule), no jump at release. */
+.pet.lp-burst.charging .shadow {
+  opacity: 1;
+  transform: scale(calc(1 + 0.16 * var(--charge)), 1);
+}
+
+/* 旋转冲撞 (sonic): bright cyan charge aura + spin around the body centre. */
+.pet.lp-sonic.charging .sway {
+  transform-origin: 50.4% 53.1%;
+}
+
+.pet.lp-sonic.charging .charge-aura {
+  background: radial-gradient(
+    circle at 50% 52%,
+    rgba(208, 246, 255, 0.85) 0%,
+    rgba(104, 208, 255, 0.52) 34%,
+    rgba(70, 136, 255, 0.2) 56%,
+    rgba(70, 136, 255, 0) 72%
+  );
+}
+
+.pet.lp-sonic.charging .pig-svg {
+  filter:
+    drop-shadow(0 0 calc(12px * var(--charge)) rgba(128, 226, 255, 0.8))
+    drop-shadow(0 0 calc(20px * var(--charge)) rgba(80, 150, 255, 0.38))
+    saturate(calc(1 + 0.12 * var(--charge)));
+}
+
+/* 镭射眼 (laser): red aura + two red eye overlays above the eyelids, mirrored with the SVG. */
+.pet.lp-laser.charging .charge-aura {
+  background: radial-gradient(
+    circle at 50% 52%,
+    rgba(255, 214, 196, 0.82) 0%,
+    rgba(255, 92, 70, 0.5) 34%,
+    rgba(214, 40, 28, 0.2) 56%,
+    rgba(214, 40, 28, 0) 72%
+  );
+}
+
+.pet.lp-laser.charging .pig-svg {
+  filter:
+    drop-shadow(0 0 calc(8px * var(--charge)) rgba(255, 92, 64, 0.55))
+    drop-shadow(0 0 calc(16px * var(--charge)) rgba(255, 48, 28, 0.32));
+}
+
+.pet.lp-laser.charging .eyelids {
+  opacity: 0;
+}
+
+.laser-eyes {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.laser-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.68);
+}
+
+.pet.lp-laser.charging .laser-eyes {
+  opacity: 1;
+  filter:
+    drop-shadow(0 0 calc(3px + 5px * var(--charge)) rgba(255, 46, 24, 0.95))
+    drop-shadow(0 0 calc(8px + 12px * var(--charge)) rgba(255, 86, 48, 0.7));
+}
+
+.pet.lp-laser.charging .laser-eye {
+  transform: scale(calc(0.68 + 0.46 * var(--charge)));
+}
+
+.laser-halo {
+  fill: rgba(255, 54, 26, 0.36);
+  opacity: calc(0.3 + 0.7 * var(--charge));
+}
+
+.laser-glow {
+  fill: #ff3a1e;
+  opacity: calc(0.45 + 0.55 * var(--charge));
+}
+
+.laser-core {
+  fill: #fff2c8;
+  opacity: calc(0.4 + 0.6 * var(--charge));
+}
+
+/* 碎屏冲撞 (ram): hotter orange charge aura. */
+.pet.lp-ram.charging .charge-aura {
+  background: radial-gradient(
+    circle at 50% 52%,
+    rgba(255, 236, 176, 0.9) 0%,
+    rgba(255, 156, 72, 0.6) 34%,
+    rgba(230, 84, 36, 0.24) 56%,
+    rgba(230, 84, 36, 0) 72%
+  );
+}
+
+/* 贴㊗️ (blessing): warm golden-rose aura. */
+.pet.lp-blessing.charging .charge-aura {
+  background: radial-gradient(
+    circle at 50% 52%,
+    rgba(255, 248, 196, 0.9) 0%,
+    rgba(255, 190, 110, 0.56) 34%,
+    rgba(236, 96, 110, 0.2) 56%,
+    rgba(236, 96, 110, 0) 72%
+  );
+}
+
+/* 猪群洪水 (herd): meadow green aura. */
+.pet.lp-herd.charging .charge-aura {
+  background: radial-gradient(
+    circle at 50% 52%,
+    rgba(236, 252, 196, 0.86) 0%,
+    rgba(164, 222, 108, 0.52) 34%,
+    rgba(96, 170, 80, 0.2) 56%,
+    rgba(96, 170, 80, 0) 72%
+  );
 }
 
 .charge-burst {
