@@ -3,6 +3,7 @@ import type { VoiceClipId } from './bubble';
 import type {
   MusicAudioCommand,
   MusicAudioEvent,
+  MusicHeadphonesMode,
   MusicLoopMode,
   MusicState,
   MusicTrackId,
@@ -12,6 +13,7 @@ export type {
   MusicAudioCommand,
   MusicAudioEvent,
   MusicAudioEventType,
+  MusicHeadphonesMode,
   MusicLoopMode,
   MusicState,
   MusicTrackId,
@@ -133,6 +135,7 @@ export const RANDOM_IDLE_ACTIONS = [
   'roll',
   'hop',
   'tap',
+  'ram',
   'toss',
   'shake',
   'tremble',
@@ -142,9 +145,6 @@ export const RANDOM_IDLE_ACTIONS = [
   'dance2',
   'heart',
   'side',
-  'duo',
-  'turn',
-  'hang',
 ] as const;
 export type RandomIdleAction = (typeof RANDOM_IDLE_ACTIONS)[number];
 
@@ -172,18 +172,16 @@ export const PET_ACTIONS = [
   'heart',
   'shake',
   'tap',
+  'ram',
   'toss',
   'tremble',
   'roll',
   'spin',
   'spinReverse',
-  'hang',
   'revive',
   'fall',
   'wiggle',
   'side',
-  'duo',
-  'turn',
   'dead',
 ] as const;
 
@@ -197,6 +195,7 @@ export const MENU_SELECTABLE_ACTIONS = [
   'heart',
   'shake',
   'tap',
+  'ram',
   'toss',
   'tremble',
   'spin',
@@ -204,9 +203,6 @@ export const MENU_SELECTABLE_ACTIONS = [
   'roll',
   'wiggle',
   'side',
-  'duo',
-  'turn',
-  'hang',
   'revive',
   'fall',
   'dead',
@@ -215,7 +211,7 @@ export const MENU_SELECTABLE_ACTIONS = [
 export type MenuAction = (typeof MENU_SELECTABLE_ACTIONS)[number];
 
 /** Default ring: sleeps + these five actions + settings = 7 buttons. */
-export const DEFAULT_MENU_ACTIONS: readonly MenuAction[] = ['dance', 'turn', 'roll', 'spin', 'wiggle'];
+export const DEFAULT_MENU_ACTIONS: readonly MenuAction[] = ['dance', 'ram', 'roll', 'spin', 'wiggle'];
 export const MENU_ACTION_LIMIT = 10;
 
 /** Timed actions that accept a repeat-count setting; dead is persistent instead. */
@@ -226,6 +222,7 @@ export const ROUND_ACTION_IDS = [
   'heart',
   'shake',
   'tap',
+  'ram',
   'toss',
   'tremble',
   'spin',
@@ -233,9 +230,6 @@ export const ROUND_ACTION_IDS = [
   'roll',
   'wiggle',
   'side',
-  'duo',
-  'turn',
-  'hang',
   'revive',
   'fall',
 ] as const;
@@ -354,6 +348,9 @@ export const FOOD_IDS = [
   'watermelon',
 ] as const;
 export type FoodId = (typeof FOOD_IDS)[number];
+/** Persisted feed preference: either a specific food or random pick per feed. */
+export type FeedFoodChoice = FoodId | 'random';
+export const FEED_FOOD_CHOICES: readonly FeedFoodChoice[] = ['random', ...FOOD_IDS];
 
 /** Charge burst mixed-in food settings. */
 export const CHARGE_BURST_FOODS_DEFAULT: readonly FoodId[] = FOOD_IDS;
@@ -389,7 +386,7 @@ export interface ComboStepBase {
 export type ComboStep =
   | (ComboStepBase & { type: 'action'; action: PetAction })
   | (ComboStepBase & { type: 'charge' })
-  | (ComboStepBase & { type: 'feed'; food: FoodId })
+  | (ComboStepBase & { type: 'feed'; food: FeedFoodChoice })
   | (ComboStepBase & { type: 'lockScreen' });
 
 export interface ComboAction {
@@ -423,18 +420,17 @@ export type PanelIcon =
   | 'spinReverse'
   | 'shake'
   | 'tap'
+  | 'ram'
   | 'toss'
   | 'hop'
   | 'heart'
   | 'charge'
   | 'settings'
   | 'exit'
-  | 'rope'
   | 'revive'
   | 'fall'
   | 'wiggle'
   | 'blush'
-  | 'duo'
   | 'nod'
   | 'dead'
   | 'food'
@@ -467,6 +463,7 @@ export interface PanelModel {
   version: string;
   autoStart: boolean;
   autoWalk: boolean;
+  followClick: boolean;
   mirror: boolean;
   petScale: number;
   heartStyle: HeartStyle;
@@ -477,8 +474,8 @@ export interface PanelModel {
   chargeBurstFoods: FoodId[];
   chargeBurstFoodRatio: number;
   chargeBurstEdgeMode: ChargeBurstEdgeMode;
-  /** Food used by the built-in ring feed macro and the feed card. */
-  feedFood: FoodId;
+  /** Food used by the built-in ring feed macro and the feed card (`random` picks per feed). */
+  feedFood: FeedFoodChoice;
   /** User-composed action sequences. */
   combos: ComboAction[];
   /** Ring macros: built-in ids and combo macro ids. */
@@ -502,12 +499,25 @@ export interface PanelModel {
   xpDailyCap: number;
   /** Built-in music player state (track, play status, progress, volume, loop). */
   music: MusicState;
+  /** Current side-docked state (null when free on desktop). */
+  edgeDocked: EdgeDockSide | null;
+  /** Monotonic open counter incremented each time the menu window opens (replays entrance). */
+  openSeq?: number;
+  /** True while the reused menu window is parked hidden so it never flashes a stale full ring on show(). */
+  menuParked?: boolean;
+  /** Pet centre in menu-window local CSS px (differs from 190,190 when clamped at a screen edge). */
+  menuPetCenter?: { x: number; y: number };
   /** Speech-bubble and classic-voice settings (persisted). */
   bubbleEnabled: boolean;
+  bubbleChance: number;
   bubbleCustomLines: string[];
   voiceEnabled: boolean;
   voiceVolume: number;
   voiceMuted: boolean;
+  /** Floating musical notes emitted while music plays (persisted, default off). */
+  musicNotes: boolean;
+  /** When the pig wears its headphones: playing | always | off (persisted). */
+  musicHeadphones: MusicHeadphonesMode;
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -519,6 +529,7 @@ export type PanelCommand =
   | { type: 'set-autostart'; enabled: boolean }
   | { type: 'set-menu-action'; action: MenuAction; enabled: boolean }
   | { type: 'set-auto-walk'; enabled: boolean }
+  | { type: 'set-follow-click'; enabled: boolean }
   | { type: 'set-random-idle-enabled'; enabled: boolean }
   | { type: 'set-random-idle-action'; action: RandomIdleAction; enabled: boolean }
   | { type: 'set-random-idle-interval'; bound: 'min' | 'max'; seconds: number }
@@ -528,20 +539,21 @@ export type PanelCommand =
   | { type: 'set-heart-style'; style: HeartStyle }
   | { type: 'set-heart-count'; count: number }
   | { type: 'set-action-round'; action: RoundAction; rounds: number }
+  | { type: 'reset-action-rounds' }
   | { type: 'set-long-press-mode'; mode: LongPressMode }
   | { type: 'set-long-press-tuning'; key: LongPressTuningKey; value: number }
   | { type: 'set-charge-burst-mode'; mode: ChargeBurstMode }
   | { type: 'set-charge-burst-food'; food: FoodId; enabled: boolean }
   | { type: 'set-charge-burst-food-ratio'; ratio: number }
   | { type: 'set-charge-burst-edge-mode'; edgeMode: ChargeBurstEdgeMode }
-  | { type: 'set-feed-food'; food: FoodId }
+  | { type: 'set-feed-food'; food: FeedFoodChoice }
   | { type: 'set-menu-macro'; macroId: string; enabled: boolean }
   | { type: 'set-combos'; combos: ComboAction[] }
   | { type: 'macro'; macroId: string; keepOpen?: boolean }
   | { type: 'set-lock-screen'; enabled: boolean }
   | { type: 'set-lock-screen-count'; count: number }
   | { type: 'set-custom-title'; title: string }
-  | { type: 'feed'; food: FoodId }
+  | { type: 'feed'; food: FeedFoodChoice }
   | { type: 'music-toggle' }
   | { type: 'music-play' }
   | { type: 'music-pause' }
@@ -552,7 +564,11 @@ export type PanelCommand =
   | { type: 'music-volume'; volume: number }
   | { type: 'music-toggle-mute' }
   | { type: 'music-loop'; loop: MusicLoopMode }
+  | { type: 'music-random-track'; trackId: MusicTrackId; enabled: boolean }
+  | { type: 'set-music-notes'; enabled: boolean }
+  | { type: 'set-music-headphones'; mode: MusicHeadphonesMode }
   | { type: 'set-bubble-enabled'; enabled: boolean }
+  | { type: 'set-bubble-chance'; chance: number }
   | { type: 'set-bubble-custom-lines'; lines: string[] }
   | { type: 'set-voice-enabled'; enabled: boolean }
   | { type: 'set-voice-volume'; volume: number }
@@ -576,7 +592,7 @@ export type PetCommand =
   | { type: 'sleeping'; sleeping: boolean }
   | { type: 'drop-hover-end' }
   | { type: 'walk-start'; direction: WalkDirection }
-  | { type: 'walk-end' }
+  | { type: 'walk-end'; arrived?: boolean }
   | {
       type: 'config';
       autoWalk: boolean;
@@ -595,10 +611,15 @@ export type PetCommand =
       petXp: number;
       customTitle: string;
       bubbleEnabled: boolean;
+      bubbleChance: number;
       bubbleCustomLines: string[];
       voiceEnabled: boolean;
       voiceVolume: number;
       voiceMuted: boolean;
+      /** Floating musical notes emitted while music plays (default off). */
+      musicNotes: boolean;
+      /** When the pig wears its headphones: playing | always | off. */
+      musicHeadphones: MusicHeadphonesMode;
       /** Absolute file:// URLs for the bundled voice clips, keyed by clip id. */
       voiceUrls: Record<string, string>;
     }
@@ -610,7 +631,8 @@ export type PetCommand =
     }
   | { type: 'hover'; active: boolean }
   | { type: 'action'; action: PetAction }
-  | { type: 'feed'; food: FoodId }
+  | { type: 'follow-click' }
+  | { type: 'feed'; food: FeedFoodChoice }
   | { type: 'run-steps'; steps: ComboStep[] }
   | {
       type: 'edge-docked';
@@ -628,6 +650,12 @@ export type PetCommand =
       /** The real pet window is playing the sonic bounce / ram dash; toggle its flight pose. */
       type: 'long-press-flight';
       mode: 'sonic' | 'ram' | null;
+      /** Signed angular velocity (rad/s) for sonic flight spin. */
+      omega?: number;
+      /** 0..1 glow intensity proportional to live sonic speed. */
+      glow?: number;
+      /** Sonic flight phase: active bouncing flight vs smooth upright return glide. */
+      phase?: 'fly' | 'return';
     }
   | { type: 'music'; command: MusicAudioCommand }
   | { type: 'preview-voice'; clipId: VoiceClipId }

@@ -4,12 +4,17 @@ import {
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
+  PET_SCALE_DEFAULT,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
+  PET_SCALE_STEP,
 } from '../shared/types';
 import type { LockScreenMode, LockScreenState } from '../preload/lockscreen';
 
 export interface LockScreenController {
   setActive(active: boolean): void;
   setCount(count: number): void;
+  setPetScale(percent: number): void;
   isActive(): boolean;
   close(): void;
 }
@@ -22,6 +27,8 @@ export interface LockScreenControllerOptions {
   mode?: LockScreenMode;
   /** Initial roam-mode pig count (clamped to LOCK_SCREEN_COUNT_MIN..MAX). */
   count?: number;
+  /** Initial main pet size percentage (60..120) so roam pigs match the main pet. */
+  petScale?: number;
 }
 
 interface OverlayEntry {
@@ -41,15 +48,26 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+function normalizeScale(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return PET_SCALE_DEFAULT;
+  const stepped = Math.round(value / PET_SCALE_STEP) * PET_SCALE_STEP;
+  return clamp(stepped, PET_SCALE_MIN, PET_SCALE_MAX);
+}
+
 /** Overlay state for one display, in DIP == CSS px relative to the window's top-left. */
-function stateForDisplay(display: Display, mode: LockScreenMode, pigCount: number): LockScreenState {
+function stateForDisplay(
+  display: Display,
+  mode: LockScreenMode,
+  pigCount: number,
+  petScale: number,
+): LockScreenState {
   const { bounds, workArea } = display;
   const width = Math.max(1, Math.round(bounds.width));
   const height = Math.max(1, Math.round(bounds.height));
   const workLeft = clamp(Math.round(workArea.x - bounds.x), 0, width);
   const workRight = clamp(Math.round(workArea.x + workArea.width - bounds.x), workLeft, width);
   const groundY = clamp(Math.round(workArea.y + workArea.height - bounds.y), 0, height);
-  return { active: true, mode, width, height, groundY, workLeft, workRight, pigCount };
+  return { active: true, mode, width, height, groundY, workLeft, workRight, pigCount, petScale };
 }
 
 /**
@@ -64,6 +82,7 @@ export function createLockScreenController(options: LockScreenControllerOptions)
     LOCK_SCREEN_COUNT_MIN,
     LOCK_SCREEN_COUNT_MAX,
   );
+  let petScale = normalizeScale(options.petScale);
   let active = false;
   let displayListenersAttached = false;
 
@@ -78,7 +97,7 @@ export function createLockScreenController(options: LockScreenControllerOptions)
     if (!entry.loaded || win.isDestroyed() || win.webContents.isDestroyed()) return;
     const display = screen.getAllDisplays().find((candidate) => candidate.id === entry.displayId);
     if (!display) return;
-    win.webContents.send(IPC.lockScreenState, stateForDisplay(display, mode, pigCount));
+    win.webContents.send(IPC.lockScreenState, stateForDisplay(display, mode, pigCount, petScale));
   }
 
   function destroyEntry(entry: OverlayEntry): void {
@@ -281,6 +300,14 @@ export function createLockScreenController(options: LockScreenControllerOptions)
     for (const entry of overlays.values()) sendState(entry);
   }
 
+  function setPetScale(next: number): void {
+    const normalized = normalizeScale(next);
+    if (normalized === petScale) return;
+    petScale = normalized;
+    if (!active) return;
+    for (const entry of overlays.values()) sendState(entry);
+  }
+
   function close(): void {
     active = false;
     teardown();
@@ -289,6 +316,7 @@ export function createLockScreenController(options: LockScreenControllerOptions)
   return {
     setActive,
     setCount,
+    setPetScale,
     isActive: () => active,
     close,
   };

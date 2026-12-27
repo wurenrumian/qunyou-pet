@@ -19,6 +19,7 @@ import {
   type HitEllipse,
   type LongPressMode,
   type MusicAudioCommand,
+  type MusicHeadphonesMode,
   type PetAction,
   type PetCommand,
   type RandomIdleAction,
@@ -27,8 +28,16 @@ import {
   type WalkResult,
 } from '../shared/types';
 import { clampToDisplay } from './state';
+import {
+  sonicChargeOmega,
+  sonicFlightOmega,
+  sonicLaunchSpeed,
+  sonicSpeedIntensity,
+} from '../shared/sonic';
 
-const POINTER_POLL_MS = 40;
+const POINTER_POLL_ACTIVE_MS = 40;
+const POINTER_POLL_IDLE_MS = 160;
+const POINTER_NEAR_MARGIN_PX = 140;
 const HOVER_HINT_TTL_MS = 160;
 const WALK_SPEED_PX_PER_S = 68;
 const WALK_MIN_DISTANCE = 24;
@@ -52,10 +61,13 @@ export interface PetConfig {
   petXp: number;
   customTitle: string;
   bubbleEnabled: boolean;
+  bubbleChance: number;
   bubbleCustomLines: string[];
   voiceEnabled: boolean;
   voiceVolume: number;
   voiceMuted: boolean;
+  musicNotes: boolean;
+  musicHeadphones: MusicHeadphonesMode;
   voiceUrls: Record<string, string>;
 }
 
@@ -79,14 +91,18 @@ export interface PetWindowController {
   playSonicFlight(options: {
     target: { x: number; y: number };
     charge: number;
+    facing: WalkDirection;
     durationMs: number;
     maxBounces: number;
     gravity: number;
+    onLaunch?: (intensity: number) => void;
+    onBounce?: (point: { x: number; y: number }, intensity: number) => void;
   }): void;
   /** Dash the real pet window to the target, shake there, trigger impact, then glide home. */
   playRamDash(target: { x: number; y: number }, onImpact: () => void): void;
   setSleeping(sleeping: boolean): void;
   sendAction(action: PetAction): void;
+  sendFollowClick(): void;
   sendFeed(food: FoodId): void;
   sendSteps(steps: ComboStep[]): void;
   sendConfig(config: PetConfig): void;
@@ -132,9 +148,15 @@ interface WalkState {
   startY: number;
   deltaX: number;
   deltaY: number;
+  width: number;
+  height: number;
+  lastX: number;
+  lastY: number;
   distance: number;
   durationMs: number;
   startedAt: number;
+  /** True for user-commanded "走过去" strolls (triggers a light arrival settle). */
+  commanded: boolean;
 }
 
 function walkSpace(bounds: Rectangle, workArea: Rectangle, direction: WalkDirection): number {
@@ -204,6 +226,9 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   });
 
   win.setAlwaysOnTop(true, 'screen-saver');
+  if (process.platform === 'darwin') {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
   win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.on('context-menu', (event) => event.preventDefault());
   // Dropping links/files must never navigate the pet window away from the app.
@@ -233,6 +258,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let menuOpen = false;
   let aiming = false;
   let pointerTimer: NodeJS.Timeout | null = null;
+  let cachedContentBounds: Rectangle | null = null;
+  let lastDragBounds: { x: number; y: number } | null = null;
   let walk: WalkState | null = null;
   let walkTimer: NodeJS.Timeout | null = null;
   let flightTimer: NodeJS.Timeout | null = null;
@@ -275,8 +302,47 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'hover', active: next });
   }
 
-  function updatePointer(): void {
-    if (win.isDestroyed() || !regionReported) return;
+  function invalidateBoundsCache(): void {
+    cachedContentBounds = null;
+  }
+
+  function getCachedContentBounds(): Rectangle {
+    if (cachedContentBounds === null) {
+      cachedContentBounds = win.getContentBounds();
+    }
+    return cachedContentBounds;
+  }
+
+  function stopPointerPoll(): void {
+    if (pointerTimer !== null) {
+      clearTimeout(pointerTimer);
+      pointerTimer = null;
+    }
+  }
+
+  function schedulePointerPoll(delayMs: number): void {
+    if (win.isDestroyed() || !win.isVisible()) {
+      stopPointerPoll();
+      return;
+    }
+    stopPointerPoll();
+    pointerTimer = setTimeout(() => {
+      pointerTimer = null;
+      updatePointer(true);
+    }, delayMs);
+  }
+
+  function updatePointer(fromTimer = false): void {
+    if (win.isDestroyed() || !regionReported) {
+      if (fromTimer && !win.isDestroyed() && win.isVisible()) {
+        schedulePointerPoll(POINTER_POLL_IDLE_MS);
+      }
+      return;
+    }
+    if (!win.isVisible()) {
+      stopPointerPoll();
+      return;
+    }
     if (flying) {
       if (dropHover) {
         dropHover = false;
@@ -284,14 +350,34 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       }
       setInteractive(false);
       notifyHover(false);
+      schedulePointerPoll(POINTER_POLL_IDLE_MS);
+      return;
+    }
+    // During an active walk, avoid querying OS bounds while setBounds is animating;
+    // keep the window interactive when hovered/hinted so the user can still grab or click it.
+    if (walk !== null && !dragging && !menuOpen && !aiming && !dropHover) {
+      notifyHover(false);
+      const hintFresh = Date.now() - hoveredHintAt < HOVER_HINT_TTL_MS;
+      if (hintFresh) {
+        setInteractive(true);
+      } else {
+        const cursor = screen.getCursorScreenPoint();
+        const inside = hitTest(
+          { x: walk.lastX, y: walk.lastY, width: walk.width, height: walk.height },
+          cursor,
+        );
+        setInteractive(inside);
+      }
+      schedulePointerPoll(POINTER_POLL_ACTIVE_MS);
       return;
     }
     const cursor = screen.getCursorScreenPoint();
-    const bounds = win.getContentBounds();
+    const bounds = getCachedContentBounds();
     const insidePig = hitTest(bounds, cursor);
-    const inside = insidePig || quickMusicHitTest(bounds, cursor);
+    const insideMusic = quickMusicHitTest(bounds, cursor);
+    const inside = insidePig || insideMusic;
     const hoverAllowed =
-      insidePig &&
+      inside &&
       !dragging &&
       !menuOpen &&
       !aiming &&
@@ -304,7 +390,6 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     if (dropHover) {
       // Safety net for a missed dragleave: once the OS cursor leaves the window, release the
       // hover pin and restore the regular click-through hit testing.
-      const bounds = win.getBounds();
       const margin = 12;
       const insideWindow =
         cursor.x >= bounds.x - margin &&
@@ -318,48 +403,78 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }
     if (dragging || menuOpen || aiming || dropHover) {
       setInteractive(true);
+      schedulePointerPoll(POINTER_POLL_ACTIVE_MS);
       return;
     }
     const hintFresh = Date.now() - hoveredHintAt < HOVER_HINT_TTL_MS;
     setInteractive(inside || hintFresh);
+    const nearWindow =
+      inside ||
+      hintFresh ||
+      interactive ||
+      docking !== null ||
+      (cursor.x >= bounds.x - POINTER_NEAR_MARGIN_PX &&
+        cursor.x <= bounds.x + bounds.width + POINTER_NEAR_MARGIN_PX &&
+        cursor.y >= bounds.y - POINTER_NEAR_MARGIN_PX &&
+        cursor.y <= bounds.y + bounds.height + POINTER_NEAR_MARGIN_PX);
+    schedulePointerPoll(nearWindow ? POINTER_POLL_ACTIVE_MS : POINTER_POLL_IDLE_MS);
   }
 
-  function finishWalk(notify = true): void {
+  function finishWalk(notify = true, arrived = false): void {
     if (walkTimer !== null) {
-      clearInterval(walkTimer);
+      clearTimeout(walkTimer);
       walkTimer = null;
     }
     if (!walk) return;
+    const wasCommanded = walk.commanded;
     walk = null;
     if (!win.isDestroyed()) {
       const [x, y] = win.getPosition();
       options.onPositionCommit({ x, y }, docked);
     }
-    if (notify) sendCommand({ type: 'walk-end' });
+    if (notify) sendCommand({ type: 'walk-end', arrived: arrived && wasCommanded });
     updatePointer();
   }
 
+  function scheduleWalkTick(): void {
+    if (walkTimer !== null) clearTimeout(walkTimer);
+    walkTimer = setTimeout(tickWalk, WALK_TICK_MS);
+  }
+
   function tickWalk(): void {
+    walkTimer = null;
     if (!walk || win.isDestroyed()) {
       finishWalk(false);
       return;
     }
-    const t = Math.min(1, (Date.now() - walk.startedAt) / walk.durationMs);
+    const t = Math.min(1, (performance.now() - walk.startedAt) / walk.durationMs);
     const eased = 0.5 - 0.5 * Math.cos(Math.PI * t);
-    // Always pass an explicit size: setPosition re-reads fractional-DPI bounds and accumulates rounding drift.
-    win.setBounds(
-      {
-        x: Math.round(walk.startX + walk.deltaX * eased),
-        y: Math.round(walk.startY + walk.deltaY * eased),
-        ...windowSize(),
-      },
-      false,
-    );
-    if (t >= 1) finishWalk();
+    const nextX = Math.round(walk.startX + walk.deltaX * eased);
+    const nextY = Math.round(walk.startY + walk.deltaY * eased);
+    // Only issue a Win32 SetWindowPos when the integer position actually changed;
+    // always pass explicit size so fractional-DPI bounds never drift.
+    if (nextX !== walk.lastX || nextY !== walk.lastY) {
+      walk.lastX = nextX;
+      walk.lastY = nextY;
+      win.setBounds(
+        {
+          x: nextX,
+          y: nextY,
+          width: walk.width,
+          height: walk.height,
+        },
+        false,
+      );
+    }
+    if (t >= 1) {
+      finishWalk(true, true);
+      return;
+    }
+    scheduleWalkTick();
   }
 
   function cancelWalk(): void {
-    finishWalk();
+    finishWalk(true, false);
   }
 
   function requestWalk(): WalkResult {
@@ -381,22 +496,28 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
     const distance = Math.min(maxDistance, minDistance + Math.random() * (space - minDistance));
     const durationMs = Math.max(420, (distance / (WALK_SPEED_PX_PER_S * scale)) * 1000);
+    const size = windowSize();
     walk = {
       direction,
       startX: bounds.x,
       startY: bounds.y,
       deltaX: direction === 'right' ? distance : -distance,
       deltaY: 0,
+      width: size.width,
+      height: size.height,
+      lastX: bounds.x,
+      lastY: bounds.y,
       distance,
       durationMs,
-      startedAt: Date.now(),
+      startedAt: performance.now(),
+      commanded: false,
     };
-    walkTimer = setInterval(tickWalk, WALK_TICK_MS);
+    scheduleWalkTick();
     updatePointer();
     return { walked: true, direction };
   }
 
-  /** Long-press "走过去": stroll straight to the pointer target and stay there. */
+  /** Long-press "走过去": stroll smoothly to the pointer target and settle there. */
   function walkTo(target: { x: number; y: number }, facing: WalkDirection): boolean {
     if (
       walk ||
@@ -431,19 +552,25 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     if (distance < 12) return false;
     const direction: WalkDirection = Math.abs(dx) > 6 ? (dx > 0 ? 'right' : 'left') : facing;
     const scale = scalePercent / 100;
-    const durationMs = Math.max(320, Math.min(3400, (distance / (130 * scale)) * 1000));
+    // Brisk, responsive stroll (~185 px/s) capped at 2.4s so long cross-screen walks stay snappy.
+    const durationMs = Math.max(260, Math.min(2400, (distance / (185 * scale)) * 1000));
     walk = {
       direction,
       startX: bounds.x,
       startY: bounds.y,
       deltaX: dx,
       deltaY: dy,
+      width: size.width,
+      height: size.height,
+      lastX: bounds.x,
+      lastY: bounds.y,
       distance,
       durationMs,
-      startedAt: Date.now(),
+      startedAt: performance.now(),
+      commanded: true,
     };
     sendCommand({ type: 'walk-start', direction });
-    walkTimer = setInterval(tickWalk, WALK_TICK_MS);
+    scheduleWalkTick();
     updatePointer();
     return true;
   }
@@ -458,6 +585,28 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function sendAction(action: PetAction): void {
     sendCommand({ type: 'action', action });
+  }
+
+  /** Trigger a lightweight tap reaction for a global mouse click (never while docked or clicking on the pig). */
+  function sendFollowClick(): void {
+    if (
+      win.isDestroyed() ||
+      !win.isVisible() ||
+      docked !== null ||
+      docking !== null ||
+      sleeping ||
+      dragging ||
+      menuOpen ||
+      aiming ||
+      flying ||
+      walk !== null
+    ) {
+      return;
+    }
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = win.getContentBounds();
+    if (hitTest(bounds, cursor) || quickMusicHitTest(bounds, cursor)) return;
+    sendCommand({ type: 'follow-click' });
   }
 
   function sendFeed(food: FoodId): void {
@@ -501,10 +650,13 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       petXp: config.petXp,
       customTitle: config.customTitle,
       bubbleEnabled: config.bubbleEnabled,
+      bubbleChance: config.bubbleChance,
       bubbleCustomLines: [...config.bubbleCustomLines],
       voiceEnabled: config.voiceEnabled,
       voiceVolume: config.voiceVolume,
       voiceMuted: config.voiceMuted,
+      musicNotes: config.musicNotes,
+      musicHeadphones: config.musicHeadphones,
       voiceUrls: { ...config.voiceUrls },
     });
   }
@@ -591,6 +743,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function hovered(): void {
     hoveredHintAt = Date.now();
     setInteractive(true);
+    schedulePointerPoll(POINTER_POLL_ACTIVE_MS);
   }
 
   /** Drag hovering the head: keep the window drop-capable until cleared. */
@@ -608,6 +761,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     finishWalk();
     const bounds = win.getBounds();
     dragAnchor = { cursorX: x, cursorY: y, winX: bounds.x, winY: bounds.y };
+    lastDragBounds = { x: bounds.x, y: bounds.y };
     dragging = true;
     setInteractive(true);
     notifyHover(false);
@@ -623,6 +777,9 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       y: Math.round(targetY + size.height / 2),
     });
     const next = clampToDisplay(display, targetX, targetY, size);
+    if (lastDragBounds && next.x === lastDragBounds.x && next.y === lastDragBounds.y) return;
+    lastDragBounds = { x: next.x, y: next.y };
+    invalidateBoundsCache();
     win.setBounds({ x: next.x, y: next.y, ...size }, false);
   }
 
@@ -746,9 +903,12 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function playSonicFlight(options: {
     target: { x: number; y: number };
     charge: number;
+    facing: WalkDirection;
     durationMs: number;
     maxBounces: number;
     gravity: number;
+    onLaunch?: (intensity: number) => void;
+    onBounce?: (point: { x: number; y: number }, intensity: number) => void;
   }): void {
     if (win.isDestroyed() || flying || docking) return;
     const home = win.getBounds();
@@ -766,13 +926,23 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const maxY = db.y + db.height - halfH;
     let x = Math.min(maxX, Math.max(minX, homeX));
     let y = Math.min(maxY, Math.max(minY, homeY));
+    let lastWinX = home.x;
+    let lastWinY = home.y;
     const dx = options.target.x - homeX;
     const dy = options.target.y - homeY;
     const distance = Math.hypot(dx, dy);
-    const dir = distance < 0.5 ? { x: 1, y: 0 } : { x: dx / distance, y: dy / distance };
-    const speed = Math.min(2400, 900 + distance * 2.2 + 380 * options.charge);
-    let vx = dir.x * speed;
-    let vy = dir.y * speed;
+    const dir =
+      distance < 0.5
+        ? { x: options.facing === 'right' ? 1 : -1, y: 0 }
+        : { x: dx / distance, y: dy / distance };
+    const displayDiag = Math.hypot(db.width, db.height);
+    const launchSpeed = sonicLaunchSpeed(options.charge, distance, displayDiag);
+    const scaleFactor = width / PET_BASE_SIZE;
+    let vx = dir.x * launchSpeed;
+    let vy = dir.y * launchSpeed;
+    let spinReserve = sonicChargeOmega(options.charge);
+    let spinDir: -1 | 1 =
+      Math.abs(dx) > 12 ? (dx >= 0 ? 1 : -1) : options.facing === 'right' ? 1 : -1;
     const life = Math.min(6, Math.max(0.5, options.durationMs / 1000));
     const maxBounces = Math.max(1, Math.round(options.maxBounces));
     let elapsed = 0;
@@ -783,12 +953,38 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     let returnFromX = x;
     let returnFromY = y;
     let last = performance.now();
+    let lastTelemetryAt = 0;
+    let lastSentOmega = Number.NaN;
+    let lastSentGlow = Number.NaN;
+
+    const pushSpinTelemetry = (now: number, force = false): void => {
+      if (!force && now - lastTelemetryAt < 60) return;
+      const curSpeed = Math.hypot(vx, vy);
+      const omega = spinDir * sonicFlightOmega(spinReserve, curSpeed, scaleFactor);
+      const glow = sonicSpeedIntensity(curSpeed);
+      if (
+        !force &&
+        Math.abs(omega - lastSentOmega) < 0.35 &&
+        Math.abs(glow - lastSentGlow) < 0.04
+      ) {
+        return;
+      }
+      lastTelemetryAt = now;
+      lastSentOmega = omega;
+      lastSentGlow = glow;
+      sendCommand({ type: 'long-press-flight', mode: 'sonic', phase: 'fly', omega, glow });
+    };
 
     flightHome = home;
     flying = true;
     stopFlightTimer();
     updatePointer();
-    sendCommand({ type: 'long-press-flight', mode: 'sonic' });
+    pushSpinTelemetry(last, true);
+    try {
+      options.onLaunch?.(sonicSpeedIntensity(launchSpeed));
+    } catch {
+      // Ignore overlay callback errors during teardown.
+    }
 
     const step = (): void => {
       flightTimer = null;
@@ -804,37 +1000,66 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
           returnStart = now;
           returnFromX = x;
           returnFromY = y;
+          sendCommand({ type: 'long-press-flight', mode: 'sonic', phase: 'return', omega: 0, glow: 0.2 });
         } else {
+          const airDrag = Math.exp(-0.07 * dt);
+          vx *= airDrag;
+          vy = vy * airDrag + options.gravity * dt;
+          spinReserve *= Math.exp(-0.18 * dt);
           x += vx * dt;
           y += vy * dt;
-          vy += options.gravity * dt;
           let bounced = false;
+          let hitX = x;
+          let hitY = y;
+          const impactSpeed = Math.hypot(vx, vy);
           if (x < minX) {
             x = minX;
-            vx = Math.abs(vx) * 0.95;
+            hitX = db.x + 12;
+            vx = Math.abs(vx) * 0.92;
+            spinReserve *= 0.88;
+            if (Math.abs(vx) > 35) spinDir = 1;
             bounced = true;
           } else if (x > maxX) {
             x = maxX;
-            vx = -Math.abs(vx) * 0.95;
+            hitX = db.x + db.width - 12;
+            vx = -Math.abs(vx) * 0.92;
+            spinReserve *= 0.88;
+            if (Math.abs(vx) > 35) spinDir = -1;
             bounced = true;
           }
           if (y < minY) {
             y = minY;
-            vy = Math.abs(vy) * 0.95;
+            hitY = db.y + 12;
+            vy = Math.abs(vy) * 0.92;
+            spinReserve *= 0.9;
             bounced = true;
           } else if (y > maxY) {
             y = maxY;
-            vy = -Math.abs(vy) * 0.86;
+            hitY = db.y + db.height - 12;
+            vy = -Math.abs(vy) * 0.84;
+            vx *= 0.95;
+            spinReserve *= 0.86;
             bounced = true;
           }
           if (bounced) {
             bounces += 1;
             if (bounces >= maxBounces && fadeStartAt < 0) fadeStartAt = elapsed;
+            pushSpinTelemetry(now, true);
+            try {
+              options.onBounce?.({ x: hitX, y: hitY }, sonicSpeedIntensity(impactSpeed));
+            } catch {
+              // Ignore overlay callback errors during teardown.
+            }
+          } else {
+            pushSpinTelemetry(now, false);
           }
-          win.setBounds(
-            { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
-            false,
-          );
+          const nextWinX = Math.round(x - halfW);
+          const nextWinY = Math.round(y - halfH);
+          if (nextWinX !== lastWinX || nextWinY !== lastWinY) {
+            lastWinX = nextWinX;
+            lastWinY = nextWinY;
+            win.setBounds({ x: nextWinX, y: nextWinY, width, height }, false);
+          }
         }
       }
       if (phase === 'return') {
@@ -842,10 +1067,13 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         const ease = u * u * (3 - 2 * u);
         x = returnFromX + (homeX - returnFromX) * ease;
         y = returnFromY + (homeY - returnFromY) * ease;
-        win.setBounds(
-          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
-          false,
-        );
+        const nextWinX = Math.round(x - halfW);
+        const nextWinY = Math.round(y - halfH);
+        if (nextWinX !== lastWinX || nextWinY !== lastWinY) {
+          lastWinX = nextWinX;
+          lastWinY = nextWinY;
+          win.setBounds({ x: nextWinX, y: nextWinY, width, height }, false);
+        }
         if (u >= 1) {
           abortFlight();
           return;
@@ -979,6 +1207,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function dragEnd(): boolean {
     if (!dragAnchor) return false;
     dragAnchor = null;
+    lastDragBounds = null;
     dragging = false;
     let startedDock = false;
     if (!win.isDestroyed()) {
@@ -1033,11 +1262,26 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }, 0);
   }
 
+  win.on('move', invalidateBoundsCache);
+  win.on('resize', invalidateBoundsCache);
+  const onDisplayMetricsChanged = (): void => invalidateBoundsCache();
+  screen.on('display-metrics-changed', onDisplayMetricsChanged);
+
   win.on('hide', () => {
+    stopPointerPoll();
     notifyHover(false);
     sendCommand({ type: 'window-hidden', hidden: true });
+    if (dropHover) {
+      dropHover = false;
+      setInteractive(false);
+      sendCommand({ type: 'drop-hover-end' });
+    }
   });
-  win.on('show', () => sendCommand({ type: 'window-hidden', hidden: false }));
+  win.on('show', () => {
+    invalidateBoundsCache();
+    sendCommand({ type: 'window-hidden', hidden: false });
+    updatePointer();
+  });
   win.once('ready-to-show', () => show());
   // Fallback if ready-to-show never fires for a transparent hidden window.
   win.webContents.once('did-finish-load', () => {
@@ -1047,30 +1291,22 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }, 400);
   });
 
-  pointerTimer = setInterval(updatePointer, POINTER_POLL_MS);
   win.on('closed', () => {
-    if (pointerTimer !== null) {
-      clearInterval(pointerTimer);
-      pointerTimer = null;
-    }
+    stopPointerPoll();
+    screen.removeListener('display-metrics-changed', onDisplayMetricsChanged);
     if (walkTimer !== null) {
-      clearInterval(walkTimer);
+      clearTimeout(walkTimer);
       walkTimer = null;
     }
     walk = null;
     dragAnchor = null;
+    lastDragBounds = null;
     stopDockGlide();
     docking = null;
     dropHover = false;
     stopFlightTimer();
     flying = false;
     flightHome = null;
-  });
-  win.on('hide', () => {
-    if (!dropHover) return;
-    dropHover = false;
-    setInteractive(false);
-    sendCommand({ type: 'drop-hover-end' });
   });
 
   win.loadFile(options.htmlPath).catch((error) => {
@@ -1086,6 +1322,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     playRamDash,
     setSleeping,
     sendAction,
+    sendFollowClick,
     sendFeed,
     sendSteps,
     sendConfig,

@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import {
   MUSIC_ERROR_TEXT,
   MUSIC_LOOP_DEFAULT,
+  MUSIC_RANDOM_POOL_DEFAULT,
   MUSIC_TRACKS,
   MUSIC_TRACK_DEFAULT,
   MUSIC_VOLUME_DEFAULT,
@@ -10,6 +11,7 @@ import {
   isMusicTrackId,
   musicTrackById,
   musicTrackIndex,
+  normalizeMusicRandomPool,
   normalizeMusicVolume,
   type MusicAudioCommand,
   type MusicAudioEvent,
@@ -24,6 +26,7 @@ export interface MusicPersisted {
   musicVolume: number;
   musicMuted: boolean;
   musicLoop: MusicLoopMode;
+  musicRandomPool: MusicTrackId[];
 }
 
 export interface MusicControllerOptions {
@@ -54,6 +57,7 @@ export interface MusicController {
   setVolume(volume: number): void;
   toggleMute(): void;
   setLoop(loop: MusicLoopMode): void;
+  setRandomTrack(trackId: MusicTrackId, enabled: boolean): void;
   handleEvent(event: MusicAudioEvent): void;
   /** Re-send the pending play intent after the pet renderer finishes loading. */
   resyncRenderer(): void;
@@ -72,6 +76,7 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
   let volume = MUSIC_VOLUME_DEFAULT;
   let muted = false;
   let loop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
+  let randomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
   let error: string | null = null;
   let desiredPlaying = false;
   let disposed = false;
@@ -85,6 +90,9 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
     volume = normalizeMusicVolume(options.initial.musicVolume) ?? MUSIC_VOLUME_DEFAULT;
     muted = options.initial.musicMuted === true;
     loop = isMusicLoopMode(options.initial.musicLoop) ? options.initial.musicLoop : MUSIC_LOOP_DEFAULT;
+    randomPool = normalizeMusicRandomPool(options.initial.musicRandomPool) ?? [
+      ...MUSIC_RANDOM_POOL_DEFAULT,
+    ];
     positionMs = 0;
     durationMs = musicTrackById(trackId).durationMs;
   }
@@ -103,6 +111,7 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
       volume,
       muted,
       loop,
+      randomPool: [...randomPool],
       error,
     };
   }
@@ -222,8 +231,10 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
       pause();
       return;
     }
-    const others = MUSIC_TRACKS.filter((track) => track.id !== trackId);
-    const pool = others.length > 0 ? others : MUSIC_TRACKS;
+    const allowed = MUSIC_TRACKS.filter((track) => randomPool.includes(track.id));
+    const candidates = allowed.length > 0 ? allowed : MUSIC_TRACKS;
+    const others = candidates.filter((track) => track.id !== trackId);
+    const pool = others.length > 0 ? others : candidates;
     const next = pool[Math.min(pool.length - 1, Math.floor(Math.random() * pool.length))];
     switchTrack(next.id, true);
   }
@@ -270,6 +281,21 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
     if (disposed || !isMusicLoopMode(next) || next === loop) return;
     loop = next;
     notifyTrayState();
+    options.onPersist();
+  }
+
+  function setRandomTrack(targetId: MusicTrackId, enabled: boolean): void {
+    if (disposed || !isMusicTrackId(targetId)) return;
+    const nextSet = new Set<MusicTrackId>(randomPool);
+    if (enabled) {
+      if (nextSet.has(targetId)) return;
+      nextSet.add(targetId);
+    } else {
+      if (!nextSet.has(targetId) || nextSet.size <= 1) return;
+      nextSet.delete(targetId);
+    }
+    randomPool = MUSIC_TRACKS.map((track) => track.id).filter((id) => nextSet.has(id));
+    pushPanel();
     options.onPersist();
   }
 
@@ -364,7 +390,13 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
 
   return {
     getState: snapshot,
-    getPersisted: () => ({ musicTrack: trackId, musicVolume: volume, musicMuted: muted, musicLoop: loop }),
+    getPersisted: () => ({
+      musicTrack: trackId,
+      musicVolume: volume,
+      musicMuted: muted,
+      musicLoop: loop,
+      musicRandomPool: [...randomPool],
+    }),
     play,
     pause,
     toggle,
@@ -376,6 +408,7 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
     setVolume,
     toggleMute,
     setLoop,
+    setRandomTrack,
     handleEvent,
     resyncRenderer: () => {
       if (disposed) return;

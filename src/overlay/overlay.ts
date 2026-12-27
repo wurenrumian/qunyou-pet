@@ -250,6 +250,48 @@ function createFoodElement(food: FoodId): SVGSVGElement {
   return el;
 }
 
+function spawnBurstShockwave(x: number, y: number): void {
+  const ring = document.createElement('div');
+  ring.className = 'lp-burst-ring';
+  ring.style.left = `${x.toFixed(1)}px`;
+  ring.style.top = `${y.toFixed(1)}px`;
+  stage.appendChild(ring);
+  const ringAnim = ring.animate(
+    [
+      { transform: 'translate(-50%, -50%) scale(0.28)', opacity: 0.94 },
+      { transform: 'translate(-50%, -50%) scale(2.15)', opacity: 0 },
+    ],
+    { duration: 420, easing: 'cubic-bezier(0.14, 0.78, 0.25, 1)', fill: 'forwards' },
+  );
+  ringAnim.finished.then(() => ring.remove(), () => ring.remove());
+
+  const colors = ['#fff2c2', '#ffc668', '#ff9452', '#ffe08a'];
+  for (let i = 0; i < 12; i += 1) {
+    const spark = document.createElement('div');
+    spark.className = 'lp-particle';
+    const size = rand(4, 8.5);
+    spark.style.width = `${size.toFixed(1)}px`;
+    spark.style.height = `${size.toFixed(1)}px`;
+    spark.style.left = `${x.toFixed(1)}px`;
+    spark.style.top = `${y.toFixed(1)}px`;
+    spark.style.background = colors[i % colors.length];
+    stage.appendChild(spark);
+    const angle = (i / 12) * Math.PI * 2 + rand(-0.22, 0.22);
+    const dist = rand(52, 148);
+    const sparkAnim = spark.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+        {
+          transform: `translate(calc(-50% + ${(Math.cos(angle) * dist).toFixed(1)}px), calc(-50% + ${(Math.sin(angle) * dist + 16).toFixed(1)}px)) scale(0.2)`,
+          opacity: 0,
+        },
+      ],
+      { duration: rand(340, 520), easing: 'cubic-bezier(0.12, 0.72, 0.28, 1)', fill: 'forwards' },
+    );
+    sparkAnim.finished.then(() => spark.remove(), () => spark.remove());
+  }
+}
+
 function spawn(payload: EffectsBurstPayload): void {
   const { origin, mode, facing, foods, foodRatio, edgeMode } = payload;
   viewWidth = payload.width;
@@ -258,6 +300,7 @@ function spawn(payload: EffectsBurstPayload): void {
 
   const originX = clamp(origin.x, 0, viewWidth);
   const originY = clamp(origin.y, 0, viewHeight);
+  spawnBurstShockwave(originX, originY);
   const count = Math.floor(rand(MIN_PER_BURST, MAX_PER_BURST + 1));
   const mixedFoods = foods.length > 0 ? foods : [];
   const ratio = Math.min(100, Math.max(0, foodRatio));

@@ -1,19 +1,24 @@
 import {
+  ALWAYS_BUBBLE_TRIGGERS,
+  BUBBLE_CHANCE_DEFAULT,
   BUBBLE_ENABLED_DEFAULT,
   VOICE_ENABLED_DEFAULT,
   VOICE_MUTED_DEFAULT,
   VOICE_VOLUME_DEFAULT,
   isVoiceClipId,
+  normalizeBubbleChance,
   normalizeBubbleCustomLines,
   normalizeVoiceVolume,
   pickBubbleLine,
   pickVoiceClipId,
+  shouldShowBubble,
   type BubbleTrigger,
   type VoiceClipId,
 } from '../shared/bubble';
 
 export interface BubbleVoiceConfig {
   bubbleEnabled: boolean;
+  bubbleChance: number;
   bubbleCustomLines: string[];
   voiceEnabled: boolean;
   voiceVolume: number;
@@ -23,12 +28,23 @@ export interface BubbleVoiceConfig {
 
 const DEFAULT_CONFIG: BubbleVoiceConfig = {
   bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
+  bubbleChance: BUBBLE_CHANCE_DEFAULT,
   bubbleCustomLines: [],
   voiceEnabled: VOICE_ENABLED_DEFAULT,
   voiceVolume: VOICE_VOLUME_DEFAULT,
   voiceMuted: VOICE_MUTED_DEFAULT,
   voiceUrls: {},
 };
+
+export interface BubbleVoiceHooks {
+  onBubbleVisibilityChange?: (visible: boolean) => void;
+  onVoiceStart?: () => void;
+  onVoiceEnd?: () => void;
+}
+
+const VOICE_TRIGGER_COOLDOWN_MS = 450;
+const BUBBLE_REPLACE_COOLDOWN_MS = 1600;
+const BUBBLE_FADE_MS = 150;
 
 /**
  * Owns the speech bubble above the pig and one short voice <audio> element.
@@ -39,13 +55,18 @@ export class BubbleVoiceController {
   private readonly bubbleEl: HTMLElement;
   private readonly textEl: HTMLElement;
   private readonly voice: HTMLAudioElement;
+  private readonly hooks: BubbleVoiceHooks;
   private config: BubbleVoiceConfig = { ...DEFAULT_CONFIG };
   private hideTimer: number | null = null;
+  private fadeTimer: number | null = null;
   private lastText: string | null = null;
   private lastClipId: VoiceClipId | null = null;
+  private lastVoiceAt = 0;
+  private lastBubbleAt = 0;
   private disposed = false;
 
-  constructor() {
+  constructor(hooks: BubbleVoiceHooks = {}) {
+    this.hooks = hooks;
     const bubble = document.getElementById('speechBubble');
     const text = document.getElementById('speechBubbleText');
     if (!(bubble instanceof HTMLElement) || !(text instanceof HTMLElement)) {
@@ -56,7 +77,13 @@ export class BubbleVoiceController {
     this.voice = new Audio();
     this.voice.preload = 'auto';
     this.voice.addEventListener('error', () => {
-      // A missing/corrupt clip must never break interaction; the bubble still shows.
+      this.hooks.onVoiceEnd?.();
+    });
+    this.voice.addEventListener('ended', () => {
+      this.hooks.onVoiceEnd?.();
+    });
+    this.voice.addEventListener('pause', () => {
+      this.hooks.onVoiceEnd?.();
     });
     // Start with defensive defaults in case a stale bundle renders before config arrives.
     this.bubbleEl.hidden = true;
@@ -65,6 +92,10 @@ export class BubbleVoiceController {
   setConfig(next: Partial<BubbleVoiceConfig>): void {
     this.config = {
       bubbleEnabled: next.bubbleEnabled ?? this.config.bubbleEnabled,
+      bubbleChance:
+        next.bubbleChance !== undefined
+          ? (normalizeBubbleChance(next.bubbleChance) ?? this.config.bubbleChance)
+          : this.config.bubbleChance,
       bubbleCustomLines: next.bubbleCustomLines
         ? normalizeBubbleCustomLines(next.bubbleCustomLines)
         : this.config.bubbleCustomLines,
@@ -84,24 +115,62 @@ export class BubbleVoiceController {
     return !this.bubbleEl.hidden;
   }
 
-  trigger(trigger: BubbleTrigger): void {
+  trigger(
+    trigger: BubbleTrigger,
+    dragFeedKind?: 'text' | 'image',
+    options?: { skipVoice?: boolean },
+  ): void {
     if (this.disposed) return;
+    const now = performance.now();
+    const isMilestone = ALWAYS_BUBBLE_TRIGGERS.includes(trigger);
     if (this.config.bubbleEnabled) {
-      const text = pickBubbleLine(trigger, this.config.bubbleCustomLines, this.lastText);
-      this.lastText = text;
-      this.showBubble(text);
+      const busyReading = !this.bubbleEl.hidden && now - this.lastBubbleAt < BUBBLE_REPLACE_COOLDOWN_MS;
+      const shouldShow =
+        isMilestone || (!busyReading && shouldShowBubble(trigger, this.config.bubbleChance));
+      if (shouldShow) {
+        const text = pickBubbleLine(
+          trigger,
+          this.config.bubbleCustomLines,
+          this.lastText,
+          Math.random,
+          dragFeedKind,
+        );
+        this.lastText = text;
+        this.lastBubbleAt = now;
+        this.showBubble(text);
+      }
     }
     if (
+      !options?.skipVoice &&
       this.config.voiceEnabled &&
       !this.config.voiceMuted &&
       this.config.voiceVolume > 0
     ) {
+      if (!isMilestone && now - this.lastVoiceAt < VOICE_TRIGGER_COOLDOWN_MS) return;
       const clipId = pickVoiceClipId(trigger, this.lastClipId);
       if (clipId) {
         this.lastClipId = clipId;
-        this.playClip(clipId, false);
+        this.lastVoiceAt = now;
+        this.playClip(clipId, false, !isMilestone);
       }
     }
+  }
+
+  /** Play a voice clip directly without popping a speech bubble (e.g. synced feeding chomps). */
+  playClipOnly(clipId: VoiceClipId, pitchRange?: [number, number] | boolean): void {
+    if (this.disposed || !isVoiceClipId(clipId)) return;
+    if (!this.config.voiceEnabled || this.config.voiceMuted || this.config.voiceVolume <= 0) return;
+    this.lastClipId = clipId;
+    this.lastVoiceAt = performance.now();
+    this.playByKey(clipId, false, pitchRange ?? true);
+  }
+
+  /** Play an auxiliary bundled sound key (e.g. post-meal burp) respecting voice switches/volume. */
+  playAuxSound(key: string, pitchRange: [number, number] | boolean = true): void {
+    if (this.disposed || !this.config.voiceUrls[key]) return;
+    if (!this.config.voiceEnabled || this.config.voiceMuted || this.config.voiceVolume <= 0) return;
+    this.lastVoiceAt = performance.now();
+    this.playByKey(key, false, pitchRange);
   }
 
   /** Settings preview: always shows a fresh click-style line, even if disabled. */
@@ -115,7 +184,7 @@ export class BubbleVoiceController {
   /** Settings preview: plays the selected clip regardless of the voice switch (honours volume). */
   previewVoice(clipId: VoiceClipId): void {
     if (this.disposed || !isVoiceClipId(clipId)) return;
-    this.playClip(clipId, true);
+    this.playClip(clipId, true, false);
   }
 
   dismissBubble(): void {
@@ -123,7 +192,14 @@ export class BubbleVoiceController {
       window.clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
+    if (this.fadeTimer !== null) {
+      window.clearTimeout(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    this.bubbleEl.classList.remove('is-leaving', 'is-pop');
+    const wasVisible = !this.bubbleEl.hidden;
     this.bubbleEl.hidden = true;
+    if (wasVisible) this.hooks.onBubbleVisibilityChange?.(false);
   }
 
   stopVoice(): void {
@@ -148,19 +224,47 @@ export class BubbleVoiceController {
   }
 
   private showBubble(text: string, durationOverride?: number): void {
+    if (this.hideTimer !== null) {
+      window.clearTimeout(this.hideTimer);
+      this.hideTimer = null;
+    }
+    if (this.fadeTimer !== null) {
+      window.clearTimeout(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    const wasHidden = this.bubbleEl.hidden;
     this.textEl.textContent = text;
+    this.bubbleEl.classList.remove('is-leaving', 'is-pop');
     this.bubbleEl.hidden = false;
-    if (this.hideTimer !== null) window.clearTimeout(this.hideTimer);
+    // Replay the subtle pop animation even when replacing an already-visible line.
+    void this.bubbleEl.offsetWidth;
+    this.bubbleEl.classList.add('is-pop');
+    if (wasHidden) this.hooks.onBubbleVisibilityChange?.(true);
     const chars = Array.from(text).length;
     const duration = durationOverride ?? Math.min(3400, Math.max(1900, 1500 + chars * 70));
     this.hideTimer = window.setTimeout(() => {
       this.hideTimer = null;
-      this.bubbleEl.hidden = true;
+      this.bubbleEl.classList.remove('is-pop');
+      this.bubbleEl.classList.add('is-leaving');
+      this.fadeTimer = window.setTimeout(() => {
+        this.fadeTimer = null;
+        this.bubbleEl.classList.remove('is-leaving');
+        this.bubbleEl.hidden = true;
+        this.hooks.onBubbleVisibilityChange?.(false);
+      }, BUBBLE_FADE_MS);
     }, duration);
   }
 
-  private playClip(clipId: VoiceClipId, preview: boolean): void {
-    const url = this.config.voiceUrls[clipId];
+  private playClip(clipId: VoiceClipId, preview: boolean, jitterPitch: boolean): void {
+    this.playByKey(clipId, preview, jitterPitch);
+  }
+
+  private playByKey(
+    key: string,
+    preview: boolean,
+    pitch: [number, number] | boolean,
+  ): void {
+    const url = this.config.voiceUrls[key];
     if (!url) return;
     if (!preview && (!this.config.voiceEnabled || this.config.voiceMuted)) return;
     const volume = Math.min(1, Math.max(0, this.config.voiceVolume / 100));
@@ -173,14 +277,26 @@ export class BubbleVoiceController {
       this.voice.currentTime = 0;
       this.voice.volume = volume;
       this.voice.muted = false;
+      // Subtle organic pitch variation on casual triggers; keep milestone/preview clips true to pitch.
+      let rate = 1;
+      if (Array.isArray(pitch)) {
+        rate = pitch[0] + Math.random() * (pitch[1] - pitch[0]);
+      } else if (pitch) {
+        rate = 0.96 + Math.random() * 0.09;
+      }
+      this.voice.playbackRate = rate;
+      if ('preservesPitch' in this.voice) {
+        (this.voice as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = false;
+      }
+      this.hooks.onVoiceStart?.();
       const play = this.voice.play();
       if (play && typeof play.catch === 'function') {
         void play.catch(() => {
-          // Autoplay policy/missing asset: silently ignore.
+          this.hooks.onVoiceEnd?.();
         });
       }
     } catch {
-      // Audio element unavailable.
+      this.hooks.onVoiceEnd?.();
     }
   }
 }

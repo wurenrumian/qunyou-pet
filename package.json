@@ -1,17 +1,21 @@
 {
   "name": "qunyou-pet",
   "productName": "QunyouPet",
-  "version": "0.1.0",
-  "description": "群友 — 以 Noto 侧身猪为形象、会翻身蹦迪生气的 Windows 桌面宠物（Electron + TypeScript）",
+  "version": "1.0.0",
+  "description": "群友 — 以 Noto 侧身猪为形象的桌面宠物（Electron + TypeScript，支持 Windows / macOS / Linux）",
+  "homepage": "https://github.com/wurenrumian/qunyou-pet",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
-  "author": "wurenrumian",
+  "author": "wurenrumian <wurenrumian@users.noreply.github.com>",
   "main": "dist/main/main.js",
   "scripts": {
     "build": "tsc --noEmit && node scripts/build.mjs",
     "dev": "npm run build && electron .",
     "start": "electron .",
     "dist": "npm run build && electron-builder --win",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:mac": "npm run build && electron-builder --mac --arm64 --x64",
+    "dist:linux": "npm run build && electron-builder --linux --x64",
     "icons": "node scripts/gen-icons.mjs"
   },
   "devDependencies": {
@@ -64,6 +68,48 @@
     },
     "portable": {
       "artifactName": "qunyou-pet-${version}-portable.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.entertainment",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "qunyou-pet-${version}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "maintainer": "wurenrumian <wurenrumian@users.noreply.github.com>",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "qunyou-pet-${version}-linux-${arch}.${ext}"
     }
   }
 }

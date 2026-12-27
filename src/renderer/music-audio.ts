@@ -25,6 +25,9 @@ export class RendererMusicAudio {
   private loadToken = 0;
   private reportTimer: number | null = null;
   private disposed = false;
+  private baseVolume = 1;
+  private duckFactor = 1;
+  private duckTimer: number | null = null;
 
   constructor(
     private readonly api: PetApi,
@@ -125,9 +128,35 @@ export class RendererMusicAudio {
     return Number.isFinite(time) ? Math.max(0, time * 1000) : 0;
   }
 
+  /** Briefly soften BGM while a short pig voice clip plays, then restore cleanly. */
+  duck(factor = 0.62, durationMs = 900): void {
+    if (this.disposed || !this.playing) return;
+    const clamped = Math.min(1, Math.max(0.2, factor));
+    this.duckFactor = clamped;
+    this.syncAudioVolume();
+    if (this.duckTimer !== null) window.clearTimeout(this.duckTimer);
+    this.duckTimer = window.setTimeout(() => {
+      this.duckTimer = null;
+      this.duckFactor = 1;
+      this.syncAudioVolume();
+    }, Math.max(250, Math.min(3000, durationMs)));
+  }
+
+  /** Restore full BGM volume immediately (e.g. when the voice clip ends). */
+  unduck(): void {
+    if (this.duckTimer !== null) {
+      window.clearTimeout(this.duckTimer);
+      this.duckTimer = null;
+    }
+    if (this.duckFactor === 1) return;
+    this.duckFactor = 1;
+    this.syncAudioVolume();
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.unduck();
     this.loadToken += 1;
     this.pendingPlay = false;
     this.pendingSeekMs = null;
@@ -199,9 +228,14 @@ export class RendererMusicAudio {
     }
   }
 
+  private syncAudioVolume(): void {
+    this.audio.volume = Math.min(1, Math.max(0, this.baseVolume * this.duckFactor));
+  }
+
   private applyVolume(volume: number, muted: boolean): void {
     const normalized = Number.isFinite(volume) ? Math.min(100, Math.max(0, volume)) / 100 : 1;
-    this.audio.volume = normalized;
+    this.baseVolume = normalized;
+    this.syncAudioVolume();
     this.audio.muted = !!muted;
   }
 

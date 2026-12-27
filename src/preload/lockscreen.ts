@@ -23,6 +23,8 @@ export interface LockScreenState {
   workRight: number;
   /** Roam mode population count requested by the persisted setting. */
   pigCount?: number;
+  /** Main pet size scale percentage (60..120) so roam pigs match the main pet's size. */
+  petScale?: number;
 }
 
 export interface LockScreenApi {

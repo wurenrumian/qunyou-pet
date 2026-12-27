@@ -33,6 +33,13 @@ export const CUSTOM_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = [
 export const BUBBLE_LINES_MAX = 12;
 export const BUBBLE_LINE_MAX_LENGTH = 24;
 export const BUBBLE_ENABLED_DEFAULT = true;
+export const BUBBLE_CHANCE_MIN = 10;
+export const BUBBLE_CHANCE_MAX = 100;
+export const BUBBLE_CHANCE_STEP = 5;
+export const BUBBLE_CHANCE_DEFAULT = 35;
+
+/** Milestone triggers always show a bubble when bubbles are enabled, regardless of chance. */
+export const ALWAYS_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = ['levelUp', 'sleep'];
 
 export const VOICE_ENABLED_DEFAULT = false;
 export const VOICE_MUTED_DEFAULT = false;
@@ -92,8 +99,14 @@ export const BUILTIN_BUBBLE_LINES: Record<BubbleTrigger, readonly string[]> = {
   drag: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
 };
 
+export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]> = {
+  text: ['这段话我嚼碎啦，真香！', '文字配点心，味道不错~', '咕噜吞下去，长知识了！'],
+  image: ['这张图好有嚼劲！', '啊呜吃掉一张好图！', '画风很下饭，再来一张~'],
+};
+
 export interface BubbleVoiceSettings {
   bubbleEnabled: boolean;
+  bubbleChance: number;
   bubbleCustomLines: string[];
   voiceEnabled: boolean;
   voiceVolume: number;
@@ -103,6 +116,7 @@ export interface BubbleVoiceSettings {
 export function defaultBubbleVoiceSettings(): BubbleVoiceSettings {
   return {
     bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
+    bubbleChance: BUBBLE_CHANCE_DEFAULT,
     bubbleCustomLines: [],
     voiceEnabled: VOICE_ENABLED_DEFAULT,
     voiceVolume: VOICE_VOLUME_DEFAULT,
@@ -112,6 +126,25 @@ export function defaultBubbleVoiceSettings(): BubbleVoiceSettings {
 
 export function normalizeBubbleEnabled(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
+}
+
+export function normalizeBubbleChance(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const stepped = Math.round(value / BUBBLE_CHANCE_STEP) * BUBBLE_CHANCE_STEP;
+  if (stepped < BUBBLE_CHANCE_MIN || stepped > BUBBLE_CHANCE_MAX) return null;
+  return stepped;
+}
+
+/** Decide whether a trigger should pop a speech bubble given the configured 10..100% chance. */
+export function shouldShowBubble(
+  trigger: BubbleTrigger,
+  chance: number,
+  rng: () => number = Math.random,
+): boolean {
+  if (ALWAYS_BUBBLE_TRIGGERS.includes(trigger)) return true;
+  const safeChance = normalizeBubbleChance(chance) ?? BUBBLE_CHANCE_DEFAULT;
+  if (safeChance >= 100) return true;
+  return rng() * 100 < safeChance;
 }
 
 export function normalizeVoiceEnabled(value: unknown): boolean | null {
@@ -188,9 +221,14 @@ export function pickBubbleLine(
   customLines: readonly string[],
   lastLine: string | null,
   rng: () => number = Math.random,
+  dragFeedKind?: 'text' | 'image',
 ): string {
   const useCustom = customLines.length > 0 && CUSTOM_BUBBLE_TRIGGERS.includes(trigger);
-  const candidates = useCustom ? customLines : BUILTIN_BUBBLE_LINES[trigger];
+  const candidates = useCustom
+    ? customLines
+    : trigger === 'feed' && dragFeedKind
+      ? DRAG_FEED_BUBBLE_LINES[dragFeedKind]
+      : BUILTIN_BUBBLE_LINES[trigger];
   return pickNonRepeating(candidates, lastLine, rng) ?? BUILTIN_BUBBLE_LINES[trigger][0];
 }
 

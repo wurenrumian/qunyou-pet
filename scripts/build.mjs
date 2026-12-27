@@ -13,7 +13,7 @@ const shared = {
   bundle: true,
   logLevel: 'info',
   sourcemap: false,
-  minify: false,
+  minify: true,
   target: 'es2022',
 };
 

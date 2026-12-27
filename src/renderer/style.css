@@ -52,7 +52,8 @@ body.edge-docked #stage {
   height: var(--peek-size, 188px);
   overflow: visible;
   transform-origin: 50% 50%;
-  animation: peekBob 2.8s ease-in-out infinite;
+  animation: peekBob 2.8s steps(14, end) infinite;
+  will-change: translate;
 }
 
 /* The pig stays at normal size; only the front/head pokes in, while the body
@@ -105,6 +106,13 @@ body.edge-docking #fx {
   }
 }
 
+/* Pause all decorative CSS animations when the pet window is hidden to tray. */
+body.window-hidden *,
+body.window-hidden *::before,
+body.window-hidden *::after {
+  animation-play-state: paused !important;
+}
+
 .pet {
   --flip: 1;
   --charge: 0;
@@ -125,8 +133,6 @@ body.edge-docking #fx {
    stretched tall -> narrower + lighter; landing / compressed -> wider + darker.
    The base track breathes with the pig; individual actions override it below or via WAAPI. */
 .shadow {
-  --shadow-scale-x: 1;
-  --shadow-opacity: 1;
   position: absolute;
   left: 35px;
   top: 176px;
@@ -135,19 +141,32 @@ body.edge-docking #fx {
   border-radius: 50%;
   background: radial-gradient(ellipse at center, rgba(64, 36, 36, 0.32) 0%, rgba(64, 36, 36, 0.16) 46%, rgba(64, 36, 36, 0) 72%);
   transition: opacity 0.2s ease, transform 0.2s ease;
-  animation: shadowBreathe 2.8s ease-in-out infinite;
+  animation: shadowBreathe 2.8s steps(14, end) infinite;
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
 @keyframes shadowBreathe {
   0%,
   100% {
-    transform: scale(var(--shadow-scale-x, 1), 1);
-    opacity: var(--shadow-opacity, 1);
+    transform: scale(1, 1);
+    opacity: 1;
   }
   50% {
-    transform: scale(calc(var(--shadow-scale-x, 1) * 1.012), 1);
-    opacity: calc(var(--shadow-opacity, 1) * 0.96);
+    transform: scale(1.012, 1);
+    opacity: 0.96;
+  }
+}
+
+@keyframes shadowBreatheSleep {
+  0%,
+  100% {
+    transform: scale(1.07, 1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.083, 1);
+    opacity: 0.816;
   }
 }
 
@@ -166,7 +185,8 @@ body.edge-docking #fx {
   width: 100%;
   height: 100%;
   transform-origin: 50% 95%;
-  animation: breathe 2.8s ease-in-out infinite;
+  animation: breathe 2.8s steps(14, end) infinite;
+  will-change: transform;
 }
 
 .sprite {
@@ -194,7 +214,7 @@ body.edge-docking #fx {
 }
 
 /* Wide clips: 440x440 @2x canvases mapped onto the whole 220x220 window (sway sits at 16,12).
-   Used by the desktop-GIF action set (hang/revive/fall/wiggle/side/duo/turn/dead/dance2)
+   Used by the desktop-GIF action set (revive/fall/wiggle/side/turn/dead/dance2)
    and their fixed ground/foot anchors. */
 .wide-overlay {
   left: -16px;
@@ -211,6 +231,30 @@ body.edge-docking #fx {
 .blinking .eyelids,
 .sleeping .eyelids {
   opacity: 1;
+}
+
+/* Cozy headphones drop onto the pig's head smoothly while music plays. */
+.headphones {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 46px 34px;
+  transform: translateY(-7px) scale(0.95);
+  transition:
+    opacity 220ms ease,
+    transform 280ms cubic-bezier(0.22, 0.9, 0.32, 1);
+  pointer-events: none;
+}
+
+.pet.headphones-on .headphones {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headphones {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* Red-heart eyes: swap the two eye ellipses for beating vector hearts. */
@@ -290,8 +334,7 @@ body.edge-docking #fx {
 }
 
 .pet.sleeping .shadow {
-  --shadow-scale-x: 1.07;
-  --shadow-opacity: 0.85;
+  animation-name: shadowBreatheSleep;
   animation-duration: 4.6s;
 }
 
@@ -498,6 +541,12 @@ body.edge-docking #fx {
   display: none;
 }
 
+/* Pause idle breathing while playing raster GIF/WebP clips (e.g. fall/dead)
+   so grounded overlays stay rock-steady without rhythmic pulsing. */
+.pet[class*="action-"] .breathe {
+  animation-play-state: paused;
+}
+
 /* ---------- 旋转 ---------- */
 
 /* Idle pig bbox center is (110.7, 111.9) in the 220px window = (94.7, 99.9) in the 188px sway
@@ -562,16 +611,33 @@ body.edge-docking #fx {
     rgba(255, 132, 62, 0.16) 68%,
     rgba(255, 132, 62, 0) 100%
   );
-  filter: blur(2px);
   opacity: 0;
   transform: scale(0.72);
+  visibility: hidden;
   pointer-events: none;
-  will-change: opacity, transform;
 }
 
 .pet.charging .charge-aura {
+  visibility: visible;
+  filter: blur(2px);
+  will-change: opacity, transform;
   opacity: calc(0.95 * var(--charge));
   transform: scale(calc(0.72 + 0.32 * var(--charge)));
+}
+
+.pet.charging.charge-ready .charge-aura {
+  animation: charge-ready-pulse 0.52s ease-in-out infinite alternate;
+}
+
+@keyframes charge-ready-pulse {
+  from {
+    transform: scale(1.02);
+    opacity: 0.92;
+  }
+  to {
+    transform: scale(1.13);
+    opacity: 1;
+  }
 }
 
 /* Braced tremble narrows the footprint as the charge builds; cancelled charges release it. */
@@ -741,25 +807,27 @@ body.edge-docking #fx {
   );
 }
 
-/* T-0063: sonic / ram drive the real pet window (main process moves it); these pose the real pig. */
+/* T-0063: sonic / ram drive the real pet window (main process moves it); these pose the real pig.
+   Sonic spin rotation is driven dynamically by renderer rAF from live speed + charge telemetry. */
 .pet.flight-sonic .sway {
-  animation: sonic-flight-spin 0.24s linear infinite;
+  transition: none;
   transform-origin: 50.4% 53.1%;
+}
+
+.pet.flight-sonic .breathe {
+  animation-play-state: paused;
+}
+
+.pet.flight-sonic .pig-svg {
+  filter:
+    drop-shadow(0 0 calc(4px + 9px * var(--sonic-glow, 0.7)) rgba(104, 218, 255, calc(0.45 + 0.48 * var(--sonic-glow, 0.7))))
+    drop-shadow(0 0 calc(8px + 14px * var(--sonic-glow, 0.7)) rgba(70, 150, 255, calc(0.2 + 0.35 * var(--sonic-glow, 0.7))));
 }
 
 .pet.flight-sonic .shadow {
   animation: none;
   opacity: 0.55;
   transform: scale(0.82, 1);
-}
-
-@keyframes sonic-flight-spin {
-  from {
-    transform: rotate(0deg) scale(0.9);
-  }
-  to {
-    transform: rotate(360deg) scale(0.9);
-  }
 }
 
 .pet.flight-ram .sway {
@@ -990,13 +1058,36 @@ body.edge-docking #fx {
   overflow: visible;
 }
 
+/* Floating musical notes emitted while built-in music plays. */
+.music-note {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 1.5px 2.2px rgba(42, 24, 16, 0.24));
+}
+
+.music-note svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .music-note {
+    display: none;
+  }
+}
+
 /* ---------- Hover title nameplate (T-0049) ----------
    Fixed to the pet window (not the scaled stage) so it stays readable at every
-   pet size and never intercepts the hit ellipse. Sits in the clear top band
-   above the pig's ears; content is updated with textContent only. */
+   pet size and never intercepts the hit ellipse. Synced with #quickMusic on
+   body.hover-hud-visible so both appear and disappear together. */
 .title-bubble {
   --tb-bg: rgba(255, 250, 240, 0.96);
-  --tb-border: rgba(173, 128, 72, 0.42);
+  --tb-border: rgba(173, 128, 72, 0.44);
   --tb-ink: #3a2c1c;
   --tb-accent: #b24e30;
   --tb-custom: #9c3f57;
@@ -1028,15 +1119,25 @@ body.edge-docking #fx {
     0 3px 10px var(--tb-shadow),
     inset 0 1px 0 var(--tb-glow);
   color: var(--tb-ink);
-  transform: translateX(-50%) scale(var(--tb-fit, 1));
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px) scale(calc(var(--tb-fit, 1) * 0.94));
   transform-origin: bottom center;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  animation: title-bubble-in 140ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  transition:
+    opacity 0.17s ease,
+    transform 0.17s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
-.title-bubble[hidden] {
+body.hover-hud-visible .title-bubble {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(var(--tb-fit, 1));
+}
+
+body.edge-docked .title-bubble,
+body.edge-docking .title-bubble,
+body.edge-expanding .title-bubble {
   display: none;
 }
 
@@ -1052,6 +1153,136 @@ body.edge-docking #fx {
   border-top-left-radius: 2px;
   background: var(--tb-bg);
   transform: translateX(-50%) rotate(45deg);
+}
+
+/* Tier colour progression (0..7 solid pastoral hues, 8 = Lv.95+ animated rainbow) */
+.title-bubble[data-tier="1"] {
+  --tb-border: rgba(84, 140, 88, 0.5);
+  --tb-accent: #3d7a44;
+  --tb-fill-a: #95cb76;
+  --tb-fill-b: #4b8e53;
+}
+
+.title-bubble[data-tier="2"] {
+  --tb-border: rgba(58, 128, 196, 0.48);
+  --tb-accent: #276ba8;
+  --tb-fill-a: #7cc1f6;
+  --tb-fill-b: #327cc4;
+}
+
+.title-bubble[data-tier="3"] {
+  --tb-border: rgba(208, 118, 42, 0.52);
+  --tb-accent: #b85814;
+  --tb-fill-a: #f5b961;
+  --tb-fill-b: #d66a22;
+}
+
+.title-bubble[data-tier="4"] {
+  --tb-border: rgba(128, 90, 198, 0.5);
+  --tb-accent: #6c46b5;
+  --tb-fill-a: #b894f6;
+  --tb-fill-b: #7a4fd0;
+}
+
+.title-bubble[data-tier="5"] {
+  --tb-border: rgba(204, 72, 104, 0.52);
+  --tb-accent: #bd3455;
+  --tb-fill-a: #f68ea6;
+  --tb-fill-b: #d63d63;
+}
+
+.title-bubble[data-tier="6"] {
+  --tb-border: rgba(34, 152, 140, 0.52);
+  --tb-accent: #13786e;
+  --tb-fill-a: #5ed4c2;
+  --tb-fill-b: #178f82;
+}
+
+.title-bubble[data-tier="7"] {
+  --tb-border: rgba(198, 146, 28, 0.62);
+  --tb-accent: #9c6806;
+  --tb-fill-a: #ffe078;
+  --tb-fill-b: #d69312;
+  box-shadow:
+    0 3px 12px rgba(196, 142, 24, 0.3),
+    inset 0 1px 0 rgba(255, 252, 232, 0.96);
+}
+
+.title-bubble[data-tier="8"] {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--tb-bg), var(--tb-bg)) padding-box,
+    linear-gradient(
+      90deg,
+      #ff5e7e,
+      #ff9f43,
+      #f6c93b,
+      #2ed573,
+      #38bdf8,
+      #a855f7,
+      #ff5e7e
+    ) border-box;
+  background-size: 100% 100%, 260% 100%;
+  animation: tier-rainbow-border 4.2s linear infinite;
+  box-shadow:
+    0 3px 14px rgba(168, 85, 247, 0.24),
+    0 1px 8px rgba(56, 189, 248, 0.18),
+    inset 0 1px 0 var(--tb-glow);
+}
+
+.title-bubble[data-tier="8"]::after {
+  border-color: rgba(168, 85, 247, 0.45);
+}
+
+.title-bubble[data-tier="8"] .title-bubble-level,
+.title-bubble[data-tier="8"] .title-bubble-name {
+  background: linear-gradient(
+    90deg,
+    #e5395f,
+    #e67e22,
+    #20a86b,
+    #2185d0,
+    #8e44ad,
+    #e5395f
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tier-rainbow-slide 4.2s linear infinite;
+}
+
+.title-bubble[data-tier="8"] .title-bubble-fill {
+  background: linear-gradient(
+    90deg,
+    #ff5e7e,
+    #ff9f43,
+    #feca57,
+    #2ed573,
+    #38bdf8,
+    #a855f7,
+    #ff5e7e
+  );
+  background-size: 240% 100%;
+  animation: tier-rainbow-slide 3.4s linear infinite;
+}
+
+@keyframes tier-rainbow-border {
+  0% {
+    background-position: 0% 50%, 0% 50%;
+  }
+  100% {
+    background-position: 0% 50%, 260% 50%;
+  }
+}
+
+@keyframes tier-rainbow-slide {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 240% 50%;
+  }
 }
 
 .title-bubble-main {
@@ -1137,22 +1368,82 @@ body.edge-docking #fx {
     --tb-shadow: rgba(0, 0, 0, 0.48);
     --tb-glow: rgba(255, 255, 255, 0.08);
   }
-}
 
-@keyframes title-bubble-in {
-  from {
-    opacity: 0;
-    translate: 0 3px;
+  .title-bubble[data-tier="1"] {
+    --tb-border: rgba(146, 206, 128, 0.44);
+    --tb-accent: #9dd88c;
+    --tb-fill-a: #a8e094;
+    --tb-fill-b: #68b46d;
   }
-  to {
-    opacity: 1;
-    translate: 0 0;
+
+  .title-bubble[data-tier="2"] {
+    --tb-border: rgba(122, 188, 246, 0.46);
+    --tb-accent: #8cc9fc;
+    --tb-fill-a: #98d0ff;
+    --tb-fill-b: #539ee6;
+  }
+
+  .title-bubble[data-tier="3"] {
+    --tb-border: rgba(244, 174, 96, 0.48);
+    --tb-accent: #f7b66b;
+    --tb-fill-a: #fbd084;
+    --tb-fill-b: #e6863d;
+  }
+
+  .title-bubble[data-tier="4"] {
+    --tb-border: rgba(182, 146, 246, 0.48);
+    --tb-accent: #c7a6ff;
+    --tb-fill-a: #d2b4ff;
+    --tb-fill-b: #9a70ea;
+  }
+
+  .title-bubble[data-tier="5"] {
+    --tb-border: rgba(244, 134, 160, 0.5);
+    --tb-accent: #ff9ab2;
+    --tb-fill-a: #ffb0c3;
+    --tb-fill-b: #eb5d82;
+  }
+
+  .title-bubble[data-tier="6"] {
+    --tb-border: rgba(96, 214, 198, 0.48);
+    --tb-accent: #73e0cf;
+    --tb-fill-a: #86ecdc;
+    --tb-fill-b: #32b5a5;
+  }
+
+  .title-bubble[data-tier="7"] {
+    --tb-border: rgba(248, 208, 102, 0.58);
+    --tb-accent: #ffd96e;
+    --tb-fill-a: #ffe996;
+    --tb-fill-b: #e8a825;
+  }
+
+  .title-bubble[data-tier="8"] .title-bubble-level,
+  .title-bubble[data-tier="8"] .title-bubble-name {
+    background: linear-gradient(
+      90deg,
+      #ff7b9c,
+      #ffb562,
+      #ffe169,
+      #68eb9c,
+      #70d2ff,
+      #c68dff,
+      #ff7b9c
+    );
+    background-size: 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .title-bubble {
+  .title-bubble,
+  .title-bubble[data-tier="8"] .title-bubble-level,
+  .title-bubble[data-tier="8"] .title-bubble-name,
+  .title-bubble[data-tier="8"] .title-bubble-fill {
     animation: none;
+    transition: none;
   }
 
   .title-bubble-fill {
@@ -1160,37 +1451,52 @@ body.edge-docking #fx {
   }
 }
 
-/* ---------- Top-center quick music note (random track) ---------- */
+/* ---------- Top-center quick music note (synced hover HUD with #titleBubble) ---------- */
 .quick-music {
   position: fixed;
-  top: 3px;
+  top: 4px;
   left: 50%;
   z-index: 26;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid rgba(173, 128, 72, 0.4);
   background: rgba(255, 250, 240, 0.94);
   color: #7b5633;
   box-shadow:
-    0 2px 8px rgba(74, 46, 22, 0.22),
+    0 2px 8px rgba(74, 46, 22, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transform: translateX(-50%);
+  opacity: 0;
+  transform: translateX(-50%) translateY(-4px) scale(0.92);
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
   transition:
-    transform 0.14s ease,
+    opacity 0.17s ease,
+    transform 0.17s cubic-bezier(0.2, 0.8, 0.3, 1),
     background-color 0.14s ease,
     color 0.14s ease,
     box-shadow 0.14s ease;
 }
 
+.quick-music.is-playing {
+  opacity: 0.44;
+  transform: translateX(-50%) translateY(0) scale(0.88);
+  pointer-events: auto;
+}
+
+body.hover-hud-visible .quick-music,
+.quick-music:focus-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+  pointer-events: auto;
+}
+
 .quick-music svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   pointer-events: none;
 }
 
@@ -1231,6 +1537,13 @@ body.edge-docking #fx {
   animation: quick-music-ping 420ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
+body.speech-visible .quick-music,
+body.pet-busy .quick-music {
+  opacity: 0;
+  transform: translateX(-50%) translateY(3px) scale(0.86);
+  pointer-events: none;
+}
+
 body.edge-docked .quick-music,
 body.edge-docking .quick-music,
 body.edge-expanding .quick-music {
@@ -1254,34 +1567,39 @@ body.edge-expanding .quick-music {
   --sb-bg: rgba(255, 250, 240, 0.97);
   --sb-border: rgba(173, 128, 72, 0.44);
   --sb-ink: #3a2c1c;
-  --sb-shadow: rgba(74, 46, 22, 0.24);
+  --sb-shadow: rgba(74, 46, 22, 0.22);
   position: fixed;
-  top: 34px;
+  top: 6px;
   left: 50%;
   z-index: 29;
   display: flex;
   align-items: center;
   justify-content: center;
   width: max-content;
-  max-width: min(188px, calc(100vw - 14px));
+  max-width: min(192px, calc(100vw - 14px));
   padding: 5px 10px 6px;
   border-radius: 12px;
   border: 1px solid var(--sb-border);
   background: var(--sb-bg);
-  box-shadow:
-    0 3px 10px var(--sb-shadow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  filter: drop-shadow(0 3px 6px var(--sb-shadow));
   color: var(--sb-ink);
-  font-size: clamp(10px, 11.5px, 11.5px);
+  font-size: 11.5px;
   font-weight: 700;
   line-height: 1.35;
   text-align: center;
   transform: translateX(-50%);
-  transform-origin: top center;
+  transform-origin: bottom center;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  animation: speech-bubble-in 160ms cubic-bezier(0.2, 0.75, 0.3, 1);
+}
+
+.speech-bubble.is-pop {
+  animation: speech-bubble-in 170ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+
+.speech-bubble.is-leaving {
+  animation: speech-bubble-out 150ms ease-in forwards;
 }
 
 .speech-bubble[hidden] {
@@ -1291,8 +1609,8 @@ body.edge-expanding .quick-music {
 .speech-bubble::after {
   content: "";
   position: absolute;
-  left: 68%;
-  bottom: -5px;
+  left: 34%;
+  bottom: -4.5px;
   width: 8px;
   height: 8px;
   border-right: 1px solid var(--sb-border);
@@ -1300,6 +1618,10 @@ body.edge-expanding .quick-music {
   border-bottom-right-radius: 2px;
   background: var(--sb-bg);
   transform: translateX(-50%) rotate(45deg);
+}
+
+body.pet-mirrored .speech-bubble::after {
+  left: 66%;
 }
 
 #speechBubbleText {
@@ -1341,24 +1663,29 @@ body.edge-expanding .speech-bubble {
     --sb-bg: rgba(43, 36, 29, 0.97);
     --sb-border: rgba(243, 220, 180, 0.3);
     --sb-ink: #f7efe1;
-    --sb-shadow: rgba(0, 0, 0, 0.48);
-  }
-
-  .speech-bubble {
-    box-shadow:
-      0 3px 10px var(--sb-shadow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --sb-shadow: rgba(0, 0, 0, 0.45);
   }
 }
 
 @keyframes speech-bubble-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(4px) scale(0.96);
+    transform: translateX(-50%) translateY(4px) scale(0.94);
   }
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes speech-bubble-out {
+  from {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-3px) scale(0.96);
   }
 }
 

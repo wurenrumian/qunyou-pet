@@ -19,6 +19,7 @@ import {
   type ComboEffect,
   type ComboStep,
   type EdgeDockSide,
+  type FeedFoodChoice,
   type FoodId,
   type HeartStyle,
   type HitEllipse,
@@ -30,7 +31,13 @@ import {
   type WalkResult,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
+import {
+  MUSIC_HEADPHONES_DEFAULT,
+  isMusicHeadphonesMode,
+  type MusicHeadphonesMode,
+} from '../shared/music';
 import { progressionFor } from '../shared/progression';
+import { sonicChargeOmega } from '../shared/sonic';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { RandomIdleScheduler } from './idle-random';
 import {
@@ -39,6 +46,7 @@ import {
   type DragFeedPayload,
 } from './drag-feed';
 import { RendererMusicAudio } from './music-audio';
+import { MusicNotes } from './music-notes';
 import { RhythmBounce } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
 
@@ -57,6 +65,7 @@ const DRAG_THRESHOLD_PX = 5;
 const DOUBLE_CLICK_MS = 340;
 const BLINK_MS = 130;
 const DANCE_DURATION_MS = 6500;
+const TAP_MS = 400;
 const SPIN_CYCLE_MS = 780;
 const HOP_CYCLE_MS = 900;
 const TOSS_CYCLE_MS = 1400;
@@ -67,17 +76,21 @@ const IDLE_WALK_MIN_MS = 9000;
 const IDLE_WALK_JITTER_MS = 7000;
 /** Keep random idle actions from firing until any burst/execute overlay has wound down. */
 const FX_BUSY_MS = 4200;
+/** Shared quiet gap between autonomous walk and autonomous idle action so they never stack back-to-back. */
+const AUTO_BEHAVIOR_COOLDOWN_MS = 10_000;
+/** Short dwell before revealing hover HUD (nameplate + quick music) together so grazing does not flash them. */
+const HOVER_HUD_DELAY_MS = 110;
 
 /* Long-press charge burst */
 const CHARGE_HOLD_MS = 260; // hold before charging starts
 const CHARGE_DURATION_MS = 1450; // full charge time while held
-const CHARGE_STEPS = 110; // keyframes in the escalating tremble track
+const CHARGE_STEPS = 160; // high-resolution keyframes for escalating pre-burst rattle
 const BURST_RECOIL_MS = 430;
 const RANDOM_BURST_MODES: readonly ResolvedChargeBurstMode[] = ['all', 'forward', 'fountain'];
 /** T-0053: 蓄力爆猪 grows from 1.0 to ~1.16 while charging (feet-anchored, see style.css). */
 const BURST_GROWTH = 0.16;
-/** Minimum interval between continuous aim updates while the charge rAF runs. */
-const AIM_SEND_INTERVAL_MS = 70;
+/** Minimum interval between continuous aim updates while charging (~35fps, avoids flooding IPC). */
+const AIM_SEND_INTERVAL_MS = 28;
 
 /* Sweet-potato feeding */
 const FEED_WALK_MS = 520; // waddle over to the food
@@ -97,7 +110,7 @@ const CRUMB_GROUND_Y = 212;
 type TransientAction = Exclude<PetAction, 'dance'>;
 type OverlayAction = Exclude<
   TransientAction,
-  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tremble'
+  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tap' | 'tremble'
 >;
 
 const ACTION_MS: Record<TransientAction, number> = {
@@ -105,22 +118,37 @@ const ACTION_MS: Record<TransientAction, number> = {
   hop: HOP_CYCLE_MS,
   heart: HEART_CYCLE_MS,
   shake: 900,
-  tap: 300, // 15f x 20ms loop; last frame (f14) is pixel-identical to f0 (rest)
+  tap: TAP_MS, // procedural forward lunge + spring back, synced with shadow
+  ram: 300, // 15f x 20ms left-pig GIF loop; last frame (f14) is pixel-identical to f0 (rest)
   toss: TOSS_CYCLE_MS, // 30f source loop (1400ms); trimmed 100ms before wrap by actionDuration()
   tremble: 1100,
   roll: 3300,
   spin: 800,
   spinReverse: 800,
   dance2: 2600, // 13 x 200ms rainbow loops
-  hang: 2380, // 1 swing cycle (2466ms), stop in its final frame before the loop wraps
   revive: 1080, // ends standing pink before its 1199ms cycle wraps; matches idle
   fall: 700, // ends lying gray; chains into the persistent dead pose before the 799ms wrap
   wiggle: 1250, // 2 sway cycles (2 x 666ms), stop before wrap
   side: 510, // lies wriggling, rises upright near the end of its 599ms cycle
-  duo: 1450, // ~3 interaction cycles (3 x 532ms)
-  turn: 470, // 1 crouch->stretch cycle (532ms clip), ends upright 62ms before wrap
   dead: 0, // persistent resting pose until another action / click / wake
 };
+
+/** Lively self-contained actions picked at random on double-click (never leaves the pig dead). */
+const DOUBLE_CLICK_ACTIONS: readonly PetAction[] = [
+  'dance',
+  'dance2',
+  'hop',
+  'heart',
+  'shake',
+  'tap',
+  'tremble',
+  'roll',
+  'spin',
+  'spinReverse',
+  'wiggle',
+  'side',
+  'revive',
+];
 
 const assetUrl = (file: string): string => new URL(`../../assets/${file}`, window.location.href).href;
 
@@ -133,30 +161,24 @@ const freshOverlaySrc = (src: string, token: string | number): string =>
 const ROLL_SRC = assetUrl('roll-pig.gif');
 const OVERLAY_SRC: Record<OverlayAction, string> = {
   roll: ROLL_SRC,
-  tap: assetUrl('tap-pig.webp'),
+  ram: assetUrl('ram-pig.webp'),
   toss: assetUrl('toss-pig.webp'),
   dance2: assetUrl('dance-pig.webp'),
-  hang: assetUrl('hang-pig.webp'),
   revive: assetUrl('revive-pig.webp'),
   fall: assetUrl('fall-pig.webp'),
   wiggle: assetUrl('wiggle-pig.webp'),
   side: assetUrl('side-pig.webp'),
-  duo: assetUrl('duo-pig.webp'),
-  turn: assetUrl('turn-pig.webp'),
   dead: assetUrl('dead-pig.webp'),
 };
 const WIDE_ACTIONS: Record<OverlayAction, boolean> = {
   roll: false,
-  tap: true,
+  ram: true,
   toss: true,
   dance2: true,
-  hang: true,
   revive: true,
   fall: true,
   wiggle: true,
   side: true,
-  duo: true,
-  turn: true,
   dead: true,
 };
 
@@ -193,6 +215,7 @@ let transientTimer: number | null = null;
 let autoWalk = true;
 let mirrored = false;
 let actionRounds: ActionRounds = {};
+let tapAnimations: Animation[] = [];
 let shakeAnimations: Animation[] = [];
 let hopAnimations: Animation[] = [];
 let pulseShadowAnimations: Animation[] = [];
@@ -222,13 +245,24 @@ let petXp = 0;
 let customTitle = '';
 let hoverInside = false;
 let titleBubbleShown = false;
+let titleBubbleTimer: number | null = null;
 let bubbleVoice: BubbleVoiceController | null = null;
 let lastKnownLevel = 1;
 let levelInitialized = false;
 
 let panelOpen = false;
 let musicAudio: RendererMusicAudio | null = null;
+let musicNotes: MusicNotes | null = null;
 let rhythm: RhythmBounce | null = null;
+let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
+let musicIsPlaying = false;
+
+function syncHeadphones(): void {
+  const show =
+    musicHeadphonesMode === 'always' ||
+    (musicHeadphonesMode === 'playing' && musicIsPlaying);
+  petEl.classList.toggle('headphones-on', show);
+}
 let charging = false;
 let burstFired = false;
 let flightMode: 'sonic' | 'ram' | null = null;
@@ -246,6 +280,20 @@ let chargeProgress = 0;
 let chargeTarget = { x: 0, y: 0 };
 let lastAimSentAt = 0;
 let sonicAngle = 0;
+let sonicChargeSignedOmega = 0;
+let sonicFlightRaf: number | null = null;
+let sonicFlightLastTs = 0;
+let sonicFlightAngle = 0;
+let sonicFlightOmega = 0;
+let sonicFlightTargetOmega = 0;
+let sonicFlightPhase: 'fly' | 'return' = 'fly';
+let sonicReturnStartTs = 0;
+let sonicReturnStartAngle = 0;
+let sonicReturnEndAngle = 0;
+let sonicHandoffTimer: number | null = null;
+let lastDoubleClickAction: PetAction | null = null;
+let lastFollowClickAt = 0;
+const FOLLOW_CLICK_COOLDOWN_MS = 105;
 let chargeSeed = 0;
 let chargeLastTs = 0;
 let pointerScreen = { x: 0, y: 0 };
@@ -253,6 +301,7 @@ const CHARGE_MODE_CLASSES = LONG_PRESS_MODES.map((mode) => `lp-${mode}`);
 
 let feeding = false;
 let feedToken = 0;
+let feedDragKind: 'text' | 'image' | undefined = undefined;
 let feedAnimations: Animation[] = [];
 let feedTimers: number[] = [];
 let feedCrumbs: HTMLElement[] = [];
@@ -300,14 +349,19 @@ let pointerDownAt = { x: 0, y: 0 };
 let dragSamples: { t: number; x: number; y: number }[] = [];
 
 let idleTimer: number | null = null;
+let blinkTimer: number | null = null;
+let blinkEndTimer: number | null = null;
+let windowHidden = false;
 let danceStopTimer: number | null = null;
 let idleWalkPending = false;
 let idleBlockers = { menuOpen: false, lockScreenActive: false };
 let fxBusyUntil = 0;
 let fxBusyTimer: number | null = null;
+let autoCooldownUntil = 0;
+let autoCooldownTimer: number | null = null;
 
 function isFullyIdleForRandomAction(): boolean {
-  if (document.hidden) return false;
+  if (document.hidden || windowHidden) return false;
   if (panelOpen || dragFeed?.isHovering()) return false;
   if (sleeping || dancing || transient !== null || idleWalkPending) return false;
   if (dragStarted || activePointerId !== null) return false;
@@ -323,13 +377,31 @@ function isFullyIdleForRandomAction(): boolean {
   if (sequenceAbort !== null || flightMode !== null) return false;
   if (burstAnimations.length > 0) return false;
   if (idleBlockers.menuOpen || idleBlockers.lockScreenActive) return false;
-  if (performance.now() < fxBusyUntil) return false;
+  const now = performance.now();
+  if (now < fxBusyUntil || now < autoCooldownUntil) return false;
   return true;
 }
 
 const randomIdleScheduler = new RandomIdleScheduler(isFullyIdleForRandomAction, (action) => {
+  markAutoBehaviorCooldown();
   runTransient(action);
+  scheduleIdleWalk(Math.max(AUTO_BEHAVIOR_COOLDOWN_MS, IDLE_WALK_MIN_MS + Math.random() * IDLE_WALK_JITTER_MS));
 });
+
+function clearAutoCooldownTimer(): void {
+  if (autoCooldownTimer === null) return;
+  window.clearTimeout(autoCooldownTimer);
+  autoCooldownTimer = null;
+}
+
+function markAutoBehaviorCooldown(durationMs = AUTO_BEHAVIOR_COOLDOWN_MS): void {
+  clearAutoCooldownTimer();
+  autoCooldownUntil = Math.max(autoCooldownUntil, performance.now() + durationMs);
+  autoCooldownTimer = window.setTimeout(() => {
+    autoCooldownTimer = null;
+    randomIdleScheduler.sync();
+  }, Math.max(0, autoCooldownUntil - performance.now()) + 20);
+}
 
 function clearFxBusyTimer(): void {
   if (fxBusyTimer === null) return;
@@ -372,10 +444,10 @@ function isInsideHit(clientX: number, clientY: number): boolean {
   return (dx * dx) / (HIT.rx * HIT.rx) + (dy * dy) / (HIT.ry * HIT.ry) <= 1;
 }
 
-/* ---------- Hover title nameplate (T-0048 / T-0049) ---------- */
+/* ---------- Hover HUD: title nameplate + quick music button (synced fade-in / fade-out) ---------- */
 
-/** Only idle, hovered full-size pig shows the nameplate; drags/charges/menus/actions/dock yield. */
-function titleBubbleAllowed(): boolean {
+/** Only idle, hovered full-size pig reveals the hover HUD; drags/charges/menus/actions/dock yield. */
+function hoverHudAllowed(): boolean {
   return (
     hoverInside &&
     !sleeping &&
@@ -401,15 +473,55 @@ function renderTitleBubbleContent(): void {
   titleBubbleNameEl.textContent = info.title;
   titleBubbleXpEl.textContent = `${info.xpIntoLevel}/${info.levelSpan}`;
   titleBubbleFillEl.style.width = `${Math.round(info.progress * 100)}%`;
+  titleBubbleEl.dataset.tier = String(info.tierIndex);
   titleBubbleEl.classList.toggle('is-custom', info.isCustom);
+}
+
+function clearTitleBubbleTimer(): void {
+  if (titleBubbleTimer === null) return;
+  window.clearTimeout(titleBubbleTimer);
+  titleBubbleTimer = null;
+}
+
+function syncChromeClasses(): void {
+  const busyChrome =
+    sleeping ||
+    dancing ||
+    transient !== null ||
+    walking ||
+    charging ||
+    feeding ||
+    dragStarted ||
+    activePointerId !== null ||
+    flightMode !== null ||
+    panelOpen ||
+    Boolean(dragFeed?.isHovering());
+  document.body.classList.toggle('pet-busy', busyChrome);
+  document.body.classList.toggle('hover-hud-visible', titleBubbleShown);
+  titleBubbleEl.setAttribute('aria-hidden', String(!titleBubbleShown));
+  musicNotes?.refresh();
 }
 
 function updateTitleBubble(): void {
   renderTitleBubbleContent();
-  const show = titleBubbleAllowed();
-  if (show === titleBubbleShown) return;
-  titleBubbleShown = show;
-  titleBubbleEl.hidden = !show;
+  const show = hoverHudAllowed();
+  if (!show) {
+    clearTitleBubbleTimer();
+    titleBubbleShown = false;
+    syncChromeClasses();
+    return;
+  }
+  if (titleBubbleShown || titleBubbleTimer !== null) {
+    syncChromeClasses();
+    return;
+  }
+  syncChromeClasses();
+  titleBubbleTimer = window.setTimeout(() => {
+    titleBubbleTimer = null;
+    if (!hoverHudAllowed()) return;
+    titleBubbleShown = true;
+    syncChromeClasses();
+  }, HOVER_HUD_DELAY_MS);
 }
 
 /** Scale the 220px stage to the persisted pet size and report the matching hit ellipse. */
@@ -852,6 +964,7 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
       window.clearTimeout(idleTimer);
       idleTimer = null;
     }
+    clearBlinkTimers();
     applyPeekStyle(side);
     randomIdleScheduler.sync();
     updateTitleBubble();
@@ -894,17 +1007,41 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
       if (menu) api.showMenu();
     }
   }
+  scheduleBlink();
   scheduleIdleWalk();
   updateTitleBubble();
 }
 
 /* ---------- Random blink ---------- */
 
+function clearBlinkTimers(): void {
+  if (blinkTimer !== null) {
+    window.clearTimeout(blinkTimer);
+    blinkTimer = null;
+  }
+  if (blinkEndTimer !== null) {
+    window.clearTimeout(blinkEndTimer);
+    blinkEndTimer = null;
+  }
+  petEl.classList.remove('blinking');
+}
+
 function scheduleBlink(): void {
-  window.setTimeout(() => {
+  if (blinkTimer !== null) {
+    window.clearTimeout(blinkTimer);
+    blinkTimer = null;
+  }
+  if (windowHidden || edgeDocked !== null) return;
+  blinkTimer = window.setTimeout(() => {
+    blinkTimer = null;
+    if (windowHidden || edgeDocked !== null) return;
     if (!sleeping && transient === null && !walking && !charging && !feeding) {
       petEl.classList.add('blinking');
-      window.setTimeout(() => petEl.classList.remove('blinking'), BLINK_MS);
+      if (blinkEndTimer !== null) window.clearTimeout(blinkEndTimer);
+      blinkEndTimer = window.setTimeout(() => {
+        blinkEndTimer = null;
+        petEl.classList.remove('blinking');
+      }, BLINK_MS);
     }
     scheduleBlink();
   }, 2400 + Math.random() * 3600);
@@ -914,7 +1051,7 @@ function scheduleBlink(): void {
 
 function scheduleIdleWalk(delay?: number): void {
   if (idleTimer !== null) window.clearTimeout(idleTimer);
-  if (!autoWalk || edgeDocked) {
+  if (!autoWalk || edgeDocked || windowHidden) {
     idleTimer = null;
     randomIdleScheduler.sync();
     return;
@@ -954,7 +1091,8 @@ async function attemptIdleWalk(): Promise<void> {
     !feeding &&
     !dragFeed?.isHovering() &&
     edgeDocked === null &&
-    sequenceAbort === null;
+    sequenceAbort === null &&
+    performance.now() >= autoCooldownUntil;
   if (!canWalk) {
     scheduleIdleWalk();
     return;
@@ -1104,6 +1242,65 @@ function stopPulseShadow(): void {
 
 function stopOverlayShadow(): void {
   cancelAnimations(overlayShadowAnimations);
+}
+
+function stopTap(): void {
+  cancelAnimations(tapAnimations);
+}
+
+/* ---------- 点击: one quick forward lunge/bump along the facing axis, then spring back ---------- */
+
+function startTap(rounds: number): void {
+  stopTap();
+  const dir = mirrored ? 1 : -1;
+  const lunge = (
+    offset: number,
+    forward: number,
+    sink: number,
+    lean: number,
+    scaleX: number,
+    scaleY: number,
+    easing: string,
+  ): Keyframe => ({
+    offset,
+    easing,
+    transform: `translate(${(dir * forward).toFixed(2)}px, ${sink.toFixed(2)}px) rotate(${(dir * lean).toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`,
+  });
+
+  // Forward is +x when mirrored, -x by default; positive lean tips the body toward facing.
+  // Peak snout advance stays inside the 220px window (pig bbox x 23.5..198.1 at rest;
+  // translate 10.5px + lean + stretch leaves ~7 CSS px of margin before the window edge).
+  const frames: Keyframe[] = [
+    lunge(0, 0, 0, 0, 1, 1, 'cubic-bezier(0.3, 0, 0.5, 1)'),
+    lunge(0.15, -2.2, 2, -1.5, 1.025, 0.972, 'cubic-bezier(0.15, 0.85, 0.3, 1)'),
+    lunge(0.35, 10.5, 2.6, 3.2, 1.02, 0.958, 'ease-in'),
+    lunge(0.46, 9.8, 3.2, 2.8, 1.032, 0.94, 'cubic-bezier(0.25, 0.6, 0.4, 1)'),
+    lunge(0.62, -2.8, -0.8, -1.7, 0.982, 1.015, 'ease-in-out'),
+    lunge(0.78, 1.2, 0.5, 0.6, 1.008, 0.995, 'ease-in-out'),
+    lunge(0.89, -0.4, 0, -0.2, 0.998, 1.001, 'ease-out'),
+    lunge(1, 0, 0, 0, 1, 1, 'linear'),
+  ];
+  trackAnimation(
+    tapAnimations,
+    swayEl.animate(frames, { duration: TAP_MS, iterations: rounds, easing: 'linear', fill: 'none' }),
+  );
+
+  // Footprint narrows/lifts on the lunge and rebound, widens back on the planted bump.
+  animateShadow(
+    tapAnimations,
+    'shadow-tap',
+    shadowFrames([
+      { at: 0 },
+      { at: 0.15, scaleX: 1.03, opacity: 0.98 },
+      { at: 0.35, scaleX: 0.92, scaleY: 0.97, opacity: 0.83 },
+      { at: 0.46, scaleX: 1.038, opacity: 0.99 },
+      { at: 0.62, scaleX: 0.95, scaleY: 0.98, opacity: 0.89 },
+      { at: 0.78, scaleX: 1.012, opacity: 0.99 },
+      { at: 0.89, scaleX: 0.996 },
+      { at: 1 },
+    ]),
+    { duration: TAP_MS, iterations: rounds, easing: 'linear', fill: 'none' },
+  );
 }
 
 function stopShake(): void {
@@ -1290,8 +1487,8 @@ function stopHop(): void {
 /* ---------- Desktop GIF / transparent-WebP actions: shadow synced to each clip's own beat ---------- */
 
 const OVERLAY_SHADOW_POSES: Partial<Record<OverlayAction, readonly ShadowPose[]>> = {
-  // 点击 (left angry pig rams): quick lunge at ~f2-f3 (40-60ms of 300ms), planted bump, settle.
-  tap: [
+  // 拱一下 (left angry pig GIF): quick lunge at ~f2-f3 (40-60ms of 300ms), planted bump, settle.
+  ram: [
     { at: 0 },
     { at: 0.07, scaleX: 0.92, opacity: 0.88 },
     { at: 0.14, scaleX: 0.84, scaleY: 0.95, opacity: 0.72 },
@@ -1330,24 +1527,6 @@ const OVERLAY_SHADOW_POSES: Partial<Record<OverlayAction, readonly ShadowPose[]>
     { at: 0.94, scaleX: 1.015, opacity: 1 },
     { at: 1 },
   ],
-  // 吊着: suspended by the rope, so the shadow is smaller/lighter and trails the swing's x drift.
-  hang: [
-    { at: 0 },
-    { at: 0.06, x: 1.2, scaleX: 0.83, scaleY: 0.97, opacity: 0.62 },
-    { at: 0.11, x: 3, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.224, x: -4.1, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.28, x: -8.6, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.336, x: -4.2, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.448, x: 9.3, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.56, x: -0.6, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.616, x: -6.8, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.672, x: -5.1, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.784, x: 6.5, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.84, x: 8.9, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.896, x: 6, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
-    { at: 0.94, x: 2, scaleX: 0.87, scaleY: 0.98, opacity: 0.68 },
-    { at: 1 },
-  ],
   // 复活: gray pig lying wide -> sit-up hop into the air -> pink pig standing.
   revive: [
     { at: 0, scaleX: 1.05, opacity: 0.85 },
@@ -1379,26 +1558,6 @@ const OVERLAY_SHADOW_POSES: Partial<Record<OverlayAction, readonly ShadowPose[]>
     { at: 0.6, scaleX: 1.02, opacity: 0.95 },
     { at: 0.78, scaleX: 0.97, opacity: 0.92 },
     { at: 0.88, scaleX: 0.93, opacity: 0.86 },
-    { at: 1 },
-  ],
-  // 双猪: two bodies share one wider footprint with three gentle beats per round.
-  duo: [
-    { at: 0, scaleX: 1.06, opacity: 0.96 },
-    { at: 0.15, scaleX: 1.1, opacity: 0.99 },
-    { at: 0.3, scaleX: 1.04, opacity: 0.94 },
-    { at: 0.48, scaleX: 1.1, opacity: 0.99 },
-    { at: 0.64, scaleX: 1.04, opacity: 0.94 },
-    { at: 0.82, scaleX: 1.09, opacity: 0.98 },
-    { at: 1 },
-  ],
-  // 鼓劲: one crouch -> tall stretch pump per round (clip f0-f1 crouch, f2-f3 leap, f4-f7 upright).
-  turn: [
-    { at: 0, scaleX: 1.04, opacity: 0.96 },
-    { at: 0.13, scaleX: 0.88, opacity: 0.78 },
-    { at: 0.26, scaleX: 0.87, opacity: 0.76 },
-    { at: 0.42, scaleX: 0.96, opacity: 0.9 },
-    { at: 0.6, scaleX: 1.02, opacity: 0.92 },
-    { at: 0.8, scaleX: 1.0, opacity: 0.97 },
     { at: 1 },
   ],
 };
@@ -1574,10 +1733,9 @@ function stopHeart(): void {
 
 /* ---------- Long-press charge + burst ---------- */
 
-// Escalating tremble for 蓄力爆猪: a generated track whose climb is readable from early charge
-// (envelope t^1.15) with a strong upward biased vertical rattle, 1.87° max rotation and higher
-// frequency. The pig grows to 1.16× while charging, so horizontal jitter stays bounded inside the
-// 220px window; the vertical oscillation is mostly upward, where the scaled body has room.
+// Escalating tremble for 蓄力爆猪: builds from a gentle shiver into a rapid, intense
+// pre-burst rattle (up to ~6.5px horizontal, ~16px upward bounce, ~7.5° rapid rock and
+// subtle pressure pulse) while keeping the 1.16× scaled pig safely inside the 220px window.
 function buildChargeFrames(direction: number): Keyframe[] {
   const frames: Keyframe[] = [];
   const random = seededRandom(0xc4a26e);
@@ -1586,31 +1744,39 @@ function buildChargeFrames(direction: number): Keyframe[] {
   let phase = 0;
   let phaseY = 1.3;
   let phaseR = 2.1;
+  let phaseS = 0.7;
   for (let i = 0; i <= CHARGE_STEPS; i += 1) {
     const t = i / CHARGE_STEPS;
-    const e = Math.pow(t, 1.15);
-    const ampX = 0.35 + 1.8 * e;
-    const ampY = 1.5 + 11 * e;
-    const freq = 10.5 + 23 * Math.pow(t, 1.05);
-    const rotAmp = 0.35 + 1.35 * e;
-    const noiseX = (random() * 2 - 1) * 0.5;
-    const noiseY = (random() * 2 - 1) * 0.5;
-    const noiseR = (random() * 2 - 1) * 0.45;
+    const e = Math.pow(t, 1.25);
+    const late = Math.pow(t, 2.2);
+    const ampX = 0.55 + 6.4 * e;
+    const ampY = 1.8 + 16.5 * e;
+    const freq = 12 + 34 * Math.pow(t, 1.1);
+    const rotAmp = 0.65 + 6.8 * e;
+    const noiseX = (random() * 2 - 1) * 0.45;
+    const noiseY = (random() * 2 - 1) * 0.45;
+    const noiseR = (random() * 2 - 1) * 0.4;
     if (i === 0) {
-      frames.push({ offset: 0, transform: 'translate(0px, 0px) rotate(0deg)' });
+      frames.push({ offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' });
     } else {
-      const jx = (Math.sin(phase) + noiseX) * ampX * 0.55;
-      const jy = (Math.sin(phaseY) + noiseY) * ampY * 0.5 - e * 4;
-      const brace = -direction * (0.25 + 0.7 * e);
-      const rot = (Math.sin(phaseR) * 0.65 + noiseR) * rotAmp * direction;
+      const jx = (Math.sin(phase) * 0.8 + noiseX * 0.45) * ampX * 0.85;
+      const jy = (Math.sin(phaseY) * 0.8 + noiseY * 0.45) * ampY * 0.62 - e * 5.5;
+      const brace = -direction * (0.3 + 0.9 * e);
+      const rot = (Math.sin(phaseR) * 0.75 + noiseR * 0.45) * rotAmp * direction;
+      const pulse = Math.sin(phaseS) * 0.038 * late;
+      const sx = 1 + pulse;
+      const sy = 1 - pulse * 0.9;
       frames.push({
         offset: t,
-        transform: `translate(${(jx + brace).toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`,
+        transform:
+          `translate(${(jx + brace).toFixed(2)}px, ${jy.toFixed(2)}px) ` +
+          `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
       });
     }
     phase += 2 * Math.PI * freq * dtSec;
     phaseY += 2 * Math.PI * freq * 1.37 * dtSec;
-    phaseR += 2 * Math.PI * freq * 0.71 * dtSec;
+    phaseR += 2 * Math.PI * freq * 0.79 * dtSec;
+    phaseS += 2 * Math.PI * freq * 1.12 * dtSec;
   }
   return frames;
 }
@@ -1624,7 +1790,7 @@ function cancelBurstRecoil(): void {
 }
 
 function clearChargeClasses(): void {
-  petEl.classList.remove('charging', ...CHARGE_MODE_CLASSES);
+  petEl.classList.remove('charging', 'charge-ready', ...CHARGE_MODE_CLASSES);
   swayEl.style.removeProperty('transform');
 }
 
@@ -1651,19 +1817,34 @@ function endAim(): void {
 /** Procedural charge pose for the non-burst modes; driven every rAF frame from --charge. */
 function applyProceduralCharge(dt: number): void {
   if (chargeMode === 'walk') {
-    // Simple aim-only hold: no charge pose/aura; the real walk starts on release.
-    swayEl.style.removeProperty('transform');
+    // Gentle lean toward the aimed destination so "走过去" feels responsive without aggressive shake.
+    const dx = chargeTarget.x - (window.screenX + window.innerWidth / 2);
+    const dy = chargeTarget.y - (window.screenY + window.innerHeight / 2);
+    const dist = Math.hypot(dx, dy);
+    if (dist > 26) {
+      const leanX = Math.max(-4.5, Math.min(4.5, (dx / dist) * 4.5));
+      const leanY = Math.max(-2.5, Math.min(2.5, (dy / dist) * 2.5));
+      const tilt = Math.max(-4, Math.min(4, (dx / dist) * 4));
+      swayEl.style.transform = `translate(${leanX.toFixed(2)}px, ${leanY.toFixed(2)}px) rotate(${tilt.toFixed(2)}deg)`;
+    } else {
+      swayEl.style.removeProperty('transform');
+    }
     return;
   }
   const p = chargeProgress;
+  petEl.classList.toggle('charge-ready', p >= 0.995);
   const dir = mirrored ? 1 : -1;
   const t = (performance.now() - chargeStartedAt) / 1000;
   const seed = chargeSeed;
   let transform: string;
   if (chargeMode === 'sonic') {
-    // Accelerating spin around the body centre; already fast early and climbs hard with charge.
-    // Scaled to ~0.88 while rotating (like the standalone spin action) so no corner is clipped.
-    sonicAngle += (4.5 + 32 * Math.pow(p, 1.1)) * dt * dir;
+    // Accelerating spin around the body centre using the shared sonic curve; spin direction
+    // tracks the aim side so sweeping left/right rolls toward the aimed launch direction.
+    const dx = chargeTarget.x - (window.screenX + window.innerWidth / 2);
+    const aimDir = Math.abs(dx) > 12 ? (dx >= 0 ? 1 : -1) : dir;
+    const targetOmega = sonicChargeOmega(p) * aimDir;
+    sonicChargeSignedOmega += (targetOmega - sonicChargeSignedOmega) * Math.min(1, dt * 15);
+    sonicAngle += sonicChargeSignedOmega * dt;
     const wobble = Math.sin(t * 21) * 1.4 * p;
     const pulse = 0.885 + 0.012 * Math.sin(t * 16);
     transform = `translate(${wobble.toFixed(2)}px, ${(Math.cos(t * 17) * 1.6 * p).toFixed(2)}px) rotate(${sonicAngle.toFixed(4)}rad) scale(${pulse.toFixed(3)})`;
@@ -1843,6 +2024,7 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   chargeAim = requirePointer && mode !== 'burst';
   chargeProgress = 0;
   sonicAngle = 0;
+  sonicChargeSignedOmega = 0;
   chargeSeed = Math.random() * 1000;
   chargeLastTs = 0;
   chargeTarget = { x: pointerScreen.x, y: pointerScreen.y };
@@ -1909,6 +2091,83 @@ function beginCharge(): void {
   void startCharging(true, longPressMode);
 }
 
+function playLaserRecoil(direction: number): void {
+  cancelBurstRecoil();
+  const recoil = swayEl.animate(
+    [
+      { offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+      {
+        offset: 0.14,
+        transform: `translate(${(-direction * 5).toFixed(1)}px, -2px) rotate(${(-direction * 7).toFixed(1)}deg) scale(0.95, 1.06)`,
+      },
+      {
+        offset: 0.45,
+        transform: `translate(${(-direction * 3).toFixed(1)}px, 1px) rotate(${(-direction * 4).toFixed(1)}deg) scale(1.03, 0.97)`,
+      },
+      { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+    ],
+    { duration: 360, easing: 'cubic-bezier(0.2, 0.75, 0.3, 1)', fill: 'none' },
+  );
+  trackAnimation(burstAnimations, recoil);
+  recoil.finished.then(
+    () => {
+      if (burstAnimations.includes(recoil)) cancelBurstRecoil();
+    },
+    () => {},
+  );
+}
+
+function stopSonicFlightSpin(): void {
+  if (sonicHandoffTimer !== null) {
+    window.clearTimeout(sonicHandoffTimer);
+    sonicHandoffTimer = null;
+  }
+  if (sonicFlightRaf !== null) {
+    window.cancelAnimationFrame(sonicFlightRaf);
+    sonicFlightRaf = null;
+  }
+  sonicFlightLastTs = 0;
+  petEl.classList.remove('flight-sonic');
+  petEl.style.removeProperty('--sonic-glow');
+  if (!charging) swayEl.style.removeProperty('transform');
+}
+
+function tickSonicFlightSpin(now: number): void {
+  sonicFlightRaf = null;
+  if (!petEl.classList.contains('flight-sonic')) return;
+  const dt = sonicFlightLastTs === 0 ? 1 / 60 : Math.min(0.05, Math.max(0.001, (now - sonicFlightLastTs) / 1000));
+  sonicFlightLastTs = now;
+  if (sonicFlightPhase === 'return') {
+    const u = Math.min(1, Math.max(0, (now - sonicReturnStartTs) / 280));
+    const ease = 1 - Math.pow(1 - u, 3);
+    const angle = sonicReturnStartAngle + (sonicReturnEndAngle - sonicReturnStartAngle) * ease;
+    const scale = 0.9 + 0.1 * ease;
+    sonicFlightAngle = angle;
+    swayEl.style.transform = `rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(3)})`;
+  } else {
+    sonicFlightOmega += (sonicFlightTargetOmega - sonicFlightOmega) * Math.min(1, dt * 16);
+    sonicFlightAngle += sonicFlightOmega * dt;
+    swayEl.style.transform = `rotate(${sonicFlightAngle.toFixed(4)}rad) scale(0.9)`;
+  }
+  sonicFlightRaf = window.requestAnimationFrame(tickSonicFlightSpin);
+}
+
+function startSonicFlightSpin(initialAngle: number, initialOmega: number, glow: number): void {
+  if (sonicFlightRaf !== null) {
+    window.cancelAnimationFrame(sonicFlightRaf);
+    sonicFlightRaf = null;
+  }
+  sonicFlightAngle = initialAngle;
+  sonicFlightOmega = initialOmega;
+  sonicFlightTargetOmega = initialOmega;
+  sonicFlightPhase = 'fly';
+  sonicFlightLastTs = 0;
+  petEl.classList.add('flight-sonic');
+  petEl.style.setProperty('--sonic-glow', Math.min(1, Math.max(0.12, glow)).toFixed(3));
+  swayEl.style.transform = `rotate(${sonicFlightAngle.toFixed(4)}rad) scale(0.9)`;
+  sonicFlightRaf = window.requestAnimationFrame(tickSonicFlightSpin);
+}
+
 /** Release while charging: burst keeps old auto-fire; other modes execute on the pointer aim. */
 function releaseCharge(): void {
   if (!charging) return;
@@ -1920,11 +2179,26 @@ function releaseCharge(): void {
   const charge = chargeProgress;
   const facing = mirrored ? 'right' : 'left';
   const target = { x: chargeTarget.x, y: chargeTarget.y };
+  const handoffAngle = sonicAngle;
+  const handoffOmega =
+    Math.abs(sonicChargeSignedOmega) > 0.1
+      ? sonicChargeSignedOmega
+      : sonicChargeOmega(charge) * (mirrored ? 1 : -1);
   if (mode !== 'walk') markFxBusy();
   cancelCharge();
+  if (mode === 'sonic') {
+    // Carry the exact charge spin angle & speed straight into flight with zero snap frame.
+    startSonicFlightSpin(handoffAngle, handoffOmega, Math.max(0.25, charge));
+    if (sonicHandoffTimer !== null) window.clearTimeout(sonicHandoffTimer);
+    sonicHandoffTimer = window.setTimeout(() => {
+      sonicHandoffTimer = null;
+      if (flightMode !== 'sonic') stopSonicFlightSpin();
+    }, 260);
+  }
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
   if (mode === 'blessing') runTransient('tap');
+  else if (mode === 'laser') playLaserRecoil(mirrored ? 1 : -1);
   randomIdleScheduler.sync();
 }
 
@@ -2210,10 +2484,16 @@ function cancelFeed(completed = false): void {
   foodEl.hidden = true;
   foodEl.classList.remove('left', 'right');
   foodEl.innerHTML = '';
+  const completedDragKind = feedDragKind;
+  feedDragKind = undefined;
+  const wasFeeding = feeding;
   feeding = false;
   if (completed) {
     api.awardXp('feed');
-    bubbleVoice?.trigger('feed');
+    bubbleVoice?.trigger('feed', completedDragKind, { skipVoice: true });
+    bubbleVoice?.playAuxSound('burp', [0.94, 1.06]);
+  } else if (wasFeeding) {
+    bubbleVoice?.stopVoice();
   }
   updateTitleBubble();
   const done = feedDone;
@@ -2222,9 +2502,10 @@ function cancelFeed(completed = false): void {
   randomIdleScheduler.sync();
 }
 
-function startFeed(food: FoodId): Promise<boolean> {
+function startFeed(food: FoodId, dragKind?: 'text' | 'image'): Promise<boolean> {
   cancelFeed();
   feeding = true;
+  feedDragKind = dragKind;
   randomIdleScheduler.sync();
   updateTitleBubble();
   const token = feedToken;
@@ -2262,6 +2543,8 @@ function startFeed(food: FoodId): Promise<boolean> {
       window.setTimeout(() => {
         if (token !== feedToken || !feeding) return;
         spawnCrumbs(dir, food);
+        // Play crisp apple-crunch chew audio on every bite with playful per-bite pitch variation.
+        bubbleVoice?.playClipOnly('munch', [0.88, 1.12]);
       }, chompAt),
     );
   }
@@ -2288,7 +2571,7 @@ function startDragFeed(payload: DragFeedPayload): void {
     hash = Math.imul(hash, 16777619);
   }
   const food = FOOD_IDS[(hash >>> 0) % FOOD_IDS.length];
-  handleFeedCommand(food);
+  handleFeedCommand(food, payload.kind);
 }
 
 function expandFromDockImmediately(): void {
@@ -2297,8 +2580,12 @@ function expandFromDockImmediately(): void {
   api.expandPet();
 }
 
-function handleFeedCommand(food: FoodId): void {
-  if (!(FOOD_IDS as readonly string[]).includes(food)) return;
+function handleFeedCommand(food: FeedFoodChoice, dragKind?: 'text' | 'image'): void {
+  const resolved: FoodId =
+    food === 'random'
+      ? FOOD_IDS[Math.floor(Math.random() * FOOD_IDS.length)]
+      : food;
+  if (!(FOOD_IDS as readonly string[]).includes(resolved)) return;
   expandFromDockImmediately();
   cancelActionSequence();
   if (sleeping) {
@@ -2308,14 +2595,18 @@ function handleFeedCommand(food: FoodId): void {
   clearTransient(); // cancels charge, transient, burst recoil and any in-progress feed
   if (dancing) applyDancing(false);
   interruptWalk();
-  void startFeed(food);
+  void startFeed(resolved, dragKind);
   scheduleIdleWalk();
 }
 
 function removeOverlay(): void {
   stopOverlayShadow();
-  overlayEl?.remove();
-  overlayEl = null;
+  if (overlayEl) {
+    // Release decoded animated bitmap frames promptly instead of waiting for GC.
+    overlayEl.removeAttribute('src');
+    overlayEl.remove();
+    overlayEl = null;
+  }
   for (const cls of [...petEl.classList]) {
     if (cls.startsWith('action-')) petEl.classList.remove(cls);
   }
@@ -2355,6 +2646,7 @@ function clearTransientTimer(): void {
 function clearSpinState(): void {
   swayEl.classList.remove('spin', 'spin-reverse', 'boing');
   swayEl.style.removeProperty('animation-duration');
+  swayEl.style.removeProperty('animation-iteration-count');
   stopPulseShadow();
 }
 
@@ -2369,6 +2661,7 @@ function clearTransient(): void {
   cancelFeed();
   clearSpinState();
   stopOverlayShadow();
+  stopTap();
   if (transient !== null) {
     transient = null;
     removeOverlay();
@@ -2393,10 +2686,11 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     swayEl.classList.add('boing');
     startBounceShadow();
   } else if (name === 'spin' || name === 'spinReverse') {
-    // Pure rotation around the pig centre; no boing/squash layer is involved.
+    // Pure rotation around the pig centre; repeat per round instead of slowing one turn.
     clearSpinState();
     const rounds = roundsFor(name);
-    swayEl.style.animationDuration = `${(SPIN_CYCLE_MS * rounds) / 1000}s`;
+    swayEl.style.animationDuration = `${SPIN_CYCLE_MS / 1000}s`;
+    swayEl.style.animationIterationCount = String(rounds);
     void swayEl.offsetWidth;
     swayEl.classList.add(name === 'spin' ? 'spin' : 'spin-reverse');
     startSpinShadow(rounds);
@@ -2406,6 +2700,8 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     startHeart(roundsFor(name));
   } else if (name === 'shake' || name === 'tremble') {
     startShake(name, roundsFor(name));
+  } else if (name === 'tap') {
+    startTap(roundsOverride ?? roundsFor(name));
   } else {
     // Decode a fresh copy of the cached animation first, then swap it in over the SVG.
     // Hiding the SVG before the first frame is ready shows a blank frame (the "flash");
@@ -2449,6 +2745,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
       return;
     }
     transient = null;
+    stopTap();
     stopShake();
     stopHop();
     stopHeart();
@@ -2647,7 +2944,13 @@ class LockScreenAction extends BaseAction {
 function createStepAction(step: ComboStep): BaseAction {
   if (step.type === 'action') return new PetAnimAction(step.action);
   if (step.type === 'charge') return new ChargeAction();
-  if (step.type === 'feed') return new FeedAction(step.food);
+  if (step.type === 'feed') {
+    const food: FoodId =
+      step.food === 'random'
+        ? FOOD_IDS[Math.floor(Math.random() * FOOD_IDS.length)]
+        : step.food;
+    return new FeedAction(food);
+  }
   return new LockScreenAction();
 }
 
@@ -2738,6 +3041,31 @@ function handleActionCommand(action: PetAction): void {
   scheduleIdleWalk();
 }
 
+function runFollowTap(): void {
+  if (
+    sleeping ||
+    dancing ||
+    charging ||
+    feeding ||
+    dragStarted ||
+    activePointerId !== null ||
+    flightMode !== null ||
+    edgeDocked !== null ||
+    edgeExpandSide !== null ||
+    dockEntranceSide !== null ||
+    sequenceAbort !== null ||
+    walking ||
+    panelOpen
+  ) {
+    return;
+  }
+  if (transient !== null && transient !== 'tap') return;
+  const now = performance.now();
+  if (now - lastFollowClickAt < FOLLOW_CLICK_COOLDOWN_MS) return;
+  lastFollowClickAt = now;
+  runTransient('tap', 1);
+}
+
 api.onCommand((command) => {
   if (command.type === 'sleeping') {
     applySleeping(command.sleeping);
@@ -2752,6 +3080,10 @@ api.onCommand((command) => {
     randomIdleScheduler.sync();
   } else if (command.type === 'walk-end') {
     stopWalking();
+    markAutoBehaviorCooldown();
+    if (command.arrived && !sleeping && !dancing && transient === null && activePointerId === null) {
+      runTransient('bounce');
+    }
     updateTitleBubble();
     scheduleIdleWalk();
   } else if (command.type === 'hover') {
@@ -2765,12 +3097,18 @@ api.onCommand((command) => {
     customTitle = typeof command.customTitle === 'string' ? command.customTitle : '';
     bubbleVoice?.setConfig({
       bubbleEnabled: command.bubbleEnabled,
+      bubbleChance: command.bubbleChance,
       bubbleCustomLines: command.bubbleCustomLines,
       voiceEnabled: command.voiceEnabled,
       voiceVolume: command.voiceVolume,
       voiceMuted: command.voiceMuted,
       voiceUrls: command.voiceUrls,
     });
+    musicNotes?.setEnabled(command.musicNotes === true);
+    musicHeadphonesMode = isMusicHeadphonesMode(command.musicHeadphones)
+      ? command.musicHeadphones
+      : MUSIC_HEADPHONES_DEFAULT;
+    syncHeadphones();
     const nextLevel = progressionFor(petXp, customTitle).level;
     if (levelInitialized && nextLevel > lastKnownLevel) bubbleVoice?.trigger('levelUp');
     lastKnownLevel = nextLevel;
@@ -2792,6 +3130,7 @@ api.onCommand((command) => {
     });
     applyStageScale(command.petScale);
     petEl.classList.toggle('mirrored', mirrored);
+    document.body.classList.toggle('pet-mirrored', mirrored);
     if (mirrorChanged && (feeding || sequenceAbort !== null)) {
       cancelActionSequence();
       scheduleIdleWalk();
@@ -2807,6 +3146,8 @@ api.onCommand((command) => {
     randomIdleScheduler.sync();
   } else if (command.type === 'action') {
     handleActionCommand(command.action);
+  } else if (command.type === 'follow-click') {
+    runFollowTap();
   } else if (command.type === 'feed') {
     handleFeedCommand(command.food);
   } else if (command.type === 'run-steps') {
@@ -2825,13 +3166,52 @@ api.onCommand((command) => {
   } else if (command.type === 'edge-dock-cancel') {
     cancelDockEntrance(false);
   } else if (command.type === 'long-press-flight') {
+    if (sonicHandoffTimer !== null) {
+      window.clearTimeout(sonicHandoffTimer);
+      sonicHandoffTimer = null;
+    }
+    const prevMode = flightMode;
     flightMode = command.mode;
-    petEl.classList.toggle('flight-sonic', command.mode === 'sonic');
-    petEl.classList.toggle('flight-ram', command.mode === 'ram');
+    if (command.mode === 'sonic') {
+      petEl.classList.remove('flight-ram');
+      if (typeof command.glow === 'number' && Number.isFinite(command.glow)) {
+        petEl.style.setProperty('--sonic-glow', Math.min(1, Math.max(0.12, command.glow)).toFixed(3));
+      }
+      if (command.phase === 'return') {
+        const twoPi = Math.PI * 2;
+        const turns = sonicFlightAngle / twoPi;
+        const targetTurns =
+          sonicFlightOmega > 3
+            ? Math.ceil(turns)
+            : sonicFlightOmega < -3
+              ? Math.floor(turns)
+              : Math.round(turns);
+        sonicFlightPhase = 'return';
+        sonicReturnStartTs = performance.now();
+        sonicReturnStartAngle = sonicFlightAngle;
+        sonicReturnEndAngle = targetTurns * twoPi;
+      } else {
+        sonicFlightPhase = 'fly';
+        const nextOmega =
+          typeof command.omega === 'number' && Number.isFinite(command.omega)
+            ? command.omega
+            : sonicFlightTargetOmega || 14;
+        if (sonicFlightRaf === null) {
+          startSonicFlightSpin(sonicFlightAngle, nextOmega, command.glow ?? 0.5);
+        } else {
+          sonicFlightTargetOmega = nextOmega;
+        }
+      }
+    } else {
+      stopSonicFlightSpin();
+      petEl.classList.toggle('flight-ram', command.mode === 'ram');
+    }
     if (command.mode !== null) lastClickAt = 0;
-    updateTitleBubble();
-    scheduleIdleWalk();
-    randomIdleScheduler.sync();
+    if (prevMode !== command.mode) {
+      updateTitleBubble();
+      scheduleIdleWalk();
+      randomIdleScheduler.sync();
+    }
   } else if (command.type === 'music') {
     musicAudio?.handleCommand(command.command);
   } else if (command.type === 'preview-voice') {
@@ -2841,9 +3221,25 @@ api.onCommand((command) => {
   } else if (command.type === 'panel') {
     panelOpen = command.open;
     if (command.open) bubbleVoice?.dismissBubble();
+    updateTitleBubble();
     rhythm?.refresh();
+    musicNotes?.refresh();
   } else if (command.type === 'window-hidden') {
+    windowHidden = command.hidden;
+    document.body.classList.toggle('window-hidden', command.hidden);
+    if (command.hidden) {
+      clearBlinkTimers();
+      if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    } else {
+      scheduleBlink();
+      scheduleIdleWalk();
+    }
+    randomIdleScheduler.sync();
     rhythm?.setWindowHidden(command.hidden);
+    musicNotes?.setWindowHidden(command.hidden);
   }
 });
 
@@ -2858,10 +3254,19 @@ function registerClick(): void {
     lastClickAt = 0;
     const wasDancing = pairStartedDancing;
     pairStartedDancing = false;
-    if (wasDancing) {
-      if (dancing) applyDancing(false);
+    const pool = DOUBLE_CLICK_ACTIONS.filter(
+      (action) => action !== lastDoubleClickAction && (!wasDancing || action !== 'dance'),
+    );
+    const picked =
+      pool[Math.floor(Math.random() * pool.length)] ??
+      DOUBLE_CLICK_ACTIONS[Math.floor(Math.random() * DOUBLE_CLICK_ACTIONS.length)];
+    lastDoubleClickAction = picked;
+    if (picked === 'dance') {
+      interruptWalk();
+      clearTransient();
+      applyDancing(true);
     } else {
-      toggleDance();
+      runTransient(picked);
     }
     return;
   }
@@ -2942,8 +3347,9 @@ function onPointerMove(e: PointerEvent): void {
   pointerScreen = { x: e.screenX, y: e.screenY };
   if (charging) {
     // Charging/aim state never turns into a drag: pointer movement moves the aim target.
+    // Use throttled sendAim(false) so high-polling mice never flood main/overlay IPC.
     chargeTarget = { x: e.screenX, y: e.screenY };
-    sendAim(true);
+    sendAim(false);
     return;
   }
   const now = performance.now();
@@ -3049,9 +3455,22 @@ petEl.addEventListener('lostpointercapture', (e) => finishPointer(e, true));
 
 // With setIgnoreMouseEvents(true, { forward: true }) Chromium still forwards mousemove;
 // report entry early so the main process flips the window interactive without waiting for its poll.
+// Throttled to 60ms (well inside main's 160ms hint TTL) and avoids forced-layout elementFromPoint().
+let lastHoverReportAt = 0;
+function isInsideQuickMusic(clientX: number, clientY: number): boolean {
+  if (edgeDocked || dockEntranceSide !== null) return false;
+  const cx = (window.innerWidth || petWindowPixels(petScalePercent)) / 2;
+  const dx = clientX - cx;
+  const dy = clientY - 19;
+  return dx * dx + dy * dy <= 23 * 23;
+}
 window.addEventListener('mousemove', (e) => {
-  if (isInsideHit(e.clientX, e.clientY)) api.hovered();
-  else if (document.elementFromPoint(e.clientX, e.clientY) === quickMusicEl) api.hovered();
+  const now = performance.now();
+  if (now - lastHoverReportAt < 60) return;
+  if (isInsideHit(e.clientX, e.clientY) || isInsideQuickMusic(e.clientX, e.clientY)) {
+    lastHoverReportAt = now;
+    api.hovered();
+  }
 });
 
 window.addEventListener('contextmenu', (e) => {
@@ -3106,8 +3525,13 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => {
   randomIdleScheduler.dispose();
+  clearBlinkTimers();
+  stopSonicFlightSpin();
   clearFxBusyTimer();
+  clearAutoCooldownTimer();
+  clearTitleBubbleTimer();
   if (dockEntranceSide !== null) cancelDockEntrance(false);
+  musicNotes?.dispose();
   rhythm?.dispose();
   musicAudio?.dispose();
   bubbleVoice?.dispose();
@@ -3115,6 +3539,21 @@ window.addEventListener('pagehide', () => {
 
 /* ---------- Boot ---------- */
 
+musicNotes = new MusicNotes({
+  container: fxEl,
+  isMirrored: () => mirrored,
+  isSleeping: () => sleeping,
+  isBlocked: () =>
+    panelOpen ||
+    charging ||
+    dragStarted ||
+    activePointerId !== null ||
+    edgeDocked !== null ||
+    edgeExpandSide !== null ||
+    dockEntranceSide !== null ||
+    flightMode !== null,
+  getAudioTimeMs: () => musicAudio?.getPositionMs() ?? 0,
+});
 rhythm = new RhythmBounce({
   pet: petEl,
   sway: swayEl,
@@ -3124,13 +3563,27 @@ rhythm = new RhythmBounce({
 });
 musicAudio = new RendererMusicAudio(api, (playing, trackId) => {
   rhythm?.setAudio(playing, trackId);
+  musicNotes?.setAudio(playing, trackId);
+  musicIsPlaying = playing;
+  syncHeadphones();
+  petEl.classList.toggle('music-playing', playing);
   quickMusicEl.classList.toggle('is-playing', playing);
   quickMusicEl.setAttribute('aria-pressed', String(playing));
   const label = playing ? '暂停音乐' : '随机播放一首音乐';
   quickMusicEl.title = label;
   quickMusicEl.setAttribute('aria-label', label);
 });
-bubbleVoice = new BubbleVoiceController();
+bubbleVoice = new BubbleVoiceController({
+  onBubbleVisibilityChange: (visible) => {
+    document.body.classList.toggle('speech-visible', visible);
+  },
+  onVoiceStart: () => {
+    musicAudio?.duck(0.6, 1100);
+  },
+  onVoiceEnd: () => {
+    musicAudio?.unduck();
+  },
+});
 quickMusicEl.addEventListener('click', (event) => {
   event.preventDefault();
   event.stopPropagation();
@@ -3145,8 +3598,7 @@ quickMusicEl.addEventListener('contextmenu', (event) => {
   event.stopPropagation();
 });
 
-// Warm the file cache so the first action only pays for a memory decode.
-new Image().src = ROLL_SRC;
+// Warm only the tiny static dead pose; animated GIFs decode on demand to keep idle RAM low.
 new Image().src = OVERLAY_SRC.dead;
 
 buildPeekPig();

@@ -40,6 +40,7 @@ import {
   type ComboAction,
   type ComboStep,
   type EdgeDockSide,
+  type FeedFoodChoice,
   type FoodId,
   type HeartStyle,
   type HitEllipse,
@@ -65,29 +66,37 @@ import {
   type XpCooldowns,
 } from '../shared/progression';
 import {
+  MUSIC_HEADPHONES_DEFAULT,
   MUSIC_LOOP_DEFAULT,
+  MUSIC_NOTES_DEFAULT,
+  MUSIC_RANDOM_POOL_DEFAULT,
   MUSIC_TRACK_DEFAULT,
   MUSIC_VOLUME_DEFAULT,
   defaultMusicState,
   isMusicAudioEvent,
+  isMusicHeadphonesMode,
   isMusicLoopMode,
   isMusicTrackId,
+  type MusicHeadphonesMode,
   type MusicLoopMode,
   type MusicTrackId,
 } from '../shared/music';
 import {
+  BUBBLE_CHANCE_DEFAULT,
   BUBBLE_ENABLED_DEFAULT,
   VOICE_CLIPS,
   VOICE_ENABLED_DEFAULT,
   VOICE_MUTED_DEFAULT,
   VOICE_VOLUME_DEFAULT,
   isVoiceClipId,
+  normalizeBubbleChance,
   normalizeBubbleCustomLines,
   normalizeVoiceVolume,
 } from '../shared/bubble';
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
 import { createEffectsController, resolveAimTarget, type EffectsController } from './effects-window';
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
+import { createMouseClickWatcher, type MouseClickWatcher } from './mouse-click-watcher';
 import { createMusicController, type MusicController } from './music';
 import { createPanelController, type PanelController } from './panel-window';
 import { createPetWindow, type PetConfig, type PetWindowController } from './pet-window';
@@ -124,17 +133,22 @@ let tray: TrayController | null = null;
 let panel: PanelController | null = null;
 let effects: EffectsController | null = null;
 let lockScreen: LockScreenController | null = null;
+let mouseClickWatcher: MouseClickWatcher | null = null;
 let music: MusicController | null = null;
 let musicTrack: MusicTrackId = MUSIC_TRACK_DEFAULT;
 let musicVolume = MUSIC_VOLUME_DEFAULT;
 let musicMuted = false;
 let musicLoop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
+let musicNotes = MUSIC_NOTES_DEFAULT;
+let musicHeadphones: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
+let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
 let isQuitting = false;
 let danceActive = false;
 let stateFile = '';
 let currentPosition = { x: 0, y: 0 };
 let menuActions: MenuAction[] = [...DEFAULT_MENU_ACTIONS];
 let autoWalk = true;
+let followClick = true;
 let mirror = false;
 let petScale = PET_SCALE_DEFAULT;
 let heartStyle: HeartStyle = 'eyes';
@@ -146,7 +160,16 @@ let chargeBurstMode: ChargeBurstMode = 'random';
 let chargeBurstFoods: FoodId[] = [...CHARGE_BURST_FOODS_DEFAULT];
 let chargeBurstFoodRatio = CHARGE_BURST_FOOD_RATIO_DEFAULT;
 let chargeBurstEdgeMode: ChargeBurstEdgeMode = CHARGE_BURST_EDGE_DEFAULT;
-let feedFood: FoodId = 'sweet-potato';
+let feedFood: FeedFoodChoice = 'sweet-potato';
+let lastRandomFood: FoodId | null = null;
+
+function pickConcreteFood(choice: FeedFoodChoice): FoodId {
+  if (choice !== 'random') return choice;
+  const pool = lastRandomFood ? FOOD_IDS.filter((f) => f !== lastRandomFood) : FOOD_IDS;
+  const picked = pool[Math.floor(Math.random() * pool.length)] ?? FOOD_IDS[0];
+  lastRandomFood = picked;
+  return picked;
+}
 let combos: ComboAction[] = [];
 let menuMacros: string[] = [];
 let edgeDocked: EdgeDockSide | null = null;
@@ -163,6 +186,7 @@ let xpDailyDate = localDateKey();
 let xpDailyGain = 0;
 let xpCooldowns: XpCooldowns = {};
 let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
+let bubbleChance = BUBBLE_CHANCE_DEFAULT;
 let bubbleCustomLines: string[] = [];
 let voiceEnabled = VOICE_ENABLED_DEFAULT;
 let voiceVolume = VOICE_VOLUME_DEFAULT;
@@ -185,11 +209,13 @@ function persistAppState(): void {
     musicVolume = savedMusic.musicVolume;
     musicMuted = savedMusic.musicMuted;
     musicLoop = savedMusic.musicLoop;
+    musicRandomPool = [...savedMusic.musicRandomPool];
   }
   saveAppState(stateFile, {
     position: currentPosition,
     menuActions,
     autoWalk,
+    followClick,
     mirror,
     petScale,
     heartStyle,
@@ -220,7 +246,11 @@ function persistAppState(): void {
     musicVolume,
     musicMuted,
     musicLoop,
+    musicNotes,
+    musicHeadphones,
+    musicRandomPool,
     bubbleEnabled,
+    bubbleChance,
     bubbleCustomLines,
     voiceEnabled,
     voiceVolume,
@@ -246,10 +276,13 @@ function currentPetConfig(): PetConfig {
     petXp,
     customTitle,
     bubbleEnabled,
+    bubbleChance,
     bubbleCustomLines: [...bubbleCustomLines],
     voiceEnabled,
     voiceVolume,
     voiceMuted,
+    musicNotes,
+    musicHeadphones,
     voiceUrls,
   };
 }
@@ -294,6 +327,11 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   if (process.platform === 'win32') app.setAppUserModelId('top.qunyou.pet');
+  if (process.platform === 'darwin') app.dock?.hide();
+
+  app.on('activate', () => {
+    pet?.show();
+  });
 
   app.on('second-instance', () => {
     pet?.show();
@@ -301,6 +339,7 @@ if (!gotSingleInstanceLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    mouseClickWatcher?.dispose();
     music?.dispose();
     effects?.close();
     lockScreen?.close();
@@ -334,6 +373,7 @@ function isHitRegion(value: unknown): value is HitEllipse {
 
 function quit(): void {
   isQuitting = true;
+  mouseClickWatcher?.dispose();
   music?.dispose();
   effects?.close();
   lockScreen?.close();
@@ -353,9 +393,12 @@ function setLockScreenActive(enabled: boolean): void {
 function start(): void {
   const appRoot = app.getAppPath();
   const assetsDir = path.join(appRoot, 'assets');
-  voiceUrls = Object.fromEntries(
-    VOICE_CLIPS.map((clip) => [clip.id, pathToFileURL(path.join(assetsDir, 'voice', clip.file)).href]),
-  );
+  voiceUrls = {
+    ...Object.fromEntries(
+      VOICE_CLIPS.map((clip) => [clip.id, pathToFileURL(path.join(assetsDir, 'voice', clip.file)).href]),
+    ),
+    burp: pathToFileURL(path.join(assetsDir, 'voice', 'burp.mp3')).href,
+  };
   stateFile = path.join(app.getPath('userData'), 'state.json');
   const displays = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
@@ -363,6 +406,7 @@ function start(): void {
   const saved = savedState.position;
   menuActions = savedState.menuActions ? [...savedState.menuActions] : [...DEFAULT_MENU_ACTIONS];
   autoWalk = savedState.autoWalk ?? true;
+  followClick = savedState.followClick ?? true;
   mirror = savedState.mirror ?? false;
   petScale = savedState.petScale ?? PET_SCALE_DEFAULT;
   heartStyle = savedState.heartStyle ?? 'eyes';
@@ -406,7 +450,11 @@ function start(): void {
   musicVolume = savedState.musicVolume ?? MUSIC_VOLUME_DEFAULT;
   musicMuted = savedState.musicMuted ?? false;
   musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
+  musicNotes = savedState.musicNotes ?? MUSIC_NOTES_DEFAULT;
+  musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
+  musicRandomPool = savedState.musicRandomPool ?? [...MUSIC_RANDOM_POOL_DEFAULT];
   bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
+  bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
   bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
   voiceEnabled = savedState.voiceEnabled ?? VOICE_ENABLED_DEFAULT;
   voiceVolume = savedState.voiceVolume ?? VOICE_VOLUME_DEFAULT;
@@ -474,11 +522,23 @@ function start(): void {
     htmlPath: path.join(__dirname, '../lockscreen/lockscreen.html'),
     iconPath: path.join(assetsDir, 'tray.png'),
     count: lockScreenCount,
+    petScale,
   });
+
+  mouseClickWatcher = createMouseClickWatcher({
+    cacheDir: path.join(app.getPath('userData'), 'cache'),
+    onClick: () => {
+      if (!followClick || edgeDocked !== null || lockScreenActive || (panel?.isOpen() ?? false)) {
+        return;
+      }
+      pet?.sendFollowClick();
+    },
+  });
+  mouseClickWatcher.setEnabled(followClick);
 
   music = createMusicController({
     assetsDir,
-    initial: { musicTrack, musicVolume, musicMuted, musicLoop },
+    initial: { musicTrack, musicVolume, musicMuted, musicLoop, musicRandomPool },
     send: (command) => pet?.sendMusic(command),
     onPanel: (state) => panel?.pushMusic(state),
     onTray: () => tray?.refresh(),
@@ -637,19 +697,41 @@ function registerIpcHandlers(petController: PetWindowController): void {
               ? longPressTuning.blessingHoldMs
               : longPressTuning.herdDurationMs;
     if (request.mode === 'sonic') {
-      // The real pet window flies: spin + gravity + bounces, then returns home untouched.
+      // The real pet window flies: spin + gravity + bounces, then returns home untouched;
+      // emit a launch sonic ring and cyan bounce shockwaves scaled by actual launch/impact speed.
       effects?.clearAim();
       petController.playSonicFlight({
         target,
         charge: request.charge,
+        facing: request.facing,
         durationMs,
         maxBounces: longPressTuning.sonicMaxBounces,
         gravity: longPressTuning.sonicGravity,
+        onLaunch: (intensity) => {
+          effects?.execute({ ...request, charge: intensity, target }, origin, petScale / 100, {
+            durationMs: 420,
+            maxBounces: 0,
+            count: 0,
+          });
+        },
+        onBounce: (point, intensity) => {
+          effects?.execute(
+            {
+              mode: 'sonic',
+              charge: intensity,
+              facing: request.facing,
+              target: point,
+            },
+            point,
+            petScale / 100,
+            { durationMs: 420, maxBounces: 1, count: 0 },
+          );
+        },
       });
       return;
     }
     if (request.mode === 'ram') {
-      // The real pet window dashes to the target; the overlay only paints the impact cracks.
+      // The real pet window dashes to the target; the overlay only paints crisp impact cracks.
       effects?.clearAim();
       petController.playRamDash(target, () => {
         // Use the same pet-display-resolved target the real pig dashed to.
@@ -786,9 +868,18 @@ function buildPanelItems(): PanelItem[] {
       id: 'tap',
       action: 'tap',
       label: '点击',
-      hint: '朝面朝的方向拱一下，再收回来',
+      hint: '朝面朝的方向快速前顶一下，再弹回来',
       icon: 'tap',
       tone: 'gold',
+    },
+    {
+      kind: 'action',
+      id: 'ram',
+      action: 'ram',
+      label: '拱一下',
+      hint: '生气地朝面朝方向拱出去，再收回来',
+      icon: 'ram',
+      tone: 'terracotta',
     },
     {
       kind: 'action',
@@ -852,33 +943,6 @@ function buildPanelItems(): PanelItem[] {
       hint: '缩起身子，再慢慢爬起来',
       icon: 'blush',
       tone: 'rose',
-    },
-    {
-      kind: 'action',
-      id: 'duo',
-      action: 'duo',
-      label: '双猪',
-      hint: '两只小猪凑在一起贴贴',
-      icon: 'duo',
-      tone: 'terracotta',
-    },
-    {
-      kind: 'action',
-      id: 'turn',
-      action: 'turn',
-      label: '鼓劲',
-      hint: '伏下身再仰起来，给自己打打气',
-      icon: 'nod',
-      tone: 'moss',
-    },
-    {
-      kind: 'action',
-      id: 'hang',
-      action: 'hang',
-      label: '吊着',
-      hint: '被绳子吊着，晃来晃去',
-      icon: 'rope',
-      tone: 'gold',
     },
     {
       kind: 'action',
@@ -984,6 +1048,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     version: app.getVersion(),
     autoStart: isAutoStartEnabled(),
     autoWalk,
+    followClick,
     mirror,
     petScale,
     heartStyle,
@@ -1009,11 +1074,15 @@ function buildPanelModel(view: PanelView): PanelModel {
     xpToday: xpGainedToday(xpDailyDate, xpDailyGain),
     xpDailyCap: XP_DAILY_CAP,
     music: music?.getState() ?? defaultMusicState(),
+    edgeDocked,
     bubbleEnabled,
+    bubbleChance,
     bubbleCustomLines: [...bubbleCustomLines],
     voiceEnabled,
     voiceVolume,
     voiceMuted,
+    musicNotes,
+    musicHeadphones,
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -1022,12 +1091,14 @@ function buildPanelModel(view: PanelView): PanelModel {
 
 function resolveMacroSteps(macroId: string): ComboStep[] | null {
   if (macroId === 'charge') return [{ id: 'macro-charge', type: 'charge' }];
-  if (macroId === 'feed') return [{ id: 'macro-feed', type: 'feed', food: feedFood }];
+  if (macroId === 'feed') return [{ id: 'macro-feed', type: 'feed', food: pickConcreteFood(feedFood) }];
   if (macroId === 'lockScreen') return [{ id: 'macro-lockScreen', type: 'lockScreen' }];
   if (!macroId.startsWith('combo:')) return null;
   const combo = combos.find((entry) => comboMacroId(entry.id) === macroId);
   if (!combo || combo.steps.length === 0) return null;
-  return combo.steps.map((step) => ({ ...step }));
+  return combo.steps.map((step) =>
+    step.type === 'feed' ? { ...step, food: pickConcreteFood(step.food) } : { ...step },
+  );
 }
 
 function handlePanelCommand(
@@ -1065,6 +1136,11 @@ function handlePanelCommand(
       autoWalk = command.enabled;
       persistAppState();
       pushPetConfig();
+      return {};
+    case 'set-follow-click':
+      followClick = command.enabled;
+      mouseClickWatcher?.setEnabled(followClick);
+      persistAppState();
       return {};
     case 'set-random-idle-enabled':
       if (typeof command.enabled !== 'boolean') return {};
@@ -1114,6 +1190,7 @@ function handlePanelCommand(
       if (next === null || next === petScale) return {};
       petScale = next;
       pet?.setScale(petScale);
+      lockScreen?.setPetScale(petScale);
       persistAppState();
       pushPetConfig();
       return {};
@@ -1154,6 +1231,13 @@ function handlePanelCommand(
       if (rounds <= ACTION_ROUND_MIN) delete next[command.action];
       else next[command.action] = rounds;
       actionRounds = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'reset-action-rounds': {
+      if (Object.keys(actionRounds).length === 0) return {};
+      actionRounds = {};
       persistAppState();
       pushPetConfig();
       return {};
@@ -1283,10 +1367,12 @@ function handlePanelCommand(
       pushPetConfig();
       return {};
     }
-    case 'feed':
-      if (!(FOOD_IDS as readonly string[]).includes(command.food)) return {};
-      pet?.sendFeed(command.food);
+    case 'feed': {
+      const normalized = normalizeFeedFood(command.food);
+      if (normalized === null) return {};
+      pet?.sendFeed(pickConcreteFood(normalized));
       return { close: true };
+    }
     case 'music-toggle':
       music?.toggle();
       return {};
@@ -1321,10 +1407,38 @@ function handlePanelCommand(
       if (!isMusicLoopMode(command.loop)) return {};
       music?.setLoop(command.loop);
       return {};
+    case 'music-random-track':
+      if (!isMusicTrackId(command.trackId) || typeof command.enabled !== 'boolean') return {};
+      music?.setRandomTrack(command.trackId, command.enabled);
+      return {};
+    case 'set-music-notes': {
+      if (typeof command.enabled !== 'boolean') return {};
+      if (musicNotes === command.enabled) return {};
+      musicNotes = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-music-headphones': {
+      if (!isMusicHeadphonesMode(command.mode)) return {};
+      if (musicHeadphones === command.mode) return {};
+      musicHeadphones = command.mode;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
     case 'set-bubble-enabled': {
       if (typeof command.enabled !== 'boolean') return {};
       if (bubbleEnabled === command.enabled) return {};
       bubbleEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-bubble-chance': {
+      const next = normalizeBubbleChance(command.chance);
+      if (next === null || next === bubbleChance) return {};
+      bubbleChance = next;
       persistAppState();
       pushPetConfig();
       return {};

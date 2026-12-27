@@ -8,6 +8,7 @@ import {
   CHARGE_BURST_MODES,
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
+  FEED_FOOD_CHOICES,
   FOOD_IDS,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
@@ -29,6 +30,7 @@ import {
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
   type ComboAction,
+  type FeedFoodChoice,
   type FoodId,
   type HeartStyle,
   type LongPressMode,
@@ -41,17 +43,20 @@ import {
   type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
-import { isMusicLoopMode, isMusicTrackId } from '../shared/music';
+import { isMusicHeadphonesMode, isMusicLoopMode, isMusicTrackId } from '../shared/music';
 import type { MusicState } from '../shared/music';
 import {
   VOICE_VOLUME_MAX,
   VOICE_VOLUME_MIN,
   isVoiceClipId,
+  normalizeBubbleChance,
   normalizeBubbleCustomLines,
 } from '../shared/bubble';
 
 const MENU_SIZE = { width: 380, height: 380 } as const;
 const SETTINGS_SIZE = { width: 600, height: 720 } as const;
+/** Reclaim the parked menu renderer process after inactivity so idle RAM stays at 1 renderer. */
+const MENU_IDLE_DESTROY_MS = 60_000;
 
 export interface PanelCommandOutcome {
   close?: boolean;
@@ -124,6 +129,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-auto-walk':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-auto-walk', enabled: command.enabled };
+    case 'set-follow-click':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-follow-click', enabled: command.enabled };
     case 'set-random-idle-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-random-idle-enabled', enabled: command.enabled };
@@ -208,6 +216,8 @@ function parseCommand(raw: unknown): PanelCommand | null {
         action: command.action as RoundAction,
         rounds: command.rounds,
       };
+    case 'reset-action-rounds':
+      return { type: 'reset-action-rounds' };
     case 'set-long-press-mode':
       if (
         typeof command.mode !== 'string' ||
@@ -259,10 +269,13 @@ function parseCommand(raw: unknown): PanelCommand | null {
       }
       return { type: 'set-charge-burst-food-ratio', ratio: command.ratio };
     case 'set-feed-food':
-      if (typeof command.food !== 'string' || !(FOOD_IDS as readonly string[]).includes(command.food)) {
+      if (
+        typeof command.food !== 'string' ||
+        !(FEED_FOOD_CHOICES as readonly string[]).includes(command.food)
+      ) {
         return null;
       }
-      return { type: 'set-feed-food', food: command.food as FoodId };
+      return { type: 'set-feed-food', food: command.food as FeedFoodChoice };
     case 'set-menu-macro':
       if (typeof command.macroId !== 'string' || typeof command.enabled !== 'boolean') return null;
       return { type: 'set-menu-macro', macroId: command.macroId, enabled: command.enabled };
@@ -301,10 +314,13 @@ function parseCommand(raw: unknown): PanelCommand | null {
       if (typeof command.title !== 'string' || command.title.length > 128) return null;
       return { type: 'set-custom-title', title: command.title };
     case 'feed':
-      if (typeof command.food !== 'string' || !(FOOD_IDS as readonly string[]).includes(command.food)) {
+      if (
+        typeof command.food !== 'string' ||
+        !(FEED_FOOD_CHOICES as readonly string[]).includes(command.food)
+      ) {
         return null;
       }
-      return { type: 'feed', food: command.food as FoodId };
+      return { type: 'feed', food: command.food as FeedFoodChoice };
     case 'music-toggle':
       return { type: 'music-toggle' };
     case 'music-play':
@@ -343,9 +359,23 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'music-loop':
       if (!isMusicLoopMode(command.loop)) return null;
       return { type: 'music-loop', loop: command.loop };
+    case 'music-random-track':
+      if (!isMusicTrackId(command.trackId) || typeof command.enabled !== 'boolean') return null;
+      return { type: 'music-random-track', trackId: command.trackId, enabled: command.enabled };
+    case 'set-music-notes':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-music-notes', enabled: command.enabled };
+    case 'set-music-headphones':
+      if (!isMusicHeadphonesMode(command.mode)) return null;
+      return { type: 'set-music-headphones', mode: command.mode };
     case 'set-bubble-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-bubble-enabled', enabled: command.enabled };
+    case 'set-bubble-chance': {
+      const chance = normalizeBubbleChance(command.chance);
+      if (chance === null) return null;
+      return { type: 'set-bubble-chance', chance };
+    }
     case 'set-bubble-custom-lines': {
       if (!Array.isArray(command.lines) || command.lines.length > 64) return null;
       if (!command.lines.every((line) => typeof line === 'string')) return null;
@@ -393,11 +423,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   // shows it; closing hides it and destroys the settings preload/active settings window.
   const entries = new Map<number, PanelEntry>();
   let menuEntry: PanelEntry | null = null;
+  let menuIdleTimer: NodeJS.Timeout | null = null;
   let active: PanelEntry | null = null;
   let settingsPreload: PanelEntry | null = null;
   let pendingSettings = false;
   let pendingResolvers: (() => void)[] = [];
   let destroying = false;
+  let openSeq = 0;
 
   function petBounds(): Rectangle {
     if (options.petWindow.isDestroyed()) return { x: 0, y: 0, width: 220, height: 220 };
@@ -414,12 +446,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     });
     const wa = display.workArea;
     const size = nextView === 'menu' ? MENU_SIZE : SETTINGS_SIZE;
-    const gap = 16;
+    const gap = nextView === 'menu' ? 4 : 16;
 
     let x: number;
     let y: number;
     if (nextView === 'menu') {
-      // Keep the pet where the owner put it; only the panel is clamped to the work area.
+      // Keep the pet where the owner put it; clamp the 380x380 ring window into the work area
+      // so edge/corner positions never clip radial buttons off-screen.
       x = Math.round(centerX - size.width / 2);
       y = Math.round(centerY - size.height / 2);
     } else {
@@ -429,10 +462,22 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       else if (leftX >= wa.x + gap) x = leftX;
       else x = Math.round(centerX - size.width / 2);
       y = Math.round(centerY - size.height / 2);
-      x = clamp(x, wa.x + gap, wa.x + wa.width - size.width - gap);
-      y = clamp(y, wa.y + gap, wa.y + wa.height - size.height - gap);
     }
+    const minX = wa.x + gap;
+    const maxX = Math.max(minX, wa.x + wa.width - size.width - gap);
+    const minY = wa.y + gap;
+    const maxY = Math.max(minY, wa.y + wa.height - size.height - gap);
+    x = clamp(x, minX, maxX);
+    y = clamp(y, minY, maxY);
     return { x, y, width: size.width, height: size.height };
+  }
+
+  function menuPetCenterFor(menuBounds: Rectangle): { x: number; y: number } {
+    const pet = petBounds();
+    return {
+      x: Math.round(pet.x + pet.width / 2 - menuBounds.x),
+      y: Math.round(pet.y + pet.height / 2 - menuBounds.y),
+    };
   }
 
   function clearBlurTimer(entry: PanelEntry): void {
@@ -447,15 +492,62 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     for (const resolve of resolvers) resolve();
   }
 
+  function clearMenuIdleTimer(): void {
+    if (menuIdleTimer === null) return;
+    clearTimeout(menuIdleTimer);
+    menuIdleTimer = null;
+  }
+
+  function scheduleMenuIdleEviction(entry: PanelEntry): void {
+    clearMenuIdleTimer();
+    menuIdleTimer = setTimeout(() => {
+      menuIdleTimer = null;
+      if (destroying || active === entry || entry !== menuEntry || entry.window.isDestroyed()) {
+        return;
+      }
+      if (!entry.window.isVisible()) destroyEntry(entry);
+    }, MENU_IDLE_DESTROY_MS);
+  }
+
   function hideEntry(entry: PanelEntry): void {
     clearBlurTimer(entry);
-    if (!entry.window.isDestroyed()) entry.window.hide();
+    if (!entry.window.isDestroyed()) {
+      entry.window.hide();
+      if (entry.view === 'menu' && !entry.window.webContents.isDestroyed()) {
+        // Park the hidden reused menu at opacity 0 and flush one off-screen frame so
+        // DWM never shows the previous resting ring on the next show().
+        entry.window.webContents.send(IPC.panelModelChanged, {
+          ...options.buildModel('menu'),
+          menuParked: true,
+        });
+        setTimeout(() => {
+          if (
+            destroying ||
+            active === entry ||
+            entry.window.isDestroyed() ||
+            entry.window.isVisible() ||
+            entry.window.webContents.isDestroyed()
+          ) {
+            return;
+          }
+          void entry.window.webContents.capturePage().catch(() => {}).finally(() => {
+            if (!entry.window.isDestroyed() && !entry.window.isVisible()) {
+              entry.window.webContents.setBackgroundThrottling(true);
+            }
+          });
+        }, 25);
+        scheduleMenuIdleEviction(entry);
+      }
+    }
   }
 
   function destroyEntry(entry: PanelEntry): void {
     clearBlurTimer(entry);
     entries.delete(entry.webContentsId);
-    if (entry === menuEntry) menuEntry = null;
+    if (entry === menuEntry) {
+      clearMenuIdleTimer();
+      menuEntry = null;
+    }
     if (entry === settingsPreload) settingsPreload = null;
     if (entry === active) active = null;
     if (!entry.window.isDestroyed()) entry.window.destroy();
@@ -463,6 +555,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
 
   function destroyAll(): void {
     destroying = true;
+    clearMenuIdleTimer();
     const all = [...entries.values()];
     for (const entry of all) clearBlurTimer(entry);
     entries.clear();
@@ -527,9 +620,16 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
 
   function revealMenu(entry: PanelEntry): void {
     if (destroying || active !== entry || entry.window.isDestroyed() || !entry.ready) return;
+    clearMenuIdleTimer();
+    entry.window.webContents.setBackgroundThrottling(false);
     const bounds = boundsFor('menu');
     entry.window.setBounds(bounds, false);
-    entry.window.webContents.send(IPC.panelModelChanged, options.buildModel('menu'));
+    entry.window.webContents.send(IPC.panelModelChanged, {
+      ...options.buildModel('menu'),
+      openSeq,
+      menuParked: false,
+      menuPetCenter: menuPetCenterFor(bounds),
+    });
     if (!entry.window.isVisible()) {
       entry.window.show();
     }
@@ -669,6 +769,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     }
     pendingSettings = false;
     pendingResolvers = [];
+    openSeq += 1;
     const menu = ensureMenuEntry();
     active = menu;
     options.onOpenChange(true);
@@ -688,6 +789,8 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   function pushMusic(music: MusicState): void {
     if (destroying) return;
     for (const entry of entries.values()) {
+      if (entry.view !== 'settings') continue;
+      if (entry !== active && entry !== settingsPreload) continue;
       if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) continue;
       entry.window.webContents.send(IPC.panelMusic, music);
     }
@@ -696,7 +799,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   ipcMain.handle(IPC.panelModel, (event) => {
     const entry = entries.get(event.sender.id);
     if (!entry || entry.window.isDestroyed()) return null;
-    return options.buildModel(entry.view);
+    const base = options.buildModel(entry.view);
+    if (entry.view === 'menu') {
+      const parked = entry !== active || !entry.window.isVisible();
+      const bounds = entry.window.getBounds();
+      return { ...base, openSeq, menuParked: parked, menuPetCenter: menuPetCenterFor(bounds) };
+    }
+    return base;
   });
 
   ipcMain.on(IPC.panelViewReady, (event) => {
@@ -705,7 +814,11 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     entry.ready = true;
     if (entry.view === 'menu') {
       entry.painted = true;
-      if (active === entry) revealMenu(entry);
+      if (active === entry) {
+        revealMenu(entry);
+      } else if (!entry.window.isVisible() && !entry.window.webContents.isDestroyed()) {
+        void entry.window.webContents.capturePage().catch(() => {});
+      }
       return;
     }
     if (entry.painted || entry.flushing) return;
@@ -752,9 +865,8 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     return options.buildModel(entry.view);
   });
 
-  // Preheat the hidden menu window immediately so the first right-click shows it instantly.
-  ensureMenuEntry();
-
+  // Create the menu lazily on first right-click and evict it after MENU_IDLE_DESTROY_MS
+  // of inactivity, keeping idle memory to a single renderer process.
   return {
     open,
     close,

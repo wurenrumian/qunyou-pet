@@ -22,6 +22,7 @@ import {
   COMBO_LABEL_MAX,
   COMBO_LIMIT,
   COMBO_STEPS_MAX,
+  FEED_FOOD_CHOICES,
   FOOD_IDS,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
@@ -44,6 +45,7 @@ import {
   petWindowPixels,
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
+  type FeedFoodChoice,
   type FoodId,
   type HeartStyle,
   type LongPressMode,
@@ -55,21 +57,29 @@ import {
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
 import {
   MUSIC_ERROR_TEXT,
+  MUSIC_HEADPHONES_LABELS,
   MUSIC_LOOP_LABELS,
   MUSIC_STATUS_LABELS,
   MUSIC_TRACKS,
   defaultMusicState,
   musicTrackById,
+  nextHeadphonesMode,
   nextLoopMode,
   type MusicState,
   type MusicTrackId,
 } from '../shared/music';
 import {
+  BUBBLE_CHANCE_DEFAULT,
+  BUBBLE_CHANCE_MAX,
+  BUBBLE_CHANCE_MIN,
+  BUBBLE_CHANCE_STEP,
   BUBBLE_LINES_MAX,
   BUBBLE_LINE_MAX_LENGTH,
+  BUBBLE_TRIGGER_LABELS,
   VOICE_CLIPS,
   VOICE_VOLUME_MAX,
   VOICE_VOLUME_MIN,
+  normalizeBubbleChance,
   normalizeVoiceVolume,
   validateBubbleLine,
   type VoiceClipId,
@@ -127,6 +137,7 @@ const app = document.getElementById('app') as HTMLElement;
 const backdrop = document.getElementById('backdrop') as HTMLDivElement;
 const radialView = document.getElementById('radialView') as HTMLElement;
 const radialNav = document.getElementById('radialNav') as HTMLElement;
+const radialHint = document.getElementById('radialHint') as HTMLDivElement;
 const settingsView = document.getElementById('settingsView') as HTMLElement;
 const settingsActions = document.getElementById('settingsActions') as HTMLDivElement;
 const settingsMacros = document.getElementById('settingsMacros') as HTMLDivElement;
@@ -140,6 +151,7 @@ const tabCombos = document.getElementById('tabCombos') as HTMLButtonElement;
 const tabLiving = document.getElementById('tabLiving') as HTMLButtonElement;
 const tabInteract = document.getElementById('tabInteract') as HTMLButtonElement;
 const selectionCount = document.getElementById('selectionCount') as HTMLSpanElement;
+const resetRoundsBtn = document.getElementById('resetRoundsBtn') as HTMLButtonElement;
 const actionsPaneButtons: Partial<Record<ActionsPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-actions-pane]').forEach((button) => {
   const pane = button.dataset.actionsPane;
@@ -171,7 +183,7 @@ const interactPanes: Record<InteractPane, HTMLElement> = {
   idle: document.getElementById('interactIdlePanel') as HTMLElement,
   title: document.getElementById('interactTitlePanel') as HTMLElement,
 };
-const longPressCard = document.getElementById('longPressCard') as HTMLDivElement;
+const titleHero = document.getElementById('titleHero') as HTMLDivElement;
 const titleLevelBadge = document.getElementById('titleLevelBadge') as HTMLSpanElement;
 const titleCurrentName = document.getElementById('titleCurrentName') as HTMLElement;
 const titleCurrentMeta = document.getElementById('titleCurrentMeta') as HTMLSpanElement;
@@ -189,6 +201,7 @@ const titleTodayText = document.getElementById('titleTodayText') as HTMLSpanElem
 const titleLadder = document.getElementById('titleLadder') as HTMLDivElement;
 const autoStartButton = document.getElementById('autoStart') as HTMLButtonElement;
 const autoWalkButton = document.getElementById('autoWalk') as HTMLButtonElement;
+const followClickButton = document.getElementById('followClick') as HTMLButtonElement;
 const mirrorButton = document.getElementById('mirror') as HTMLButtonElement;
 const petScaleSlider = document.getElementById('petScale') as HTMLInputElement;
 const petScaleValue = document.getElementById('petScaleValue') as HTMLSpanElement;
@@ -226,8 +239,11 @@ const feedSweetPotatoButton = document.getElementById('feedSweetPotato') as HTML
 let bubblePane: BubblePane = 'text';
 let bubbleLinesSignature = '';
 let bubbleVolumeDragging = false;
-let selectedFood: FoodId = 'sweet-potato';
-const foodChips = new Map<FoodId, HTMLButtonElement>();
+let bubbleChanceDragging = false;
+let pendingBubbleChance: number | null = null;
+let bubbleChanceTimer: number | null = null;
+let selectedFood: FeedFoodChoice = 'sweet-potato';
+const foodChips = new Map<FeedFoodChoice, HTMLButtonElement>();
 const burstModeButtons = new Map<ChargeBurstMode, HTMLButtonElement>();
 document.querySelectorAll<HTMLButtonElement>('.mode-btn[data-burst-mode]').forEach((button) => {
   const mode = button.dataset.burstMode;
@@ -241,6 +257,7 @@ document.querySelectorAll<HTMLButtonElement>('.longpress-btn[data-long-press-mod
 const interactBurstModes = document.getElementById('interactBurstModes') as HTMLDivElement;
 const interactBurstOptions = document.getElementById('interactBurstOptions') as HTMLDivElement;
 const longPressTuningEl = document.getElementById('longPressTuning') as HTMLDivElement;
+const longPressWalkHint = document.getElementById('longPressWalkHint') as HTMLDivElement;
 const burstFoodPicker = document.getElementById('burstFoodPicker') as HTMLDivElement;
 const burstFoodMinus = document.getElementById('burstFoodMinus') as HTMLButtonElement;
 const burstFoodPlus = document.getElementById('burstFoodPlus') as HTMLButtonElement;
@@ -252,6 +269,8 @@ document.querySelectorAll<HTMLButtonElement>('.seg-btn[data-burst-edge]').forEac
   if (isChargeBurstEdgeMode(edgeMode)) burstEdgeButtons.set(edgeMode, button);
 });
 const comboNewButton = document.getElementById('comboNew') as HTMLButtonElement;
+const comboCount = document.getElementById('comboCount') as HTMLSpanElement;
+const comboEmptyNew = document.getElementById('comboEmptyNew') as HTMLButtonElement;
 const comboList = document.getElementById('comboList') as HTMLDivElement;
 const comboEmpty = document.getElementById('comboEmpty') as HTMLDivElement;
 const comboEditor = document.getElementById('comboEditor') as HTMLDivElement;
@@ -280,6 +299,10 @@ const bubblePanes: Record<BubblePane, HTMLElement> = {
   voice: document.getElementById('bubbleVoicePane') as HTMLElement,
 };
 const bubbleEnabledButton = document.getElementById('bubbleEnabled') as HTMLButtonElement;
+const bubbleEnabledDesc = document.getElementById('bubbleEnabledDesc') as HTMLSpanElement;
+const bubbleChanceRow = document.getElementById('bubbleChanceRow') as HTMLDivElement;
+const bubbleChanceSlider = document.getElementById('bubbleChance') as HTMLInputElement;
+const bubbleChanceValue = document.getElementById('bubbleChanceValue') as HTMLSpanElement;
 const bubbleInput = document.getElementById('bubbleInput') as HTMLInputElement;
 const bubbleInputCounter = document.getElementById('bubbleInputCounter') as HTMLSpanElement;
 const bubbleAddButton = document.getElementById('bubbleAdd') as HTMLButtonElement;
@@ -303,6 +326,10 @@ const musicProgress = document.getElementById('musicProgress') as HTMLInputEleme
 const musicPlayButton = document.getElementById('musicPlay') as HTMLButtonElement;
 const musicPrevButton = document.getElementById('musicPrev') as HTMLButtonElement;
 const musicNextButton = document.getElementById('musicNext') as HTMLButtonElement;
+const musicNotesToggleButton = document.getElementById('musicNotesToggle') as HTMLButtonElement;
+const musicHeadphonesButton = document.getElementById('musicHeadphonesBtn') as HTMLButtonElement;
+const musicHeadphonesLabel = document.getElementById('musicHeadphonesLabel') as HTMLSpanElement;
+const musicRandomHint = document.getElementById('musicRandomHint') as HTMLSpanElement;
 const musicLoopButton = document.getElementById('musicLoop') as HTMLButtonElement;
 const musicLoopLabel = document.getElementById('musicLoopLabel') as HTMLSpanElement;
 const musicMuteButton = document.getElementById('musicMute') as HTMLButtonElement;
@@ -365,8 +392,16 @@ interface RandomIdleChipRefs {
 }
 const randomIdleActionChips = new Map<RandomIdleAction, RandomIdleChipRefs>();
 const musicTrackRows = new Map<MusicTrackId, HTMLButtonElement>();
+const musicPoolButtons = new Map<MusicTrackId, HTMLButtonElement>();
 
 let model: PanelModel | null = null;
+let radialSignature = '';
+let lastOpenSeq = -1;
+let quitArmed = false;
+let quitArmTimer: number | null = null;
+let voicePreviewTimer: number | null = null;
+let pendingVoiceVolume: number | null = null;
+let voiceVolumeTimer: number | null = null;
 let actionsPane: ActionsPane = 'ring';
 let interactPane: InteractPane = 'burst';
 let renderedTuningMode: LongPressMode | null = null;
@@ -381,6 +416,7 @@ let skyTimer: number | null = null;
 let skyInterval: number | null = null;
 let lastMoonKey = '';
 let musicState: MusicState | null = null;
+let musicScrollTrackId: MusicTrackId | null = null;
 let musicSeeking = false;
 let pendingMusicVolume: number | null = null;
 let musicVolumeTimer: number | null = null;
@@ -498,6 +534,19 @@ function syncTheme(): void {
   document.documentElement.dataset.theme = darkThemeQuery.matches ? 'dark' : 'light';
 }
 
+function startThemeSync(): void {
+  syncTheme();
+  darkThemeQuery.addEventListener('change', syncTheme);
+  window.addEventListener(
+    'pagehide',
+    () => {
+      stopSkyUpdates();
+      darkThemeQuery.removeEventListener('change', syncTheme);
+    },
+    { once: true },
+  );
+}
+
 function stopSkyUpdates(): void {
   if (skyTimer !== null) {
     window.clearTimeout(skyTimer);
@@ -507,13 +556,10 @@ function stopSkyUpdates(): void {
     window.clearInterval(skyInterval);
     skyInterval = null;
   }
-  darkThemeQuery.removeEventListener('change', syncTheme);
 }
 
 function startSkyUpdates(): void {
-  syncTheme();
-  darkThemeQuery.addEventListener('change', syncTheme);
-  window.addEventListener('pagehide', stopSkyUpdates, { once: true });
+  if (skyInterval !== null) return;
   updateSkyScene();
   skyInterval = window.setInterval(updateSkyScene, 60_000);
 }
@@ -541,7 +587,56 @@ function invokeMusic(command: PanelCommand): void {
   void api.invoke(command).catch((error) => console.error('[panel] music invoke failed', error));
 }
 
+function clearQuitArm(): void {
+  if (quitArmTimer !== null) {
+    window.clearTimeout(quitArmTimer);
+    quitArmTimer = null;
+  }
+  if (!quitArmed) return;
+  quitArmed = false;
+  const quitBtn = radialButtons.get('quit');
+  if (quitBtn) {
+    quitBtn.classList.remove('is-armed');
+    const label = quitBtn.querySelector<HTMLSpanElement>('.item-label');
+    if (label) label.textContent = '退出';
+  }
+  radialHint.classList.remove('is-warn');
+}
+
+function showRadialHint(text: string, warn = false): void {
+  radialHint.textContent = text;
+  radialHint.classList.toggle('is-warn', warn);
+  radialHint.hidden = false;
+}
+
+function hideRadialHint(): void {
+  radialHint.hidden = true;
+  radialHint.classList.remove('is-warn');
+}
+
 function triggerRadial(item: PanelItem): void {
+  if (item.kind === 'quit') {
+    if (!quitArmed) {
+      quitArmed = true;
+      const quitBtn = radialButtons.get('quit');
+      if (quitBtn) {
+        quitBtn.classList.add('is-armed');
+        const label = quitBtn.querySelector<HTMLSpanElement>('.item-label');
+        if (label) label.textContent = '确认退出';
+      }
+      showRadialHint('再点一次退出群友', true);
+      if (quitArmTimer !== null) window.clearTimeout(quitArmTimer);
+      quitArmTimer = window.setTimeout(() => {
+        clearQuitArm();
+        hideRadialHint();
+      }, 2600);
+      return;
+    }
+    clearQuitArm();
+    invoke({ type: 'quit' });
+    return;
+  }
+  clearQuitArm();
   switch (item.kind) {
     case 'action':
       invoke({ type: 'action', action: item.action });
@@ -554,9 +649,6 @@ function triggerRadial(item: PanelItem): void {
       break;
     case 'settings':
       invoke({ type: 'view', view: 'settings' });
-      break;
-    case 'quit':
-      invoke({ type: 'quit' });
       break;
   }
 }
@@ -621,6 +713,7 @@ function flushPetScale(): void {
 function schedulePetScale(scale: number): void {
   pendingScale = scale;
   petScaleValue.textContent = `${scale}%`;
+  setRangeFill(petScaleSlider, ((scale - 60) / 60) * 100);
   if (scaleTimer === null) scaleTimer = window.setTimeout(flushPetScale, 50);
 }
 
@@ -640,6 +733,7 @@ function flushPeekScale(): void {
 function schedulePeekScale(scale: number): void {
   pendingPeekScale = scale;
   edgePeekScaleValue.textContent = `${scale}%`;
+  setRangeFill(edgePeekScaleSlider, ((scale - 60) / 60) * 100);
   if (peekScaleTimer === null) peekScaleTimer = window.setTimeout(flushPeekScale, 50);
 }
 
@@ -713,8 +807,8 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
     }
   }
   const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
-  longPressTuningEl.hidden =
-    fields.length === 0 || interactPane === 'title' || interactPane === 'idle';
+  longPressTuningEl.hidden = fields.length === 0;
+  longPressWalkHint.hidden = mode !== 'walk';
   for (const field of fields) {
     const refs = tuningRows.get(field.key);
     if (!refs) continue;
@@ -827,36 +921,66 @@ function changeLockScreenCount(delta: number): void {
   invoke({ type: 'set-lock-screen-count', count: next });
 }
 
-function renderSelectedFood(food: FoodId): void {
+const RANDOM_FOOD_CHIP_SVG =
+  '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">' +
+  '<rect x="5" y="5" width="22" height="22" rx="6.5" fill="#fff3dc" stroke="#c86841" stroke-width="2.1"/>' +
+  '<circle cx="11.2" cy="11.2" r="2" fill="#c86841"/>' +
+  '<circle cx="20.8" cy="11.2" r="2" fill="#e59a3e"/>' +
+  '<circle cx="16" cy="16" r="2.1" fill="#c86841"/>' +
+  '<circle cx="11.2" cy="20.8" r="2" fill="#6b9652"/>' +
+  '<circle cx="20.8" cy="20.8" r="2" fill="#c86841"/>' +
+  '</svg>';
+
+const RANDOM_FOOD_PANEL_SVG =
+  '<svg viewBox="0 0 84 54" fill="none" aria-hidden="true">' +
+  '<ellipse cx="42" cy="46.5" rx="22" ry="4.2" fill="rgba(120,76,40,0.14)"/>' +
+  '<g transform="rotate(-7 42 26)">' +
+  '<rect x="23" y="8" width="38" height="36" rx="10" fill="#fff5e2" stroke="#c86841" stroke-width="2.4"/>' +
+  '<circle cx="33.5" cy="18" r="3" fill="#c86841"/>' +
+  '<circle cx="50.5" cy="18" r="3" fill="#e59a3e"/>' +
+  '<circle cx="42" cy="26" r="3.2" fill="#d9534f"/>' +
+  '<circle cx="33.5" cy="34" r="3" fill="#6b9652"/>' +
+  '<circle cx="50.5" cy="34" r="3" fill="#c86841"/>' +
+  '</g>' +
+  '<path d="M67 13l1.6 3.2 3.4 1.6-3.4 1.6L67 22.6l-1.6-3.2-3.4-1.6 3.4-1.6z" fill="#e59a3e"/>' +
+  '<circle cx="16" cy="18" r="2.3" fill="#e67e66"/>' +
+  '</svg>';
+
+function foodChoiceLabel(food: FeedFoodChoice): string {
+  return food === 'random' ? '随机零食' : FOOD_META[food].label;
+}
+
+function renderSelectedFood(food: FeedFoodChoice): void {
   selectedFood = food;
-  const meta = FOOD_META[food];
-  feedArt.innerHTML = renderFoodSvg(food, 'panel');
-  feedTitle.textContent = `喂食 · ${meta.label}`;
+  const label = foodChoiceLabel(food);
+  feedArt.innerHTML = food === 'random' ? RANDOM_FOOD_PANEL_SVG : renderFoodSvg(food, 'panel');
+  feedTitle.textContent = `喂食 · ${label}`;
   feedBtnLabel.textContent = '喂食';
-  feedSweetPotatoButton.title = `喂给小猪${meta.label}`;
+  feedSweetPotatoButton.title =
+    food === 'random' ? '随机喂给小猪一种食物' : `喂给小猪${label}`;
   for (const [id, chip] of foodChips) {
     chip.setAttribute('aria-checked', String(id === food));
   }
 }
 
-function selectFood(food: FoodId, persist = true): void {
+function selectFood(food: FeedFoodChoice, persist = true): void {
   renderSelectedFood(food);
   if (!persist) return;
   invoke({ type: 'set-feed-food', food });
 }
 
 function initFoodPicker(): void {
-  for (const food of FOOD_IDS) {
-    const meta = FOOD_META[food];
+  for (const food of FEED_FOOD_CHOICES) {
+    const label = foodChoiceLabel(food);
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'food-chip';
     chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-label', meta.label);
+    chip.setAttribute('aria-label', label);
     chip.setAttribute('aria-checked', String(food === selectedFood));
-    chip.title = meta.label;
+    chip.title = food === 'random' ? '随机零食（每次投喂随机抽一种）' : label;
     chip.dataset.food = food;
-    chip.innerHTML = renderFoodSvg(food, 'chip');
+    chip.innerHTML = food === 'random' ? RANDOM_FOOD_CHIP_SVG : renderFoodSvg(food, 'chip');
     chip.addEventListener('click', () => selectFood(food));
     foodPicker.appendChild(chip);
     foodChips.set(food, chip);
@@ -874,21 +998,28 @@ function feedSelectedFood(): void {
 function initTitleLadder(): void {
   titleLadder.replaceChildren();
   titleTierEls.length = 0;
-  for (const tier of TITLE_TIERS) {
+  TITLE_TIERS.forEach((tier, index) => {
     const item = document.createElement('div');
     item.className = 'title-tier';
+    item.dataset.tier = String(index);
     item.setAttribute('role', 'listitem');
+    const left = document.createElement('span');
+    left.className = 'title-tier-left';
+    const dot = document.createElement('span');
+    dot.className = 'title-tier-dot';
+    dot.setAttribute('aria-hidden', 'true');
     const range = document.createElement('span');
     range.className = 'title-tier-range';
     range.textContent =
       tier.maxLevel === null ? `Lv.${tier.minLevel}+` : `Lv.${tier.minLevel}–${tier.maxLevel}`;
+    left.append(dot, range);
     const name = document.createElement('span');
     name.className = 'title-tier-name';
     name.textContent = tier.title;
-    item.append(range, name);
+    item.append(left, name);
     titleLadder.appendChild(item);
     titleTierEls.push({ el: item, rangeEl: range, nameEl: name });
-  }
+  });
 }
 
 function setTitleFeedback(text: string, kind: 'hint' | 'error' | 'ok' = 'hint'): void {
@@ -908,6 +1039,7 @@ function updateTitleDraftUi(): void {
 function syncTitlePanel(next: PanelModel): void {
   const info = progressionFor(next.petXp, next.customTitle);
   const percent = Math.round(info.progress * 100);
+  titleHero.dataset.tier = String(info.tierIndex);
   titleLevelBadge.textContent = `Lv.${info.level}`;
   titleCurrentName.textContent = info.title;
   titleCurrentName.classList.toggle('is-custom', info.isCustom);
@@ -1097,8 +1229,7 @@ function buildRadialButton(item: PanelItem): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.id = item.id;
-  button.className = `radial-item tone-${item.tone}`;
-  button.title = item.hint;
+  button.className = `radial-item tone-${item.tone}${item.kind === 'quit' ? ' is-quit' : ''}`;
   button.setAttribute('aria-label', `${item.label}：${item.hint}`);
   button.innerHTML = `<span class="item-icon" aria-hidden="true">${iconSvg(item.icon)}</span><span class="item-label"></span>`;
   const label = button.querySelector('.item-label') as HTMLSpanElement;
@@ -1108,6 +1239,19 @@ function buildRadialButton(item: PanelItem): HTMLButtonElement {
   }
   button.classList.toggle('is-active', !!item.active);
   button.addEventListener('click', () => triggerRadial(item));
+  const showHint = (): void => {
+    const current = model?.items.find((entry) => entry.id === item.id) ?? item;
+    if (current.kind === 'quit' && quitArmed) showRadialHint('再点一次退出群友', true);
+    else showRadialHint(current.hint, current.kind === 'quit');
+  };
+  const onLeave = (): void => {
+    if (item.kind === 'quit' && quitArmed) clearQuitArm();
+    hideRadialHint();
+  };
+  button.addEventListener('pointerenter', showHint);
+  button.addEventListener('focus', showHint);
+  button.addEventListener('pointerleave', onLeave);
+  button.addEventListener('blur', onLeave);
   return button;
 }
 
@@ -1122,10 +1266,19 @@ function menuItems(next: PanelModel): PanelItem[] {
   });
 }
 
+function radialItemsSignature(next: PanelModel): string {
+  return menuItems(next)
+    .map((item) => `${item.id}:${item.kind}:${item.icon}:${item.tone}`)
+    .join('|');
+}
+
 function renderRadial(next: PanelModel): void {
+  clearQuitArm();
+  hideRadialHint();
   radialNav.replaceChildren();
   radialButtons.clear();
   const items = menuItems(next);
+  radialSignature = radialItemsSignature(next);
   const count = items.length;
   const radius = count <= 7 ? 138 : count <= 10 ? 141 : count <= 12 ? 144 : 148;
   radialView.style.setProperty('--radius', `${radius}px`);
@@ -1140,12 +1293,39 @@ function renderRadial(next: PanelModel): void {
   });
 }
 
+function replayRadialEntrance(): void {
+  const ring = radialView.querySelector<HTMLElement>('.radial-ring');
+  if (ring) {
+    ring.style.animation = 'none';
+    void ring.offsetWidth;
+    ring.style.removeProperty('animation');
+  }
+  for (const button of radialButtons.values()) {
+    button.style.animation = 'none';
+    void button.offsetWidth;
+    button.style.removeProperty('animation');
+  }
+}
+
+function syncActionsHeader(next: PanelModel): void {
+  if (actionsPane === 'rounds') {
+    const tuned = Object.values(next.actionRounds).filter((v) => (v ?? 1) > 1).length;
+    selectionCount.textContent = tuned > 0 ? `已调 ${tuned} 项` : '全为 1 轮';
+    resetRoundsBtn.hidden = false;
+    resetRoundsBtn.disabled = tuned === 0;
+  } else {
+    selectionCount.textContent = `${ringSelectionCount(next)} / ${MENU_ACTION_LIMIT}`;
+    resetRoundsBtn.hidden = true;
+  }
+}
+
 function setActionsPane(pane: ActionsPane): void {
   actionsPane = pane;
   for (const key of ACTIONS_PANES) {
     actionsPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     actionsPanes[key].hidden = key !== pane;
   }
+  if (model) syncActionsHeader(model);
 }
 
 function setInteractPane(pane: InteractPane): void {
@@ -1154,11 +1334,7 @@ function setInteractPane(pane: InteractPane): void {
     interactPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     interactPanes[key].hidden = key !== pane;
   }
-  // Title/random-idle subpages have no long-press controls; hide them to use the full height.
-  longPressCard.hidden = pane === 'title' || pane === 'idle';
-  if (pane === 'title' || pane === 'idle') {
-    longPressTuningEl.hidden = true;
-  } else if (model) {
+  if (pane === 'burst' && model) {
     const mode = isLongPressMode(model.longPressMode)
       ? model.longPressMode
       : LONG_PRESS_MODE_DEFAULT;
@@ -1248,31 +1424,114 @@ function removeBubbleLine(index: number): void {
 function buildVoiceClips(): void {
   voiceClipsEl.replaceChildren();
   for (const clip of VOICE_CLIPS) {
+    const triggerText = clip.triggers.map((t) => BUBBLE_TRIGGER_LABELS[t]).join('·');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'voice-clip';
-    button.title = `试听：${clip.text}`;
-    button.setAttribute('aria-label', `试听叫声：${clip.label} — ${clip.text}`);
-    button.innerHTML = `<span class="voice-clip-play" aria-hidden="true">${ICON_PLAY}</span><span class="voice-clip-copy"><strong></strong><span></span></span>`;
+    button.dataset.clipId = clip.id;
+    button.title = `试听：${clip.text}（${triggerText}时触发）`;
+    button.setAttribute('aria-label', `试听叫声：${clip.label}（${triggerText}）— ${clip.text}`);
+    button.innerHTML = `<span class="voice-clip-play" aria-hidden="true">${ICON_PLAY}</span><span class="voice-clip-copy"><span class="voice-clip-top"><strong></strong><span class="voice-clip-tag"></span></span><span></span></span>`;
     (button.querySelector('strong') as HTMLElement).textContent = clip.label;
-    (button.querySelector('.voice-clip-copy > span') as HTMLElement).textContent = clip.text;
+    (button.querySelector('.voice-clip-tag') as HTMLElement).textContent = triggerText;
+    (button.querySelector('.voice-clip-copy > span:last-child') as HTMLElement).textContent = clip.text;
     button.addEventListener('click', () => {
+      for (const el of voiceClipsEl.querySelectorAll('.voice-clip.is-playing')) {
+        el.classList.remove('is-playing');
+      }
+      button.classList.add('is-playing');
+      if (voicePreviewTimer !== null) window.clearTimeout(voicePreviewTimer);
+      voicePreviewTimer = window.setTimeout(() => {
+        voicePreviewTimer = null;
+        button.classList.remove('is-playing');
+      }, 780);
       invokeNow({ type: 'preview-voice', clipId: clip.id as VoiceClipId });
     });
     voiceClipsEl.appendChild(button);
   }
 }
 
+function scheduleVoiceVolume(value: number): void {
+  const next = Math.min(VOICE_VOLUME_MAX, Math.max(VOICE_VOLUME_MIN, Math.round(value)));
+  pendingVoiceVolume = next;
+  voiceVolumeValue.textContent = `${next}%`;
+  setRangeFill(voiceVolumeSlider, next);
+  if (voiceVolumeTimer !== null) return;
+  voiceVolumeTimer = window.setTimeout(() => {
+    voiceVolumeTimer = null;
+    const pending = pendingVoiceVolume;
+    pendingVoiceVolume = null;
+    if (pending !== null) invokeNow({ type: 'set-voice-volume', volume: pending });
+  }, 60);
+}
+
+function flushVoiceVolume(value: number): void {
+  if (voiceVolumeTimer !== null) {
+    window.clearTimeout(voiceVolumeTimer);
+    voiceVolumeTimer = null;
+  }
+  pendingVoiceVolume = null;
+  const next = normalizeVoiceVolume(value);
+  if (next !== null) invokeNow({ type: 'set-voice-volume', volume: next });
+}
+
+function bubbleChanceFill(chance: number): number {
+  return ((chance - BUBBLE_CHANCE_MIN) / (BUBBLE_CHANCE_MAX - BUBBLE_CHANCE_MIN)) * 100;
+}
+
+function bubbleChanceDesc(enabled: boolean, chance: number): string {
+  if (!enabled) return '已关闭（仍可预览）';
+  return chance >= 100 ? '每次互动显示' : `互动约 ${chance}% 触发（升级/睡觉必显）`;
+}
+
+function scheduleBubbleChance(value: number): void {
+  const stepped = Math.round(value / BUBBLE_CHANCE_STEP) * BUBBLE_CHANCE_STEP;
+  const next = Math.min(BUBBLE_CHANCE_MAX, Math.max(BUBBLE_CHANCE_MIN, stepped));
+  pendingBubbleChance = next;
+  bubbleChanceValue.textContent = `${next}%`;
+  bubbleEnabledDesc.textContent = bubbleChanceDesc(model?.bubbleEnabled ?? true, next);
+  setRangeFill(bubbleChanceSlider, bubbleChanceFill(next));
+  if (bubbleChanceTimer !== null) return;
+  bubbleChanceTimer = window.setTimeout(() => {
+    bubbleChanceTimer = null;
+    const pending = pendingBubbleChance;
+    pendingBubbleChance = null;
+    if (pending !== null) invokeNow({ type: 'set-bubble-chance', chance: pending });
+  }, 60);
+}
+
+function flushBubbleChance(value: number): void {
+  if (bubbleChanceTimer !== null) {
+    window.clearTimeout(bubbleChanceTimer);
+    bubbleChanceTimer = null;
+  }
+  pendingBubbleChance = null;
+  const next = normalizeBubbleChance(value);
+  if (next !== null) {
+    bubbleEnabledDesc.textContent = bubbleChanceDesc(model?.bubbleEnabled ?? true, next);
+    invokeNow({ type: 'set-bubble-chance', chance: next });
+  }
+}
+
 function syncBubblePanel(next: PanelModel): void {
   bubbleEnabledButton.setAttribute('aria-checked', String(next.bubbleEnabled));
   bubbleEnabledButton.title = next.bubbleEnabled ? '互动时显示气泡文字' : '已关闭气泡文字';
+  const chance = normalizeBubbleChance(next.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT;
+  bubbleEnabledDesc.textContent = bubbleChanceDesc(next.bubbleEnabled, chance);
+  bubbleChanceRow.dataset.disabled = String(!next.bubbleEnabled);
+  bubbleChanceSlider.disabled = !next.bubbleEnabled;
+  if (!bubbleChanceDragging && pendingBubbleChance === null && bubbleChanceTimer === null) {
+    bubbleChanceSlider.value = String(chance);
+    bubbleChanceValue.textContent = `${chance}%`;
+    setRangeFill(bubbleChanceSlider, bubbleChanceFill(chance));
+  }
   voiceEnabledButton.setAttribute('aria-checked', String(next.voiceEnabled));
   voiceEnabledButton.title = next.voiceEnabled ? '互动时播放小猪叫声' : '已关闭小猪叫声';
   const voiceLabel = next.voiceMuted
     ? '已静音'
     : next.voiceEnabled
       ? '互动时播放'
-      : '已关闭';
+      : '已关闭（仍可试听）';
   if (voiceStatus.textContent !== voiceLabel) voiceStatus.textContent = voiceLabel;
 
   voiceMuteButton.setAttribute('aria-pressed', String(next.voiceMuted));
@@ -1280,7 +1539,8 @@ function syncBubblePanel(next: PanelModel): void {
   voiceMuteButton.setAttribute('aria-label', muteLabel);
   voiceMuteButton.title = muteLabel;
   voiceVolumeRow.dataset.muted = String(next.voiceMuted);
-  if (!bubbleVolumeDragging) {
+  voiceVolumeRow.dataset.disabled = String(!next.voiceEnabled);
+  if (!bubbleVolumeDragging && pendingVoiceVolume === null && voiceVolumeTimer === null) {
     const volume = normalizeVoiceVolume(next.voiceVolume) ?? 75;
     voiceVolumeSlider.value = String(volume);
     voiceVolumeValue.textContent = `${volume}%`;
@@ -1291,13 +1551,14 @@ function syncBubblePanel(next: PanelModel): void {
     !next.bubbleEnabled && !next.voiceEnabled
       ? '已关闭'
       : !next.bubbleEnabled
-        ? '气泡已关'
+        ? '仅叫声'
         : !next.voiceEnabled
-          ? '叫声已关'
+          ? '仅气泡'
           : next.voiceMuted
             ? '叫声静音'
-            : '已开启';
-  bubbleStatusChip.dataset.status = next.bubbleEnabled || next.voiceEnabled ? 'playing' : 'idle';
+            : '气泡与叫声';
+  bubbleStatusChip.dataset.status =
+    next.bubbleEnabled && next.voiceEnabled && !next.voiceMuted ? 'playing' : 'idle';
 
   const signature = next.bubbleCustomLines.join('\u0001');
   if (signature !== bubbleLinesSignature) {
@@ -1406,7 +1667,7 @@ function actionLabel(action: PetAction): string {
 function stepLabel(step: ComboStep): string {
   if (step.type === 'action') return actionLabel(step.action);
   if (step.type === 'charge') return '蓄力爆猪';
-  if (step.type === 'feed') return `喂食 · ${FOOD_META[step.food].label}`;
+  if (step.type === 'feed') return `喂食 · ${foodChoiceLabel(step.food)}`;
   return '猪猪锁屏';
 }
 
@@ -1461,6 +1722,30 @@ function createCombo(): void {
   commitCombos([...cloneCombos(model.combos), combo]);
 }
 
+function createComboTemplate(kind: 'celebrate' | 'disco'): void {
+  if (busy || !model || model.combos.length >= COMBO_LIMIT) return;
+  const combo: ComboAction =
+    kind === 'celebrate'
+      ? {
+          id: makeComboId(),
+          label: '干饭庆祝',
+          steps: [
+            { id: makeStepId(), type: 'feed', food: model.feedFood },
+            { id: makeStepId(), type: 'action', action: 'hop', effect: 'hearts' },
+          ],
+        }
+      : {
+          id: makeComboId(),
+          label: '旋转蹦迪',
+          steps: [
+            { id: makeStepId(), type: 'action', action: 'spin' },
+            { id: makeStepId(), type: 'action', action: 'dance', effect: 'burst' },
+          ],
+        };
+  selectedComboId = combo.id;
+  commitCombos([...cloneCombos(model.combos), combo]);
+}
+
 function deleteSelectedCombo(): void {
   if (busy || !model || !selectedComboId) return;
   const remaining = cloneCombos(model.combos).filter((combo) => combo.id !== selectedComboId);
@@ -1482,7 +1767,7 @@ function addComboStep(comboId: string, value: string): void {
     step = { id, type: 'lockScreen' };
   } else if (value.startsWith('feed:')) {
     const food = value.slice('feed:'.length);
-    if (!isFoodId(food)) return;
+    if (food !== 'random' && !isFoodId(food)) return;
     step = { id, type: 'feed', food };
   } else {
     return;
@@ -1512,10 +1797,10 @@ function populateComboAddSelect(): void {
   chargeOption.value = 'charge';
   chargeOption.textContent = '蓄力爆猪';
   macroGroup.appendChild(chargeOption);
-  for (const food of FOOD_IDS) {
+  for (const food of FEED_FOOD_CHOICES) {
     const option = document.createElement('option');
     option.value = `feed:${food}`;
-    option.textContent = `喂食 · ${FOOD_META[food].label}`;
+    option.textContent = `喂食 · ${foodChoiceLabel(food)}`;
     macroGroup.appendChild(option);
   }
   const lockOption = document.createElement('option');
@@ -1548,6 +1833,8 @@ function renderComboList(next: PanelModel): void {
 }
 
 function renderCombos(next: PanelModel): void {
+  comboCount.textContent = `${next.combos.length} / ${COMBO_LIMIT}`;
+  comboNewButton.disabled = next.combos.length >= COMBO_LIMIT;
   if (!selectedComboId || !next.combos.some((combo) => combo.id === selectedComboId)) {
     selectedComboId = next.combos[0]?.id ?? null;
   }
@@ -1671,32 +1958,68 @@ function renderCombos(next: PanelModel): void {
 
 function syncRadialButton(button: HTMLButtonElement, item: PanelItem): void {
   const label = button.querySelector('.item-label') as HTMLSpanElement;
-  if (label.textContent !== item.label) label.textContent = item.label;
+  const targetLabel = item.kind === 'quit' && quitArmed ? '确认退出' : item.label;
+  if (label.textContent !== targetLabel) label.textContent = targetLabel;
   button.classList.toggle('is-active', !!item.active);
-  button.title = item.hint;
   button.setAttribute('aria-label', `${item.label}：${item.hint}`);
   if (item.kind === 'sleep' || item.active !== undefined) {
     button.setAttribute('aria-pressed', String(!!item.active));
   }
 }
 
-function syncState(next: PanelModel): void {
+function syncStatusChip(next: PanelModel): void {
   const sleeping = next.items.find((item) => item.kind === 'sleep')?.active;
   const dancing = next.items.find(
     (item) => item.kind === 'action' && item.action === 'dance',
   )?.active;
-  statusChip.textContent = sleeping ? '打盹中' : dancing ? '蹦迪中' : '发呆中';
+  const playingMusic = next.music.status === 'playing';
+  statusChip.textContent = sleeping
+    ? '打盹中'
+    : dancing
+      ? '蹦迪中'
+      : next.lockScreen
+        ? '锁屏中'
+        : playingMusic
+          ? '听歌中'
+          : next.edgeDocked
+            ? '探头中'
+            : '发呆中';
+}
+
+function syncState(next: PanelModel): void {
+  syncStatusChip(next);
 
   autoStartButton.setAttribute('aria-checked', String(next.autoStart));
   autoWalkButton.setAttribute('aria-checked', String(next.autoWalk));
+  followClickButton.setAttribute('aria-checked', String(next.followClick));
   mirrorButton.setAttribute('aria-checked', String(next.mirror));
+  musicNotesToggleButton.setAttribute('aria-pressed', String(next.musicNotes));
+  musicNotesToggleButton.setAttribute(
+    'aria-label',
+    `播放时冒出音符：${next.musicNotes ? '开启' : '关闭'}`,
+  );
+  musicNotesToggleButton.title = next.musicNotes
+    ? '播放音乐时在猪身上冒出音符特效（点击关闭）'
+    : '播放音乐时在猪身上冒出音符特效（默认关闭，点击开启）';
+  musicHeadphonesButton.dataset.mode = next.musicHeadphones;
+  const hpLabel = MUSIC_HEADPHONES_LABELS[next.musicHeadphones];
+  if (musicHeadphonesLabel.textContent !== hpLabel) musicHeadphonesLabel.textContent = hpLabel;
+  musicHeadphonesButton.setAttribute('aria-label', `耳机：${hpLabel}`);
+  musicHeadphonesButton.title =
+    next.musicHeadphones === 'always'
+      ? '耳机：常戴（点击切换为关闭）'
+      : next.musicHeadphones === 'off'
+        ? '耳机：关闭（点击切换为播放时佩戴）'
+        : '耳机：播放音乐时佩戴（点击切换为常戴）';
   if (pendingScale === null && scaleTimer === null) {
     petScaleSlider.value = String(next.petScale);
     petScaleValue.textContent = `${next.petScale}%`;
+    setRangeFill(petScaleSlider, ((next.petScale - 60) / 60) * 100);
   }
   if (pendingPeekScale === null && peekScaleTimer === null) {
     edgePeekScaleSlider.value = String(next.edgePeekScale);
     edgePeekScaleValue.textContent = `${next.edgePeekScale}%`;
+    setRangeFill(edgePeekScaleSlider, ((next.edgePeekScale - 60) / 60) * 100);
   }
   for (const [style, button] of heartStyleButtons) {
     button.setAttribute('aria-pressed', String(next.heartStyle === style));
@@ -1774,7 +2097,7 @@ function syncState(next: PanelModel): void {
   }
   penPig?.classList.toggle('is-mirrored', next.mirror);
   versionText.textContent = `群友 v${next.version}`;
-  selectionCount.textContent = `${ringSelectionCount(next)} / ${MENU_ACTION_LIMIT}`;
+  syncActionsHeader(next);
 
   for (const [id, refs] of actionTiles) {
     const item = next.items.find((candidate) => candidate.id === id);
@@ -1793,7 +2116,7 @@ function syncState(next: PanelModel): void {
     const selected = next.menuMacros.includes(item.macroId);
     const hint =
       item.macroId === 'feed'
-        ? `喂给小猪当前食物 · ${FOOD_META[next.feedFood].label}`
+        ? `喂给小猪当前食物 · ${foodChoiceLabel(next.feedFood)}`
         : item.hint;
     refs.tile.classList.toggle('is-picked', selected);
     refs.toggle.setAttribute('aria-pressed', String(selected));
@@ -1841,7 +2164,11 @@ function setRangeFill(input: HTMLInputElement, percent: number): void {
 function buildMusicPlaylist(): void {
   musicPlaylist.replaceChildren();
   musicTrackRows.clear();
+  musicPoolButtons.clear();
   MUSIC_TRACKS.forEach((track, index) => {
+    const item = document.createElement('div');
+    item.className = 'music-track-item';
+
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'music-track';
@@ -1855,11 +2182,20 @@ function buildMusicPlaylist(): void {
 
     const copy = document.createElement('span');
     copy.className = 'music-track-copy';
+    const titleRow = document.createElement('span');
+    titleRow.className = 'music-track-title-row';
     const title = document.createElement('strong');
     title.textContent = track.title;
+    titleRow.appendChild(title);
+    if (track.rhythm) {
+      const badge = document.createElement('span');
+      badge.className = 'music-rhythm-badge';
+      badge.textContent = '踩点律动';
+      titleRow.appendChild(badge);
+    }
     const artist = document.createElement('span');
     artist.textContent = track.artist;
-    copy.append(title, artist);
+    copy.append(titleRow, artist);
 
     const bars = document.createElement('span');
     bars.className = 'music-track-bars';
@@ -1876,13 +2212,40 @@ function buildMusicPlaylist(): void {
       if (musicState.trackId === track.id) invokeMusic({ type: 'music-toggle' });
       else invokeMusic({ type: 'music-select', trackId: track.id });
     });
-    musicPlaylist.appendChild(row);
+
+    const poolBtn = document.createElement('button');
+    poolBtn.type = 'button';
+    poolBtn.className = 'music-pool-btn';
+    poolBtn.dataset.trackId = track.id;
+    poolBtn.setAttribute('aria-pressed', 'true');
+    poolBtn.innerHTML =
+      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M4.5 7.5h3.2c1.4 0 2.3.8 3.1 2l2.4 3.5c.8 1.2 1.7 2 3.1 2h3.4" />' +
+      '<path d="m17.3 12.4 2.5 2.6-2.5 2.6" />' +
+      '<path d="M4.5 16.5h3.2c1.3 0 2.2-.7 3-1.8" />' +
+      '<path d="M13.4 9.6c.8-1.3 1.6-2.1 3-2.1h3.2" />' +
+      '<path d="m17.3 4.9 2.5 2.6-2.5 2.6" />' +
+      '</svg>';
+    poolBtn.addEventListener('click', () => {
+      const currentPool = musicState?.randomPool ?? [];
+      const enabled = !currentPool.includes(track.id);
+      if (!enabled && currentPool.length <= 1) return;
+      invokeMusic({ type: 'music-random-track', trackId: track.id, enabled });
+    });
+
+    item.append(row, poolBtn);
+    musicPlaylist.appendChild(item);
     musicTrackRows.set(track.id, row);
+    musicPoolButtons.set(track.id, poolBtn);
   });
 }
 
 function applyMusic(next: MusicState): void {
   musicState = next;
+  if (model) {
+    model = { ...model, music: next };
+    syncStatusChip(model);
+  }
   const track = musicTrackById(next.trackId);
   musicNow.dataset.playing = String(next.status === 'playing');
   musicNow.dataset.error = String(next.status === 'error');
@@ -1930,6 +2293,16 @@ function applyMusic(next: MusicState): void {
     setRangeFill(musicProgress, (position / Math.max(1, durationMs)) * 100);
   }
 
+  const pool = Array.isArray(next.randomPool) && next.randomPool.length > 0
+    ? next.randomPool
+    : MUSIC_TRACKS.map((track) => track.id);
+  const poolHint = `小按钮随机范围 ${pool.length}/${MUSIC_TRACKS.length}`;
+  if (musicRandomHint.textContent !== poolHint) musicRandomHint.textContent = poolHint;
+
+  if (musicScrollTrackId !== next.trackId) {
+    musicScrollTrackId = next.trackId;
+    musicTrackRows.get(next.trackId)?.scrollIntoView({ block: 'nearest' });
+  }
   for (const [id, row] of musicTrackRows) {
     const selected = id === next.trackId;
     const meta = musicTrackById(id);
@@ -1939,6 +2312,22 @@ function applyMusic(next: MusicState): void {
     row.title = selected
       ? `当前曲目：${meta.title}（点击${next.status === 'playing' ? '暂停' : '播放'}）`
       : `点击切歌：${meta.title}`;
+    const poolBtn = musicPoolButtons.get(id);
+    if (poolBtn) {
+      const inPool = pool.includes(id);
+      const isLast = inPool && pool.length <= 1;
+      poolBtn.setAttribute('aria-pressed', String(inPool));
+      poolBtn.disabled = isLast;
+      poolBtn.setAttribute(
+        'aria-label',
+        `${meta.title}：${inPool ? '已纳入小音乐按钮随机范围' : '未纳入小音乐按钮随机范围'}`,
+      );
+      poolBtn.title = isLast
+        ? '小按钮随机范围至少保留 1 首曲目'
+        : inPool
+          ? '已纳入小音乐按钮随机范围（点击移出）'
+          : '未纳入小音乐按钮随机范围（点击加入）';
+    }
   }
 }
 
@@ -1966,17 +2355,57 @@ function scheduleMusicVolume(value: number): void {
   }, 60);
 }
 
+let settingsInitialized = false;
+
+function ensureSettingsInitialized(): void {
+  if (settingsInitialized) return;
+  settingsInitialized = true;
+  buildVoiceClips();
+  buildMusicPlaylist();
+  applyMusic(defaultMusicState());
+  startSkyUpdates();
+}
+
+function syncRadialState(next: PanelModel): void {
+  for (const [id, button] of radialButtons) {
+    const item = next.items.find((candidate) => candidate.id === id);
+    if (item) syncRadialButton(button, item);
+  }
+}
+
 function applyModel(next: PanelModel): void {
   const viewChanged = !model || model.view !== next.view;
   model = next;
   app.dataset.view = next.view;
   radialView.hidden = next.view !== 'menu';
   settingsView.hidden = next.view !== 'settings';
-  if (viewChanged) {
-    if (next.view === 'menu') renderRadial(next);
-    else renderSettings(next);
+  if (next.view === 'menu') {
+    const sig = radialItemsSignature(next);
+    const parked = next.menuParked === true;
+    const wasParked = radialView.classList.contains('is-parked');
+    const seqChanged = typeof next.openSeq === 'number' && next.openSeq !== lastOpenSeq;
+    if (typeof next.openSeq === 'number') lastOpenSeq = next.openSeq;
+    if (parked) {
+      clearQuitArm();
+      hideRadialHint();
+      radialView.classList.add('is-parked');
+      if (viewChanged || sig !== radialSignature) renderRadial(next);
+    } else {
+      const rebuilt = viewChanged || sig !== radialSignature;
+      if (rebuilt) renderRadial(next);
+      radialView.classList.remove('is-parked');
+      if (!rebuilt && (wasParked || seqChanged)) {
+        clearQuitArm();
+        hideRadialHint();
+        replayRadialEntrance();
+      }
+    }
+    syncRadialState(next);
+  } else {
+    ensureSettingsInitialized();
+    if (viewChanged) renderSettings(next);
+    syncState(next);
   }
-  syncState(next);
   if (viewChanged) api.viewReady();
 }
 
@@ -1984,8 +2413,56 @@ backdrop.addEventListener('click', () => invoke({ type: 'close' }));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     event.preventDefault();
+    if (quitArmed) {
+      clearQuitArm();
+      hideRadialHint();
+      return;
+    }
     invoke({ type: 'close' });
+    return;
   }
+  if (app.dataset.view !== 'menu') return;
+  const buttons = [...radialButtons.values()];
+  if (buttons.length === 0) return;
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    event.preventDefault();
+    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[(idx + 1 + buttons.length) % buttons.length]?.focus();
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[(idx - 1 + buttons.length) % buttons.length]?.focus();
+  } else if (event.key === 'Home') {
+    event.preventDefault();
+    buttons[0]?.focus();
+  } else if (event.key === 'End') {
+    event.preventDefault();
+    buttons[buttons.length - 1]?.focus();
+  } else if (/^[1-9]$/.test(event.key)) {
+    const target = buttons[Number(event.key) - 1];
+    if (target) {
+      event.preventDefault();
+      target.focus();
+      target.click();
+    }
+  }
+});
+penPig?.addEventListener('click', () => {
+  pulsePig();
+  if (model?.voiceEnabled && !model.voiceMuted) {
+    invokeNow({ type: 'preview-voice', clipId: 'oink-soft' });
+  }
+});
+resetRoundsBtn.addEventListener('click', () => {
+  if (busy || !model) return;
+  invoke({ type: 'reset-action-rounds' });
+});
+comboEmptyNew.addEventListener('click', createCombo);
+document.querySelectorAll<HTMLButtonElement>('[data-combo-tpl]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const kind = btn.dataset.comboTpl;
+    if (kind === 'celebrate' || kind === 'disco') createComboTemplate(kind);
+  });
 });
 autoStartButton.addEventListener('click', () => {
   if (!model) return;
@@ -1994,6 +2471,10 @@ autoStartButton.addEventListener('click', () => {
 autoWalkButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-auto-walk', enabled: !model.autoWalk });
+});
+followClickButton.addEventListener('click', () => {
+  if (!model) return;
+  invoke({ type: 'set-follow-click', enabled: !model.followClick });
 });
 mirrorButton.addEventListener('click', () => {
   if (!model) return;
@@ -2014,8 +2495,8 @@ window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
   if (app.dataset.view !== 'menu') return;
   const scale = petWindowPixels(model?.petScale ?? 100) / PET_BASE_SIZE;
-  const cx = window.innerWidth / 2;
-  const cy = window.innerHeight / 2 - 2 * scale;
+  const cx = model?.menuPetCenter?.x ?? window.innerWidth / 2;
+  const cy = (model?.menuPetCenter?.y ?? window.innerHeight / 2) - 2 * scale;
   const dx = (event.clientX - cx) / (94 * scale);
   const dy = (event.clientY - cy) / (80 * scale);
   if (dx * dx + dy * dy <= 1) invoke({ type: 'close' });
@@ -2063,6 +2544,14 @@ bubbleEnabledButton.addEventListener('click', () => {
   if (!model || busy) return;
   invoke({ type: 'set-bubble-enabled', enabled: !model.bubbleEnabled });
 });
+bubbleChanceSlider.addEventListener('input', () => {
+  bubbleChanceDragging = true;
+  scheduleBubbleChance(Number(bubbleChanceSlider.value));
+});
+bubbleChanceSlider.addEventListener('change', () => {
+  bubbleChanceDragging = false;
+  flushBubbleChance(pendingBubbleChance ?? Number(bubbleChanceSlider.value));
+});
 voiceEnabledButton.addEventListener('click', () => {
   if (!model || busy) return;
   invoke({ type: 'set-voice-enabled', enabled: !model.voiceEnabled });
@@ -2089,21 +2578,25 @@ for (const pane of ['text', 'voice'] as const) {
 }
 voiceVolumeSlider.addEventListener('input', () => {
   bubbleVolumeDragging = true;
-  const volume = Math.min(VOICE_VOLUME_MAX, Math.max(VOICE_VOLUME_MIN, Math.round(Number(voiceVolumeSlider.value))));
-  voiceVolumeValue.textContent = `${volume}%`;
-  setRangeFill(voiceVolumeSlider, volume);
+  scheduleVoiceVolume(Number(voiceVolumeSlider.value));
 });
 voiceVolumeSlider.addEventListener('change', () => {
   bubbleVolumeDragging = false;
-  const volume = normalizeVoiceVolume(Number(voiceVolumeSlider.value));
-  if (volume !== null) invokeNow({ type: 'set-voice-volume', volume });
+  flushVoiceVolume(pendingVoiceVolume ?? Number(voiceVolumeSlider.value));
 });
-buildVoiceClips();
 
 musicPlayButton.addEventListener('click', () => invokeMusic({ type: 'music-toggle' }));
 musicPrevButton.addEventListener('click', () => invokeMusic({ type: 'music-prev' }));
 musicNextButton.addEventListener('click', () => invokeMusic({ type: 'music-next' }));
 musicMuteButton.addEventListener('click', () => invokeMusic({ type: 'music-toggle-mute' }));
+musicNotesToggleButton.addEventListener('click', () => {
+  if (!model) return;
+  invoke({ type: 'set-music-notes', enabled: !model.musicNotes });
+});
+musicHeadphonesButton.addEventListener('click', () => {
+  if (!model) return;
+  invoke({ type: 'set-music-headphones', mode: nextHeadphonesMode(model.musicHeadphones) });
+});
 musicLoopButton.addEventListener('click', () => {
   invokeMusic({ type: 'music-loop', loop: nextLoopMode(musicState?.loop ?? 'list') });
 });
@@ -2134,8 +2627,6 @@ musicVolumeSlider.addEventListener('change', () => {
   const value = pendingMusicVolume ?? Number(musicVolumeSlider.value);
   flushMusicVolume(value);
 });
-buildMusicPlaylist();
-applyMusic(defaultMusicState());
 for (const pane of ACTIONS_PANES) {
   actionsPaneButtons[pane]?.addEventListener('click', () => setActionsPane(pane));
 }
@@ -2184,8 +2675,11 @@ comboAddBtn.addEventListener('click', () => {
 });
 
 api.onModel(applyModel);
-api.onMusic(applyMusic);
+api.onMusic((next) => {
+  if (model?.view !== 'settings') return;
+  applyMusic(next);
+});
+startThemeSync();
 void api.getModel().then((initial) => {
   if (initial) applyModel(initial);
 });
-startSkyUpdates();

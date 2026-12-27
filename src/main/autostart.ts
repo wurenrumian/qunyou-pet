@@ -12,7 +12,11 @@ function loginItem(): { path: string; args: string[] } {
 }
 
 export function isAutoStartEnabled(): boolean {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return false;
   try {
+    if (process.platform === 'darwin') {
+      return app.getLoginItemSettings().openAtLogin;
+    }
     const item = loginItem();
     return app.getLoginItemSettings({ path: item.path, args: item.args }).openAtLogin;
   } catch (error) {
@@ -21,11 +25,16 @@ export function isAutoStartEnabled(): boolean {
   }
 }
 
-/** Returns the state Windows reports after the change, not the requested value. */
+/** Returns the state the OS reports after the change, not the requested value. */
 export function setAutoStartEnabled(enabled: boolean): boolean {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return false;
   try {
-    const item = loginItem();
-    app.setLoginItemSettings({ openAtLogin: enabled, path: item.path, args: item.args });
+    if (process.platform === 'darwin') {
+      app.setLoginItemSettings({ openAtLogin: enabled });
+    } else {
+      const item = loginItem();
+      app.setLoginItemSettings({ openAtLogin: enabled, path: item.path, args: item.args });
+    }
   } catch (error) {
     console.error('[qunyou-pet] failed to update login item:', error);
   }

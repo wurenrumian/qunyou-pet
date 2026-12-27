@@ -145,6 +145,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimUnder: SVGLineElement | null = null;
   let aimDash: SVGLineElement | null = null;
   let aimHead: SVGPathElement | null = null;
+  let aimRingUnder: SVGCircleElement | null = null;
+  let aimRing: SVGCircleElement | null = null;
+  let aimDot: SVGCircleElement | null = null;
   let aimGrad: SVGLinearGradientElement | null = null;
   let aimGradStart: SVGStopElement | null = null;
   let aimGradEnd: SVGStopElement | null = null;
@@ -168,7 +171,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimUnder = svgNode('line', { class: 'aim-under' });
     aimDash = svgNode('line', { class: 'aim-dash', stroke: 'url(#lp-aim-stroke)' });
     aimHead = svgNode('path', { class: 'aim-head', fill: 'url(#lp-aim-stroke)' });
-    svg.append(defs, aimUnder, aimDash, aimHead);
+    aimRingUnder = svgNode('circle', { class: 'aim-ring-under' });
+    aimRing = svgNode('circle', { class: 'aim-ring' });
+    aimDot = svgNode('circle', { class: 'aim-dot' });
+    svg.append(defs, aimUnder, aimDash, aimRingUnder, aimRing, aimHead, aimDot);
     aimLayer.appendChild(svg);
     aimSvg = svg;
   }
@@ -180,7 +186,18 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
     ensureAimElements();
     const svg = aimSvg;
-    if (!svg || !aimUnder || !aimDash || !aimHead || !aimGrad || !aimGradStart || !aimGradEnd) {
+    if (
+      !svg ||
+      !aimUnder ||
+      !aimDash ||
+      !aimHead ||
+      !aimRingUnder ||
+      !aimRing ||
+      !aimDot ||
+      !aimGrad ||
+      !aimGradStart ||
+      !aimGradEnd
+    ) {
       return;
     }
     const { origin, target, width, height, unit } = payload;
@@ -197,25 +214,25 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const px = -uy;
     const py = ux;
     const charge = clamp(payload.charge, 0, 1);
+    const isWalk = payload.mode === 'walk';
     const accent = AIM_ACCENTS[payload.mode];
-    const headLength = 15 + 3 * charge + 4 * unit;
-    const headHalf = 7.5 + 1.8 * charge + 2.5 * unit;
+    const headLength = 14 + 3 * charge + 4 * unit;
+    const headHalf = 7 + 1.8 * charge + 2.4 * unit;
     const startDistance = Math.min(34 * unit, length * 0.35);
     const sx = origin.x + ux * startDistance;
     const sy = origin.y + uy * startDistance;
     const tipX = target.x;
     const tipY = target.y;
-    const baseX = tipX - ux * headLength;
-    const baseY = tipY - uy * headLength;
-    const notchX = tipX - ux * headLength * 0.62;
-    const notchY = tipY - uy * headLength * 0.62;
-    const lineEndX = tipX - ux * headLength * 0.82;
-    const lineEndY = tipY - uy * headLength * 0.82;
+    const ringRadius = isWalk ? 15 + 3 * unit : 20 - 5.5 * charge + 3 * unit;
+    const lineTrim = isWalk ? ringRadius + 2 : headLength * 0.85;
+    const lineEndX = length > lineTrim + startDistance ? tipX - ux * lineTrim : tipX;
+    const lineEndY = length > lineTrim + startDistance ? tipY - uy * lineTrim : tipY;
 
     svg.setAttribute('width', String(width));
     svg.setAttribute('height', String(height));
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.dataset.mode = payload.mode;
+    svg.dataset.ready = String(!isWalk && charge >= 0.99);
     svg.style.display = 'block';
     svg.style.setProperty('--aim-accent', accent);
 
@@ -232,15 +249,37 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       line.setAttribute('x2', lineEndX.toFixed(1));
       line.setAttribute('y2', lineEndY.toFixed(1));
     }
-    aimUnder.setAttribute('stroke-width', String(6.2 + 1.4 * charge));
-    aimDash.setAttribute('stroke-width', String(3.1 + 1.1 * charge));
-    aimDash.setAttribute('stroke-dasharray', '10 9');
-    const headPath =
-      `M ${tipX.toFixed(1)} ${tipY.toFixed(1)} ` +
-      `L ${(baseX + px * headHalf).toFixed(1)} ${(baseY + py * headHalf).toFixed(1)} ` +
-      `L ${notchX.toFixed(1)} ${notchY.toFixed(1)} ` +
-      `L ${(baseX - px * headHalf).toFixed(1)} ${(baseY - py * headHalf).toFixed(1)} Z`;
-    aimHead.setAttribute('d', headPath);
+    aimUnder.setAttribute('stroke-width', String(isWalk ? 5.2 : 6.0 + 1.4 * charge));
+    aimDash.setAttribute('stroke-width', String(isWalk ? 2.8 : 3.0 + 1.1 * charge));
+    aimDash.setAttribute('stroke-dasharray', isWalk ? '7 9' : '10 9');
+
+    // Target reticle ring + center dot (focuses tighter as charge builds; walk shows gentle drop-ring).
+    for (const circle of [aimRingUnder, aimRing]) {
+      circle.setAttribute('cx', tipX.toFixed(1));
+      circle.setAttribute('cy', tipY.toFixed(1));
+      circle.setAttribute('r', ringRadius.toFixed(1));
+    }
+    aimRingUnder.setAttribute('stroke-width', isWalk ? '4.4' : '4.8');
+    aimRing.setAttribute('stroke-width', isWalk ? '2.2' : String((2.2 + 0.9 * charge).toFixed(2)));
+    aimDot.setAttribute('cx', tipX.toFixed(1));
+    aimDot.setAttribute('cy', tipY.toFixed(1));
+    aimDot.setAttribute('r', isWalk ? '3.4' : String((2.6 + 1.2 * charge).toFixed(2)));
+
+    if (isWalk) {
+      aimHead.style.display = 'none';
+    } else {
+      aimHead.style.display = '';
+      const baseX = tipX - ux * headLength;
+      const baseY = tipY - uy * headLength;
+      const notchX = tipX - ux * headLength * 0.62;
+      const notchY = tipY - uy * headLength * 0.62;
+      const headPath =
+        `M ${tipX.toFixed(1)} ${tipY.toFixed(1)} ` +
+        `L ${(baseX + px * headHalf).toFixed(1)} ${(baseY + py * headHalf).toFixed(1)} ` +
+        `L ${notchX.toFixed(1)} ${notchY.toFixed(1)} ` +
+        `L ${(baseX - px * headHalf).toFixed(1)} ${(baseY - py * headHalf).toFixed(1)} Z`;
+      aimHead.setAttribute('d', headPath);
+    }
   }
 
   /* ---------- Shared particle helpers ---------- */
@@ -284,6 +323,53 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
   }
 
+  /* ---------- Sonic launch & wall-bounce shockwaves ---------- */
+
+  function runSonic(payload: EffectsExecutePayload): void {
+    const layer = createLayer('sonic');
+    const x = clamp(payload.origin.x, 0, payload.width);
+    const y = clamp(payload.origin.y, 0, payload.height);
+    const isBounce = payload.maxBounces > 0;
+    const power = clamp(payload.charge, 0.12, 1);
+    const ringCount = power >= 0.42 ? 2 : 1;
+    for (let i = 0; i < ringCount; i += 1) {
+      const ring = document.createElement('div');
+      ring.className = 'lp-sonic-ring';
+      ring.style.left = `${x.toFixed(1)}px`;
+      ring.style.top = `${y.toFixed(1)}px`;
+      layer.appendChild(ring);
+      const endScale = (isBounce ? 1.15 : 1.35) + i * 0.42 + power * (isBounce ? 1.0 : 1.15);
+      const peakOpacity = 0.55 + power * 0.42;
+      waitAnim(
+        ring,
+        [
+          { transform: 'translate(-50%, -50%) scale(0.24)', opacity: peakOpacity },
+          { transform: `translate(-50%, -50%) scale(${endScale.toFixed(2)})`, opacity: 0 },
+        ],
+        {
+          duration: 320 + Math.round(power * 90) + i * 65,
+          delay: i * 45,
+          easing: 'cubic-bezier(0.12, 0.78, 0.25, 1)',
+          fill: 'forwards',
+        },
+      );
+    }
+    const sparkCount = Math.round((isBounce ? 4 : 5) + power * (isBounce ? 10 : 12));
+    spawnSparks(
+      layer,
+      x,
+      y,
+      sparkCount,
+      ['#e6fbff', '#7ce8ff', '#38bdf8', '#a5f3fc'],
+      22 + power * 24,
+      (isBounce ? 60 : 75) + power * (isBounce ? 85 : 100),
+      3 + power * 1.2,
+      6.5 + power * 3,
+      320 + Math.round(power * 90),
+    );
+    window.setTimeout(() => layer.remove(), 540);
+  }
+
   /* ---------- Laser eyes ---------- */
 
   function runLaser(payload: EffectsExecutePayload): void {
@@ -310,11 +396,13 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     });
     const beams = svgNode('g', { class: 'lp-laser-beams' });
     const eyeStarts: Point[] = [];
+    const beamLines: { el: SVGLineElement; len: number }[] = [];
     for (const offset of eyeOffsets) {
       const sx = clamp(payload.origin.x + offset.x, -80, payload.width + 80);
       const sy = clamp(payload.origin.y + offset.y, -80, payload.height + 80);
       const ex = hitX;
       const ey = hitY;
+      const len = Math.max(20, Math.hypot(ex - sx, ey - sy));
       eyeStarts.push({ x: sx, y: sy });
       const attrs = {
         x1: sx.toFixed(1),
@@ -322,16 +410,32 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         x2: ex.toFixed(1),
         y2: ey.toFixed(1),
         'stroke-linecap': 'round',
+        'stroke-dasharray': `${len.toFixed(1)} ${len.toFixed(1)}`,
       };
-      beams.append(
-        svgNode('line', { ...attrs, class: 'lp-laser-glow', 'stroke-width': 24 }),
-        svgNode('line', { ...attrs, class: 'lp-laser-out', 'stroke-width': 12 }),
-        svgNode('line', { ...attrs, class: 'lp-laser-mid', 'stroke-width': 5.5 }),
-        svgNode('line', { ...attrs, class: 'lp-laser-core', 'stroke-width': 2.4 }),
-      );
+      for (const spec of [
+        { cls: 'lp-laser-glow', w: 24 },
+        { cls: 'lp-laser-out', w: 12 },
+        { cls: 'lp-laser-mid', w: 5.5 },
+        { cls: 'lp-laser-core', w: 2.4 },
+      ]) {
+        const line = svgNode('line', { ...attrs, class: spec.cls, 'stroke-width': spec.w });
+        beams.appendChild(line);
+        beamLines.push({ el: line, len });
+      }
     }
     svg.appendChild(beams);
     layer.appendChild(svg);
+
+    // Fast beam extension from the eyes to the target over the first 70ms for crisp punch.
+    for (const { el, len } of beamLines) {
+      el.animate(
+        [
+          { strokeDashoffset: len },
+          { strokeDashoffset: 0 },
+        ],
+        { duration: 72, easing: 'cubic-bezier(0.15, 0.9, 0.25, 1)', fill: 'forwards' },
+      );
+    }
 
     for (const eye of eyeStarts) {
       const flare = document.createElement('div');
@@ -429,23 +533,23 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       viewBox: `0 0 ${width} ${height}`,
     });
     const g = svgNode('g', { transform: `translate(${target.x.toFixed(1)} ${target.y.toFixed(1)})` });
-    const reach = Math.max(96, Math.min(270, Math.max(width, height) * 0.16)) * (0.78 + 0.42 * charge);
-    const rays = 11 + Math.round(charge * 4);
+    const reach = Math.max(92, Math.min(235, Math.max(width, height) * 0.145)) * (0.8 + 0.35 * charge);
+    const rays = 8 + Math.round(charge * 2);
 
     const addPolyline = (points: string, lightWidth: number, opacity = 1): void => {
       g.append(
         svgNode('polyline', {
           points,
           fill: 'none',
-          stroke: `rgba(36, 16, 8, ${(0.5 * opacity).toFixed(3)})`,
-          'stroke-width': lightWidth + 2.8,
+          stroke: `rgba(18, 22, 30, ${(0.52 * opacity).toFixed(3)})`,
+          'stroke-width': lightWidth + 1.6,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
         }),
         svgNode('polyline', {
           points,
           fill: 'none',
-          stroke: `rgba(255, 252, 242, ${(0.94 * opacity).toFixed(3)})`,
+          stroke: `rgba(248, 252, 255, ${(0.94 * opacity).toFixed(3)})`,
           'stroke-width': lightWidth,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
@@ -453,78 +557,75 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       );
     };
 
+    // Collect ray vertices per ring index so we can connect crisp spider-web concentric glass cracks.
+    const rayNodes: Point[][] = [];
     for (let i = 0; i < rays; i += 1) {
-      const baseAngle = (i / rays) * Math.PI * 2 + rand(-0.16, 0.16);
-      const radius = reach * rand(0.5, 1.12);
-      const steps = 5;
+      const baseAngle = (i / rays) * Math.PI * 2 + rand(-0.14, 0.14);
+      const radius = reach * rand(0.62, 1.08);
+      const steps = 4;
       let angle = baseAngle;
-      let point = '';
-      let branchPoint = '';
-      let branchAngle = baseAngle;
+      const pts: Point[] = [];
       for (let s = 0; s <= steps; s += 1) {
         const t = s / steps;
-        if (s > 0) angle += rand(-0.1, 0.1);
-        const r = s === 0 ? rand(2, 7) : radius * t + rand(-5, 5);
-        const x = Math.cos(angle) * r;
-        const y = Math.sin(angle) * r;
-        point += `${s === 0 ? '' : ' '}${x.toFixed(1)},${y.toFixed(1)}`;
-        if (s === 2) {
-          branchPoint = `${x.toFixed(1)},${y.toFixed(1)}`;
-          branchAngle = angle + (Math.random() < 0.5 ? -1 : 1) * rand(0.5, 0.9);
-        }
+        if (s > 0) angle += rand(-0.08, 0.08);
+        const r = s === 0 ? rand(2, 5) : radius * t + rand(-3, 3);
+        pts.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
       }
-      addPolyline(point, rand(1.8, 2.8));
-      if (branchPoint) {
-        let bp = branchPoint;
-        let bx = parseFloat(branchPoint.split(',')[0]);
-        let by = parseFloat(branchPoint.split(',')[1]);
-        const branchLen = radius * rand(0.28, 0.5);
-        for (let s = 1; s <= 2; s += 1) {
-          branchAngle += rand(-0.22, 0.22);
-          const r = (branchLen * s) / 2;
-          bx += Math.cos(branchAngle) * r * 0.55;
-          by += Math.sin(branchAngle) * r * 0.55;
-          bp += ` ${bx.toFixed(1)},${by.toFixed(1)}`;
-        }
-        addPolyline(bp, rand(1.1, 1.7), 0.86);
-      }
-      if (i % 3 === 0) {
-        const arcRadius = rand(reach * 0.2, reach * 0.5);
-        const sweep = rand(0.35, 0.85);
-        const start = rand(0, Math.PI * 2);
-        const x1 = Math.cos(start) * arcRadius;
-        const y1 = Math.sin(start) * arcRadius;
-        const x2 = Math.cos(start + sweep) * arcRadius;
-        const y2 = Math.sin(start + sweep) * arcRadius;
-        const arc = `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${arcRadius.toFixed(1)} ${arcRadius.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-        g.append(
-          svgNode('path', {
-            d: arc,
-            fill: 'none',
-            stroke: 'rgba(36, 16, 8, 0.42)',
-            'stroke-width': 3.4,
-            'stroke-linecap': 'round',
-          }),
-          svgNode('path', {
-            d: arc,
-            fill: 'none',
-            stroke: 'rgba(255, 250, 236, 0.78)',
-            'stroke-width': 1.4,
-            'stroke-linecap': 'round',
-          }),
+      rayNodes.push(pts);
+      addPolyline(
+        pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
+        rand(1.15, 1.85),
+      );
+      // Clean secondary fork on alternating rays only (avoid tangled clutter).
+      if (i % 2 === 0 && pts[2]) {
+        const forkStart = pts[2];
+        const forkAngle = angle + (Math.random() < 0.5 ? -1 : 1) * rand(0.45, 0.78);
+        const forkLen = radius * rand(0.24, 0.38);
+        const midX = forkStart.x + Math.cos(forkAngle) * forkLen * 0.52;
+        const midY = forkStart.y + Math.sin(forkAngle) * forkLen * 0.52;
+        const endX = midX + Math.cos(forkAngle + rand(-0.16, 0.16)) * forkLen * 0.52;
+        const endY = midY + Math.sin(forkAngle + rand(-0.16, 0.16)) * forkLen * 0.52;
+        addPolyline(
+          `${forkStart.x.toFixed(1)},${forkStart.y.toFixed(1)} ${midX.toFixed(1)},${midY.toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}`,
+          0.95,
+          0.8,
         );
       }
     }
 
-    const starPoints: string[] = [];
-    const starRays = 14;
-    for (let i = 0; i < starRays * 2; i += 1) {
-      const angle = (i / (starRays * 2)) * Math.PI * 2;
-      const r = i % 2 === 0 ? rand(15, 26) : rand(4, 8);
-      starPoints.push(`${(Math.cos(angle) * r).toFixed(1)},${(Math.sin(angle) * r).toFixed(1)}`);
+    // Two clean concentric cobweb fracture rings connecting adjacent rays (signature shattered-glass look).
+    for (const ringStep of [1, 2]) {
+      for (let i = 0; i < rayNodes.length; i += 1) {
+        if (ringStep === 2 && i % 2 === 1) continue;
+        const a = rayNodes[i][ringStep];
+        const b = rayNodes[(i + 1) % rayNodes.length][ringStep];
+        if (!a || !b) continue;
+        const midX = (a.x + b.x) * 0.5 * rand(0.88, 0.98);
+        const midY = (a.y + b.y) * 0.5 * rand(0.88, 0.98);
+        addPolyline(
+          `${a.x.toFixed(1)},${a.y.toFixed(1)} ${midX.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`,
+          ringStep === 1 ? 1.05 : 0.85,
+          ringStep === 1 ? 0.88 : 0.65,
+        );
+      }
     }
+
+    // Crisp impact center fracture pit (replaces the busy cartoon starburst).
     g.append(
-      svgNode('polygon', { points: starPoints.join(' '), fill: 'rgba(255, 249, 228, 0.88)' }),
+      svgNode('circle', {
+        cx: 0,
+        cy: 0,
+        r: 7.5,
+        fill: 'rgba(18, 22, 30, 0.36)',
+        stroke: 'rgba(255, 255, 255, 0.92)',
+        'stroke-width': 1.4,
+      }),
+      svgNode('circle', {
+        cx: 0,
+        cy: 0,
+        r: 3.2,
+        fill: 'rgba(255, 255, 255, 0.95)',
+      }),
     );
 
     svg.appendChild(g);
@@ -541,62 +642,36 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const layer = createLayer('ram-impact');
     const stayMs = clamp(durationMs, 500, 6000);
 
+    // Subtle localized impact flash (crisp cool-white glass glint, not an opaque orange haze).
     const flash = document.createElement('div');
     flash.className = 'lp-ram-flash';
-    flash.style.background = `radial-gradient(circle at ${target.x.toFixed(1)}px ${target.y.toFixed(1)}px, rgba(255,255,255,1) 0%, rgba(255,244,214,0.95) 12%, rgba(255,190,112,0.82) 26%, rgba(255,112,58,0.44) 48%, rgba(255,100,56,0) 74%)`;
+    flash.style.background = `radial-gradient(circle at ${target.x.toFixed(1)}px ${target.y.toFixed(1)}px, rgba(255,255,255,0.88) 0%, rgba(235,246,255,0.48) 12%, rgba(255,220,175,0.16) 26%, rgba(255,220,175,0) 46%)`;
     layer.appendChild(flash);
     waitAnim(
       flash,
       [
         { opacity: 0 },
-        { opacity: 1, offset: 0.07 },
-        { opacity: 0.86, offset: 0.16 },
-        { opacity: 0.52, offset: 0.42 },
+        { opacity: 0.9, offset: 0.1 },
         { opacity: 0 },
       ],
-      { duration: 560, easing: 'ease-out', fill: 'forwards' },
+      { duration: 240, easing: 'ease-out', fill: 'forwards' },
     );
 
-    const edge = document.createElement('div');
-    edge.className = 'lp-ram-edge';
-    layer.appendChild(edge);
-    waitAnim(edge, [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 0.62, offset: 0.4 }, { opacity: 0 }], {
-      duration: 700,
-      easing: 'ease-out',
-      fill: 'forwards',
-    });
-
-    const core = document.createElement('div');
-    core.className = 'lp-ram-core';
-    core.style.left = `${target.x.toFixed(1)}px`;
-    core.style.top = `${target.y.toFixed(1)}px`;
-    layer.appendChild(core);
-    waitAnim(
-      core,
-      [
-        { transform: 'translate(-50%, -50%) scale(0.18)', opacity: 0 },
-        { transform: 'translate(-50%, -50%) scale(1.05)', opacity: 1, offset: 0.14 },
-        { transform: 'translate(-50%, -50%) scale(1.55)', opacity: 0.82, offset: 0.45 },
-        { transform: 'translate(-50%, -50%) scale(2.15)', opacity: 0 },
-      ],
-      { duration: 520, easing: 'cubic-bezier(0.12, 0.72, 0.25, 1)', fill: 'forwards' },
-    );
-
-    const ringCount = 5;
-    for (let i = 0; i < ringCount; i += 1) {
+    // Two clean, crisp shockwave rings (replaces 5 overlapping bright rings + full-screen border glow).
+    for (let i = 0; i < 2; i += 1) {
       const ring = document.createElement('div');
       ring.className = 'lp-ram-ring';
       ring.style.left = `${target.x.toFixed(1)}px`;
       ring.style.top = `${target.y.toFixed(1)}px`;
       layer.appendChild(ring);
-      const reach = (330 + 200 * charge) * (1 + i * 0.2);
+      const reach = (200 + 110 * charge) * (1 + i * 0.35);
       waitAnim(
         ring,
         [
-          { transform: 'translate(-50%, -50%) scale(0.1)', opacity: 0.98 },
+          { transform: 'translate(-50%, -50%) scale(0.14)', opacity: 0.85 },
           { transform: `translate(-50%, -50%) scale(${(reach / 100).toFixed(2)})`, opacity: 0 },
         ],
-        { duration: 500 + i * 95, delay: i * 42, easing: 'cubic-bezier(0.1, 0.74, 0.24, 1)', fill: 'forwards' },
+        { duration: 360 + i * 85, delay: i * 40, easing: 'cubic-bezier(0.12, 0.78, 0.24, 1)', fill: 'forwards' },
       );
     }
 
@@ -605,46 +680,47 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const cracks = buildCracks(width, height, target, charge);
     shake.appendChild(cracks);
     layer.appendChild(shake);
-    const jitter: Keyframe[] = [{ transform: 'translate(0px, 0px) rotate(0deg)' }];
-    const jitterFrames = 16;
+    const jitter: Keyframe[] = [{ transform: 'translate(0px, 0px)' }];
+    const jitterFrames = 10;
     for (let i = 1; i <= jitterFrames; i += 1) {
       const decay = 1 - i / (jitterFrames + 1);
-      const amp = 20 * decay;
+      const amp = 12 * decay;
       jitter.push({
-        transform: `translate(${rand(-amp, amp).toFixed(1)}px, ${rand(-amp, amp).toFixed(1)}px) rotate(${rand(-0.35, 0.35).toFixed(2)}deg)`,
+        transform: `translate(${rand(-amp, amp).toFixed(1)}px, ${rand(-amp, amp).toFixed(1)}px)`,
         offset: i / (jitterFrames + 1),
       });
     }
-    jitter.push({ transform: 'translate(0px, 0px) rotate(0deg)' });
-    shake.animate(jitter, { duration: 540, easing: 'linear', fill: 'none' });
+    jitter.push({ transform: 'translate(0px, 0px)' });
+    shake.animate(jitter, { duration: 320, easing: 'linear', fill: 'none' });
 
-    spawnSparks(layer, target.x, target.y, 28, ['#fff1cf', '#ffb066', '#f6e7cf', '#ff7a45'], 56, 240, 4, 12, 720);
+    // Restrained crisp white/ice sparks + small translucent glass splinters.
+    spawnSparks(layer, target.x, target.y, 10, ['#ffffff', '#e4f1ff', '#ffe6c7'], 40, 145, 2.5, 6, 440);
 
-    const shardCount = 16;
+    const shardCount = 9;
     for (let i = 0; i < shardCount; i += 1) {
       const shard = document.createElement('div');
       shard.className = 'lp-ram-shard';
-      const size = rand(7, 16);
+      const size = rand(5.5, 11.5);
       shard.style.left = `${target.x.toFixed(1)}px`;
       shard.style.top = `${target.y.toFixed(1)}px`;
       shard.style.width = `${size.toFixed(1)}px`;
-      shard.style.height = `${(size * rand(0.5, 1)).toFixed(1)}px`;
+      shard.style.height = `${(size * rand(0.45, 0.9)).toFixed(1)}px`;
       layer.appendChild(shard);
       const angle = rand(0, Math.PI * 2);
-      const distance = rand(70, 210);
-      const spin = rand(-540, 540);
+      const distance = rand(48, 155);
+      const spin = rand(-420, 420);
       waitAnim(
         shard,
         [
-          { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 0.95 },
+          { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 0.92 },
           {
-            transform: `translate(calc(-50% + ${(Math.cos(angle) * distance).toFixed(1)}px), calc(-50% + ${(Math.sin(angle) * distance + 60).toFixed(1)}px)) rotate(${spin.toFixed(0)}deg) scale(0.5)`,
+            transform: `translate(calc(-50% + ${(Math.cos(angle) * distance).toFixed(1)}px), calc(-50% + ${(Math.sin(angle) * distance + 48).toFixed(1)}px)) rotate(${spin.toFixed(0)}deg) scale(0.45)`,
             opacity: 0,
           },
         ],
         {
-          duration: Math.min(760, Math.max(360, stayMs * 0.55)) * rand(0.85, 1),
-          easing: 'cubic-bezier(0.15, 0.65, 0.3, 1)',
+          duration: Math.min(580, Math.max(300, stayMs * 0.45)) * rand(0.85, 1),
+          easing: 'cubic-bezier(0.16, 0.68, 0.3, 1)',
           fill: 'forwards',
         },
       );
@@ -653,7 +729,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const fade = layer.animate(
       [
         { opacity: 1 },
-        { opacity: 1, offset: 0.66 },
+        { opacity: 1, offset: 0.72 },
         { opacity: 0 },
       ],
       { duration: stayMs, easing: 'linear', fill: 'forwards' },
@@ -718,6 +794,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     layer.appendChild(sticker);
 
     let landed = false;
+    let lastTrailAt = 0;
     const startTs = performance.now();
     addTask(
       startTs,
@@ -739,11 +816,26 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           y = inv * inv * start.y + 2 * inv * e * control.y + e * e * end.y;
           rot = spin * e;
           scale = 0.42 + 0.66 * e;
+          if (elapsed - lastTrailAt >= 0.042) {
+            lastTrailAt = elapsed;
+            spawnSparks(layer, x, y, 2, ['#ffe580', '#ff8c7a', '#fff7d6'], 8, 28, 3, 6, 320);
+          }
         } else {
           const after = elapsed - flight;
           if (!landed) {
             landed = true;
-            spawnSparks(layer, end.x, end.y, 8, ['#ffe066', '#ffb24a', '#fff4c9'], 18, 58, 3, 7, 420);
+            spawnSparks(
+              layer,
+              end.x,
+              end.y,
+              14,
+              ['#ffe066', '#ff6b6b', '#ffb24a', '#fff4c9'],
+              24,
+              86,
+              3.5,
+              8,
+              480,
+            );
             const pop = document.createElement('div');
             pop.className = 'lp-blessing-pop';
             pop.style.left = `${end.x.toFixed(1)}px`;
@@ -752,10 +844,23 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             waitAnim(
               pop,
               [
-                { transform: 'translate(-50%, -50%) scale(0.5)', opacity: 0.9 },
-                { transform: 'translate(-50%, -50%) scale(1.55)', opacity: 0 },
+                { transform: 'translate(-50%, -50%) scale(0.45)', opacity: 0.95 },
+                { transform: 'translate(-50%, -50%) scale(1.65)', opacity: 0 },
               ],
-              { duration: 360, easing: 'ease-out', fill: 'forwards' },
+              { duration: 380, easing: 'ease-out', fill: 'forwards' },
+            );
+            const outer = document.createElement('div');
+            outer.className = 'lp-blessing-pop lp-blessing-pop-outer';
+            outer.style.left = `${end.x.toFixed(1)}px`;
+            outer.style.top = `${end.y.toFixed(1)}px`;
+            layer.appendChild(outer);
+            waitAnim(
+              outer,
+              [
+                { transform: 'translate(-50%, -50%) scale(0.55)', opacity: 0.85 },
+                { transform: 'translate(-50%, -50%) scale(2.2)', opacity: 0 },
+              ],
+              { duration: 480, delay: 55, easing: 'ease-out', fill: 'forwards' },
             );
           }
           x = end.x;
@@ -812,6 +917,12 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       flip: number;
       tilt: number;
     }
+    const dustLayer = document.createElement('div');
+    dustLayer.className = 'lp-layer';
+    const pigLayer = document.createElement('div');
+    pigLayer.className = 'lp-layer';
+    layer.append(dustLayer, pigLayer);
+
     const runners: Runner[] = [];
     const vertical = Math.abs(dir.y) > Math.abs(dir.x);
     // Four staggered lanes forming a short column that enters from behind the edge
@@ -823,7 +934,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       const pig = createPig(size);
       pig.classList.add('lp-herd-pig');
       pig.style.opacity = '0';
-      layer.appendChild(pig);
+      pigLayer.appendChild(pig);
       const lane = i % laneCount;
       const row = Math.floor(i / laneCount);
       const lateral = ((lane + 0.5) / laneCount) * 2 - 1;
@@ -859,8 +970,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       dust.style.height = `${(size * 0.78).toFixed(1)}px`;
       dust.style.left = `${(x + rand(-16, 16)).toFixed(1)}px`;
       dust.style.top = `${(y + rand(-2, 10)).toFixed(1)}px`;
-      // Behind the piglets so they stay readable through the billowing trail.
-      layer.insertBefore(dust, layer.firstChild);
+      // Separate dustLayer stays behind pigLayer without insertBefore DOM churn.
+      dustLayer.appendChild(dust);
       waitAnim(
         dust,
         [
@@ -926,8 +1037,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   }
 
   function execute(payload: EffectsExecutePayload): void {
-    if (payload.mode === 'laser') runLaser(payload);
-    // Sonic and ram drive the real pet window in main; ram only paints its impact cracks here.
+    if (payload.mode === 'sonic') runSonic(payload);
+    else if (payload.mode === 'laser') runLaser(payload);
+    // Ram drives the real pet window in main; overlay paints crisp impact cracks only.
     else if (payload.mode === 'ram') {
       runRamImpact(payload.target, payload.charge, payload.width, payload.height, payload.durationMs);
     } else if (payload.mode === 'blessing') runBlessing(payload);
@@ -946,6 +1058,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimUnder = null;
     aimDash = null;
     aimHead = null;
+    aimRingUnder = null;
+    aimRing = null;
+    aimDot = null;
     aimGrad = null;
     aimGradStart = null;
     aimGradEnd = null;

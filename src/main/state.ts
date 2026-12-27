@@ -52,6 +52,7 @@ import {
   type ComboEffect,
   type ComboStep,
   type EdgeDockSide,
+  type FeedFoodChoice,
   type FoodId,
   type HeartStyle,
   type LongPressMode,
@@ -73,18 +74,27 @@ import {
   MUSIC_LOOP_DEFAULT,
   MUSIC_TRACK_DEFAULT,
   MUSIC_VOLUME_DEFAULT,
+  MUSIC_HEADPHONES_DEFAULT,
+  MUSIC_NOTES_DEFAULT,
+  MUSIC_RANDOM_POOL_DEFAULT,
+  normalizeMusicHeadphones,
   normalizeMusicLoop,
   normalizeMusicMuted,
+  normalizeMusicNotes,
+  normalizeMusicRandomPool,
   normalizeMusicTrackId,
   normalizeMusicVolume,
+  type MusicHeadphonesMode,
   type MusicLoopMode,
   type MusicTrackId,
 } from '../shared/music';
 import {
+  BUBBLE_CHANCE_DEFAULT,
   BUBBLE_ENABLED_DEFAULT,
   VOICE_ENABLED_DEFAULT,
   VOICE_MUTED_DEFAULT,
   VOICE_VOLUME_DEFAULT,
+  normalizeBubbleChance,
   normalizeBubbleCustomLines,
   normalizeBubbleEnabled,
   normalizeVoiceEnabled,
@@ -106,6 +116,7 @@ export interface PersistedState {
   position: Point | null;
   menuActions: MenuAction[] | null;
   autoWalk: boolean | null;
+  followClick: boolean | null;
   mirror: boolean | null;
   petScale: number | null;
   heartStyle: HeartStyle | null;
@@ -117,7 +128,7 @@ export interface PersistedState {
   chargeBurstFoods: FoodId[] | null;
   chargeBurstFoodRatio: number | null;
   chargeBurstEdgeMode: ChargeBurstEdgeMode | null;
-  feedFood: FoodId | null;
+  feedFood: FeedFoodChoice | null;
   combos: ComboAction[] | null;
   menuMacros: string[] | null;
   edgeDocked: EdgeDockSide | null;
@@ -137,7 +148,11 @@ export interface PersistedState {
   musicVolume: number | null;
   musicMuted: boolean | null;
   musicLoop: MusicLoopMode | null;
+  musicNotes: boolean | null;
+  musicHeadphones: MusicHeadphonesMode | null;
+  musicRandomPool: MusicTrackId[] | null;
   bubbleEnabled: boolean | null;
+  bubbleChance: number | null;
   bubbleCustomLines: string[] | null;
   voiceEnabled: boolean | null;
   voiceVolume: number | null;
@@ -193,7 +208,8 @@ export function normalizeChargeBurstEdgeMode(value: unknown): ChargeBurstEdgeMod
   return isChargeBurstEdgeMode(value) ? value : null;
 }
 
-export function normalizeFeedFood(value: unknown): FoodId | null {
+export function normalizeFeedFood(value: unknown): FeedFoodChoice | null {
+  if (value === 'random') return 'random';
   return typeof value === 'string' && (FOOD_IDS as readonly string[]).includes(value)
     ? (value as FoodId)
     : null;
@@ -238,16 +254,18 @@ function normalizeComboStep(raw: unknown, index: number, seen: Set<string>): Com
     return food ? { ...withEffect, type: 'feed', food } : null;
   }
   if (step.type === 'action') {
+    // The old 鼓劲 (turn) action was replaced by 拱一下 (ram).
+    const migrated = step.action === 'turn' ? 'ram' : step.action;
     if (
-      typeof step.action !== 'string' ||
-      !(PET_ACTIONS as readonly string[]).includes(step.action)
+      typeof migrated !== 'string' ||
+      !(PET_ACTIONS as readonly string[]).includes(migrated)
     ) {
       return null;
     }
     return {
       ...withEffect,
       type: 'action',
-      action: step.action as (typeof PET_ACTIONS)[number],
+      action: migrated as (typeof PET_ACTIONS)[number],
     };
   }
   return null;
@@ -309,10 +327,12 @@ export function normalizeRandomIdleEnabled(value: unknown): boolean | null {
 export function normalizeRandomIdleActions(value: unknown): RandomIdleAction[] | null {
   if (!Array.isArray(value)) return null;
   const picked = new Set(
-    value.filter(
-      (id): id is RandomIdleAction =>
-        typeof id === 'string' && (RANDOM_IDLE_ACTIONS as readonly string[]).includes(id),
-    ),
+    value
+      .map((id) => (id === 'turn' ? 'ram' : id))
+      .filter(
+        (id): id is RandomIdleAction =>
+          typeof id === 'string' && (RANDOM_IDLE_ACTIONS as readonly string[]).includes(id),
+      ),
   );
   const ordered = RANDOM_IDLE_ACTIONS.filter((action) => picked.has(action));
   return ordered.length ? ordered : null;
@@ -376,7 +396,8 @@ function normalizeActionRounds(raw: unknown): ActionRounds | null {
   const source = raw as Record<string, unknown>;
   const rounds: ActionRounds = {};
   for (const action of ROUND_ACTION_IDS) {
-    const value = source[action];
+    // The old 鼓劲 (turn) action was replaced by 拱一下 (ram).
+    const value = action === 'ram' ? (source[action] ?? source.turn) : source[action];
     if (!isRoundAction(action) || typeof value !== 'number' || !Number.isFinite(value)) continue;
     const count = Math.min(ACTION_ROUND_MAX, Math.max(ACTION_ROUND_MIN, Math.round(value)));
     if (count > 1) rounds[action] = count;
@@ -387,8 +408,8 @@ function normalizeActionRounds(raw: unknown): ActionRounds | null {
 /** Keep only real, unique ring actions in the canonical ring order. */
 function normalizeMenuActions(raw: unknown): MenuAction[] | null {
   if (!Array.isArray(raw)) return null;
-  // The old "angry" action was removed; an existing ring slot becomes 鼓劲 (turn).
-  const migrated = raw.map((value) => (value === 'angry' ? 'turn' : value));
+  // Old "angry" and removed 鼓劲 (turn) ring slots become 拱一下 (ram).
+  const migrated = raw.map((value) => (value === 'angry' || value === 'turn' ? 'ram' : value));
   const picked = new Set(migrated.filter(isMenuAction));
   if (picked.size === 0) return null;
   return MENU_SELECTABLE_ACTIONS.filter((action) => picked.has(action)).slice(0, MENU_ACTION_LIMIT);
@@ -410,6 +431,7 @@ export function loadAppState(file: string): PersistedState {
       position,
       menuActions: normalizeMenuActions(raw.menuActions),
       autoWalk: typeof raw.autoWalk === 'boolean' ? raw.autoWalk : null,
+      followClick: typeof raw.followClick === 'boolean' ? raw.followClick : null,
       mirror: typeof raw.mirror === 'boolean' ? raw.mirror : null,
       petScale: normalizePetScale(raw.petScale),
       heartStyle: normalizeHeartStyle(raw.heartStyle),
@@ -440,7 +462,11 @@ export function loadAppState(file: string): PersistedState {
       musicVolume: normalizeMusicVolume(raw.musicVolume),
       musicMuted: normalizeMusicMuted(raw.musicMuted),
       musicLoop: normalizeMusicLoop(raw.musicLoop),
+      musicNotes: normalizeMusicNotes(raw.musicNotes),
+      musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
+      musicRandomPool: normalizeMusicRandomPool(raw.musicRandomPool),
       bubbleEnabled: normalizeBubbleEnabled(raw.bubbleEnabled),
+      bubbleChance: normalizeBubbleChance(raw.bubbleChance),
       bubbleCustomLines: Array.isArray(raw.bubbleCustomLines)
         ? normalizeBubbleCustomLines(raw.bubbleCustomLines)
         : null,
@@ -454,6 +480,7 @@ export function loadAppState(file: string): PersistedState {
       position: null,
       menuActions: null,
       autoWalk: null,
+      followClick: null,
       mirror: null,
       petScale: null,
       heartStyle: null,
@@ -484,7 +511,11 @@ export function loadAppState(file: string): PersistedState {
       musicVolume: null,
       musicMuted: null,
       musicLoop: null,
+      musicNotes: null,
+      musicHeadphones: null,
+      musicRandomPool: null,
       bubbleEnabled: null,
+      bubbleChance: null,
       bubbleCustomLines: null,
       voiceEnabled: null,
       voiceVolume: null,
@@ -493,12 +524,16 @@ export function loadAppState(file: string): PersistedState {
   }
 }
 
+const ensuredStateDirs = new Set<string>();
+const lastWrittenState = new Map<string, string>();
+
 export function saveAppState(
   file: string,
   state: {
     position: Point;
     menuActions: readonly MenuAction[];
     autoWalk: boolean;
+    followClick: boolean;
     mirror: boolean;
     petScale: number;
     heartStyle: HeartStyle;
@@ -510,7 +545,7 @@ export function saveAppState(
     chargeBurstFoods: readonly FoodId[];
     chargeBurstFoodRatio: number;
     chargeBurstEdgeMode: ChargeBurstEdgeMode;
-    feedFood: FoodId;
+    feedFood: FeedFoodChoice;
     combos: readonly ComboAction[];
     menuMacros: readonly string[];
     edgeDocked: EdgeDockSide | null;
@@ -529,7 +564,11 @@ export function saveAppState(
     musicVolume: number;
     musicMuted: boolean;
     musicLoop: MusicLoopMode;
+    musicNotes?: boolean;
+    musicHeadphones?: MusicHeadphonesMode;
+    musicRandomPool?: readonly MusicTrackId[];
     bubbleEnabled?: boolean;
+    bubbleChance?: number;
     bubbleCustomLines?: readonly string[];
     voiceEnabled?: boolean;
     voiceVolume?: number;
@@ -538,61 +577,72 @@ export function saveAppState(
 ): void {
   try {
     const idleInterval = normalizeRandomIdleInterval(state.randomIdleMinSec, state.randomIdleMaxSec);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(
-      file,
-      JSON.stringify(
-        {
-          x: Math.round(state.position.x),
-          y: Math.round(state.position.y),
-          menuActions: normalizeMenuActions(state.menuActions) ?? [],
-          autoWalk: state.autoWalk,
-          mirror: state.mirror,
-          petScale: normalizePetScale(state.petScale) ?? PET_SCALE_DEFAULT,
-          heartStyle: normalizeHeartStyle(state.heartStyle) ?? 'eyes',
-          heartCount: normalizeHeartCount(state.heartCount) ?? HEART_COUNT_DEFAULT,
-          actionRounds: normalizeActionRounds(state.actionRounds) ?? {},
-          longPressMode: isLongPressMode(state.longPressMode) ? state.longPressMode : LONG_PRESS_MODE_DEFAULT,
-          longPressTuning: normalizeLongPressTuning(state.longPressTuning) ?? {
-            ...LONG_PRESS_TUNING_DEFAULTS,
-          },
-          chargeBurstMode: isChargeBurstMode(state.chargeBurstMode) ? state.chargeBurstMode : 'random',
-          chargeBurstFoods: normalizeChargeBurstFoods(state.chargeBurstFoods) ?? [...CHARGE_BURST_FOODS_DEFAULT],
-          chargeBurstFoodRatio:
-            normalizeChargeBurstFoodRatio(state.chargeBurstFoodRatio) ?? CHARGE_BURST_FOOD_RATIO_DEFAULT,
-          chargeBurstEdgeMode: normalizeChargeBurstEdgeMode(state.chargeBurstEdgeMode) ?? CHARGE_BURST_EDGE_DEFAULT,
-          feedFood: normalizeFeedFood(state.feedFood) ?? 'sweet-potato',
-          combos: normalizeCombos(state.combos) ?? [],
-          menuMacros: normalizeMenuMacros(state.menuMacros, normalizeCombos(state.combos) ?? []) ?? [],
-          edgeDocked: normalizeEdgeDocked(state.edgeDocked),
-          lockScreenCount: normalizeLockScreenCount(state.lockScreenCount) ?? LOCK_SCREEN_COUNT_DEFAULT,
-          edgePeekScale: normalizeEdgePeekScale(state.edgePeekScale) ?? EDGE_PEEK_SCALE_DEFAULT,
-          randomIdleEnabled:
-            normalizeRandomIdleEnabled(state.randomIdleEnabled) ?? RANDOM_IDLE_ENABLED_DEFAULT,
-          randomIdleActions:
-            normalizeRandomIdleActions(state.randomIdleActions) ?? [...RANDOM_IDLE_ACTIONS_DEFAULT],
-          randomIdleMinSec: idleInterval.min,
-          randomIdleMaxSec: idleInterval.max,
-          petXp: normalizePetXp(state.petXp),
-          customTitle: normalizeCustomTitle(state.customTitle),
-          xpDailyDate: normalizeXpDailyDate(state.xpDailyDate) ?? localDateKey(),
-          xpDailyGain: normalizeXpDailyGain(state.xpDailyGain) ?? 0,
-          xpCooldowns: normalizeXpCooldowns(state.xpCooldowns ?? {}) ?? {},
-          musicTrack: normalizeMusicTrackId(state.musicTrack) ?? MUSIC_TRACK_DEFAULT,
-          musicVolume: normalizeMusicVolume(state.musicVolume) ?? MUSIC_VOLUME_DEFAULT,
-          musicMuted: normalizeMusicMuted(state.musicMuted) ?? false,
-          musicLoop: normalizeMusicLoop(state.musicLoop) ?? MUSIC_LOOP_DEFAULT,
-          bubbleEnabled: normalizeBubbleEnabled(state.bubbleEnabled) ?? BUBBLE_ENABLED_DEFAULT,
-          bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),
-          voiceEnabled: normalizeVoiceEnabled(state.voiceEnabled) ?? VOICE_ENABLED_DEFAULT,
-          voiceVolume: normalizeVoiceVolume(state.voiceVolume) ?? VOICE_VOLUME_DEFAULT,
-          voiceMuted: normalizeVoiceMuted(state.voiceMuted) ?? VOICE_MUTED_DEFAULT,
+    const normalizedCombos = normalizeCombos(state.combos) ?? [];
+    const serialized = JSON.stringify(
+      {
+        x: Math.round(state.position.x),
+        y: Math.round(state.position.y),
+        menuActions: normalizeMenuActions(state.menuActions) ?? [],
+        autoWalk: state.autoWalk,
+        followClick: state.followClick,
+        mirror: state.mirror,
+        petScale: normalizePetScale(state.petScale) ?? PET_SCALE_DEFAULT,
+        heartStyle: normalizeHeartStyle(state.heartStyle) ?? 'eyes',
+        heartCount: normalizeHeartCount(state.heartCount) ?? HEART_COUNT_DEFAULT,
+        actionRounds: normalizeActionRounds(state.actionRounds) ?? {},
+        longPressMode: isLongPressMode(state.longPressMode) ? state.longPressMode : LONG_PRESS_MODE_DEFAULT,
+        longPressTuning: normalizeLongPressTuning(state.longPressTuning) ?? {
+          ...LONG_PRESS_TUNING_DEFAULTS,
         },
-        null,
-        2,
-      ),
-      'utf8',
+        chargeBurstMode: isChargeBurstMode(state.chargeBurstMode) ? state.chargeBurstMode : 'random',
+        chargeBurstFoods: normalizeChargeBurstFoods(state.chargeBurstFoods) ?? [...CHARGE_BURST_FOODS_DEFAULT],
+        chargeBurstFoodRatio:
+          normalizeChargeBurstFoodRatio(state.chargeBurstFoodRatio) ?? CHARGE_BURST_FOOD_RATIO_DEFAULT,
+        chargeBurstEdgeMode: normalizeChargeBurstEdgeMode(state.chargeBurstEdgeMode) ?? CHARGE_BURST_EDGE_DEFAULT,
+        feedFood: normalizeFeedFood(state.feedFood) ?? 'sweet-potato',
+        combos: normalizedCombos,
+        menuMacros: normalizeMenuMacros(state.menuMacros, normalizedCombos) ?? [],
+        edgeDocked: normalizeEdgeDocked(state.edgeDocked),
+        lockScreenCount: normalizeLockScreenCount(state.lockScreenCount) ?? LOCK_SCREEN_COUNT_DEFAULT,
+        edgePeekScale: normalizeEdgePeekScale(state.edgePeekScale) ?? EDGE_PEEK_SCALE_DEFAULT,
+        randomIdleEnabled:
+          normalizeRandomIdleEnabled(state.randomIdleEnabled) ?? RANDOM_IDLE_ENABLED_DEFAULT,
+        randomIdleActions:
+          normalizeRandomIdleActions(state.randomIdleActions) ?? [...RANDOM_IDLE_ACTIONS_DEFAULT],
+        randomIdleMinSec: idleInterval.min,
+        randomIdleMaxSec: idleInterval.max,
+        petXp: normalizePetXp(state.petXp),
+        customTitle: normalizeCustomTitle(state.customTitle),
+        xpDailyDate: normalizeXpDailyDate(state.xpDailyDate) ?? localDateKey(),
+        xpDailyGain: normalizeXpDailyGain(state.xpDailyGain) ?? 0,
+        xpCooldowns: normalizeXpCooldowns(state.xpCooldowns ?? {}) ?? {},
+        musicTrack: normalizeMusicTrackId(state.musicTrack) ?? MUSIC_TRACK_DEFAULT,
+        musicVolume: normalizeMusicVolume(state.musicVolume) ?? MUSIC_VOLUME_DEFAULT,
+        musicMuted: normalizeMusicMuted(state.musicMuted) ?? false,
+        musicLoop: normalizeMusicLoop(state.musicLoop) ?? MUSIC_LOOP_DEFAULT,
+        musicNotes: normalizeMusicNotes(state.musicNotes) ?? MUSIC_NOTES_DEFAULT,
+        musicHeadphones:
+          normalizeMusicHeadphones(state.musicHeadphones) ?? MUSIC_HEADPHONES_DEFAULT,
+        musicRandomPool:
+          normalizeMusicRandomPool(state.musicRandomPool) ?? [...MUSIC_RANDOM_POOL_DEFAULT],
+        bubbleEnabled: normalizeBubbleEnabled(state.bubbleEnabled) ?? BUBBLE_ENABLED_DEFAULT,
+        bubbleChance: normalizeBubbleChance(state.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT,
+        bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),
+        voiceEnabled: normalizeVoiceEnabled(state.voiceEnabled) ?? VOICE_ENABLED_DEFAULT,
+        voiceVolume: normalizeVoiceVolume(state.voiceVolume) ?? VOICE_VOLUME_DEFAULT,
+        voiceMuted: normalizeVoiceMuted(state.voiceMuted) ?? VOICE_MUTED_DEFAULT,
+      },
+      null,
+      2,
     );
+    if (lastWrittenState.get(file) === serialized) return;
+    const dir = path.dirname(file);
+    if (!ensuredStateDirs.has(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+      ensuredStateDirs.add(dir);
+    }
+    fs.writeFileSync(file, serialized, 'utf8');
+    lastWrittenState.set(file, serialized);
   } catch (error) {
     console.error('[qunyou-pet] failed to save state:', error);
   }

@@ -16,6 +16,7 @@
       <section id="radialView" class="radial-view" aria-label="群友环形菜单">
         <div class="radial-ring" aria-hidden="true"></div>
         <nav id="radialNav" class="radial-nav" aria-label="动作"></nav>
+        <div id="radialHint" class="radial-hint" aria-live="polite" hidden></div>
       </section>
 
       <section id="settingsView" class="settings-view" hidden aria-label="群友的猪圈设置">
@@ -150,7 +151,10 @@
             <section id="pageActions" class="settings-page actions-page" aria-labelledby="actionsHeading">
               <div class="page-head">
                 <h2 id="actionsHeading">动作与圆环</h2>
-                <span id="selectionCount" class="selection-count" aria-live="polite">5 / 10</span>
+                <div class="page-head-actions">
+                  <span id="selectionCount" class="selection-count" aria-live="polite">5 / 10</span>
+                  <button id="resetRoundsBtn" class="round-pill round-reset-btn" type="button" hidden>重置轮数</button>
+                </div>
               </div>
               <div class="page-subnav" role="group" aria-label="动作设置">
                 <button id="actionsPaneRing" class="subnav-btn" type="button" data-actions-pane="ring" aria-pressed="true">放进圆环</button>
@@ -170,10 +174,23 @@
             <section id="pageCombos" class="settings-page combos-page" hidden aria-labelledby="combosHeading">
               <div class="page-head">
                 <h2 id="combosHeading">组合编排</h2>
-                <button id="comboNew" class="round-pill" type="button">+ 新建</button>
+                <div class="page-head-actions">
+                  <span id="comboCount" class="selection-count" aria-live="polite">0 / 12</span>
+                  <button id="comboNew" class="round-pill" type="button">+ 新建</button>
+                </div>
               </div>
               <div id="comboList" class="combo-list" role="tablist" aria-label="组合列表"></div>
-              <div id="comboEmpty" class="combo-empty">还没有组合，点右上角「+ 新建」</div>
+              <div id="comboEmpty" class="combo-empty">
+                <div class="combo-empty-card">
+                  <p class="combo-empty-title">把多个动作和粒子串成一套连招</p>
+                  <button id="comboEmptyNew" class="round-pill combo-empty-btn" type="button">+ 新建空白组合</button>
+                  <div class="combo-templates">
+                    <span class="combo-tpl-label">或一键套用：</span>
+                    <button id="comboTplCelebrate" class="combo-tpl-btn" type="button" data-combo-tpl="celebrate">干饭庆祝</button>
+                    <button id="comboTplDisco" class="combo-tpl-btn" type="button" data-combo-tpl="disco">旋转蹦迪</button>
+                  </div>
+                </div>
+              </div>
               <div id="comboEditor" class="combo-editor" hidden>
                 <div class="combo-editor-top">
                   <input id="comboName" class="combo-name" type="text" maxlength="24" placeholder="组合名称" aria-label="组合名称" />
@@ -209,7 +226,7 @@
                     <strong>小猪大小</strong>
                   </div>
                   <div class="size-control">
-                    <input id="petScale" class="size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="小猪大小" title="整个小猪和动作一起缩放 · 60–120%" />
+                    <input id="petScale" class="music-range size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="小猪大小" title="整个小猪和动作一起缩放 · 60–120%" />
                     <span id="petScaleValue" class="size-value">100%</span>
                   </div>
                 </div>
@@ -225,7 +242,7 @@
                     <strong>停靠探头大小</strong>
                   </div>
                   <div class="size-control">
-                    <input id="edgePeekScale" class="size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="停靠探头大小" title="侧边探头相对当前小猪 · 60–120%" />
+                    <input id="edgePeekScale" class="music-range size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="停靠探头大小" title="侧边探头相对当前小猪 · 60–120%" />
                     <span id="edgePeekScaleValue" class="size-value">100%</span>
                   </div>
                 </div>
@@ -242,6 +259,20 @@
                     <strong>自己到处走</strong>
                   </div>
                   <button id="autoWalk" class="switch" type="button" role="switch" aria-checked="true" aria-label="自己到处走" title="发呆时偶尔在桌面上散个步">
+                    <span class="switch-knob"></span>
+                  </button>
+                </div>
+                <div class="setting-row">
+                  <span class="row-icon tone-terracotta" aria-hidden="true">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9.4 9.2 19.2 13.4l-4.1 1.4-1.4 4.1z" />
+                      <path d="M4.4 4.4l2 2M9.2 3v2.4M3 9.2h2.4" />
+                    </svg>
+                  </span>
+                  <div class="row-copy">
+                    <strong>跟随鼠标点击</strong>
+                  </div>
+                  <button id="followClick" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随鼠标点击" title="鼠标点击时小猪跟着做点击动作（停靠时不触发）">
                     <span class="switch-knob"></span>
                   </button>
                 </div>
@@ -276,16 +307,14 @@
                 </div>
               </div>
               <div class="living-foot">
-                <div class="living-foot-actions">
-                  <span id="versionText" class="version">群友</span>
-                  <button id="quitApp" class="quit-app-btn" type="button" title="退出群友">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M13 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H13" />
-                      <path d="M10.5 12H20M16.5 8.5 20 12l-3.5 3.5" />
-                    </svg>
-                    <span>退出</span>
-                  </button>
-                </div>
+                <span id="versionText" class="version">群友</span>
+                <button id="quitApp" class="quit-app-btn" type="button" title="退出群友">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M13 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H13" />
+                    <path d="M10.5 12H20M16.5 8.5 20 12l-3.5 3.5" />
+                  </svg>
+                  <span>退出</span>
+                </button>
               </div>
             </section>
 
@@ -293,23 +322,8 @@
               <div class="page-head">
                 <h2 id="interactHeading">互动玩法</h2>
               </div>
-              <div id="longPressCard" class="longpress-card" role="group" aria-labelledby="longPressHeading">
-                <div class="longpress-row">
-                  <span id="longPressHeading" class="longpress-label">长按行为</span>
-                  <div id="longPressModes" class="longpress-modes" role="group" aria-label="长按行为">
-                    <button id="longPressModeBurst" class="longpress-btn" type="button" data-long-press-mode="burst" aria-pressed="true" title="越蓄越大，满蓄自动爆出小猪和食物">蓄力爆猪</button>
-                    <button id="longPressModeSonic" class="longpress-btn" type="button" data-long-press-mode="sonic" aria-pressed="false" title="蓄力旋转加速，松手高速冲撞并四处反弹">旋转冲撞</button>
-                    <button id="longPressModeLaser" class="longpress-btn" type="button" data-long-press-mode="laser" aria-pressed="false" title="双眼蓄起红光，松手射出镭射眼">镭射眼</button>
-                    <button id="longPressModeRam" class="longpress-btn" type="button" data-long-press-mode="ram" aria-pressed="false" title="蓄力震动，松手冲撞落点并震裂屏幕">碎屏冲撞</button>
-                    <button id="longPressModeBlessing" class="longpress-btn" type="button" data-long-press-mode="blessing" aria-pressed="false" title="蓄力抖动，松手把㊗️贴到指针处">贴㊗️</button>
-                    <button id="longPressModeHerd" class="longpress-btn" type="button" data-long-press-mode="herd" aria-pressed="false" title="蓄力震动，松手沿指针方向放出猪群洪水">猪群洪水</button>
-                    <button id="longPressModeWalk" class="longpress-btn" type="button" data-long-press-mode="walk" aria-pressed="false" title="长按瞄准，松手像散步一样走到指针处">走过去</button>
-                  </div>
-                </div>
-              </div>
-              <div id="longPressTuning" class="option-card longpress-tuning" role="group" aria-label="长按模式参数" hidden></div>
               <div class="page-subnav" role="group" aria-label="互动设置">
-                <button class="subnav-btn" type="button" data-interact-pane="burst" aria-pressed="true">蓄力爆猪</button>
+                <button class="subnav-btn" type="button" data-interact-pane="burst" aria-pressed="true">长按玩法</button>
                 <button class="subnav-btn" type="button" data-interact-pane="lock" aria-pressed="false">猪猪锁屏</button>
                 <button class="subnav-btn" type="button" data-interact-pane="heart" aria-pressed="false">红心反馈</button>
                 <button class="subnav-btn" type="button" data-interact-pane="feed" aria-pressed="false">投喂零食</button>
@@ -317,7 +331,23 @@
                 <button class="subnav-btn" type="button" data-interact-pane="title" aria-pressed="false">我的称号</button>
               </div>
 
-              <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="蓄力爆猪">
+              <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="长按玩法">
+                <div id="longPressCard" class="longpress-card" role="group" aria-labelledby="longPressHeading">
+                  <div class="longpress-row">
+                    <span id="longPressHeading" class="longpress-label">长按行为</span>
+                    <div id="longPressModes" class="longpress-modes" role="group" aria-label="长按行为">
+                      <button id="longPressModeBurst" class="longpress-btn" type="button" data-long-press-mode="burst" aria-pressed="true" title="越蓄越大，满蓄自动爆出小猪和食物">蓄力爆猪</button>
+                      <button id="longPressModeSonic" class="longpress-btn" type="button" data-long-press-mode="sonic" aria-pressed="false" title="蓄力旋转加速，松手高速冲撞并四处反弹">旋转冲撞</button>
+                      <button id="longPressModeLaser" class="longpress-btn" type="button" data-long-press-mode="laser" aria-pressed="false" title="双眼蓄起红光，松手射出镭射眼">镭射眼</button>
+                      <button id="longPressModeRam" class="longpress-btn" type="button" data-long-press-mode="ram" aria-pressed="false" title="蓄力震动，松手冲撞落点并震裂屏幕">碎屏冲撞</button>
+                      <button id="longPressModeBlessing" class="longpress-btn" type="button" data-long-press-mode="blessing" aria-pressed="false" title="蓄力抖动，松手把㊗️贴到指针处">贴㊗️</button>
+                      <button id="longPressModeHerd" class="longpress-btn" type="button" data-long-press-mode="herd" aria-pressed="false" title="蓄力震动，松手沿指针方向放出猪群洪水">猪群洪水</button>
+                      <button id="longPressModeWalk" class="longpress-btn" type="button" data-long-press-mode="walk" aria-pressed="false" title="长按瞄准，松手像散步一样走到指针处">走过去</button>
+                    </div>
+                  </div>
+                </div>
+                <div id="longPressTuning" class="option-card longpress-tuning" role="group" aria-label="长按模式参数" hidden></div>
+                <div id="longPressWalkHint" class="option-card longpress-walk-hint" hidden>长按小猪后移动指针瞄准，松手小猪就会散步走过去。</div>
                 <div id="interactBurstModes" class="mode-grid" role="group" aria-label="蓄力爆猪方式">
                   <button id="burstModeRandom" class="mode-btn tone-gold" type="button" data-burst-mode="random" aria-pressed="false" title="每轮随机挑一种">
                     <span class="mode-top">
@@ -504,7 +534,7 @@
               </div>
 
               <div id="interactTitlePanel" class="interact-panel title-panel" role="group" aria-label="称号与成长" hidden>
-                <div class="title-hero">
+                <div id="titleHero" class="title-hero" data-tier="0">
                   <div class="title-hero-top">
                     <span id="titleLevelBadge" class="title-level-badge">Lv.1</span>
                     <div class="title-hero-copy">
@@ -585,6 +615,24 @@
                 <span id="musicDuration" class="music-time">0:47</span>
               </div>
               <div class="music-transport">
+                <div class="music-transport-left">
+                  <button id="musicNotesToggle" class="music-notes-btn" type="button" aria-pressed="false" aria-label="播放时冒出音符：关闭" title="播放音乐时在猪口处哼出音符特效（默认关闭）">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9.5 18V6.8l8.5-1.9v10.9" />
+                      <circle cx="7" cy="18" r="2.2" />
+                      <circle cx="15.5" cy="15.9" r="2.2" />
+                    </svg>
+                    <span>音符</span>
+                  </button>
+                  <button id="musicHeadphonesBtn" class="music-hp-btn" type="button" data-mode="playing" aria-label="耳机：播放时佩戴" title="耳机佩戴方式（播放时 / 常戴 / 关闭）">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2" />
+                      <rect x="3.5" y="13.5" width="3.5" height="6" rx="1.6" />
+                      <rect x="17" y="13.5" width="3.5" height="6" rx="1.6" />
+                    </svg>
+                    <span id="musicHeadphonesLabel">播放时</span>
+                  </button>
+                </div>
                 <div class="music-transport-main">
                   <button id="musicPrev" class="music-btn" type="button" aria-label="上一首" title="上一首">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -649,7 +697,7 @@
               </div>
               <div class="music-playlist-head">
                 <span>播放列表</span>
-                <span class="music-playlist-hint">点击切歌</span>
+                <span id="musicRandomHint" class="music-playlist-hint">小按钮随机范围 9/9</span>
               </div>
               <div id="musicPlaylist" class="music-playlist" role="listbox" aria-label="播放列表"></div>
             </section>
@@ -674,11 +722,16 @@
                     </span>
                     <div class="row-copy">
                       <strong>气泡文字</strong>
-                      <span>互动时显示</span>
+                      <span id="bubbleEnabledDesc">互动时按概率显示</span>
                     </div>
                     <button id="bubbleEnabled" class="switch" type="button" role="switch" aria-checked="true" aria-label="气泡文字" title="互动时显示气泡文字">
                       <span class="switch-knob"></span>
                     </button>
+                  </div>
+                  <div id="bubbleChanceRow" class="bubble-chance-row">
+                    <label class="bubble-chance-label" for="bubbleChance">触发概率</label>
+                    <input id="bubbleChance" class="music-range bubble-chance-range" type="range" min="10" max="100" step="5" value="35" aria-label="气泡触发概率" />
+                    <span id="bubbleChanceValue" class="music-volume-value">35%</span>
                   </div>
                   <div class="bubble-editor">
                     <div class="bubble-editor-head">
@@ -749,6 +802,7 @@
                     <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.7" />
                     <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.7" />
                   </svg>
+                  <span class="nav-label">动作</span>
                 </span>
               </button>
               <button id="tabCombos" class="nav-item" type="button" aria-label="组合" title="组合">
@@ -758,6 +812,7 @@
                     <circle cx="18.8" cy="12" r="2.4" />
                     <path d="M7.6 12h8.8M10.4 9.2v5.6M13.6 9.2v5.6" />
                   </svg>
+                  <span class="nav-label">组合</span>
                 </span>
               </button>
               <button id="tabLiving" class="nav-item" type="button" aria-label="起居" title="起居">
@@ -767,6 +822,7 @@
                     <path d="M6.5 10.5V20h11v-9.5" />
                     <path d="M10.3 20v-4.8h3.4V20" />
                   </svg>
+                  <span class="nav-label">起居</span>
                 </span>
               </button>
               <button id="tabInteract" class="nav-item" type="button" aria-label="互动" title="互动">
@@ -775,6 +831,7 @@
                     <path d="M12 19.8S4.6 15.3 4.6 10.1A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 7.4 3.1c0 5.2-7.4 9.7-7.4 9.7Z" />
                     <path d="M17.8 3.4v3M16.3 4.9h3" />
                   </svg>
+                  <span class="nav-label">互动</span>
                 </span>
               </button>
               <button id="tabBubble" class="nav-item" type="button" aria-label="气泡与叫声" title="气泡与叫声">
@@ -783,6 +840,7 @@
                     <path d="M4.5 5.5h15a1.7 1.7 0 0 1 1.7 1.7v7.6a1.7 1.7 0 0 1-1.7 1.7H11l-4.3 3.2v-3.2H4.5a1.7 1.7 0 0 1-1.7-1.7V7.2a1.7 1.7 0 0 1 1.7-1.7Z" />
                     <path d="M8 9.6h8M8 12.8h5" />
                   </svg>
+                  <span class="nav-label">气泡</span>
                 </span>
               </button>
               <button id="tabMusic" class="nav-item" type="button" aria-label="音乐" title="音乐">
@@ -792,6 +850,7 @@
                     <circle cx="6.7" cy="18" r="2.4" />
                     <circle cx="15.5" cy="15.8" r="2.4" />
                   </svg>
+                  <span class="nav-label">音乐</span>
                 </span>
               </button>
             </div>

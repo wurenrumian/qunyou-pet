@@ -3,12 +3,28 @@ import {
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
+  PET_BASE_SIZE,
+  PET_SCALE_DEFAULT,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
+  petWindowPixels,
 } from '../shared/types';
 
 /* ---------- Roam mode (default): ~5 pet-sized pigs airdrop in, then wander the screen in 2D ---------- */
 
-/** Same rendered pig size as the desktop pet (its 188px SVG box inside the 220px pet window). */
-const ROAM_PIG_SIZE = 188;
+/** Base rendered pig size at 100% scale (matching the desktop pet's 188px SVG box inside 220px). */
+const ROAM_PIG_BASE_SIZE = 188;
+
+function resolvePetScale(value: unknown): number {
+  const requested =
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : PET_SCALE_DEFAULT;
+  return clamp(requested, PET_SCALE_MIN, PET_SCALE_MAX);
+}
+
+/** Exact CSS pixel size matching the main pet's scaled SVG box. */
+function roamPigSize(petScale: number): number {
+  return ROAM_PIG_BASE_SIZE * (petWindowPixels(petScale) / PET_BASE_SIZE);
+}
 
 function resolveRoamCount(value: unknown): number {
   const requested =
@@ -97,6 +113,7 @@ interface Scene {
   workLeft: number;
   workRight: number;
   pigCount: number;
+  petScale: number;
   pigs: Pig[];
   rafId: number;
   lastTs: number;
@@ -226,7 +243,7 @@ function playSquash(pig: Pig, strength: number, durationMs: number): void {
 /* ---------- Scene ---------- */
 
 function createPig(scene: Scene, now: number, landBand: number, bandCount: number): Pig {
-  const size = scene.mode === 'roam' ? ROAM_PIG_SIZE : rand(MIN_SIZE, MAX_SIZE);
+  const size = scene.mode === 'roam' ? roamPigSize(scene.petScale) : rand(MIN_SIZE, MAX_SIZE);
   const half = size / 2;
   const el = document.createElement('div');
   el.className = 'pig is-waiting';
@@ -285,6 +302,7 @@ function createScene(state: LockScreenState, mode: LockScreenMode, now: number):
   const width = Math.max(1, state.width);
   const height = Math.max(1, state.height);
   const count = mode === 'roam' ? resolveRoamCount(state.pigCount) : pigCount(width, height);
+  const petScale = resolvePetScale(state.petScale);
   const next: Scene = {
     mode,
     width,
@@ -293,6 +311,7 @@ function createScene(state: LockScreenState, mode: LockScreenMode, now: number):
     workLeft: clamp(state.workLeft, 0, width),
     workRight: clamp(state.workRight, 0, width),
     pigCount: count,
+    petScale,
     pigs: [],
     rafId: 0,
     lastTs: 0,
@@ -558,7 +577,7 @@ function stopScene(): void {
   sceneEl.replaceChildren();
 }
 
-/** Same scene, new work area / taskbar geometry: keep pigs, re-bound the roaming box. */
+/** Same scene, new work area / taskbar geometry or petScale: keep pigs, resize and re-bound in place. */
 function applyBounds(state: LockScreenState): void {
   const current = scene;
   if (!current) return;
@@ -569,6 +588,29 @@ function applyBounds(state: LockScreenState): void {
     const mid = (current.workLeft + current.workRight) / 2;
     current.workLeft = mid;
     current.workRight = mid;
+  }
+  const nextPetScale = resolvePetScale(state.petScale);
+  const scaleChanged = current.mode === 'roam' && nextPetScale !== current.petScale;
+  if (scaleChanged) {
+    current.petScale = nextPetScale;
+    const nextSize = roamPigSize(nextPetScale);
+    const nextHalf = nextSize / 2;
+    const box = roamBox(current, nextHalf);
+    for (const pig of current.pigs) {
+      pig.size = nextSize;
+      pig.half = nextHalf;
+      pig.el.style.width = `${nextSize.toFixed(1)}px`;
+      pig.el.style.height = `${nextSize.toFixed(1)}px`;
+      pig.landY = clamp(pig.landY, box.minY, box.maxY);
+      if (pig.phase === 'walk' || pig.phase === 'squash') {
+        pig.x = clamp(pig.x, box.minX, box.maxX);
+        pig.y = clamp(pig.y, box.minY, box.maxY);
+      } else {
+        pig.x = clamp(pig.x, box.minX, box.maxX);
+      }
+      placePig(pig, true);
+    }
+    return;
   }
   for (const pig of current.pigs) {
     if (pig.phase !== 'walk' && pig.phase !== 'squash') continue;

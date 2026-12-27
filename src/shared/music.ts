@@ -1,6 +1,15 @@
 /** Built-in music library, rhythm grids and playback IPC types shared across processes. */
 
-export type MusicTrackId = 'yun-genshin' | 'bangyou-de-jiu' | 'chopin-nocturne-op9-no2';
+export type MusicTrackId =
+  | 'yun-genshin'
+  | 'bangyou-de-jiu'
+  | 'chopin-nocturne-op9-no2'
+  | 'never-gonna-give-you-up'
+  | 'see-you-again'
+  | 'kuxing-dongnanshan-2x'
+  | 'hengshan-wanping'
+  | 'peterparker69-music'
+  | 'queen-road-east-instrumental';
 
 export interface MusicRhythmSpec {
   bpm: number;
@@ -48,6 +57,54 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 267840,
     rhythm: null,
   },
+  {
+    id: 'never-gonna-give-you-up',
+    title: 'Never Gonna Give You Up',
+    artist: 'Rick Astley',
+    file: 'never-gonna-give-you-up.mp3',
+    durationMs: 211020,
+    rhythm: null,
+  },
+  {
+    id: 'see-you-again',
+    title: 'See You Again',
+    artist: 'Wiz Khalifa、Charlie Puth',
+    file: 'see-you-again.mp3',
+    durationMs: 225800,
+    rhythm: null,
+  },
+  {
+    id: 'kuxing-dongnanshan-2x',
+    title: '苦行东南山（2倍速版）',
+    artist: '殷正洋',
+    file: 'kuxing-dongnanshan-2x.mp3',
+    durationMs: 105841,
+    rhythm: null,
+  },
+  {
+    id: 'hengshan-wanping',
+    title: '衡山路宛平路',
+    artist: 'ChiliChill',
+    file: 'hengshan-wanping.mp3',
+    durationMs: 234100,
+    rhythm: null,
+  },
+  {
+    id: 'peterparker69-music',
+    title: 'music',
+    artist: 'Peterparker69、Jeter',
+    file: 'peterparker69-music.mp3',
+    durationMs: 137002,
+    rhythm: null,
+  },
+  {
+    id: 'queen-road-east-instrumental',
+    title: '皇后大道东（伴奏）',
+    artist: '罗大佑',
+    file: 'queen-road-east-instrumental.mp3',
+    durationMs: 235300,
+    rhythm: null,
+  },
 ];
 
 export const MUSIC_RHYTHM_TRACK_ID: MusicTrackId = 'bangyou-de-jiu';
@@ -60,6 +117,16 @@ export const MUSIC_VOLUME_DEFAULT = 70;
 export const MUSIC_LOOP_MODES = ['list', 'one', 'shuffle'] as const;
 export type MusicLoopMode = (typeof MUSIC_LOOP_MODES)[number];
 export const MUSIC_LOOP_DEFAULT: MusicLoopMode = 'list';
+export const MUSIC_NOTES_DEFAULT = false;
+export const MUSIC_HEADPHONES_MODES = ['playing', 'always', 'off'] as const;
+export type MusicHeadphonesMode = (typeof MUSIC_HEADPHONES_MODES)[number];
+export const MUSIC_HEADPHONES_DEFAULT: MusicHeadphonesMode = 'playing';
+export const MUSIC_HEADPHONES_LABELS: Record<MusicHeadphonesMode, string> = {
+  playing: '播放时',
+  always: '常戴',
+  off: '关闭',
+};
+export const MUSIC_RANDOM_POOL_DEFAULT: readonly MusicTrackId[] = MUSIC_TRACKS.map((track) => track.id);
 export const MUSIC_LOOP_LABELS: Record<MusicLoopMode, string> = {
   list: '列表循环',
   one: '单曲循环',
@@ -88,6 +155,8 @@ export interface MusicState {
   volume: number;
   muted: boolean;
   loop: MusicLoopMode;
+  /** Tracks eligible when clicking the quick music note button on the pet. */
+  randomPool: MusicTrackId[];
   error: string | null;
 }
 
@@ -170,6 +239,40 @@ export function normalizeMusicMuted(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 
+export function normalizeMusicNotes(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+export function isMusicHeadphonesMode(value: unknown): value is MusicHeadphonesMode {
+  return (
+    typeof value === 'string' &&
+    (MUSIC_HEADPHONES_MODES as readonly string[]).includes(value)
+  );
+}
+
+export function normalizeMusicHeadphones(value: unknown): MusicHeadphonesMode | null {
+  return isMusicHeadphonesMode(value) ? value : null;
+}
+
+export function nextHeadphonesMode(mode: MusicHeadphonesMode): MusicHeadphonesMode {
+  const index = MUSIC_HEADPHONES_MODES.indexOf(mode);
+  return MUSIC_HEADPHONES_MODES[(index + 1) % MUSIC_HEADPHONES_MODES.length];
+}
+
+/** Normalize the quick-button random track pool; keeps valid unique IDs, never empty when array given. */
+export function normalizeMusicRandomPool(value: unknown): MusicTrackId[] | null {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<MusicTrackId>();
+  const result: MusicTrackId[] = [];
+  for (const item of value) {
+    if (isMusicTrackId(item) && !seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+  return result.length > 0 ? result : null;
+}
+
 export function musicTrackById(id: MusicTrackId): MusicTrack {
   return MUSIC_TRACKS.find((track) => track.id === id) ?? MUSIC_TRACKS[0];
 }
@@ -193,6 +296,7 @@ export function defaultMusicState(): MusicState {
     volume: MUSIC_VOLUME_DEFAULT,
     muted: false,
     loop: MUSIC_LOOP_DEFAULT,
+    randomPool: [...MUSIC_RANDOM_POOL_DEFAULT],
     error: null,
   };
 }

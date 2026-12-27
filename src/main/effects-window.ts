@@ -85,6 +85,8 @@ interface OverlayEntry {
   readonly queue: Outbound[];
   idleTimer: NodeJS.Timeout | null;
   aimActive: boolean;
+  /** Epoch ms until which a burst/execute animation may still be visible on this overlay. */
+  effectUntil: number;
 }
 
 function isResolvedMode(value: unknown): value is ResolvedChargeBurstMode {
@@ -254,14 +256,26 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     entry.win.showInactive();
   }
 
+  function hideEntry(entry: OverlayEntry): void {
+    if (!entry.shown || entry.win.isDestroyed()) return;
+    entry.shown = false;
+    entry.win.hide();
+  }
+
   function sendNow(entry: OverlayEntry, outbound: Outbound): void {
     if (entry.win.isDestroyed()) return;
     const contents = entry.win.webContents;
     if (contents.isDestroyed()) return;
-    if (outbound.kind === 'burst') contents.send(IPC.effectsBurst, outbound.payload);
-    else if (outbound.kind === 'aim') contents.send(IPC.effectsAim, outbound.payload);
-    else contents.send(IPC.effectsExecute, outbound.payload);
-    showEntry(entry);
+    if (outbound.kind === 'burst') {
+      contents.send(IPC.effectsBurst, outbound.payload);
+      showEntry(entry);
+    } else if (outbound.kind === 'aim') {
+      contents.send(IPC.effectsAim, outbound.payload);
+      if (outbound.payload) showEntry(entry);
+    } else {
+      contents.send(IPC.effectsExecute, outbound.payload);
+      showEntry(entry);
+    }
   }
 
   function deliverBurst(entry: OverlayEntry, payload: EffectsBurstPayload): void {
@@ -348,6 +362,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       queue: [],
       idleTimer: null,
       aimActive: false,
+      effectUntil: 0,
     };
     overlays.set(displayId, entry);
 
@@ -411,6 +426,11 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     if (!entry) return;
     entry.aimActive = false;
     deliverAim(entry, null);
+    // When no fullscreen effect is active (e.g. cancelled charge or "走过去" walk), hide the
+    // transparent fullscreen overlay immediately so Win32 DWM stops compositing it while walking.
+    if (Date.now() >= entry.effectUntil) {
+      hideEntry(entry);
+    }
     if (arm) armIdle(entry);
   }
 
@@ -464,6 +484,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         width: bounds.width,
         height: bounds.height,
       };
+      entry.effectUntil = Math.max(entry.effectUntil, Date.now() + IDLE_CLOSE_MS);
       deliverBurst(entry, payload);
       armIdle(entry);
     },
@@ -537,6 +558,8 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         maxBounces: Number.isFinite(settings.maxBounces) ? Math.max(0, Math.round(settings.maxBounces)) : 0,
         count: Number.isFinite(settings.count) ? Math.max(0, Math.round(settings.count)) : 0,
       };
+      const effectMs = Math.max(1200, payload.durationMs + 900);
+      entry.effectUntil = Math.max(entry.effectUntil, Date.now() + effectMs);
       deliverExecute(entry, payload);
       armIdle(entry);
     },
