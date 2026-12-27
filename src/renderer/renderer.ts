@@ -30,6 +30,7 @@ import {
   type WalkResult,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
+import { progressionFor } from '../shared/progression';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { RandomIdleScheduler } from './idle-random';
 
@@ -161,6 +162,11 @@ const fxEl = byId<HTMLDivElement>('fx');
 const foodEl = byId<HTMLDivElement>('food');
 const edgePeekEl = byId<HTMLDivElement>('edgePeek');
 const edgeExpandEl = byId<HTMLDivElement>('edgeExpand');
+const titleBubbleEl = byId<HTMLDivElement>('titleBubble');
+const titleBubbleLevelEl = byId<HTMLSpanElement>('titleBubbleLevel');
+const titleBubbleNameEl = byId<HTMLSpanElement>('titleBubbleName');
+const titleBubbleFillEl = byId<HTMLSpanElement>('titleBubbleFill');
+const titleBubbleXpEl = byId<HTMLSpanElement>('titleBubbleXp');
 const expandPigEl = document.createElement('div');
 expandPigEl.className = 'expand-pig';
 
@@ -196,6 +202,12 @@ let edgeExpandToken = 0;
 let pendingExpandClicks = 0;
 let pendingExpandMenu = false;
 let skipNextExpandMotion = false;
+
+/* T-0048/49: persisted growth + custom title, mirrored from main via config; hover comes from main's cursor poll. */
+let petXp = 0;
+let customTitle = '';
+let hoverInside = false;
+let titleBubbleShown = false;
 
 let charging = false;
 let burstFired = false;
@@ -324,6 +336,44 @@ function isInsideHit(clientX: number, clientY: number): boolean {
   return (dx * dx) / (HIT.rx * HIT.rx) + (dy * dy) / (HIT.ry * HIT.ry) <= 1;
 }
 
+/* ---------- Hover title nameplate (T-0048 / T-0049) ---------- */
+
+/** Only idle, hovered full-size pig shows the nameplate; drags/charges/menus/actions/dock yield. */
+function titleBubbleAllowed(): boolean {
+  return (
+    hoverInside &&
+    !sleeping &&
+    !dancing &&
+    transient === null &&
+    !walking &&
+    !charging &&
+    !feeding &&
+    !dragStarted &&
+    activePointerId === null &&
+    edgeDocked === null &&
+    edgeExpandSide === null &&
+    dockEntranceSide === null &&
+    flightMode === null
+  );
+}
+
+function renderTitleBubbleContent(): void {
+  const info = progressionFor(petXp, customTitle);
+  titleBubbleLevelEl.textContent = `Lv.${info.level}`;
+  titleBubbleNameEl.textContent = info.title;
+  titleBubbleXpEl.textContent = `${info.xpIntoLevel}/${info.levelSpan}`;
+  titleBubbleFillEl.style.width = `${Math.round(info.progress * 100)}%`;
+  titleBubbleEl.classList.toggle('is-custom', info.isCustom);
+}
+
+function updateTitleBubble(): void {
+  renderTitleBubbleContent();
+  const show = titleBubbleAllowed();
+  if (show === titleBubbleShown) return;
+  titleBubbleShown = show;
+  titleBubbleEl.hidden = !show;
+}
+
 /** Scale the 220px stage to the persisted pet size and report the matching hit ellipse. */
 function applyStageScale(percent: number): void {
   const clamped = Number.isFinite(percent)
@@ -415,6 +465,7 @@ function stopEdgeExpand(clearPending: boolean): void {
   document.body.classList.remove('edge-expanding');
   if (clearPending) clearPendingExpand();
   randomIdleScheduler.sync();
+  updateTitleBubble();
 }
 
 /** Restart the idle breathe so the real pig appears at the ghost's exact landed pose. */
@@ -631,6 +682,7 @@ function playDockEntrance(side: EdgeDockSide, from: { x: number; y: number }): v
   document.body.classList.add('edge-docking');
   dockEntranceSide = side;
   applyWholeWindowHitRegion();
+  updateTitleBubble();
   const token = dockEntranceToken;
   const animation = expandPigEl.animate(
     buildDockKeyframes(peekTx, peekTy, peekFlip, scaleK, endFlip, from.x, from.y),
@@ -737,6 +789,7 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
   edgeDocked = side;
   const docked = side !== null;
   document.body.classList.toggle('edge-docked', docked);
+  updateTitleBubble();
   if (side) edgePeekEl.dataset.side = side;
   else delete edgePeekEl.dataset.side;
   if (docked) {
@@ -753,6 +806,7 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
     }
     applyPeekStyle(side);
     randomIdleScheduler.sync();
+    updateTitleBubble();
     return;
   }
   const wasPending = dockedExpansionPending;
@@ -793,6 +847,7 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
     }
   }
   scheduleIdleWalk();
+  updateTitleBubble();
 }
 
 /* ---------- Random blink ---------- */
@@ -913,6 +968,7 @@ function applyDancing(next: boolean): void {
     settleDancing();
   }
   randomIdleScheduler.sync();
+  updateTitleBubble();
 }
 
 function toggleDance(): void {
@@ -1654,6 +1710,7 @@ function cancelCharge(): void {
   chargeProgress = 0;
   clearChargeClasses();
   petEl.style.removeProperty('--charge');
+  updateTitleBubble();
   const done = chargeDone;
   chargeDone = null;
   done?.(false);
@@ -1734,6 +1791,8 @@ function fireBurst(): void {
   clearChargeClasses();
   petEl.style.removeProperty('--charge');
   markFxBusy();
+  updateTitleBubble();
+  api.awardXp('longPress');
   const direction = mirrored ? 1 : -1;
   const mode = resolveBurstMode();
   api.chargeBurst({ mode, facing: mirrored ? 'right' : 'left' });
@@ -1770,6 +1829,7 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   randomIdleScheduler.sync();
   burstFired = false;
   chargeMode = mode;
+  updateTitleBubble();
   // 蓄力爆猪 fires by itself and shows no aim arrow; the new modes aim at the pointer.
   chargeAim = requirePointer && mode !== 'burst';
   chargeProgress = 0;
@@ -1852,6 +1912,7 @@ function releaseCharge(): void {
   const target = { x: chargeTarget.x, y: chargeTarget.y };
   if (mode !== 'walk') markFxBusy();
   cancelCharge();
+  api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
   if (mode === 'blessing') runTransient('tap');
   randomIdleScheduler.sync();
@@ -2140,6 +2201,8 @@ function cancelFeed(completed = false): void {
   foodEl.classList.remove('left', 'right');
   foodEl.innerHTML = '';
   feeding = false;
+  if (completed) api.awardXp('feed');
+  updateTitleBubble();
   const done = feedDone;
   feedDone = null;
   done?.(completed);
@@ -2150,6 +2213,7 @@ function startFeed(food: FoodId): Promise<boolean> {
   cancelFeed();
   feeding = true;
   randomIdleScheduler.sync();
+  updateTitleBubble();
   const token = feedToken;
   const dir = mirrored ? 1 : -1;
   const fx = FACE_X * dir;
@@ -2283,6 +2347,7 @@ function clearTransient(): void {
     transient = null;
     removeOverlay();
   }
+  updateTitleBubble();
   settleTransient();
   randomIdleScheduler.sync();
 }
@@ -2294,6 +2359,7 @@ function runTransient(name: TransientAction): void {
   interruptWalk();
   transient = name;
   randomIdleScheduler.sync();
+  updateTitleBubble();
 
   if (name === 'bounce') {
     clearSpinState();
@@ -2365,6 +2431,7 @@ function runTransient(name: TransientAction): void {
     stopHeart();
     clearSpinState();
     removeOverlay();
+    updateTitleBubble();
     settleTransient();
     randomIdleScheduler.sync();
   }, delay);
@@ -2386,6 +2453,7 @@ function applySleeping(next: boolean): void {
   }
   scheduleIdleWalk();
   randomIdleScheduler.sync();
+  updateTitleBubble();
 }
 
 /* ---------- Action abstraction: pet animations, charge, feed, lock screen, combos ---------- */
@@ -2575,6 +2643,7 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
   expandFromDockImmediately();
   cancelActionSequence();
   if (steps.length === 0) return;
+  if (steps.some((step) => step.type === 'action')) api.awardXp('action');
   const token = sequenceToken;
   const controller = new AbortController();
   sequenceAbort = controller;
@@ -2606,6 +2675,7 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
 function handleActionCommand(action: PetAction): void {
   expandFromDockImmediately();
   cancelActionSequence();
+  api.awardXp('action');
   if (sleeping) api.wake();
   if (action === 'dance') {
     toggleDance();
@@ -2622,15 +2692,22 @@ api.onCommand((command) => {
     stopWalking();
     walking = true;
     petEl.classList.add('walking', command.direction === 'left' ? 'walk-left' : 'walk-right');
+    updateTitleBubble();
     scheduleIdleWalk();
     randomIdleScheduler.sync();
   } else if (command.type === 'walk-end') {
     stopWalking();
+    updateTitleBubble();
     scheduleIdleWalk();
+  } else if (command.type === 'hover') {
+    hoverInside = command.active === true;
+    updateTitleBubble();
   } else if (command.type === 'config') {
     actionRounds = { ...command.actionRounds };
     const mirrorChanged = mirrored !== command.mirror;
     mirrored = command.mirror;
+    petXp = Number.isFinite(command.petXp) ? Math.max(0, Math.floor(command.petXp)) : 0;
+    customTitle = typeof command.customTitle === 'string' ? command.customTitle : '';
     longPressMode = isLongPressMode(command.longPressMode)
       ? command.longPressMode
       : LONG_PRESS_MODE_DEFAULT;
@@ -2654,6 +2731,7 @@ api.onCommand((command) => {
     }
     applyAutoWalk(command.autoWalk);
     randomIdleScheduler.sync();
+    updateTitleBubble();
   } else if (command.type === 'idle-blockers') {
     idleBlockers = {
       menuOpen: command.menuOpen === true,
@@ -2684,6 +2762,7 @@ api.onCommand((command) => {
     petEl.classList.toggle('flight-sonic', command.mode === 'sonic');
     petEl.classList.toggle('flight-ram', command.mode === 'ram');
     if (command.mode !== null) lastClickAt = 0;
+    updateTitleBubble();
     scheduleIdleWalk();
     randomIdleScheduler.sync();
   }
@@ -2693,6 +2772,7 @@ api.onCommand((command) => {
 
 function registerClick(): void {
   const now = performance.now();
+  api.awardXp('click');
   scheduleIdleWalk();
   if (lastClickAt !== 0 && now - lastClickAt < DOUBLE_CLICK_MS) {
     lastClickAt = 0;
@@ -2747,6 +2827,7 @@ function onPointerDown(e: PointerEvent): void {
     // Grabbing the peek expands it right away, so dragging out never shows
     // the cropped peek body away from the screen edge.
     api.expandPet();
+    updateTitleBubble();
     scheduleIdleWalk();
     return;
   }
@@ -2760,6 +2841,7 @@ function onPointerDown(e: PointerEvent): void {
   pointerDownAt = { x: e.screenX, y: e.screenY };
   pointerScreen = { x: e.screenX, y: e.screenY };
   dragSamples = [{ t: performance.now(), x: e.screenX, y: e.screenY }];
+  updateTitleBubble();
   try {
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
   } catch {
@@ -2798,6 +2880,7 @@ function onPointerMove(e: PointerEvent): void {
     if (dancing) applyDancing(false);
     interruptWalk();
     petEl.classList.add('dragging');
+    updateTitleBubble();
     dragSamples = [{ t: now, x: e.screenX, y: e.screenY }];
     // Anchor on the original pointerdown so the window tracks the cursor exactly,
     // without losing the movement that crossed the drag threshold.
@@ -2818,6 +2901,7 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
   activePointerId = null;
   dragStarted = false;
   suppressClick = false;
+  updateTitleBubble();
   if (chargeHoldTimer !== null) {
     window.clearTimeout(chargeHoldTimer);
     chargeHoldTimer = null;
@@ -2942,6 +3026,7 @@ new Image().src = OVERLAY_SRC.dead;
 
 buildPeekPig();
 applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE) * 100));
+renderTitleBubbleContent();
 scheduleBlink();
 scheduleIdleWalk();
 randomIdleScheduler.sync();

@@ -2,7 +2,7 @@
 
 用 Google Noto Emoji 的侧身猪（🐖）做的 Windows 桌面宠物，Electron + TypeScript，无前端框架。
 
-待机呼吸眨眼、单击 Q 弹、双击蹦迪、拖拽移动（甩手会转一圈）、偶尔自己走两步或翻个身、困了会睡觉；另有 9 个从桌面/微信收藏表情包归一化的透明 GIF 动作（蹦迪2、吊着、复活、倒地、奔跑、畏缩、双猪、鼓劲、阵亡）。另有程序化 **定向抖**（沿朝向前后抖动）、**点击**（朝面朝方向快速前顶再回弹）、**蓄力抖**（不规则方向蓄力震动）、**蹦跳**（下蹲起跳/落地回弹）与 **红心**（同步一胀一胀的眼冒红心或大中小周身飘心），可在设置里勾进圆环；**长按蓄力**可把很多小猪按四面八方 / 朝前上方 / 向上喷泉（或随机）炸到桌面再受重力落下，**喂红薯**会走过去啃食并掉碎渣；**猪猪锁屏**让 5 只猪大小的小猪在桌面各处空降，全部独立随机走动。透明无边框置顶窗，透明区域鼠标穿透，支持**全局左右镜像**（小猪与所有 SVG/动图/抖动方向同步），带**可配置动作的田园风环形右键菜单**、田园猪圈设置面板「群友的猪圈」（底部四格栅栏导航栏）与系统托盘。
+待机呼吸眨眼、单击 Q 弹、双击蹦迪、拖拽移动（甩手会转一圈）、偶尔自己走两步或翻个身、困了会睡觉；另有 9 个从桌面/微信收藏表情包归一化的透明 GIF 动作（蹦迪2、吊着、复活、倒地、奔跑、畏缩、双猪、鼓劲、阵亡）。另有程序化 **定向抖**（沿朝向前后抖动）、**点击**（朝面朝方向快速前顶再回弹）、**蓄力抖**（不规则方向蓄力震动）、**蹦跳**（下蹲起跳/落地回弹）与 **红心**（同步一胀一胀的眼冒红心或大中小周身飘心），可在设置里勾进圆环；**长按蓄力**可把很多小猪按四面八方 / 朝前上方 / 向上喷泉（或随机）炸到桌面再受重力落下，**喂红薯**会走过去啃食并掉碎渣；**猪猪锁屏**让 5 只猪大小的小猪在桌面各处空降，全部独立随机走动；小猪还会积累**成长值**升级并解锁默认称号（悬停小猪显示 `Lv.X · 称号` 成长铭牌），可在设置→互动「我的称号」自定义称号。透明无边框置顶窗，透明区域鼠标穿透，支持**全局左右镜像**（小猪与所有 SVG/动图/抖动方向同步），带**可配置动作的田园风环形右键菜单**、田园猪圈设置面板「群友的猪圈」（底部四格栅栏导航栏）与系统托盘。
 
 ## 环境与运行
 
@@ -34,7 +34,7 @@ npm run icons   # 从 assets/pig-side.svg 重新生成 assets/tray.png、build/i
 | 点击 · Q 弹 | 鼠标左键单击 | 挤压回弹 + 小幅摇摆 |
 | 蹦迪1 | 双击 / 环形菜单「蹦迪1」 | 左右跳 + 摇摆，SVG 色相循环（`hue-rotate` 复刻彩色蹦迪猪），6.5s 后自动停；再双击或环菜单可提前停。与「蹦迪2」同名区分编号 |
 | 蹦迪2 | 环形菜单 / 设置「蹦迪2」 | 播放原版桌面 `蹦迪猪.gif` 抠底归一后的 `assets/dance-pig.webp`（440×440@2x，10 帧×20ms 极快彩虹循环）；瞬时播放 2.6s（13 循环）后回待机 |
-| 翻身 | 环形菜单「翻身」/ 空闲随机待机（默认每 32–54s 从动作池随机，默认池仅「翻身」） | 播放透明动图 `assets/roll-pig.gif`（原 `可爱猪翻身.gif`），一整套 3.3s；先解码好新帧再覆盖待机 SVG，不闪空帧。随机待机可在设置→互动→「随机待机」配置开关、可选动作池与间隔；只在小猪完全空闲时触发 |
+| 翻身 | 环形菜单「翻身」/ 长时间空闲（32–54s）随机 | 播放透明动图 `assets/roll-pig.gif`（原 `可爱猪翻身.gif`），一整套 3.3s；先解码好新帧再覆盖待机 SVG，不闪空帧 |
 | 旋转 | 拖拽后快速甩手（松手速度 > 1500px/s）/ 环形菜单「旋转」 | **纯旋转**（不叠加 Q 弹/挤压震动，2026-12-27 按主人反馈去掉联动）：SVG 绕猪自身中心原地转 360°（`transform-origin: 50.4% 53.1%` 即待机猪 bbox 中心；转动中缩到 0.9 保证旋转轮廓不出 220 窗口），甩手触发会在松手处衔接落地 |
 | 反向旋转 | 设置→选择「反向旋转」勾进圆环 / 每项「试」 | 与旋转同一绕自身中心动画但**逆时针** 360°（`rotate 0→-360°`，10% -36° / 90% -324°，中段 scale 0.9 防裁切）；**纯旋转不叠加 Q 弹**；基准 0.78s/轮（停止计时 800ms/轮），可设 1–6 轮（3 轮实测 2.34s）；不自动进默认 7 项环 |
 | 奔跑 | 环形菜单 / 设置「奔跑」 | `assets/wiggle-pig.webp`（W172，10 帧 0.666s，源 1:1）：粉猪原地交替抬腿小跑；肤色已调亮对齐待机猪（#ffd2b1，粉/深色同步校正，帧/时长/alpha 不变）；播 1.25s 后回待机 |
@@ -55,8 +55,10 @@ npm run icons   # 从 assets/pig-side.svg 重新生成 assets/tray.png、build/i
 | 猪猪锁屏 | 设置→互动「猪猪锁屏」开关 / 托盘菜单 | 开关为运行时模式（不写 state）；猪猪数量为持久设置 **1–20 只（默认 5）**，设置→互动里用「猪猪数量 − N 只 +」步进器调，开启中修改立即按新数量重空降。每个显示器创建透明点击穿透全屏置顶覆盖层，N 只 188px 猪尺寸小猪从工作区上方随机位置错峰 0–1.5s 空降，重力 1450–1750px/s²、落地反弹静止后各自独立二维随机走动（随机朝向/速度 35–85px/s/持续 1.2–4.2s、停留、边界反弹），面向跟随水平速度；不占焦点不挡鼠标；设置或托盘关闭立即销毁所有覆盖层 |
 | 拖拽 | 按住猪身拖动 | 窗口跟随光标并夹在最近屏幕工作区内；拖动中猪会左右晃荡、影子变淡；松手 Q 弹落地并保存位置；拖到屏幕左/右侧边（距边 ≤24px）松手缩成侧边探头窗（默认 104×164，按「小猪大小 × 停靠探头大小」缩放）：猪图保持正常大小（100% 时 188px，不再缩小猪身），只让左侧/右侧的头和前半身从屏幕边线探出，其余身体自然藏在屏幕外侧（左探头镜像、轻浮动）；设置→起居新增「停靠探头大小」60–120% 滑杆（默认 100%，相对当前小猪大小）；按住探头、点击或右键会用约 300ms 的短促过渡展开成完整 220px 小猪（窗口立即扩为完整尺寸，渲染层按探头当前位置/大小/镜像把探头猪从屏幕边缘拉出、拉伸回弹落位，左停靠时翻正、右停靠保持朝左，镜像设置同步；点击在落位后衔接 Q 弹，右键在落位后打开圆环；展开途中按住移动则立即让位给拖动，全程为完整身体，不会拖出半截猪） |
 | 睡觉 / 起床 | 环形菜单「睡觉」/「起床」；睡觉时点击或拖拽会先被叫醒 | 猪侧倒、闭眼、呼吸放慢、飘出 Zzz |
+| 成长值 / 等级 / 称号 | 点击、动作、喂食、长按互动自动获得 | 持久化字段 `petXp`（非负整数，旧/坏值回退 0）。等级区间：1–4 小猪仔 / 5–9 小猪历 / 10–19 实习猪 / 20–34 打工猪 / 35–49 老猪历 / 50–64 退休猪 / 65–79 猪管家 / 80–94 圈主 / 95+ 猪神。升级所需 XP：`xpForLevel(L) = (L - 1)(L + 8)`，即 Lv.L→L+1 需 `10 + 2(L-1)`（Lv.1→2 需 10，Lv.94→95 需 196，Lv.95 累计 9682）。每次互动收益与单次冷却：点击 +2（3s）、动作/圆环/试播 +3（5s）、喂食完成 +8（10s）、长按互动（含蓄力爆猪/长按模式/蓄力宏）+6（12s），各来源冷却互相独立；每日上限 100 成长值（超出部分截断到剩余额度），按本地日历日跨日自动重置；冷却时间戳与当日累计持久化，坏值/未来时间戳回退或视为过期 |
+| 悬停称号铭牌 | 鼠标悬停猪身（待机且空闲时） | 窗口顶部显示奶油色/深色自适应圆角铭牌：`Lv.X · 称号` + 成长进度条与 `当前/本级所需`；自定义称号覆盖默认称号展示（强调色区分）。悬停离开、拖拽、停靠探头、长按蓄力/瞄准、睡觉、行走、覆盖动作（翻滚/蹦迪/喂食等）以及打开圆环/设置菜单时自动隐藏，条件恢复后重新显示；`pointer-events: none`，不改命中区、不拦截点击/拖拽；随小猪大小缩小（60% 时 0.8×）避免遮挡猪身；用 `textContent` 渲染 |
 | 环形菜单 | 鼠标右键点击猪 | 打开 380×380 独立透明置顶面板窗（中心镂空透出小猪）：奶油纸色环带 300–308px、48px 圆形标签错峰绽开；默认 7 项（睡觉、蹦迪1、旋转、翻身、奔跑、鼓劲、设置），没有上下藤条贴图和底部说明；右键不移动小猪，只在屏幕边缘把面板夹进工作区（空间足够时面板居中套住小猪）；环形菜单打开时**再次右键点击小猪（连续两次右击）自动收起圆环**（不移动/不重定位小猪、不弹二次菜单、同时清理隐藏设置预载），单次右击仍正常打开；`Esc`、点背景或窗口失焦收起 |
-| 设置 | 环形菜单「设置」 | 切到 600×720「群友的猪圈」（右上角 × 或 `Esc` 关闭整个面板，标题栏可拖动）：上方田园猪圈场景（太阳、云、山坡、草地、栅栏、呆萌小猪、状态 chip），底部四格栅栏导航切换页面——「动作」合并动作库、圆环选择与轮数（18 个小猪动作 + 蓄力爆猪/投喂/猪猪锁屏 3 个互动宏，行内勾选/1–6 轮/「试」预览，可滚动）、「组合」组合编排（新建/改名/选步骤/附带红心或爆出粒子/上下移/删除/放进圆环/试播，列表与编辑区同页）、「起居」小猪大小滑杆（60–120%、步进 5%，默认 100%）/ 停靠探头大小滑杆（60–120%、步进 5%，默认 100%，相对当前小猪大小）/ 自己到处走 / 左右镜像 / 开机自启开关与版本 + 底部「退出」按钮、「互动」蓄力爆猪四模式（随机 / 四面八方 / 朝前抛洒 / 向上喷泉）+ 混入食物种类与比例（6 食物多选，0–100% 步进 5%，默认 15%）+ 边框表现（直接落出 / 边框弹跳，默认弹跳）、猪猪锁屏开关 + 猪猪数量 1–20 步进器、红心反馈（眼冒红心 / 周身飘心 / 随机 + 每轮数量 4–24）卡片、六款喂食卡片、**随机待机**子页（总开关、14 个可选动作池 chip 多选、最短/最长触发间隔 2–600 秒步进器与当前状态/动作池摘要；默认开、仅「翻身」、32–54 秒）；所有持久设置即时写回本机，锁屏开关为运行时状态（数量持久化） |
+| 设置 | 环形菜单「设置」 | 切到 600×720「群友的猪圈」（右上角 × 或 `Esc` 关闭整个面板，标题栏可拖动）：上方田园猪圈场景（太阳、云、山坡、草地、栅栏、呆萌小猪、状态 chip），底部四格栅栏导航切换页面——「动作」合并动作库、圆环选择与轮数（18 个小猪动作 + 蓄力爆猪/投喂/猪猪锁屏 3 个互动宏，行内勾选/1–6 轮/「试」预览，可滚动）、「组合」组合编排（新建/改名/选步骤/附带红心或爆出粒子/上下移/删除/放进圆环/试播，列表与编辑区同页）、「起居」小猪大小滑杆（60–120%、步进 5%，默认 100%）/ 停靠探头大小滑杆（60–120%、步进 5%，默认 100%，相对当前小猪大小）/ 自己到处走 / 左右镜像 / 开机自启开关与版本 + 底部「退出」按钮、「互动」蓄力爆猪四模式（随机 / 四面八方 / 朝前抛洒 / 向上喷泉）+ 混入食物种类与比例（6 食物多选，0–100% 步进 5%，默认 15%）+ 边框表现（直接落出 / 边框弹跳，默认弹跳）、猪猪锁屏开关 + 猪猪数量 1–20 步进器、红心反馈（眼冒红心 / 周身飘心 / 随机 + 每轮数量 4–24）卡片、六款喂食卡片、第五个子页「我的称号」（当前等级/称号/成长进度/今日成长值、自定义称号输入+保存+恢复默认、9 档默认称号表；切到该子页时隐藏长按行为卡片以留足高度，600×720 无滚动/无横向溢出）；所有持久设置即时写回本机，锁屏开关为运行时状态（数量持久化） |
 | 左右镜像 | 设置→起居「左右镜像」开关 | `mirror` 持久化到 `state.json`（默认关=朝左）。开启后 CSS `--flip: -1` 同时镜像待机 SVG 与全部 `.overlay` 动图（含翻身 GIF）；行走时按行走方向重新定向（向右朝右、向左朝左）；「定向抖」「点击」「蓄力抖」「蹦跳」方向与旋转同步翻转；「眼冒红心」随待机 SVG 一起镜像，「周身飘心」偏向面朝侧；设置里的小猪预览也镜像 |
 | 显示 / 隐藏 | 关闭窗口（包括 Alt+F4）只隐藏到托盘；托盘「显示」或再次启动程序会重新显示 | 单实例：第二次启动不会多开，只把已有的猪叫出来 |
 | 退出 | 托盘菜单「退出」 | 彻底结束进程（设置面板右上角 × 只关闭设置面板） |
@@ -84,6 +86,7 @@ scripts/
   gen-icons.mjs         sharp + png-to-ico 生成图标
 src/
   shared/types.ts       IPC 通道、命令、面板模型与 API 类型（含 ChargeBurstMode / FoodId / ChargeBurstRequest）
+  shared/progression.ts 共享纯逻辑：成长值→等级→默认称号、称号表、XP 曲线、自定义称号校验、互动收益/冷却/每日上限
   main/
     main.ts             单实例、生命周期、IPC、面板命令、组装
     panel-window.ts     田园风环形菜单 / 设置面板双窗：380px 环菜单与 600×720 设置各自固定尺寸、预加载隐藏设置窗后整窗切换、绝不移动宠物窗、失焦收起
@@ -93,7 +96,7 @@ src/
     tray.ts             系统托盘与菜单（含猪猪锁屏开关）
     effects-window.ts   爆猪粒子覆盖层控制器：按屏懒建/复用透明点击穿透 overlay，4.1s 空闲回收
     lockscreen-window.ts 猪猪锁屏覆盖层控制器：每显示器透明置顶点击穿透窗，支持增删屏同步、退出销毁
-  preload/preload.ts    contextBridge 暴露 window.pet（含 chargeBurst）
+  preload/preload.ts    contextBridge 暴露 window.pet（含 chargeBurst / awardXp）
   preload/panel.ts      contextBridge 暴露 window.panel（面板窗模型/命令/推送）
   preload/effects.ts    爆猪 overlay preload（IPC.effectsBurst 校验转发）
   preload/lockscreen.ts 锁屏 overlay preload（IPC.lockScreenState 转发）
@@ -104,13 +107,12 @@ src/
   renderer/
     index.html          内联猪 SVG（含闭眼睑）+ 动图占位
     style.css           状态动画（CSS keyframes + 镜像/抖动配合）
-    renderer.ts         原生 TS 状态机：眨眼、点击/双击、拖拽、动作、空闲行走/随机待机调度、程序化抖动、镜像
-    idle-random.ts      随机待机纯逻辑：独立定时器、间隔随机、动作池归一化与挑选（可单测）
+    renderer.ts         原生 TS 状态机：眨眼、点击/双击、拖拽、动作、空闲行走/翻身、程序化抖动、镜像
   panel/
     panel.html          环形菜单与设置面板的语义结构
     panel.css           田园视觉：奶油纸/鼠尾草绿/陶土/手绘线叶、环带、错峰绽开
     icons.ts            统一手绘线条 SVG 图标集（非 emoji）
-    panel.ts            原生 TS：拉取/同步模型、环形布局、设置四页（选择动作 / 调节轮数 / 起居 / 互动）交互
+    panel.ts            原生 TS：拉取/同步模型、环形布局、设置四页（动作与圆环 / 组合 / 起居 / 互动含「我的称号」子页）交互
 ```
 
 技术要点：
@@ -121,9 +123,10 @@ src/
 - 设置切换：菜单窗 `ready-to-show` 后创建 600×720 隐藏设置窗并加载 `settings` 模型，前端渲染完成发 `viewReady`，主进程用隐藏窗 `capturePage()` 确认设置帧已绘制；点「设置」时将菜单窗调用挂起到切换完成，`settings` 窗口已绘制则直接 `show()` + 销毁菜单窗，否则等预加载完成后切换，避免圆环出现在设置窗位置或设置先闪成 380×380 方块；菜单期间失焦/关闭同时清理隐藏设置窗。
 - 动图动作统一走 `OVERLAY_SRC`（9 个新 WebP + `roll-pig.gif`）：440×440@2x 素材用 `.wide-overlay` 铺满 220×220 窗口，`roll-pig.gif` 保持 188 显示框；`.pet[class*="action-"] .pig-svg { display:none }` 统一隐藏待机 SVG。`阵亡` 是持续态（无定时器），`倒地` 计时到点后解码并切到 `dead-pig.webp`（`beginDead`），点猪/睡觉/其它动作经 `clearTransient` 清除；新动作计时都留出 60–150ms 余量防止 WebP 循环回第 0 帧闪回。`生气` 动作、`angry-pig.webp` 与三连生气手势已整套删除；旧 `state.json` 里的 `angry` 槽位在读入时迁移成「鼓劲（turn）」。
 - 坐标全部走 Electron DIP（Windows 高 DPI 下由 Electron 换算），多屏拖动按窗口中心所在屏幕的工作区夹取，行走不会走出工作区。
-- 行为设置：`autoWalk`（默认开；关掉后立即清掉空闲行走定时器并取消当前行走）、`randomIdleEnabled` / `randomIdleActions` / `randomIdleMinSec` / `randomIdleMaxSec`（随机待机：默认开、仅 `roll`、32–54 秒；仅完全空闲且无菜单/锁屏/爆猪特效/蓄力/拖拽/行走/喂食/侧边停靠等时按间隔随机触发，渲染层独立 `idle-random.ts` 单定时器调度并复用 `runTransient` 执行路径）、`mirror`（默认关；CSS `--flip` 同时作用于修正后的 `.pig-svg` 与 `.overlay`，`.walk-left/.walk-right` 用更高规则覆盖行走朝向；面板小猪同步 `is-mirrored`）、`chargeBurstMode`（`random/all/forward/fountain`，默认 `random`，持久化并随 `sendConfig` 下发；渲染层满蓄时解析 `random` 后通过 `window.pet.chargeBurst` 通知主进程，主进程 `effects-window` 按小猪窗口中心所在屏懒建/复用覆盖层，经 `IPC.effectsBurst` 下发粒子、混入食物/比例、边框表现与工作区地面高度；持久化 `chargeBurstFoods`（默认 6 种全选，可空数组）、`chargeBurstFoodRatio`（0–100 步进 5，默认 15）、`chargeBurstEdgeMode`（`fall`/`bounce`，默认 `bounce`）；`edgePeekScale`（停靠探头大小 60–120，默认 100，相对当前小猪）；`feedFood`（投喂宏与喂食卡片共用）、`combos`（最多 12 个组合，每组合最多 12 步，步骤支持小猪动作/蓄力/喂食/锁屏 + 附带 `hearts`/`burst` 粒子）、`menuMacros`（圆环宏：内置与 `combo:<id>`，与小猪动作合计上限 10）、`edgeDocked`（左右侧边探头）同样持久化）、`actionRounds`（`dance/dance2/hop/heart/shake/tremble/spin/spinReverse/roll/wiggle/side/duo/turn/hang/revive/fall` 共 16 个各自 1–6 轮，默认 1；持续态 `阵亡` 不参与）；主进程 `sendConfig` 把配置推给渲染层，渲染层按基础时长乘轮数安排停止计时。`shake`（900ms/轮，6 个轴向往复周期/轮）与 `tremble`（1100ms/轮，32 关键帧伪随机 2D 偏移，幅度先升后回）用 WAAPI `Animation` 挂在 `#sway` 上。`feed` 命令(`{type:'feed', food:'sweet-potato'}`)由主进程转给渲染层，设置面板收到成功即关闭；输入面板命令 `set-charge-burst-mode` / `set-lock-screen` / `feed` 均在 `panel-window.ts` 校验。锁屏状态 `lockScreen` 只在运行时由主进程维护并经面板模型同步，不进 state.json。程序化抖动用 WAAPI `Animation` 的 `iterations: rounds`，由清理/计时器 `cancel()`；`旋转` 同步延长 CSS 转圈时长；每次 overlay 仍用 `?play=<token>` 新建资源，避免命中缓存末帧。
+- 行为设置：`autoWalk`（默认开；关掉后立即清掉空闲行走定时器并取消当前行走）、`mirror`（默认关；CSS `--flip` 同时作用于修正后的 `.pig-svg` 与 `.overlay`，`.walk-left/.walk-right` 用更高规则覆盖行走朝向；面板小猪同步 `is-mirrored`）、`chargeBurstMode`（`random/all/forward/fountain`，默认 `random`，持久化并随 `sendConfig` 下发；渲染层满蓄时解析 `random` 后通过 `window.pet.chargeBurst` 通知主进程，主进程 `effects-window` 按小猪窗口中心所在屏懒建/复用覆盖层，经 `IPC.effectsBurst` 下发粒子、混入食物/比例、边框表现与工作区地面高度；持久化 `chargeBurstFoods`（默认 6 种全选，可空数组）、`chargeBurstFoodRatio`（0–100 步进 5，默认 15）、`chargeBurstEdgeMode`（`fall`/`bounce`，默认 `bounce`）；`edgePeekScale`（停靠探头大小 60–120，默认 100，相对当前小猪）；`feedFood`（投喂宏与喂食卡片共用）、`combos`（最多 12 个组合，每组合最多 12 步，步骤支持小猪动作/蓄力/喂食/锁屏 + 附带 `hearts`/`burst` 粒子）、`menuMacros`（圆环宏：内置与 `combo:<id>`，与小猪动作合计上限 10）、`edgeDocked`（左右侧边探头）同样持久化）、`actionRounds`（`dance/dance2/hop/heart/shake/tremble/spin/spinReverse/roll/wiggle/side/duo/turn/hang/revive/fall` 共 16 个各自 1–6 轮，默认 1；持续态 `阵亡` 不参与）；主进程 `sendConfig` 把配置推给渲染层，渲染层按基础时长乘轮数安排停止计时。`shake`（900ms/轮，6 个轴向往复周期/轮）与 `tremble`（1100ms/轮，32 关键帧伪随机 2D 偏移，幅度先升后回）用 WAAPI `Animation` 挂在 `#sway` 上。`feed` 命令(`{type:'feed', food:'sweet-potato'}`)由主进程转给渲染层，设置面板收到成功即关闭；输入面板命令 `set-charge-burst-mode` / `set-lock-screen` / `feed` 均在 `panel-window.ts` 校验。锁屏状态 `lockScreen` 只在运行时由主进程维护并经面板模型同步，不进 state.json。程序化抖动用 WAAPI `Animation` 的 `iterations: rounds`，由清理/计时器 `cancel()`；`旋转` 同步延长 CSS 转圈时长；每次 overlay 仍用 `?play=<token>` 新建资源，避免命中缓存末帧。
 - 新增动作与全局缩放（2026-12-27）：`PET_ACTIONS`/`MENU_SELECTABLE_ACTIONS`/`ROUND_ACTION_IDS` 新增 `hop`（蹦跳）与 `heart`（红心）；`petScale`（60–120% 步进 5）把固定 220×220 舞台整体 `transform: scale()` 到 `petWindowPixels()` 方形窗口（176@80% / 264@120%），窗口缩放保持中心并夹进工作区，命中椭圆、空闲行走步长/速度、爆猪起点、面板定位全部随尺寸适配；点击/拖拽慢放仍只在 `#sway.boing` 上播放；旋转/反向旋转只跑 `#sway` 的 `spin`/`spin-reverse`，不叠加 Q 弹；100% 时不设舞台 transform，避免改变蓄力光效的合成/滤镜效果（仅缩放 ≠100% 时对 `#stage` 做 `scale()`）；`heartStyle`（`eyes/around/random`，默认 `eyes`）与 `heartCount`（4–24，默认 12）持久化并经 `sendConfig` 下发渲染层。
-- 持久化统一放在 `%APPDATA%\QunyouPet\state.json`（`{ x, y, menuActions, autoWalk, mirror, petScale, heartStyle, heartCount, actionRounds, chargeBurstMode, chargeBurstFoods, chargeBurstFoodRatio, chargeBurstEdgeMode, feedFood, combos, menuMacros, edgeDocked, lockScreenCount, edgePeekScale, randomIdleEnabled, randomIdleActions, randomIdleMinSec, randomIdleMaxSec }`），拖动结束、行走结束、勾选动作、切开关、调大小、调红心、调轮数、切换蓄力模式、调锁屏数量、调整随机待机设置时写入；兼容旧文件（菜单动作回退默认 7 项、自动走路开启、镜像关闭、大小回退 100%、红心回退 `eyes`/12 颗、轮数全 1、蓄力模式回退 `random`、锁屏数量回退 5；随机待机缺失/类型错误回退默认开、默认池 `['roll']`、默认 32–54 秒；动作池过滤非法/不安全项与重复后按固定顺序保存，空池回退默认 `roll`；间隔取整并夹取到 2–600 秒，min>max 时交换为合法区间；非法大小/样式/颗数各自校正或回退）。启动时若保存位置已不在任何屏幕可见范围（拔掉副屏等），回落到主屏右下角。锁屏不持久化，退出/重启即关闭。
+- 成长值与称号（2026-12-27，T-0048/49/50）：`src/shared/progression.ts` 是主进程、渲染层、设置面板共用的纯逻辑模块（无 Electron/DOM 依赖）：`TITLE_TIERS`、`xpToNextLevel(L)=10+2(L-1)`、`xpForLevel(L)=(L-1)(L+8)`、`levelForXp`、`progressionFor(xp, customTitle)`、`validateCustomTitle`（trim、按 Unicode 码点计 1–12、拒绝空白/控制/格式/零宽字符）、`XP_RULES`（click +2/3s、action +3/5s、longPress +6/12s、feed +8/10s）、`XP_DAILY_CAP=100`、`applyXpAward`（单来源冷却 + 每日上限截断 + 本地跨日重置 + 坏状态回退）。渲染层在点击（`registerClick`）、动作命令/组合动作步（`handleActionCommand`/`runActionSteps`）、喂食完成（`cancelFeed(true)`）、长按结算（`fireBurst`/`releaseCharge`）时经 `window.pet.awardXp(source)` 上报；主进程校验来源、持久化经 `IPC.awardXp` 的结果并 `pushPetConfig` + `panel.refresh()`，渲染层/面板实时更新。悬停信号由主进程 40ms 光标轮询在宠物窗命中且未拖拽/菜单/长按瞄准/停靠/睡眠/飞行/行走时通过 `PetCommand {type:'hover'}` 下发，渲染层再排除蓄力、覆盖动作、喂食、按压等状态后切换 `#titleBubble` 显隐；铭牌固定在宠物窗（不随舞台缩放变形），用 `--pet-scale` 把 60% 小猪的铭牌缩到 0.8× 避免遮身。设置→互动新增第五个子页「我的称号」（`data-interact-pane="title"`），标题页三张卡片：当前称号/进度、自定义输入（计数 0/12、错误/成功内联反馈、Enter 保存、恢复默认）、9 档默认称号表（当前档高亮）+ 今日成长值；命令 `set-custom-title`（`''` 恢复默认，其余经 `validateCustomTitle` 校验，面板与主进程双重校验），全部用 `textContent` 渲染。
+- 持久化统一放在 `%APPDATA%\QunyouPet\state.json`（`{ x, y, menuActions, autoWalk, mirror, petScale, heartStyle, heartCount, actionRounds, chargeBurstMode, chargeBurstFoods, chargeBurstFoodRatio, chargeBurstEdgeMode, feedFood, combos, menuMacros, edgeDocked, lockScreenCount, petXp, customTitle, xpDailyDate, xpDailyGain, xpCooldowns }`），拖动结束、行走结束、勾选动作、切开关、调大小、调红心、调轮数、切换蓄力模式、调锁屏数量时写入；兼容旧文件（菜单动作回退默认 7 项、自动走路开启、镜像关闭、大小回退 100%、红心回退 `eyes`/12 颗、轮数全 1、蓄力模式回退 `random`、锁屏数量回退 5；非法大小/样式/颗数各自校正或回退；旧文件缺少 `petXp`/`customTitle`/每日与冷却字段时分别回退 0 / 空串 / 本地今日 / 0 / 空表，损坏的负数、非整数、非法日期、超上限每日值、未来冷却时间戳均安全回退）。启动时若保存位置已不在任何屏幕可见范围（拔掉副屏等），回落到主屏右下角。锁屏不持久化，退出/重启即关闭。
 - 调用顺序：`npm run build` 会先执行 `tsc --noEmit` 再打包，类型不过不会产出 dist。
 
 ## 长按多模式与交互打磨（2026-12-27，T-0038/39/40/41/42/52/53/63/64 + 预热圆环 / 对称停靠）
@@ -161,19 +164,22 @@ src/
 - **设置界面去噪**：移除设置页全部 `actionToast` 及 toast 样式和触发（含步进值确认、开关/选项确认、试播/新建/删除提示等）；数值/选中态在控件自身与场景预览中体现，保留预览猪轻推与试播动作；移除 `--scene-toast-*` / `--toast-shadow` 无用变量。底部导航改图标-only 圆形坞：4 个 38px 圆形图标按钮（无文字标签，保留 `aria-label`/`title`），选中为实心鼠尾草圆+奶油图标+深鼠尾草色，hover 为浅色描边圆并上浮 1px（浅/深主题各自 token），600×720 布局无溢出，深浅主题截图通过。
 - **侧边停靠去闪烁**：停靠过渡期间全尺寸窗口改定位在最终 peek 窗口的同一 top-left（`fullRect = peekRect origin`），`finishDock()` 只缩小宽高而不移动窗口；幽灵动画终点与静态 peek 在相同局部坐标裁剪一致，`edge-peek` 用 `--peek-window-w/h` 固定自身裁剪框，窗口尺寸切换前后像素不变。取消停靠恢复到拖拽松手时的 `origin` bounds；补齐幽灵完成帧与 `edge-docked` 切换间的 WAAPI 清理（`peek-enter` 不再残留）。实窗 28fps 桌面帧捕获左右停靠均未见 swap 跳变；取消停靠回到 x0,y300、无 ghost/动画残留；重启右停靠恢复 1432,328/104×164 并仅剩 `peekBob`；点击展开回到全尺寸 1316,300 且仅剩常驻动画。
 
-## 随机待机动作可设置（2026-12-27，T-0062）
+## 成长值与称号（2026-12-27，T-0048 / T-0049 / T-0050）
 
-- **设置位置与控件**：设置→互动 新增第 5 个子页「随机待机」（保留原有 4 个子页与底栏样式），卡片内包含总开关、14 个紧凑动作 chip 多选、最短/最长触发间隔步进器（单位秒，范围 **2–600 秒**，步进 1 秒）与可见状态摘要（`空闲时每 X–Y 秒随机触发 · 已选 N 项`、当前动作池列表）。浅/深主题 600×720 实测无横向溢出、无文字截断，互动页 `scrollWidth=clientWidth=578`；修改设置后不重建页面、滚动位置不变。
-- **持久字段与默认值**：`state.json` 新增 `randomIdleEnabled`（默认 `true`）、`randomIdleActions`（默认 `['roll']`）、`randomIdleMinSec` / `randomIdleMaxSec`（默认 `32` / `54`）。旧 state 缺字段按默认值；坏字段安全回退：开关非布尔回默认开，动作池过滤非字符串/非法动作/不安全动作/重复并按固定顺序保存，空池回退默认 `['roll']`；间隔非数字回默认，数字四舍五入并夹取到 2–600，`min>max` 时交换为合法区间。所有旧字段保持兼容。
-- **可选动作池（idle-safe）**：`roll`（翻身）、`hop`（蹦跳）、`tap`（点击）、`shake`（定向抖）、`tremble`（蓄力抖）、`spin`（旋转）、`spinReverse`（反向旋转）、`wiggle`（奔跑）、`dance2`（蹦迪2）、`heart`（红心）、`side`（畏缩）、`duo`（双猪）、`turn`（鼓劲）、`hang`（吊着）。排除：`dance`（开关式长循环，不属 `TransientAction`）、`bounce`（点击反馈）、`fall`（会链到持续 `dead`）、`dead`（持续态）、`revive`（依赖阵亡态），以及 `charge`/`feed`/`lockScreen` 等互动宏。随机动作走现有 `runTransient` 路径，继续使用 `actionRounds` 读取轮数但**不改写**用户保存的 `actionRounds`，并保留原有影子、清理与组合互斥。
-- **调度规则**：渲染层 `src/renderer/idle-random.ts` 维护唯一 `setTimeout`（`sync()` 幂等，连续进入空闲不会叠加多个定时器）。仅当完全空闲——非睡眠/行走或 autoWalk 待走、非拖拽/指针按住、非蓄力/长按/瞄准、非喂食、非侧边停靠/展开/停靠动画、非菜单或设置面板打开、非锁屏覆盖层、非组合序列/瞬态动作、非 SONIC/RAM 窗口飞行、非爆猪/长按特效期（`fxBusyUntil` 4.2s）且页面可见——才允许排期；`randomIdleEnabled=false` 或动作池为空时不调度。手动动作、睡眠、菜单、拖拽、长按、锁屏、爆猪等打断会取消已排期，恢复完全空闲后重新按配置间隔随机排期；autoWalk 行走期间不触发，行走结束再重新排期。
-- **命令与即时生效**：新增 `PanelCommand`：`set-random-idle-enabled`、`set-random-idle-action`（校验 `action` 必须在 `RANDOM_IDLE_ACTIONS` 内，且至少保留 1 个动作）、`set-random-idle-interval`（`bound: 'min'|'max'`，`seconds` 必须为 2–600 整数；越界/非法丢弃，跨过另一端时夹取到对方值保证 `min<=max`）；`PanelWindow.parseCommand` 校验后经主进程持久化并 `sendConfig` 实时下发渲染层；主进程另以 `idle-blockers` 命令把面板打开/锁屏运行时状态同步给渲染层。全程无需重启。
-- **验证摘要**（独立 `--user-data-dir`/`APPDATA` Electron 45 + CDP 实窗，端口动态分配，截图在 `tmp/scratch/shots/`）：
-  - 纯逻辑：`state.ts` 旧/坏/空池/重复/非法/越界/`min>max`/损坏 JSON 用例与 `saveAppState` 往返全部通过；`idle-random.ts` 延迟上下界、动作池选择、单定时器幂等、配置变更重启间隔、禁用/空池不调度、打断清除等用例通过。
-  - 时序：默认池/2–2 秒配置首次随机翻身在配置后 2027ms 触发，动作 3.3s 结束后下一次间隔 2034ms；`roll` 3.3s 后 overlay/类清理干净；运行 5.2s 关闭期间 0 次触发，再开启约 2s 后恢复；池改为仅 `spin` 后按 2 秒间隔仅触发旋转（无 `roll`）。
-  - 打断与互斥：手动翻身 3325ms 期间 0 次随机动作、下一间隔 2001ms、`actionRounds` 保持 `{}`；睡眠 2.7s 内 0 次、唤醒后 2025ms 触发；菜单打开 2.7s 内 0 次、关闭后 2022ms 触发；拖拽持续 2.7s 内 0 次、松手（含 Q 弹）后 2668ms 触发；长按蓄力跨过原 2s 截止点仍保持 0 次且未满蓄不爆，松手后 2019ms 触发；锁屏开启 2.7s 内 0 次、关闭后 2018ms 触发；爆猪宏后 4.2s 特效阻塞有效，首次随机触发在启动后 7692ms（符合蓄力+后坐+fx busy+2s）。
-  - 行走/停靠：`autoWalk` 实窗首个行走 10843–12193ms（1350ms），行走期间随机 `tap` 0 次，行走结束 2001ms 后重新触发随机动作，位置写入 state；左侧停靠 2.8s 内 0 次随机动作，展开后（300ms 展开 + 640ms Q 弹）2995ms 触发首次翻身。
-  - 状态/UI：坏 state 实窗回退为开/`['roll','tap']`/20–80 秒，UI 显示 `空闲时每 20–80 秒随机触发 · 已选 2 项`，动作池/不安全动作/重复项/越界/交叉命令全部按规则回退或拒绝，保存后 state 已规范化；重启后 `enabled/actions/min/max` 与 UI 均恢复；浅/深主题 600×720 截图通过（`tmp/scratch/shots/random-idle-light.png`、`random-idle-dark.png`），`document/页面/卡片` 横向溢出均为 0，14 个 chip 与 5 个子页按钮均不越界；渲染层与面板控制台 0 错误。
+- **等级与默认称号**：1–4 小猪仔、5–9 小猪历、10–19 实习猪、20–34 打工猪、35–49 老猪历、50–64 退休猪、65–79 猪管家、80–94 圈主、95+ 猪神。
+- **成长值公式**：Lv.L→L+1 需要 `10 + 2(L-1)` 成长值（10、12、14…线性递增；单调且每一级有限可达），累计 `xpForLevel(L) = (L-1)(L+8)`；Lv.5 需 52、Lv.10 需 162、Lv.95 需 9682。`petXp` 上限 1,000,000，非负整数存储。
+- **互动获取**（各来源独立单次冷却，冷却中不累计也不消耗每日额度）：
+
+  | 来源 | 触发 | 成长值 | 单次冷却 |
+  | --- | --- | --- | --- |
+  | 点击 | 左键单击小猪（Q 弹） | +2 | 3 秒 |
+  | 动作 | 圆环/设置里的动作、动作类组合步骤（含试播） | +3 | 5 秒 |
+  | 喂食 | 一次喂食完整吃完（被打断不给） | +8 | 10 秒 |
+  | 长按互动 | 蓄力爆猪满蓄、非爆猪长按模式松手、蓄力宏 | +6 | 12 秒 |
+
+- **每日上限与跨日**：每天最多获得 100 成长值；某次奖励超过剩余额度时只加到上限（如 99/100 时点击只 +1）；每日累计与来源冷却时间戳写入 `state.json`，按本地日历日（`YYYY-MM-DD`）跨日清零；坏日期/坏累计/非法冷却回退，极端未来时间戳视为过期不会卡死。
+- **悬停称号铭牌**：待机悬停小猪时在窗口顶部显示 `Lv.X · 称号`、成长进度条与 `本级成长值/本级所需`；自定义称号覆盖默认称号并在亮/暗色下用强调色区分。指针离开、拖拽、停靠侧边、长按蓄力/瞄准、睡眠、行走、覆盖动作、打开圆环/设置菜单时隐藏，恢复空闲后自动回来；不改变命中椭圆、不拦截指针，60% 小猪时按 0.8× 缩小以免遮身，超长称号在窄窗口用省略号截断。
+- **设置→互动「我的称号」**：显示当前等级、称号（默认/自定义）、下一称号与进度、今日成长值/上限；输入框实时计数 `n / 12`，保存时 trim、按字符（Unicode 码点，emoji 计 1 个）限制 1–12 个，拒绝纯空白与控制/零宽字符并内联提示；「保存」写入 `customTitle` 并经主进程校验后即时同步悬停铭牌与面板，「恢复默认」清空为默认称号；下方 9 档默认称号表高亮当前档位。页面在 600×720 内无需滚动、无横向溢出，浅/深主题跟随系统。
 
 ## 素材署名与许可
 
@@ -218,6 +224,7 @@ src/
 - [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)（MIT）：参考了 Windows 透明置顶窗参数、`setIgnoreMouseEvents(ignore, { forward: true })` + 光标轮询兜底、`skipTaskbar` 重建时机、托盘/开机自启的职责划分。未复制其代码，渲染层与主进程均为本项目原生 TS 重写，不依赖 DSH。
 
 ## 已验证（2026-12-26 ~ 2026-12-27，本机 Windows 11 / 125% 缩放 / 1920×1080）
+- 成长值/称号/悬停铭牌/自定义称号（2026-12-27，T-0048/49/50，独立 worktree `title-progression`，独立 `--user-data-dir` Electron 45 + CDP 实窗）：`npm run build`（`tsc --noEmit` + esbuild）通过。纯逻辑测试（`tmp/scratch/test-progression.ts` 打包后运行，14 组断言全过）：9 档称号表 1–200 级逐级边界、`xpForLevel`/`levelForXp` 1–300 级逐级精确边界与单调性、`progressionFor` 进度/自定义覆盖/坏称号回退/XP 上限、自定义称号 trim/1–12 码点/12 与 13 个 emoji/纯空白/控制与零宽字符、四来源收益与单源冷却边界、冷却结束、跨日重置、每日上限截断（99→+1、100 拒绝、次日恢复）、时钟回拨、坏 daily/cooldown 归一化、旧 state 缺失字段回退、损坏 progression 字段回退且保留旧字段、`saveAppState` 往返与坏值清洗。真实 Electron 主流程（83 项断言，截图 `tmp/scratch/shots/`）：旧 state 首启默认 `Lv.1 · 小猪仔 0/10`、悬停出现/离开隐藏、亮/暗主题铭牌、点击 +2 写入 `state.json`（保留旧字段）、3s 冷却内点击不加、冷却后点击 +2、真实 OS 鼠标按住 520ms 进入蓄力且铭牌隐藏、松开取消不加 XP、蓄力宏满蓄爆猪 +6 并升 Lv.2（0/12）、拖拽中铭牌隐藏且松手后恢复、右键菜单/睡眠/翻滚覆盖动作/喂食期间隐藏并恢复、喂食完成 +8、设置 600×720 四页+互动 5 子页无横向溢出、称号子页隐藏长按卡片且整页 `scrollH<=clientH` 无滚动、亮/暗主题色切换、空白/13 字/控制字符拒绝且不改 state、`<b>猪</b>` 纯文本渲染无 HTML 注入、12 emoji 通过/13 emoji 拒绝、trim 回写、面板打开时点击实时刷新称号页、恢复默认同步铭牌与面板、`settingsClose` 后悬停铭牌显示自定义称号、拖到右边缘停靠（104×164）悬停仍隐藏、点击探头展开期间隐藏、展开后悬停恢复、重启后 XP/自定义称号/位置恢复，渲染层与面板控制台 0 错误。补充实窗（30 项断言）：全新空 profile 首启无 state、首次点击生成完整默认字段；旧/坏 state（`petXp:-12`、控制字符称号、非法日期、`xpDailyGain:99999`、坏 cooldown）在 60% 小猪下回退为 `Lv.1 小猪仔 0/10` 且铭牌不超出 132px 窗口、旧字段（mirror/petScale/heartStyle/feedFood/edgePeekScale/lockScreenCount/menuActions）完整保留、首次交互后磁盘状态被清洗；120% 小猪 + 12 字自定义称号铭牌完整显示且不超出 264px 窗口；每日 99/100 时点击只 +1 到 100、冷却后再点被每日上限拒绝、把持久化日期改为昨日后重启显示今日 0/100、点击获得完整 +2 并跨到 Lv.5「小猪历」(1/18)、设置称号页高亮第 2 档并显示今日 2/100；用真实系统光标（不走主进程光标桩）第二次验证悬停显示 `Lv.2 · 真实悬停 2/12`、移开隐藏。注：测试机为共享桌面，其他进程会移动真实光标，主流程用主进程 Node inspector 仅替换 `screen.getCursorScreenPoint` 光标来源以保证 `updatePointer` 轮询断言稳定；另保留真实 OS 鼠标长按与真实光标悬停用例。
 
 - 停靠探头平滑展开（2026-12-27，T-0046，独立 profile Electron 45 + CDP 实窗）：`npm run build` 通过；左/右 100% 点击探头均由 `edge-expand` WAAPI（300ms）从探头姿态连续拉出（左：translateX -100→+5.5→0、scaleX -1→跨 0 翻正→1.08→1；右：translateX +100→-5.36→0、不翻转）并落位 220×220，`#edgeExpand` 隐藏、无残留 WAAPI/类、`edgeDocked=null`，落位后触发 Q 弹；按住后 8px 拖动即取消过渡并 1:1 跟窗（左/右实测窗口坐标精确跟随，松手保存位置）；右键展开落位后圆环才出现（约 418ms 后才出现，Esc 关闭）；75%×120% 探头按实际 layout 缩放（start scale 1.2）；拖动取消后靠边重停靠仍播 440ms `peek-enter`，Esc/失焦/快速双击/重启恢复/非停靠启动均无残留。
 - 点击动作 `tap`（2026-12-27，T-0037，独立 profile Electron 45 + CDP 实窗）：`npm run build` 通过；动作库 18 个动作 / 17 个轮数行含「点击」(`action: tap`, 图标 `tap`，提示与轮数行由面板模型自动生成)，轮数步进 1→3 写回 `state.json`，勾进圆环 6/10；设置试播 1 轮实跑 402ms（1 个前冲峰），3 轮 `duration=400ms iterations=3` 实跑 1201ms（3 个峰间隔约 403ms）；默认朝左峰值 `translateX=-10.5px`（`matrix(1.0184, -0.0569, 0.0535, 0.9565, -10.5, 2.6)`），镜像开启后 `+10.5px` / 正倾（`--flip: -1`）；影子 `shadow-tap` 同步 400ms×轮数，min opacity 0.832 / scaleX 0.922↔1.036，全程无旋转无漂移；125%（275×275）峰值/顶击截图 alpha 左边距 8/7px、镜像右边距 8px、四边 alpha 0 不裁切；圆环「点击」、「组合 1」试播与环内组合均触发 3 轮 tap；点击/拖拽/定向抖新动作/睡眠/右键菜单中断后无残留 WAAPI 或 `action-*` 类，重复触发 `currentTime` 500→49ms 从第 1 轮重开；渲染层/面板控制台 0 错误。临时截图：`tmp/scratch/shots/{tap-left-peak,tap-left-bump,tap-right-peak,settings-actions,ring-tap}.png`（不提交）。
@@ -248,14 +255,12 @@ src/
 ## 已知限制
 
 - 仅面向 Windows（`process.platform === 'win32'` 下的登录项与图标行为），未做跨平台打包验证。
-- 睡觉状态不跨重启保存；窗口位置、圆环动作选择（`menuActions`，至少 1 个、最多 10 个）、自动走路开关（`autoWalk`）、随机待机开关/动作池/触发间隔（`randomIdleEnabled` / `randomIdleActions` / `randomIdleMinSec` / `randomIdleMaxSec`，间隔 2–600 秒整数，动作池至少 1 个、只能从 14 个 idle-safe 动作中选）、左右镜像（`mirror`）、小猪大小（`petScale` 60–120%）、红心样式与每轮数量（`heartStyle` / `heartCount`）和各动作轮数（`actionRounds` 1–6）会保存。
-- 随机待机每轮只触发一个瞬态动作，触发间隔按「上一个动作结束并恢复完全空闲后」重新开始计时；爆猪/长按特效结束后固定保守等待约 4.2 秒再计入下一个随机间隔；随机池不允许清空（至少保留 1 项，关闭请用总开关）；`dance`/`bounce`/`fall`/`dead`/`revive` 与互动宏不在随机池内。
+- 睡觉状态不跨重启保存；窗口位置、圆环动作选择（`menuActions`，至少 1 个、最多 10 个）、自动走路开关（`autoWalk`）、左右镜像（`mirror`）、小猪大小（`petScale` 60–120%）、红心样式与每轮数量（`heartStyle` / `heartCount`）和各动作轮数（`actionRounds` 1–6）会保存。
 - 未实现素材里的"猪吵架"动图、思考气泡梗图与照片类梗图（原因见上表）；8 个微信收藏候选 + 桌面 `蹦迪猪.gif` 已归一接入（见上）。
 - 动作轮数是按当前整套默认时长（`ACTION_MS` 基础值）成倍延长，不是拆成源动画单帧计数；`阵亡` 持续态不提供轮数；循环素材与 CSS 动画直接延长时间；`定向抖`/`点击`/`蓄力抖`/`蹦跳`/`红心` 用 WAAPI iterations 或按轮计时表示轮数（1 轮分别 900ms / 400ms / 1100ms / 900ms / 2000ms 基准）；`红心` 的 2.0s/轮内完成当轮全部飘心，眼冒红心持续整个时长同步心搏。`生气`（旧 `angry`）已删除，旧 state 中该槽位迁移为 `turn`（鼓劲）。
 - 新 GIF 动作的取舍：`双猪`（W196）受 220 窗宽限制整体约 0.47× 体型；`吊着`（W042）绳顶故意贴窗口上缘，无损 2.1MB 为最大素材；`阵亡` 是持续态（点猪/睡觉/其它动作解除）；`蹦迪2` 瞬时只播 2.6s；`倒地` 约 0.70s 后自动转 `阵亡`；各动作计时相对素材循环留 60–150ms 余量避免回帧闪回。
 - 无 AI 对话、余额、Agent 联动、透明 WebM 视频、多开、DSH 依赖。
 - 许可说明：源码与文档为 PolyForm Noncommercial 1.0.0（不可商用）；`assets/` 表情包素材另受 [`ASSETS-LICENSE.md`](./ASSETS-LICENSE.md) 约束（除 Noto 基础图为 Apache-2.0 外，其余不授予商业许可）。
 - 小限制：窗口宽度在 125% 缩放下随位置在 220/221 DIP 间抖动 1px（Electron 分数 DPI 取整），不影响点击区与使用；`roll-pig.gif` 保留 512×512 原图，由 CSS 缩放到 188px 显示框；`release/` 尚未用本轮代码重打。
-- 合并注意：本次改动集中在 `src/shared/types.ts`、`src/main/state.ts`、`src/main/main.ts`、`src/main/pet-window.ts`、`src/main/panel-window.ts`、`src/panel/panel.{html,css,ts}`、`src/renderer/renderer.ts`，并新增独立模块 `src/renderer/idle-random.ts`；若与其它 worktree 同时改动 `PetConfig` / `PetCommand` / `PanelCommand` / `PanelModel` 或设置页 markup，请保持 `idle-blockers` 命令与新字段一并保留。
 - 已删除动作：`生气` / `assets/angry-pig.webp` / 三连生气手势（主人评价质量不够，按 2026-12-26 晚要求删除）；奔跑仅调整动图肤色，不改待机猪/现有代码的配色。
 - 开发过程记忆在 `./tmp/`（不进版本库）。

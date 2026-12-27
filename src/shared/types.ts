@@ -1,7 +1,10 @@
+import type { XpSource } from './progression';
+
 /** IPC channel names shared by main, preload and renderer. */
 export const IPC = {
   setHitRegion: 'pet:set-hit-region',
   hovered: 'pet:hovered',
+  awardXp: 'pet:award-xp',
   dragStart: 'pet:drag-start',
   dragMove: 'pet:drag-move',
   dragEnd: 'pet:drag-end',
@@ -457,6 +460,12 @@ export interface PanelModel {
   randomIdleActions: RandomIdleAction[];
   randomIdleMinSec: number;
   randomIdleMaxSec: number;
+  /** Persisted growth value (non-negative integer) and custom title ('' = default tier title). */
+  petXp: number;
+  customTitle: string;
+  /** Growth value earned today (resets at local midnight) and the daily cap. */
+  xpToday: number;
+  xpDailyCap: number;
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -489,6 +498,7 @@ export type PanelCommand =
   | { type: 'macro'; macroId: string; keepOpen?: boolean }
   | { type: 'set-lock-screen'; enabled: boolean }
   | { type: 'set-lock-screen-count'; count: number }
+  | { type: 'set-custom-title'; title: string }
   | { type: 'feed'; food: FoodId }
   | { type: 'view'; view: PanelView }
   | { type: 'quit' }
@@ -520,6 +530,8 @@ export type PetCommand =
       randomIdleActions: RandomIdleAction[];
       randomIdleMinSec: number;
       randomIdleMaxSec: number;
+      petXp: number;
+      customTitle: string;
     }
   | {
       /** Main-process blockers (panel open / lock-screen overlay) for the idle scheduler. */
@@ -527,6 +539,7 @@ export type PetCommand =
       menuOpen: boolean;
       lockScreenActive: boolean;
     }
+  | { type: 'hover'; active: boolean }
   | { type: 'action'; action: PetAction }
   | { type: 'feed'; food: FoodId }
   | { type: 'run-steps'; steps: ComboStep[] }
@@ -554,6 +567,7 @@ export type PetCommand =
 export interface PetApi {
   setHitRegion(region: HitEllipse): void;
   hovered(): void;
+  awardXp(source: XpSource): void;
   dragStart(x: number, y: number): void;
   dragMove(x: number, y: number): void;
   dragEnd(): void;

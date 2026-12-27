@@ -47,6 +47,8 @@ export interface PetConfig {
   randomIdleActions: RandomIdleAction[];
   randomIdleMinSec: number;
   randomIdleMaxSec: number;
+  petXp: number;
+  customTitle: string;
 }
 
 export interface PetWindowOptions {
@@ -206,6 +208,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let regionReported = false;
   let interactive = false;
   let hoveredHintAt = 0;
+  let hoverNotified = false;
   let dragging = false;
   let dragAnchor: DragAnchor | null = null;
   let menuOpen = false;
@@ -235,17 +238,36 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     return (dx * dx) / (hitRegion.rx * hitRegion.rx) + (dy * dy) / (hitRegion.ry * hitRegion.ry) <= 1;
   }
 
+  /** Tell the renderer whether the title bubble may show (pig hovered and idle enough). */
+  function notifyHover(active: boolean): void {
+    const next = !!active;
+    if (next === hoverNotified) return;
+    hoverNotified = next;
+    sendCommand({ type: 'hover', active: next });
+  }
+
   function updatePointer(): void {
     if (win.isDestroyed() || !regionReported) return;
     if (flying) {
       setInteractive(false);
+      notifyHover(false);
       return;
     }
+    const inside = hitTest(win.getContentBounds(), screen.getCursorScreenPoint());
+    const hoverAllowed =
+      inside &&
+      !dragging &&
+      !menuOpen &&
+      !aiming &&
+      !docking &&
+      !docked &&
+      !sleeping &&
+      walk === null;
+    notifyHover(hoverAllowed);
     if (dragging || menuOpen || aiming) {
       setInteractive(true);
       return;
     }
-    const inside = hitTest(win.getContentBounds(), screen.getCursorScreenPoint());
     const hintFresh = Date.now() - hoveredHintAt < HOVER_HINT_TTL_MS;
     setInteractive(inside || hintFresh);
   }
@@ -262,6 +284,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       options.onPositionCommit({ x, y }, docked);
     }
     if (notify) sendCommand({ type: 'walk-end' });
+    updatePointer();
   }
 
   function tickWalk(): void {
@@ -317,6 +340,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       startedAt: Date.now(),
     };
     walkTimer = setInterval(tickWalk, WALK_TICK_MS);
+    updatePointer();
     return { walked: true, direction };
   }
 
@@ -368,6 +392,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     };
     sendCommand({ type: 'walk-start', direction });
     walkTimer = setInterval(tickWalk, WALK_TICK_MS);
+    updatePointer();
     return true;
   }
 
@@ -376,6 +401,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sleeping = next;
     if (sleeping) finishWalk();
     sendCommand({ type: 'sleeping', sleeping });
+    updatePointer();
   }
 
   function sendAction(action: PetAction): void {
@@ -406,6 +432,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       randomIdleActions: [...config.randomIdleActions],
       randomIdleMinSec: config.randomIdleMinSec,
       randomIdleMaxSec: config.randomIdleMaxSec,
+      petXp: config.petXp,
+      customTitle: config.customTitle,
     });
   }
 
@@ -501,6 +529,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     dragAnchor = { cursorX: x, cursorY: y, winX: bounds.x, winY: bounds.y };
     dragging = true;
     setInteractive(true);
+    notifyHover(false);
   }
 
   function dragMove(x: number, y: number): void {
@@ -875,12 +904,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function setMenuOpen(open: boolean): void {
     menuOpen = open;
-    if (open) {
-      finishWalk();
-      setInteractive(true);
-    } else {
-      updatePointer();
-    }
+    if (open) finishWalk();
+    updatePointer();
   }
 
   /** Keep the capturing pet window interactive while a long-press aim is held off-body. */
@@ -901,6 +926,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }, 0);
   }
 
+  win.on('hide', () => notifyHover(false));
   win.once('ready-to-show', () => show());
   // Fallback if ready-to-show never fires for a transparent hidden window.
   win.webContents.once('did-finish-load', () => {

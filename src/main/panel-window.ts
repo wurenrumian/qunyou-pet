@@ -286,6 +286,10 @@ function parseCommand(raw: unknown): PanelCommand | null {
         return null;
       }
       return { type: 'set-lock-screen-count', count: command.count };
+    case 'set-custom-title':
+      // Main validates trim / 1-12 chars / control chars; guard only the raw size here.
+      if (typeof command.title !== 'string' || command.title.length > 128) return null;
+      return { type: 'set-custom-title', title: command.title };
     case 'feed':
       if (typeof command.food !== 'string' || !(FOOD_IDS as readonly string[]).includes(command.food)) {
         return null;

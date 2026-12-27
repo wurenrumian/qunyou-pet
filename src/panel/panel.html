@@ -293,7 +293,7 @@
               <div class="page-head">
                 <h2 id="interactHeading">互动玩法</h2>
               </div>
-              <div class="longpress-card" role="group" aria-labelledby="longPressHeading">
+              <div id="longPressCard" class="longpress-card" role="group" aria-labelledby="longPressHeading">
                 <div class="longpress-row">
                   <span id="longPressHeading" class="longpress-label">长按行为</span>
                   <div id="longPressModes" class="longpress-modes" role="group" aria-label="长按行为">
@@ -314,6 +314,7 @@
                 <button class="subnav-btn" type="button" data-interact-pane="heart" aria-pressed="false">红心反馈</button>
                 <button class="subnav-btn" type="button" data-interact-pane="feed" aria-pressed="false">投喂零食</button>
                 <button class="subnav-btn" type="button" data-interact-pane="idle" aria-pressed="false">随机待机</button>
+                <button class="subnav-btn" type="button" data-interact-pane="title" aria-pressed="false">我的称号</button>
               </div>
 
               <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="蓄力爆猪">
@@ -499,6 +500,63 @@
                     </svg>
                     <span id="feedBtnLabel">喂食</span>
                   </button>
+                </div>
+              </div>
+
+              <div id="interactTitlePanel" class="interact-panel title-panel" role="group" aria-label="称号与成长" hidden>
+                <div class="title-hero">
+                  <div class="title-hero-top">
+                    <span id="titleLevelBadge" class="title-level-badge">Lv.1</span>
+                    <div class="title-hero-copy">
+                      <strong id="titleCurrentName" class="title-current-name">小猪仔</strong>
+                      <span id="titleCurrentMeta" class="title-current-meta">默认称号</span>
+                    </div>
+                    <span id="titleXpBadge" class="title-xp-badge">成长值 0</span>
+                  </div>
+                  <div
+                    id="titleProgress"
+                    class="title-progress"
+                    role="progressbar"
+                    aria-label="当前等级成长进度"
+                    aria-valuemin="0"
+                    aria-valuemax="10"
+                    aria-valuenow="0"
+                  >
+                    <span id="titleProgressFill" class="title-progress-fill"></span>
+                  </div>
+                  <div class="title-progress-labels">
+                    <span id="titleProgressText">0 / 10 成长值</span>
+                    <span id="titleNextText">下一级 Lv.2</span>
+                  </div>
+                </div>
+
+                <div class="title-editor-card">
+                  <div class="title-editor-head">
+                    <label class="title-editor-label" for="customTitleInput">自定义称号</label>
+                    <span id="customTitleCounter" class="title-counter">0 / 12</span>
+                  </div>
+                  <div class="title-editor-row">
+                    <input
+                      id="customTitleInput"
+                      class="title-input"
+                      type="text"
+                      placeholder="输入 1–12 个字符，留空用默认"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="customTitleFeedback"
+                    />
+                    <button id="customTitleSave" class="round-pill title-save-btn" type="button">保存</button>
+                    <button id="customTitleReset" class="title-reset-btn" type="button">恢复默认</button>
+                  </div>
+                  <div id="customTitleFeedback" class="title-feedback" role="status" aria-live="polite">互动即可获得成长值，每天最多 100</div>
+                </div>
+
+                <div class="title-ladder-card">
+                  <div class="title-ladder-head">
+                    <span>默认称号表</span>
+                    <span id="titleTodayText" class="title-today">今日成长值 0 / 100</span>
+                  </div>
+                  <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
                 </div>
               </div>
             </section>

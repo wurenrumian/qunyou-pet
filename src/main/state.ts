@@ -60,6 +60,15 @@ import {
   type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
+import {
+  localDateKey,
+  normalizeCustomTitle,
+  normalizePetXp,
+  normalizeXpCooldowns,
+  normalizeXpDailyDate,
+  normalizeXpDailyGain,
+  type XpCooldowns,
+} from '../shared/progression';
 
 export interface Point {
   x: number;
@@ -96,6 +105,12 @@ export interface PersistedState {
   randomIdleActions: RandomIdleAction[] | null;
   randomIdleMinSec: number | null;
   randomIdleMaxSec: number | null;
+  /** Growth / title progression. Missing or corrupt values fall back to 0 / ''. */
+  petXp: number;
+  customTitle: string;
+  xpDailyDate: string | null;
+  xpDailyGain: number | null;
+  xpCooldowns: XpCooldowns | null;
 }
 
 function isMenuAction(value: unknown): value is MenuAction {
@@ -385,6 +400,11 @@ export function loadAppState(file: string): PersistedState {
       randomIdleActions: normalizeRandomIdleActions(raw.randomIdleActions),
       randomIdleMinSec: idleInterval.min,
       randomIdleMaxSec: idleInterval.max,
+      petXp: normalizePetXp(raw.petXp),
+      customTitle: normalizeCustomTitle(raw.customTitle),
+      xpDailyDate: normalizeXpDailyDate(raw.xpDailyDate),
+      xpDailyGain: normalizeXpDailyGain(raw.xpDailyGain),
+      xpCooldowns: normalizeXpCooldowns(raw.xpCooldowns),
     };
   } catch {
     // First launch or unreadable file: caller falls back to defaults.
@@ -413,6 +433,11 @@ export function loadAppState(file: string): PersistedState {
       randomIdleActions: null,
       randomIdleMinSec: null,
       randomIdleMaxSec: null,
+      petXp: 0,
+      customTitle: '',
+      xpDailyDate: null,
+      xpDailyGain: null,
+      xpCooldowns: null,
     };
   }
 }
@@ -444,6 +469,11 @@ export function saveAppState(
     randomIdleActions: readonly RandomIdleAction[];
     randomIdleMinSec: number;
     randomIdleMaxSec: number;
+    petXp?: number;
+    customTitle?: string;
+    xpDailyDate?: string | null;
+    xpDailyGain?: number;
+    xpCooldowns?: XpCooldowns | null;
   },
 ): void {
   try {
@@ -483,6 +513,11 @@ export function saveAppState(
             normalizeRandomIdleActions(state.randomIdleActions) ?? [...RANDOM_IDLE_ACTIONS_DEFAULT],
           randomIdleMinSec: idleInterval.min,
           randomIdleMaxSec: idleInterval.max,
+          petXp: normalizePetXp(state.petXp),
+          customTitle: normalizeCustomTitle(state.customTitle),
+          xpDailyDate: normalizeXpDailyDate(state.xpDailyDate) ?? localDateKey(),
+          xpDailyGain: normalizeXpDailyGain(state.xpDailyGain) ?? 0,
+          xpCooldowns: normalizeXpCooldowns(state.xpCooldowns ?? {}) ?? {},
         },
         null,
         2,

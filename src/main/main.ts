@@ -54,6 +54,15 @@ import {
   type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
+import {
+  XP_DAILY_CAP,
+  applyXpAward,
+  isXpSource,
+  localDateKey,
+  validateCustomTitle,
+  xpGainedToday,
+  type XpCooldowns,
+} from '../shared/progression';
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
 import { createEffectsController, resolveAimTarget, type EffectsController } from './effects-window';
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
@@ -117,6 +126,11 @@ let randomIdleEnabled = RANDOM_IDLE_ENABLED_DEFAULT;
 let randomIdleActions: RandomIdleAction[] = [...RANDOM_IDLE_ACTIONS_DEFAULT];
 let randomIdleMinSec = RANDOM_IDLE_MIN_SEC_DEFAULT;
 let randomIdleMaxSec = RANDOM_IDLE_MAX_SEC_DEFAULT;
+let petXp = 0;
+let customTitle = '';
+let xpDailyDate = localDateKey();
+let xpDailyGain = 0;
+let xpCooldowns: XpCooldowns = {};
 
 function isMenuAction(value: unknown): value is MenuAction {
   return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
@@ -153,6 +167,11 @@ function persistAppState(): void {
     randomIdleActions,
     randomIdleMinSec,
     randomIdleMaxSec,
+    petXp,
+    customTitle,
+    xpDailyDate,
+    xpDailyGain,
+    xpCooldowns,
   });
 }
 
@@ -171,7 +190,34 @@ function currentPetConfig(): PetConfig {
     randomIdleActions: [...randomIdleActions],
     randomIdleMinSec,
     randomIdleMaxSec,
+    petXp,
+    customTitle,
   };
+}
+
+/** Award growth XP for one interaction; cooldown + daily cap live in shared/progression. */
+function awardXp(source: unknown, now = Date.now()): void {
+  if (!isXpSource(source)) return;
+  const result = applyXpAward(
+    { xp: petXp, dailyDate: xpDailyDate, dailyGain: xpDailyGain, cooldowns: xpCooldowns },
+    source,
+    now,
+  );
+  const changed =
+    result.xp !== petXp ||
+    result.dailyDate !== xpDailyDate ||
+    result.dailyGain !== xpDailyGain ||
+    JSON.stringify(result.cooldowns) !== JSON.stringify(xpCooldowns);
+  if (!changed) return;
+  petXp = result.xp;
+  xpDailyDate = result.dailyDate;
+  xpDailyGain = result.dailyGain;
+  xpCooldowns = { ...result.cooldowns };
+  persistAppState();
+  if (result.awarded) {
+    pushPetConfig();
+    panel?.refresh();
+  }
 }
 
 function pushPetConfig(): void {
@@ -269,6 +315,11 @@ function start(): void {
   chargeBurstFoodRatio = savedState.chargeBurstFoodRatio ?? CHARGE_BURST_FOOD_RATIO_DEFAULT;
   chargeBurstEdgeMode = savedState.chargeBurstEdgeMode ?? CHARGE_BURST_EDGE_DEFAULT;
   feedFood = savedState.feedFood ?? 'sweet-potato';
+  petXp = savedState.petXp;
+  customTitle = savedState.customTitle;
+  xpDailyDate = savedState.xpDailyDate ?? localDateKey();
+  xpDailyGain = savedState.xpDailyGain ?? 0;
+  xpCooldowns = savedState.xpCooldowns ? { ...savedState.xpCooldowns } : {};
   combos = (savedState.combos ?? []).map((combo) => ({
     ...combo,
     steps: combo.steps.map((step) => ({ ...step })),
@@ -375,6 +426,9 @@ function registerIpcHandlers(petController: PetWindowController): void {
   });
   ipcMain.on(IPC.hovered, (event) => {
     if (fromPet(event.sender)) petController.hovered();
+  });
+  ipcMain.on(IPC.awardXp, (event, source: unknown) => {
+    if (fromPet(event.sender)) awardXp(source);
   });
   ipcMain.on(IPC.dragStart, (event, x: unknown, y: unknown) => {
     if (fromPet(event.sender) && isFiniteNumber(x) && isFiniteNumber(y)) petController.dragStart(x, y);
@@ -832,6 +886,10 @@ function buildPanelModel(view: PanelView): PanelModel {
     randomIdleActions: [...randomIdleActions],
     randomIdleMinSec,
     randomIdleMaxSec,
+    petXp,
+    customTitle,
+    xpToday: xpGainedToday(xpDailyDate, xpDailyGain),
+    xpDailyCap: XP_DAILY_CAP,
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -1083,6 +1141,22 @@ function handlePanelCommand(
       lockScreenCount = command.count;
       persistAppState();
       lockScreen?.setCount(lockScreenCount);
+      return {};
+    }
+    case 'set-custom-title': {
+      if (typeof command.title !== 'string') return {};
+      // An explicit empty string restores the default tier title; anything else must
+      // pass trim / 1-12 chars / no control characters.
+      if (command.title === '') {
+        if (customTitle === '') return {};
+        customTitle = '';
+      } else {
+        const result = validateCustomTitle(command.title);
+        if (!result.ok || customTitle === result.value) return {};
+        customTitle = result.value;
+      }
+      persistAppState();
+      pushPetConfig();
       return {};
     }
     case 'feed':

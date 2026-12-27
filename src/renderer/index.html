@@ -162,6 +162,18 @@
     <div id="edgePeek" class="edge-peek" aria-hidden="true" hidden></div>
     <!-- Peek-to-full expand overlay; its pig is WAAPI-animated from the peek pose to the full stage box. -->
     <div id="edgeExpand" class="edge-expand" aria-hidden="true" hidden></div>
+    <!-- Hover nameplate: Lv.X · title + XP progress; never intercepts pointer events. -->
+    <div id="titleBubble" class="title-bubble" role="tooltip" hidden>
+      <div class="title-bubble-main">
+        <span id="titleBubbleLevel" class="title-bubble-level">Lv.1</span>
+        <span class="title-bubble-dot" aria-hidden="true">·</span>
+        <span id="titleBubbleName" class="title-bubble-name">小猪仔</span>
+      </div>
+      <div class="title-bubble-progress">
+        <span class="title-bubble-track" aria-hidden="true"><span id="titleBubbleFill" class="title-bubble-fill"></span></span>
+        <span id="titleBubbleXp" class="title-bubble-xp">0/10</span>
+      </div>
+    </div>
     <script src="renderer.js"></script>
   </body>
 </html>

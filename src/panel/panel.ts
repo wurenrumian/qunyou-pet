@@ -54,6 +54,13 @@ import {
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
 import { computeSkyState, moonPhasePath, type SkyState } from '../shared/sky';
+import {
+  TITLE_MAX_LENGTH,
+  TITLE_TIERS,
+  progressionFor,
+  validateCustomTitle,
+  type CustomTitleError,
+} from '../shared/progression';
 import { iconSvg } from './icons';
 
 declare global {
@@ -78,10 +85,10 @@ interface RoundRowRefs {
 }
 
 type ActionsPane = 'ring' | 'rounds';
-type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle';
+type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title';
 
 const ACTIONS_PANES: readonly ActionsPane[] = ['ring', 'rounds'];
-const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle'];
+const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle', 'title'];
 
 const ICON_PLAY =
   '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.4 5.6a1 1 0 0 1 1.53-.85l9.4 5.92a1 1 0 0 1 0 1.7l-9.4 5.92a1 1 0 0 1-1.53-.85V5.6Z"/></svg>';
@@ -122,7 +129,14 @@ const actionsPanes: Record<ActionsPane, HTMLElement> = {
 const interactPaneButtons: Partial<Record<InteractPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-interact-pane]').forEach((button) => {
   const pane = button.dataset.interactPane;
-  if (pane === 'burst' || pane === 'lock' || pane === 'heart' || pane === 'feed' || pane === 'idle') {
+  if (
+    pane === 'burst' ||
+    pane === 'lock' ||
+    pane === 'heart' ||
+    pane === 'feed' ||
+    pane === 'idle' ||
+    pane === 'title'
+  ) {
     interactPaneButtons[pane] = button;
   }
 });
@@ -132,7 +146,24 @@ const interactPanes: Record<InteractPane, HTMLElement> = {
   heart: document.getElementById('interactHeartPanel') as HTMLElement,
   feed: document.getElementById('interactFeedPanel') as HTMLElement,
   idle: document.getElementById('interactIdlePanel') as HTMLElement,
+  title: document.getElementById('interactTitlePanel') as HTMLElement,
 };
+const longPressCard = document.getElementById('longPressCard') as HTMLDivElement;
+const titleLevelBadge = document.getElementById('titleLevelBadge') as HTMLSpanElement;
+const titleCurrentName = document.getElementById('titleCurrentName') as HTMLElement;
+const titleCurrentMeta = document.getElementById('titleCurrentMeta') as HTMLSpanElement;
+const titleXpBadge = document.getElementById('titleXpBadge') as HTMLSpanElement;
+const titleProgress = document.getElementById('titleProgress') as HTMLDivElement;
+const titleProgressFill = document.getElementById('titleProgressFill') as HTMLSpanElement;
+const titleProgressText = document.getElementById('titleProgressText') as HTMLSpanElement;
+const titleNextText = document.getElementById('titleNextText') as HTMLSpanElement;
+const titleInput = document.getElementById('customTitleInput') as HTMLInputElement;
+const titleCounter = document.getElementById('customTitleCounter') as HTMLSpanElement;
+const titleSaveButton = document.getElementById('customTitleSave') as HTMLButtonElement;
+const titleResetButton = document.getElementById('customTitleReset') as HTMLButtonElement;
+const titleFeedback = document.getElementById('customTitleFeedback') as HTMLDivElement;
+const titleTodayText = document.getElementById('titleTodayText') as HTMLSpanElement;
+const titleLadder = document.getElementById('titleLadder') as HTMLDivElement;
 const autoStartButton = document.getElementById('autoStart') as HTMLButtonElement;
 const autoWalkButton = document.getElementById('autoWalk') as HTMLButtonElement;
 const mirrorButton = document.getElementById('mirror') as HTMLButtonElement;
@@ -278,6 +309,18 @@ let skyTimer: number | null = null;
 let skyInterval: number | null = null;
 let lastMoonKey = '';
 
+/* T-0050: custom title editor state (draft survives XP pushes; reset on save/restore). */
+let titleDraftDirty = false;
+let titleSavePending = false;
+let pendingTitleNote: { kind: 'saved'; value: string } | { kind: 'reset' } | null = null;
+const titleTierEls: { el: HTMLDivElement; rangeEl: HTMLSpanElement; nameEl: HTMLSpanElement }[] = [];
+const TITLE_ERROR_TEXT: Record<CustomTitleError, string> = {
+  empty: '称号不能为空，也不能只有空格',
+  invalid: '称号格式无效',
+  control: '不能包含控制字符或零宽字符',
+  'too-long': `称号最多 ${TITLE_MAX_LENGTH} 个字符`,
+};
+
 function isMenuAction(value: unknown): value is MenuAction {
   return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
 }
@@ -399,15 +442,19 @@ function startSkyUpdates(): void {
   skyInterval = window.setInterval(updateSkyScene, 60_000);
 }
 
-function invoke(command: PanelCommand): void {
+function invoke(command: PanelCommand, onDone?: (next: PanelModel | null) => void): void {
   if (busy) return;
   busy = true;
   void api
     .invoke(command)
     .then((next) => {
       if (next) applyModel(next);
+      onDone?.(next ?? null);
     })
-    .catch((error) => console.error('[panel] invoke failed', error))
+    .catch((error) => {
+      console.error('[panel] invoke failed', error);
+      onDone?.(null);
+    })
     .finally(() => {
       busy = false;
     });
@@ -585,6 +632,7 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
     }
   }
   const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
+  longPressTuningEl.hidden = fields.length === 0 || interactPane === 'title';
   for (const field of fields) {
     const refs = tuningRows.get(field.key);
     if (!refs) continue;
@@ -739,6 +787,139 @@ function feedSelectedFood(): void {
   invoke({ type: 'feed', food: selectedFood });
 }
 
+/* ---------- T-0048/50: progression + custom title subpage ---------- */
+
+function initTitleLadder(): void {
+  titleLadder.replaceChildren();
+  titleTierEls.length = 0;
+  for (const tier of TITLE_TIERS) {
+    const item = document.createElement('div');
+    item.className = 'title-tier';
+    item.setAttribute('role', 'listitem');
+    const range = document.createElement('span');
+    range.className = 'title-tier-range';
+    range.textContent =
+      tier.maxLevel === null ? `Lv.${tier.minLevel}+` : `Lv.${tier.minLevel}–${tier.maxLevel}`;
+    const name = document.createElement('span');
+    name.className = 'title-tier-name';
+    name.textContent = tier.title;
+    item.append(range, name);
+    titleLadder.appendChild(item);
+    titleTierEls.push({ el: item, rangeEl: range, nameEl: name });
+  }
+}
+
+function setTitleFeedback(text: string, kind: 'hint' | 'error' | 'ok' = 'hint'): void {
+  titleFeedback.textContent = text;
+  titleFeedback.dataset.kind = kind;
+}
+
+function updateTitleDraftUi(): void {
+  const trimmed = titleInput.value.trim();
+  const chars = Array.from(trimmed).length;
+  titleCounter.textContent = `${chars} / ${TITLE_MAX_LENGTH}`;
+  titleCounter.classList.toggle('is-over', chars > TITLE_MAX_LENGTH);
+  titleResetButton.disabled = !model || model.customTitle === '';
+  titleSaveButton.disabled = !model || trimmed === '' || trimmed === model.customTitle;
+}
+
+function syncTitlePanel(next: PanelModel): void {
+  const info = progressionFor(next.petXp, next.customTitle);
+  const percent = Math.round(info.progress * 100);
+  titleLevelBadge.textContent = `Lv.${info.level}`;
+  titleCurrentName.textContent = info.title;
+  titleCurrentName.classList.toggle('is-custom', info.isCustom);
+  const nextTierHint = info.nextTier
+    ? `下一称号「${info.nextTier.title}」Lv.${info.nextTier.level}`
+    : '已达最高称号';
+  titleCurrentMeta.textContent = info.isCustom
+    ? `自定义称号 · 默认「${info.defaultTitle}」 · ${nextTierHint}`
+    : `默认称号 · ${nextTierHint}`;
+  titleXpBadge.textContent = `成长值 ${info.xp}`;
+  titleProgressFill.style.width = `${percent}%`;
+  titleProgress.setAttribute('aria-valuemax', String(info.levelSpan));
+  titleProgress.setAttribute('aria-valuenow', String(info.xpIntoLevel));
+  titleProgress.setAttribute(
+    'aria-valuetext',
+    `Lv.${info.level} ${info.xpIntoLevel}/${info.levelSpan} 成长值`,
+  );
+  titleProgressText.textContent = `${info.xpIntoLevel} / ${info.levelSpan} 成长值`;
+  titleNextText.textContent = `距 Lv.${info.nextLevel} 还差 ${info.xpToNext}`;
+  titleTodayText.textContent = `今日成长值 ${next.xpToday} / ${next.xpDailyCap}`;
+  titleTierEls.forEach((refs, index) => {
+    const current = index === info.tierIndex;
+    refs.el.classList.toggle('is-current', current);
+    if (current) refs.el.setAttribute('aria-current', 'true');
+    else refs.el.removeAttribute('aria-current');
+  });
+
+  if (!titleDraftDirty && !titleSavePending) {
+    if (titleInput.value !== next.customTitle) titleInput.value = next.customTitle;
+  }
+  if (pendingTitleNote) {
+    if (pendingTitleNote.kind === 'saved' && next.customTitle === pendingTitleNote.value) {
+      pendingTitleNote = null;
+      titleDraftDirty = false;
+      titleInput.value = next.customTitle;
+      setTitleFeedback('已保存，悬停小猪时就会显示新称号', 'ok');
+    } else if (pendingTitleNote.kind === 'reset' && next.customTitle === '') {
+      pendingTitleNote = null;
+      titleDraftDirty = false;
+      titleInput.value = '';
+      setTitleFeedback('已恢复默认称号', 'ok');
+    }
+  }
+  updateTitleDraftUi();
+}
+
+function saveCustomTitle(): void {
+  if (busy || !model) return;
+  const result = validateCustomTitle(titleInput.value);
+  if (!result.ok) {
+    setTitleFeedback(TITLE_ERROR_TEXT[result.reason], 'error');
+    updateTitleDraftUi();
+    return;
+  }
+  if (result.value === model.customTitle) {
+    setTitleFeedback(model.customTitle ? '当前已在用这个称号' : '当前使用默认称号', 'hint');
+    return;
+  }
+  titleSavePending = true;
+  titleDraftDirty = false;
+  pendingTitleNote = { kind: 'saved', value: result.value };
+  invoke({ type: 'set-custom-title', title: result.value }, (next) => {
+    titleSavePending = false;
+    if (!next || next.customTitle !== result.value) {
+      pendingTitleNote = null;
+      titleDraftDirty = false;
+      setTitleFeedback('保存失败，已保留原称号', 'error');
+    }
+  });
+}
+
+function restoreDefaultTitle(): void {
+  if (busy || !model) return;
+  if (model.customTitle === '') {
+    setTitleFeedback('当前已是默认称号', 'hint');
+    return;
+  }
+  titleDraftDirty = false;
+  pendingTitleNote = { kind: 'reset' };
+  invoke({ type: 'set-custom-title', title: '' }, (next) => {
+    if (!next || next.customTitle !== '') {
+      pendingTitleNote = null;
+      setTitleFeedback('恢复默认失败', 'error');
+    }
+  });
+}
+
+function onTitleInput(): void {
+  titleDraftDirty = titleInput.value !== (model?.customTitle ?? '');
+  pendingTitleNote = null;
+  setTitleFeedback('保存后，悬停小猪和面板都会显示新称号', 'hint');
+  updateTitleDraftUi();
+}
+
 /* ---------- Action / macro tiles + rounds rows ---------- */
 
 function buildActionTile(item: ActionItem): HTMLDivElement {
@@ -890,6 +1071,16 @@ function setInteractPane(pane: InteractPane): void {
   for (const key of INTERACT_PANES) {
     interactPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     interactPanes[key].hidden = key !== pane;
+  }
+  // The title subpage has no long-press controls; hide them so it gets the full height.
+  longPressCard.hidden = pane === 'title';
+  if (pane === 'title') {
+    longPressTuningEl.hidden = true;
+  } else if (model) {
+    const mode = isLongPressMode(model.longPressMode)
+      ? model.longPressMode
+      : LONG_PRESS_MODE_DEFAULT;
+    renderLongPressTuning(mode, model.longPressTuning);
   }
 }
 
@@ -1374,6 +1565,7 @@ function syncState(next: PanelModel): void {
     const item = next.items.find((candidate) => candidate.id === id);
     if (item) syncRadialButton(button, item);
   }
+  syncTitlePanel(next);
   renderCombos(next);
 }
 
@@ -1454,6 +1646,15 @@ lockCountMinus.addEventListener('click', () => changeLockScreenCount(-1));
 lockCountPlus.addEventListener('click', () => changeLockScreenCount(1));
 initFoodPicker();
 initBurstFoodPicker();
+initTitleLadder();
+titleInput.addEventListener('input', onTitleInput);
+titleInput.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  saveCustomTitle();
+});
+titleSaveButton.addEventListener('click', saveCustomTitle);
+titleResetButton.addEventListener('click', restoreDefaultTitle);
 feedSweetPotatoButton.addEventListener('click', feedSelectedFood);
 tabActions.addEventListener('click', () => setSettingsTab('actions'));
 tabCombos.addEventListener('click', () => setSettingsTab('combos'));

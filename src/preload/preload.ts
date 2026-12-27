@@ -14,6 +14,7 @@ import {
 const api: PetApi = {
   setHitRegion: (region: HitEllipse) => ipcRenderer.send(IPC.setHitRegion, region),
   hovered: () => ipcRenderer.send(IPC.hovered),
+  awardXp: (source) => ipcRenderer.send(IPC.awardXp, source),
   dragStart: (x, y) => ipcRenderer.send(IPC.dragStart, x, y),
   dragMove: (x, y) => ipcRenderer.send(IPC.dragMove, x, y),
   dragEnd: () => ipcRenderer.send(IPC.dragEnd),
