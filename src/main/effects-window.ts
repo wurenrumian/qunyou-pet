@@ -47,6 +47,8 @@ export interface EffectsExecuteSettings {
 }
 
 export interface EffectsController {
+  /** Create/load the overlay for this display invisible so a full-charge burst appears instantly. */
+  prewarmBurst(origin: { x: number; y: number }): void;
   burst(request: EffectsBurstRequest, origin: { x: number; y: number }): void;
   /** Show/update the dashed aim arrow; repeat calls while holding keep the overlay alive. */
   aim(request: LongPressAimRequest, origin: { x: number; y: number }, unit: number): void;
@@ -354,13 +356,12 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     // Normalize the initial 3px OS border inflation so the viewport matches the display bounds.
     win.setBounds(bounds, false);
 
-    win.once('ready-to-show', () => showEntry(entry));
     win.webContents.on('context-menu', (event) => event.preventDefault());
     win.webContents.on('did-finish-load', () => {
       if (entry.win.isDestroyed() || overlays.get(displayId) !== entry) return;
       entry.loaded = true;
+      // Queued effects call showEntry from sendNow; a prewarmed overlay stays invisible.
       flushQueue(entry);
-      showEntry(entry);
     });
     win.on('closed', () => {
       disarmIdle(entry);
@@ -372,6 +373,19 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     // loadFile rejects if the window is destroyed mid-load; the entry is gone by then.
     void win.loadFile(options.htmlPath).catch(() => undefined);
 
+    return entry;
+  }
+
+  function ensurePrewarmedOverlay(display: Display): OverlayEntry {
+    const bounds = display.bounds;
+    let entry = overlays.get(display.id);
+    if (entry && entry.win.isDestroyed()) {
+      destroyOverlay(display.id);
+      entry = undefined;
+    }
+    if (!entry) return createOverlay(display.id, bounds);
+    disarmIdle(entry);
+    if (!sameRect(entry.win.getBounds(), bounds)) entry.win.setBounds(bounds, false);
     return entry;
   }
 
@@ -414,6 +428,16 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
   }
 
   return {
+    prewarmBurst(origin) {
+      if (closed) return;
+      if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return;
+      const display = screen.getDisplayNearestPoint({
+        x: Math.round(origin.x),
+        y: Math.round(origin.y),
+      });
+      armIdle(ensurePrewarmedOverlay(display));
+    },
+
     burst(request, origin) {
       if (closed) return;
       if (!isValidRequest(request)) return;

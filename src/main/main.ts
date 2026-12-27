@@ -373,6 +373,14 @@ function registerIpcHandlers(petController: PetWindowController): void {
     if (!fromPet(event.sender)) return;
     setLockScreenActive(!lockScreenActive);
   });
+  ipcMain.on(IPC.chargeBurstPrewarm, (event) => {
+    if (!fromPet(event.sender)) return;
+    const bounds = petController.window.getBounds();
+    effects?.prewarmBurst({
+      x: bounds.x + bounds.width / 2,
+      y: bounds.y + bounds.height / 2,
+    });
+  });
   ipcMain.on(IPC.chargeBurst, (event, request: unknown) => {
     if (!fromPet(event.sender) || !isChargeBurstRequest(request)) return;
     const bounds = petController.window.getBounds();
@@ -437,6 +445,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
         charge: request.charge,
         durationMs,
         maxBounces: longPressTuning.sonicMaxBounces,
+        gravity: longPressTuning.sonicGravity,
       });
       return;
     }

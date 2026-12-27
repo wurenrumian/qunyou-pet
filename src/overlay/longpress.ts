@@ -686,10 +686,34 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     sticker.className = 'lp-sticker';
     sticker.style.width = `${size.toFixed(1)}px`;
     sticker.style.height = `${size.toFixed(1)}px`;
-    const emoji = document.createElement('span');
+    // Draw the emoji on a canvas using its real ink bounds so the visible glyph (not the
+    // oversized emoji font line box) is centered exactly on the aim target.
+    const emoji = document.createElement('canvas');
     emoji.className = 'lp-sticker-emoji';
-    emoji.style.fontSize = `${(size * 0.84).toFixed(1)}px`;
-    emoji.textContent = '㊗️';
+    emoji.setAttribute('aria-hidden', 'true');
+    const pixelRatio = Math.min(3, (window.devicePixelRatio || 1) * 1.3);
+    emoji.width = Math.max(1, Math.round(size * pixelRatio));
+    emoji.height = Math.max(1, Math.round(size * pixelRatio));
+    const ctx = emoji.getContext('2d');
+    if (ctx) {
+      ctx.scale(pixelRatio, pixelRatio);
+      ctx.font = `${(size * 0.82).toFixed(1)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      const glyph = '㊗️';
+      const metrics = ctx.measureText(glyph);
+      const inkWidth = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight;
+      const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+      if (Number.isFinite(inkWidth) && Number.isFinite(inkHeight) && inkWidth > 0 && inkHeight > 0) {
+        const originX = size / 2 - (metrics.actualBoundingBoxRight - metrics.actualBoundingBoxLeft) / 2;
+        const originY = size / 2 - (metrics.actualBoundingBoxDescent - metrics.actualBoundingBoxAscent) / 2;
+        ctx.fillText(glyph, originX, originY);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, size / 2, size / 2);
+      }
+    }
     sticker.appendChild(emoji);
     layer.appendChild(sticker);
 

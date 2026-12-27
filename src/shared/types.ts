@@ -16,6 +16,7 @@ export const IPC = {
   panelModelChanged: 'panel:model-changed',
   panelViewReady: 'panel:view-ready',
   chargeBurst: 'pet:charge-burst',
+  chargeBurstPrewarm: 'pet:charge-burst-prewarm',
   longPressAim: 'pet:long-press-aim',
   longPressAimEnd: 'pet:long-press-aim-end',
   longPressExecute: 'pet:long-press-execute',
@@ -202,6 +203,7 @@ export const LONG_PRESS_MODE_DEFAULT: LongPressMode = 'burst';
 export const LONG_PRESS_TUNING_KEYS = [
   'sonicDurationMs',
   'sonicMaxBounces',
+  'sonicGravity',
   'laserDurationMs',
   'ramCrackMs',
   'blessingHoldMs',
@@ -220,6 +222,7 @@ export interface LongPressTuningRange {
 export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTuningRange> = {
   sonicDurationMs: { min: 800, max: 4000, step: 200 },
   sonicMaxBounces: { min: 2, max: 16, step: 1 },
+  sonicGravity: { min: 0, max: 2400, step: 100 },
   laserDurationMs: { min: 300, max: 1600, step: 100 },
   ramCrackMs: { min: 600, max: 3000, step: 200 },
   blessingHoldMs: { min: 400, max: 4000, step: 200 },
@@ -230,6 +233,7 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   sonicDurationMs: 2400,
   sonicMaxBounces: 8,
+  sonicGravity: 600,
   laserDurationMs: 700,
   ramCrackMs: 1800,
   blessingHoldMs: 2200,
@@ -513,6 +517,7 @@ export interface PetApi {
   requestWalk(): Promise<WalkResult>;
   cancelWalk(): void;
   chargeBurst(request: ChargeBurstRequest): void;
+  chargeBurstPrewarm(): void;
   longPressAim(request: LongPressAimRequest): void;
   longPressAimEnd(): void;
   longPressExecute(request: LongPressExecuteRequest): void;

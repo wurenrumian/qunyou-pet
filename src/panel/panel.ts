@@ -104,7 +104,6 @@ const tabActions = document.getElementById('tabActions') as HTMLButtonElement;
 const tabCombos = document.getElementById('tabCombos') as HTMLButtonElement;
 const tabLiving = document.getElementById('tabLiving') as HTMLButtonElement;
 const tabInteract = document.getElementById('tabInteract') as HTMLButtonElement;
-const actionToast = document.getElementById('actionToast') as HTMLSpanElement;
 const selectionCount = document.getElementById('selectionCount') as HTMLSpanElement;
 const actionsPaneButtons: Partial<Record<ActionsPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-actions-pane]').forEach((button) => {
@@ -220,6 +219,7 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
   sonic: [
     { key: 'sonicDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
     { key: 'sonicMaxBounces', label: '最大反弹', format: (v) => `${v} 次` },
+    { key: 'sonicGravity', label: '重力', format: (v) => `${v}` },
   ],
   laser: [{ key: 'laserDurationMs', label: '持续时间', format: (v) => `${v} ms` }],
   ram: [{ key: 'ramCrackMs', label: '碎裂停留', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
@@ -231,27 +231,9 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
   walk: [],
 };
 
-const CHARGE_BURST_LABELS: Record<ChargeBurstMode, string> = {
-  random: '随机',
-  all: '四面八方',
-  forward: '朝前抛洒',
-  fountain: '向上喷泉',
-};
-
-const CHARGE_BURST_EDGE_LABELS: Record<ChargeBurstEdgeMode, string> = {
-  fall: '直接落出',
-  bounce: '边框弹跳',
-};
-
 const COMBO_EFFECT_LABELS: Record<ComboEffect, string> = {
   hearts: '红心粒子',
   burst: '爆出粒子',
-};
-
-const HEART_STYLE_LABELS: Record<HeartStyle, string> = {
-  eyes: '眼冒红心',
-  around: '周身飘心',
-  random: '随机',
 };
 
 const radialButtons = new Map<string, HTMLButtonElement>();
@@ -304,10 +286,6 @@ function isFoodId(value: unknown): value is FoodId {
 
 function isComboEffect(value: unknown): value is ComboEffect {
   return typeof value === 'string' && (COMBO_EFFECTS as readonly string[]).includes(value);
-}
-
-function setToast(text: string): void {
-  actionToast.textContent = text;
 }
 
 function pulsePig(): void {
@@ -441,15 +419,8 @@ function toggleMenuAction(item: ActionItem): void {
   if (busy || !model || !isMenuAction(item.action)) return;
   const selected = model.menuActions.includes(item.action);
   const count = ringSelectionCount(model);
-  if (!selected && count >= MENU_ACTION_LIMIT) {
-    setToast(`圆环最多放 ${MENU_ACTION_LIMIT} 个动作`);
-    return;
-  }
-  if (selected && model.menuActions.length <= 1) {
-    setToast('圆环里至少留一个动作');
-    return;
-  }
-  setToast(selected ? `「${item.label}」已移出圆环` : `「${item.label}」已放进圆环`);
+  if (!selected && count >= MENU_ACTION_LIMIT) return;
+  if (selected && model.menuActions.length <= 1) return;
   invoke({ type: 'set-menu-action', action: item.action, enabled: !selected });
 }
 
@@ -459,28 +430,19 @@ function toggleMenuMacro(item: MacroItem): void {
   const combo = item.macroId.startsWith('combo:')
     ? model.combos.find((entry) => comboMacroId(entry.id) === item.macroId)
     : undefined;
-  if (!selected && combo && combo.steps.length === 0) {
-    setToast('组合先添加步骤再放进圆环');
-    return;
-  }
-  if (!selected && ringSelectionCount(model) >= MENU_ACTION_LIMIT) {
-    setToast(`圆环最多放 ${MENU_ACTION_LIMIT} 个动作`);
-    return;
-  }
-  setToast(selected ? `「${item.label}」已移出圆环` : `「${item.label}」已放进圆环`);
+  if (!selected && combo && combo.steps.length === 0) return;
+  if (!selected && ringSelectionCount(model) >= MENU_ACTION_LIMIT) return;
   invoke({ type: 'set-menu-macro', macroId: item.macroId, enabled: !selected });
 }
 
 function previewAction(item: ActionItem): void {
   if (busy) return;
-  setToast(`群友做了「${item.label}」`);
   pulsePig();
   invoke({ type: 'action', action: item.action, keepOpen: true });
 }
 
 function previewMacro(item: MacroItem): void {
   if (busy) return;
-  setToast(`试播「${item.label}」`);
   pulsePig();
   invoke({ type: 'macro', macroId: item.macroId, keepOpen: true });
 }
@@ -490,7 +452,6 @@ function changeRound(item: ActionItem, delta: number): void {
   const current = model.actionRounds[item.action] ?? 1;
   const next = Math.min(ACTION_ROUND_MAX, Math.max(ACTION_ROUND_MIN, current + delta));
   if (next === current) return;
-  setToast(`${item.label}：${next} 轮`);
   invoke({ type: 'set-action-round', action: item.action, rounds: next });
 }
 
@@ -534,7 +495,6 @@ function schedulePeekScale(scale: number): void {
 
 function changeHeartStyle(style: HeartStyle): void {
   if (busy || !model || model.heartStyle === style) return;
-  setToast(`红心样式：${HEART_STYLE_LABELS[style]}`);
   invoke({ type: 'set-heart-style', style });
 }
 
@@ -542,7 +502,6 @@ function changeHeartCount(delta: number): void {
   if (busy || !model) return;
   const next = Math.min(HEART_COUNT_MAX, Math.max(HEART_COUNT_MIN, model.heartCount + delta));
   if (next === model.heartCount) return;
-  setToast(`周身飘心：每轮 ${next} 颗`);
   invoke({ type: 'set-heart-count', count: next });
 }
 
@@ -551,18 +510,12 @@ function chooseLongPressMode(mode: LongPressMode): void {
   invoke({ type: 'set-long-press-mode', mode });
 }
 
-function changeLongPressTuning(
-  key: LongPressTuningKey,
-  label: string,
-  format: (value: number) => string,
-  delta: number,
-): void {
+function changeLongPressTuning(key: LongPressTuningKey, delta: number): void {
   if (busy || !model) return;
   const range = LONG_PRESS_TUNING_RANGES[key];
   const current = model.longPressTuning[key];
   const next = Math.min(range.max, Math.max(range.min, current + delta * range.step));
   if (next === current) return;
-  setToast(`${label}：${format(next)}`);
   invoke({ type: 'set-long-press-tuning', key, value: next });
 }
 
@@ -598,12 +551,8 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
       stepper.append(minus, value, plus);
       row.append(label, stepper);
       longPressTuningEl.append(row);
-      minus.addEventListener('click', () =>
-        changeLongPressTuning(field.key, field.label, field.format, -1),
-      );
-      plus.addEventListener('click', () =>
-        changeLongPressTuning(field.key, field.label, field.format, 1),
-      );
+      minus.addEventListener('click', () => changeLongPressTuning(field.key, -1));
+      plus.addEventListener('click', () => changeLongPressTuning(field.key, 1));
       tuningRows.set(field.key, {
         label: field.label,
         value,
@@ -629,15 +578,12 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
 
 function chooseChargeBurst(mode: ChargeBurstMode): void {
   if (busy || !model) return;
-  setToast(`蓄力爆发：${CHARGE_BURST_LABELS[mode]}`);
   invoke({ type: 'set-charge-burst-mode', mode });
 }
 
 function toggleChargeBurstFood(food: FoodId): void {
   if (busy || !model) return;
   const enabled = !model.chargeBurstFoods.includes(food);
-  const label = FOOD_META[food].label;
-  setToast(`${label}：${enabled ? '混入爆猪' : '不再混入'}`);
   invoke({ type: 'set-charge-burst-food', food, enabled });
 }
 
@@ -648,13 +594,11 @@ function changeChargeBurstFoodRatio(delta: number): void {
     Math.max(CHARGE_BURST_FOOD_RATIO_MIN, model.chargeBurstFoodRatio + delta),
   );
   if (next === model.chargeBurstFoodRatio) return;
-  setToast(`爆出食物比例：${next}%`);
   invoke({ type: 'set-charge-burst-food-ratio', ratio: next });
 }
 
 function chooseChargeBurstEdgeMode(edgeMode: ChargeBurstEdgeMode): void {
   if (busy || !model || model.chargeBurstEdgeMode === edgeMode) return;
-  setToast(`边框表现：${CHARGE_BURST_EDGE_LABELS[edgeMode]}`);
   invoke({ type: 'set-charge-burst-edge-mode', edgeMode });
 }
 
@@ -678,7 +622,6 @@ function initBurstFoodPicker(): void {
 function toggleLockScreen(): void {
   if (busy || !model) return;
   const enabled = !model.lockScreen;
-  setToast(enabled ? '猪猪锁屏：已开启' : '猪猪锁屏：已关闭');
   invoke({ type: 'set-lock-screen', enabled });
 }
 
@@ -689,7 +632,6 @@ function changeLockScreenCount(delta: number): void {
     Math.max(LOCK_SCREEN_COUNT_MIN, model.lockScreenCount + delta),
   );
   if (next === model.lockScreenCount) return;
-  setToast(`锁屏猪猪：${next} 只`);
   invoke({ type: 'set-lock-screen-count', count: next });
 }
 
@@ -708,7 +650,6 @@ function renderSelectedFood(food: FoodId): void {
 function selectFood(food: FoodId, persist = true): void {
   renderSelectedFood(food);
   if (!persist) return;
-  setToast(`喂食食物：${FOOD_META[food].label}`);
   invoke({ type: 'set-feed-food', food });
 }
 
@@ -733,7 +674,6 @@ function initFoodPicker(): void {
 
 function feedSelectedFood(): void {
   if (busy || !model) return;
-  setToast(FOOD_META[selectedFood].toast);
   invoke({ type: 'feed', food: selectedFood });
 }
 
@@ -908,7 +848,6 @@ function setSettingsTab(tab: 'actions' | 'combos' | 'living' | 'interact'): void
     if (current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  setToast('');
 }
 
 function renderSettings(next: PanelModel): void {
@@ -1000,10 +939,7 @@ function updateCombo(
 
 function createCombo(): void {
   if (busy || !model) return;
-  if (model.combos.length >= COMBO_LIMIT) {
-    setToast(`最多保存 ${COMBO_LIMIT} 个组合`);
-    return;
-  }
+  if (model.combos.length >= COMBO_LIMIT) return;
   const combo: ComboAction = {
     id: makeComboId(),
     label: `组合 ${model.combos.length + 1}`,
@@ -1016,7 +952,6 @@ function createCombo(): void {
     ],
   };
   selectedComboId = combo.id;
-  setToast(`新建组合：${combo.label}`);
   commitCombos([...cloneCombos(model.combos), combo]);
 }
 
@@ -1024,7 +959,6 @@ function deleteSelectedCombo(): void {
   if (busy || !model || !selectedComboId) return;
   const remaining = cloneCombos(model.combos).filter((combo) => combo.id !== selectedComboId);
   selectedComboId = remaining[0]?.id ?? null;
-  setToast('组合已删除');
   commitCombos(remaining);
 }
 
@@ -1458,7 +1392,6 @@ comboPreview.addEventListener('click', () => {
   if (busy || !model || !selectedComboId) return;
   const combo = selectedCombo(model);
   if (!combo || combo.steps.length === 0) return;
-  setToast(`试播「${combo.label}」`);
   pulsePig();
   invoke({ type: 'macro', macroId: comboMacroId(combo.id), keepOpen: true });
 });

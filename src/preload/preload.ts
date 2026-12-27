@@ -23,6 +23,7 @@ const api: PetApi = {
   requestWalk: () => ipcRenderer.invoke(IPC.requestWalk) as Promise<WalkResult>,
   cancelWalk: () => ipcRenderer.send(IPC.cancelWalk),
   chargeBurst: (request: ChargeBurstRequest) => ipcRenderer.send(IPC.chargeBurst, request),
+  chargeBurstPrewarm: () => ipcRenderer.send(IPC.chargeBurstPrewarm),
   longPressAim: (request: LongPressAimRequest) => ipcRenderer.send(IPC.longPressAim, request),
   longPressAimEnd: () => ipcRenderer.send(IPC.longPressAimEnd),
   longPressExecute: (request: LongPressExecuteRequest) =>

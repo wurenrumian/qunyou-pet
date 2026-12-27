@@ -1723,6 +1723,8 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   chargeDone = resolveCharge;
   const direction = mirrored ? 1 : -1;
   if (mode === 'burst') {
+    // Hidden prewarm keeps the overlay page ready so the burst particles line up with the recoil.
+    api.chargeBurstPrewarm();
     trackAnimation(
       chargeAnimations,
       swayEl.animate(buildChargeFrames(direction), {
@@ -1764,7 +1766,7 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
     chargeBurstTimer = window.setTimeout(() => {
       chargeBurstTimer = null;
       fireBurst();
-    }, CHARGE_DURATION_MS + 16);
+    }, CHARGE_DURATION_MS);
   }
   return done;
 }

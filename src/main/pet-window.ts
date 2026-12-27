@@ -66,6 +66,7 @@ export interface PetWindowController {
     charge: number;
     durationMs: number;
     maxBounces: number;
+    gravity: number;
   }): void;
   /** Dash the real pet window to the target, shake there, trigger impact, then glide home. */
   playRamDash(target: { x: number; y: number }, onImpact: () => void): void;
@@ -206,7 +207,6 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let pointerTimer: NodeJS.Timeout | null = null;
   let walk: WalkState | null = null;
   let walkTimer: NodeJS.Timeout | null = null;
-  const SONIC_GRAVITY = 560;
   let flightTimer: NodeJS.Timeout | null = null;
   let flying = false;
 
@@ -592,6 +592,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     charge: number;
     durationMs: number;
     maxBounces: number;
+    gravity: number;
   }): void {
     if (win.isDestroyed() || flying || docking) return;
     const home = win.getBounds();
@@ -650,7 +651,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         } else {
           x += vx * dt;
           y += vy * dt;
-          vy += SONIC_GRAVITY * dt;
+          vy += options.gravity * dt;
           let bounced = false;
           if (x < minX) {
             x = minX;
