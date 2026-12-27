@@ -41,6 +41,8 @@ import {
   type DragFeedController,
   type DragFeedPayload,
 } from './drag-feed';
+import { RendererMusicAudio } from './music-audio';
+import { RhythmBounce } from './rhythm';
 
 declare global {
   interface Window {
@@ -217,6 +219,9 @@ let customTitle = '';
 let hoverInside = false;
 let titleBubbleShown = false;
 
+let panelOpen = false;
+let musicAudio: RendererMusicAudio | null = null;
+let rhythm: RhythmBounce | null = null;
 let charging = false;
 let burstFired = false;
 let flightMode: 'sonic' | 'ram' | null = null;
@@ -295,6 +300,7 @@ let fxBusyTimer: number | null = null;
 
 function isFullyIdleForRandomAction(): boolean {
   if (document.hidden) return false;
+  if (panelOpen || dragFeed?.isHovering()) return false;
   if (sleeping || dancing || transient !== null || idleWalkPending) return false;
   if (dragStarted || activePointerId !== null) return false;
   if (walking || charging || chargeHoldTimer !== null || feeding) return false;
@@ -363,7 +369,9 @@ function titleBubbleAllowed(): boolean {
     edgeDocked === null &&
     edgeExpandSide === null &&
     dockEntranceSide === null &&
-    flightMode === null
+    flightMode === null &&
+    !panelOpen &&
+    !dragFeed?.isHovering()
   );
 }
 
@@ -2728,6 +2736,31 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
 
 /* ---------- Commands from main ---------- */
 
+/** Rhythm bounce only overlays a truly idle pig; every interactive/busy state pauses it. */
+function isRhythmIdle(): boolean {
+  return (
+    !panelOpen &&
+    !sleeping &&
+    !dancing &&
+    transient === null &&
+    !charging &&
+    !feeding &&
+    !dragStarted &&
+    activePointerId === null &&
+    chargeHoldTimer === null &&
+    burstAnimations.length === 0 &&
+    !walking &&
+    edgeDocked === null &&
+    edgeExpandSide === null &&
+    dockEntranceSide === null &&
+    sequenceAbort === null &&
+    flightMode === null &&
+    !idleBlockers.menuOpen &&
+    !idleBlockers.lockScreenActive &&
+    !dragFeed?.isHovering()
+  );
+}
+
 function handleActionCommand(action: PetAction): void {
   expandFromDockImmediately();
   cancelActionSequence();
@@ -2823,6 +2856,13 @@ api.onCommand((command) => {
     updateTitleBubble();
     scheduleIdleWalk();
     randomIdleScheduler.sync();
+  } else if (command.type === 'music') {
+    musicAudio?.handleCommand(command.command);
+  } else if (command.type === 'panel') {
+    panelOpen = command.open;
+    rhythm?.refresh();
+  } else if (command.type === 'window-hidden') {
+    rhythm?.setWindowHidden(command.hidden);
   }
 });
 
@@ -3076,9 +3116,22 @@ window.addEventListener('pagehide', () => {
   randomIdleScheduler.dispose();
   clearFxBusyTimer();
   if (dockEntranceSide !== null) cancelDockEntrance(false);
+  rhythm?.dispose();
+  musicAudio?.dispose();
 });
 
 /* ---------- Boot ---------- */
+
+rhythm = new RhythmBounce({
+  pet: petEl,
+  sway: swayEl,
+  shadow: shadowEl,
+  getAudioTimeMs: () => musicAudio?.getPositionMs() ?? 0,
+  isIdle: isRhythmIdle,
+});
+musicAudio = new RendererMusicAudio(api, (playing, trackId) => {
+  rhythm?.setAudio(playing, trackId);
+});
 
 // Warm the file cache so the first action only pays for a memory decode.
 new Image().src = ROLL_SRC;

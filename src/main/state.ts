@@ -69,6 +69,17 @@ import {
   normalizeXpDailyGain,
   type XpCooldowns,
 } from '../shared/progression';
+import {
+  MUSIC_LOOP_DEFAULT,
+  MUSIC_TRACK_DEFAULT,
+  MUSIC_VOLUME_DEFAULT,
+  normalizeMusicLoop,
+  normalizeMusicMuted,
+  normalizeMusicTrackId,
+  normalizeMusicVolume,
+  type MusicLoopMode,
+  type MusicTrackId,
+} from '../shared/music';
 
 export interface Point {
   x: number;
@@ -111,6 +122,10 @@ export interface PersistedState {
   xpDailyDate: string | null;
   xpDailyGain: number | null;
   xpCooldowns: XpCooldowns | null;
+  musicTrack: MusicTrackId | null;
+  musicVolume: number | null;
+  musicMuted: boolean | null;
+  musicLoop: MusicLoopMode | null;
 }
 
 function isMenuAction(value: unknown): value is MenuAction {
@@ -405,6 +420,10 @@ export function loadAppState(file: string): PersistedState {
       xpDailyDate: normalizeXpDailyDate(raw.xpDailyDate),
       xpDailyGain: normalizeXpDailyGain(raw.xpDailyGain),
       xpCooldowns: normalizeXpCooldowns(raw.xpCooldowns),
+      musicTrack: normalizeMusicTrackId(raw.musicTrack),
+      musicVolume: normalizeMusicVolume(raw.musicVolume),
+      musicMuted: normalizeMusicMuted(raw.musicMuted),
+      musicLoop: normalizeMusicLoop(raw.musicLoop),
     };
   } catch {
     // First launch or unreadable file: caller falls back to defaults.
@@ -438,6 +457,10 @@ export function loadAppState(file: string): PersistedState {
       xpDailyDate: null,
       xpDailyGain: null,
       xpCooldowns: null,
+      musicTrack: null,
+      musicVolume: null,
+      musicMuted: null,
+      musicLoop: null,
     };
   }
 }
@@ -474,6 +497,10 @@ export function saveAppState(
     xpDailyDate?: string | null;
     xpDailyGain?: number;
     xpCooldowns?: XpCooldowns | null;
+    musicTrack: MusicTrackId;
+    musicVolume: number;
+    musicMuted: boolean;
+    musicLoop: MusicLoopMode;
   },
 ): void {
   try {
@@ -518,6 +545,10 @@ export function saveAppState(
           xpDailyDate: normalizeXpDailyDate(state.xpDailyDate) ?? localDateKey(),
           xpDailyGain: normalizeXpDailyGain(state.xpDailyGain) ?? 0,
           xpCooldowns: normalizeXpCooldowns(state.xpCooldowns ?? {}) ?? {},
+          musicTrack: normalizeMusicTrackId(state.musicTrack) ?? MUSIC_TRACK_DEFAULT,
+          musicVolume: normalizeMusicVolume(state.musicVolume) ?? MUSIC_VOLUME_DEFAULT,
+          musicMuted: normalizeMusicMuted(state.musicMuted) ?? false,
+          musicLoop: normalizeMusicLoop(state.musicLoop) ?? MUSIC_LOOP_DEFAULT,
         },
         null,
         2,

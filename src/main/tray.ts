@@ -1,13 +1,8 @@
-import { Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron';
+import { Menu, nativeImage, Tray } from 'electron';
+import { buildTrayTemplate, type TrayMenuActions } from './tray-menu';
 
-export interface TrayOptions {
+export interface TrayOptions extends TrayMenuActions {
   iconPath: string;
-  onShow: () => void;
-  onQuit: () => void;
-  isAutoStartEnabled: () => boolean;
-  setAutoStartEnabled: (enabled: boolean) => boolean;
-  isLockScreenActive: () => boolean;
-  setLockScreenActive: (enabled: boolean) => void;
 }
 
 export interface TrayController {
@@ -26,29 +21,11 @@ export function createTray(options: TrayOptions): TrayController {
   tray.setToolTip('群友');
 
   const refresh = (): void => {
-    const template: MenuItemConstructorOptions[] = [
-      { label: '显示', click: () => options.onShow() },
-      {
-        label: '开机自启',
-        type: 'checkbox',
-        checked: options.isAutoStartEnabled(),
-        click: (item) => {
-          options.setAutoStartEnabled(item.checked);
-          refresh();
-        },
-      },
-      {
-        label: '猪猪锁屏',
-        type: 'checkbox',
-        checked: options.isLockScreenActive(),
-        click: (item) => {
-          options.setLockScreenActive(item.checked);
-          refresh();
-        },
-      },
-      { type: 'separator' },
-      { label: '退出', click: () => options.onQuit() },
-    ];
+    const template = buildTrayTemplate(options, refresh);
+    // Debug-only hook (QUNYOU_TRAY_DEBUG=1) so automated runs can inspect/invoke the live template.
+    if (process.env.QUNYOU_TRAY_DEBUG === '1') {
+      (globalThis as Record<string, unknown>).__qunyouTrayTemplate = template;
+    }
     tray.setContextMenu(Menu.buildFromTemplate(template));
   };
 

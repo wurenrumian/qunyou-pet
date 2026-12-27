@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type PanelApi, type PanelModel } from '../shared/types';
+import { IPC, type MusicState, type PanelApi, type PanelModel } from '../shared/types';
 
 const api: PanelApi = {
   getModel: () => ipcRenderer.invoke(IPC.panelModel) as Promise<PanelModel | null>,
@@ -8,6 +8,11 @@ const api: PanelApi = {
     const wrapped = (_event: Electron.IpcRendererEvent, model: PanelModel) => listener(model);
     ipcRenderer.on(IPC.panelModelChanged, wrapped);
     return () => ipcRenderer.removeListener(IPC.panelModelChanged, wrapped);
+  },
+  onMusic: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, music: MusicState) => listener(music);
+    ipcRenderer.on(IPC.panelMusic, wrapped);
+    return () => ipcRenderer.removeListener(IPC.panelMusic, wrapped);
   },
   viewReady: () => ipcRenderer.send(IPC.panelViewReady),
 };

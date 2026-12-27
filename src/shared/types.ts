@@ -1,4 +1,20 @@
 import type { XpSource } from './progression';
+import type {
+  MusicAudioCommand,
+  MusicAudioEvent,
+  MusicLoopMode,
+  MusicState,
+  MusicTrackId,
+} from './music';
+
+export type {
+  MusicAudioCommand,
+  MusicAudioEvent,
+  MusicAudioEventType,
+  MusicLoopMode,
+  MusicState,
+  MusicTrackId,
+} from './music';
 
 /** IPC channel names shared by main, preload and renderer. */
 export const IPC = {
@@ -19,6 +35,8 @@ export const IPC = {
   panelInvoke: 'panel:invoke',
   panelModelChanged: 'panel:model-changed',
   panelViewReady: 'panel:view-ready',
+  panelMusic: 'panel:music',
+  musicEvent: 'pet:music-event',
   chargeBurst: 'pet:charge-burst',
   chargeBurstPrewarm: 'pet:charge-burst-prewarm',
   longPressAim: 'pet:long-press-aim',
@@ -467,6 +485,8 @@ export interface PanelModel {
   /** Growth value earned today (resets at local midnight) and the daily cap. */
   xpToday: number;
   xpDailyCap: number;
+  /** Built-in music player state (track, play status, progress, volume, loop). */
+  music: MusicState;
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -501,6 +521,16 @@ export type PanelCommand =
   | { type: 'set-lock-screen-count'; count: number }
   | { type: 'set-custom-title'; title: string }
   | { type: 'feed'; food: FoodId }
+  | { type: 'music-toggle' }
+  | { type: 'music-play' }
+  | { type: 'music-pause' }
+  | { type: 'music-prev' }
+  | { type: 'music-next' }
+  | { type: 'music-select'; trackId: MusicTrackId }
+  | { type: 'music-seek'; positionMs: number }
+  | { type: 'music-volume'; volume: number }
+  | { type: 'music-toggle-mute' }
+  | { type: 'music-loop'; loop: MusicLoopMode }
   | { type: 'view'; view: PanelView }
   | { type: 'quit' }
   | { type: 'close' };
@@ -509,6 +539,8 @@ export interface PanelApi {
   getModel(): Promise<PanelModel | null>;
   invoke(command: PanelCommand): Promise<PanelModel | null>;
   onModel(listener: (model: PanelModel) => void): () => void;
+  /** Lightweight music-only push (progress/state) that never rebuilds other pages. */
+  onMusic(listener: (music: MusicState) => void): () => void;
   viewReady(): void;
 }
 
@@ -563,7 +595,10 @@ export type PetCommand =
       /** The real pet window is playing the sonic bounce / ram dash; toggle its flight pose. */
       type: 'long-press-flight';
       mode: 'sonic' | 'ram' | null;
-    };
+    }
+  | { type: 'music'; command: MusicAudioCommand }
+  | { type: 'panel'; open: boolean }
+  | { type: 'window-hidden'; hidden: boolean };
 
 /** API exposed to the renderer through contextBridge as `window.pet`. */
 export interface PetApi {
@@ -589,5 +624,6 @@ export interface PetApi {
   expandPet(): void;
   finishDock(side: EdgeDockSide): void;
   cancelDock(): void;
+  musicEvent(event: MusicAudioEvent): void;
   onCommand(listener: (command: PetCommand) => void): () => void;
 }

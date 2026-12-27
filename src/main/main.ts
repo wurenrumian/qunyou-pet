@@ -63,9 +63,21 @@ import {
   xpGainedToday,
   type XpCooldowns,
 } from '../shared/progression';
+import {
+  MUSIC_LOOP_DEFAULT,
+  MUSIC_TRACK_DEFAULT,
+  MUSIC_VOLUME_DEFAULT,
+  defaultMusicState,
+  isMusicAudioEvent,
+  isMusicLoopMode,
+  isMusicTrackId,
+  type MusicLoopMode,
+  type MusicTrackId,
+} from '../shared/music';
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
 import { createEffectsController, resolveAimTarget, type EffectsController } from './effects-window';
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
+import { createMusicController, type MusicController } from './music';
 import { createPanelController, type PanelController } from './panel-window';
 import { createPetWindow, type PetConfig, type PetWindowController } from './pet-window';
 import {
@@ -91,6 +103,9 @@ import {
 } from './state';
 import { createTray, type TrayController } from './tray';
 
+// Playback is started from tray/panel commands (not a DOM gesture inside the pet renderer).
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 let pet: PetWindowController | null = null;
@@ -98,6 +113,11 @@ let tray: TrayController | null = null;
 let panel: PanelController | null = null;
 let effects: EffectsController | null = null;
 let lockScreen: LockScreenController | null = null;
+let music: MusicController | null = null;
+let musicTrack: MusicTrackId = MUSIC_TRACK_DEFAULT;
+let musicVolume = MUSIC_VOLUME_DEFAULT;
+let musicMuted = false;
+let musicLoop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
 let isQuitting = false;
 let danceActive = false;
 let stateFile = '';
@@ -142,6 +162,13 @@ function isRoundAction(value: unknown): value is RoundAction {
 
 function persistAppState(): void {
   if (!stateFile) return;
+  const savedMusic = music?.getPersisted();
+  if (savedMusic) {
+    musicTrack = savedMusic.musicTrack;
+    musicVolume = savedMusic.musicVolume;
+    musicMuted = savedMusic.musicMuted;
+    musicLoop = savedMusic.musicLoop;
+  }
   saveAppState(stateFile, {
     position: currentPosition,
     menuActions,
@@ -172,6 +199,10 @@ function persistAppState(): void {
     xpDailyDate,
     xpDailyGain,
     xpCooldowns,
+    musicTrack,
+    musicVolume,
+    musicMuted,
+    musicLoop,
   });
 }
 
@@ -242,6 +273,7 @@ if (!gotSingleInstanceLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    music?.dispose();
     effects?.close();
     lockScreen?.close();
     lockScreenActive = false;
@@ -274,6 +306,7 @@ function isHitRegion(value: unknown): value is HitEllipse {
 
 function quit(): void {
   isQuitting = true;
+  music?.dispose();
   effects?.close();
   lockScreen?.close();
   lockScreenActive = false;
@@ -338,6 +371,10 @@ function start(): void {
   );
   randomIdleMinSec = savedIdleInterval.min;
   randomIdleMaxSec = savedIdleInterval.max;
+  musicTrack = savedState.musicTrack ?? MUSIC_TRACK_DEFAULT;
+  musicVolume = savedState.musicVolume ?? MUSIC_VOLUME_DEFAULT;
+  musicMuted = savedState.musicMuted ?? false;
+  musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
   const petPixels = petWindowPixels(petScale);
   edgeDocked = savedState.edgeDocked ? normalizeEdgeDocked(savedState.edgeDocked) : null;
   edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
@@ -374,6 +411,7 @@ function start(): void {
   pet.window.webContents.once('did-finish-load', () => {
     pushPetConfig();
     pushIdleBlockers();
+    music?.resyncRenderer();
   });
 
   pet.window.on('close', (event) => {
@@ -394,6 +432,16 @@ function start(): void {
     count: lockScreenCount,
   });
 
+  music = createMusicController({
+    assetsDir,
+    initial: { musicTrack, musicVolume, musicMuted, musicLoop },
+    send: (command) => pet?.sendMusic(command),
+    onPanel: (state) => panel?.pushMusic(state),
+    onTray: () => tray?.refresh(),
+    onPersist: () => persistAppState(),
+    onError: (message) => console.warn('[qunyou-pet] music:', message),
+  });
+
   tray = createTray({
     iconPath: path.join(assetsDir, 'tray.png'),
     onShow: () => pet?.show(),
@@ -402,6 +450,12 @@ function start(): void {
     setAutoStartEnabled,
     isLockScreenActive: () => lockScreenActive,
     setLockScreenActive,
+    getMusicState: () => music?.getState() ?? defaultMusicState(),
+    onMusicToggle: () => music?.toggle(),
+    onMusicPrev: () => music?.prev(),
+    onMusicNext: () => music?.next(),
+    onMusicSelect: (trackId) => music?.select(trackId),
+    onMusicLoop: (loop) => music?.setLoop(loop),
   });
 
   registerIpcHandlers(pet);
@@ -572,6 +626,10 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.handle(IPC.requestWalk, (event) => {
     if (!fromPet(event.sender)) return { walked: false };
     return petController.requestWalk();
+  });
+  ipcMain.on(IPC.musicEvent, (event, payload: unknown) => {
+    if (!fromPet(event.sender) || !isMusicAudioEvent(payload)) return;
+    music?.handleEvent(payload);
   });
 }
 
@@ -893,6 +951,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     customTitle,
     xpToday: xpGainedToday(xpDailyDate, xpDailyGain),
     xpDailyCap: XP_DAILY_CAP,
+    music: music?.getState() ?? defaultMusicState(),
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -1166,6 +1225,40 @@ function handlePanelCommand(
       if (!(FOOD_IDS as readonly string[]).includes(command.food)) return {};
       pet?.sendFeed(command.food);
       return { close: true };
+    case 'music-toggle':
+      music?.toggle();
+      return {};
+    case 'music-play':
+      music?.play();
+      return {};
+    case 'music-pause':
+      music?.pause();
+      return {};
+    case 'music-prev':
+      music?.prev();
+      return {};
+    case 'music-next':
+      music?.next();
+      return {};
+    case 'music-select':
+      if (!isMusicTrackId(command.trackId)) return {};
+      music?.select(command.trackId);
+      return {};
+    case 'music-seek':
+      if (!isFiniteNumber(command.positionMs)) return {};
+      music?.seek(command.positionMs);
+      return {};
+    case 'music-volume':
+      if (!isFiniteNumber(command.volume)) return {};
+      music?.setVolume(command.volume);
+      return {};
+    case 'music-toggle-mute':
+      music?.toggleMute();
+      return {};
+    case 'music-loop':
+      if (!isMusicLoopMode(command.loop)) return {};
+      music?.setLoop(command.loop);
+      return {};
     case 'view':
       return { view: command.view };
     case 'quit':

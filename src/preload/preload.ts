@@ -6,6 +6,7 @@ import {
   type HitEllipse,
   type LongPressAimRequest,
   type LongPressExecuteRequest,
+  type MusicAudioEvent,
   type PetApi,
   type PetCommand,
   type WalkResult,
@@ -34,6 +35,7 @@ const api: PetApi = {
   expandPet: () => ipcRenderer.send(IPC.expandPet),
   finishDock: (side: EdgeDockSide) => ipcRenderer.send(IPC.finishDock, side),
   cancelDock: () => ipcRenderer.send(IPC.cancelDock),
+  musicEvent: (event: MusicAudioEvent) => ipcRenderer.send(IPC.musicEvent, event),
   onCommand: (listener: (command: PetCommand) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, command: PetCommand) => listener(command);
     ipcRenderer.on(IPC.command, wrapped);

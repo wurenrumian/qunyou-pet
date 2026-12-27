@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file: data:"
+      content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file: data:; media-src 'self' file:"
     />
     <title>群友</title>
     <link rel="stylesheet" href="style.css" />
@@ -174,6 +174,8 @@
         <span id="titleBubbleXp" class="title-bubble-xp">0/10</span>
       </div>
     </div>
+    <!-- Built-in music: a single <audio> lives with the persistent pet window (hidden window keeps playing). -->
+    <audio id="music-audio" preload="auto" hidden></audio>
     <script src="renderer.js"></script>
   </body>
 </html>

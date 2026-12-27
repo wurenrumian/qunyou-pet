@@ -41,6 +41,8 @@ import {
   type RandomIdleAction,
   type RoundAction,
 } from '../shared/types';
+import { isMusicLoopMode, isMusicTrackId } from '../shared/music';
+import type { MusicState } from '../shared/music';
 
 const MENU_SIZE = { width: 380, height: 380 } as const;
 const SETTINGS_SIZE = { width: 600, height: 720 } as const;
@@ -67,6 +69,8 @@ export interface PanelController {
   destroy(): void;
   isOpen(): boolean;
   refresh(): void;
+  /** Push a music-only state update to every live panel window (no full re-render). */
+  pushMusic(music: MusicState): void;
 }
 
 interface PanelEntry {
@@ -295,6 +299,44 @@ function parseCommand(raw: unknown): PanelCommand | null {
         return null;
       }
       return { type: 'feed', food: command.food as FoodId };
+    case 'music-toggle':
+      return { type: 'music-toggle' };
+    case 'music-play':
+      return { type: 'music-play' };
+    case 'music-pause':
+      return { type: 'music-pause' };
+    case 'music-prev':
+      return { type: 'music-prev' };
+    case 'music-next':
+      return { type: 'music-next' };
+    case 'music-select':
+      if (!isMusicTrackId(command.trackId)) return null;
+      return { type: 'music-select', trackId: command.trackId };
+    case 'music-seek':
+      if (
+        typeof command.positionMs !== 'number' ||
+        !Number.isFinite(command.positionMs) ||
+        command.positionMs < 0 ||
+        command.positionMs > 24 * 60 * 60 * 1000
+      ) {
+        return null;
+      }
+      return { type: 'music-seek', positionMs: Math.round(command.positionMs) };
+    case 'music-volume':
+      if (
+        typeof command.volume !== 'number' ||
+        !Number.isInteger(command.volume) ||
+        command.volume < 0 ||
+        command.volume > 100
+      ) {
+        return null;
+      }
+      return { type: 'music-volume', volume: command.volume };
+    case 'music-toggle-mute':
+      return { type: 'music-toggle-mute' };
+    case 'music-loop':
+      if (!isMusicLoopMode(command.loop)) return null;
+      return { type: 'music-loop', loop: command.loop };
     case 'view':
       if (command.view !== 'menu' && command.view !== 'settings') return null;
       return { type: 'view', view: command.view };
@@ -609,6 +651,14 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     active.window.webContents.send(IPC.panelModelChanged, options.buildModel(active.view));
   }
 
+  function pushMusic(music: MusicState): void {
+    if (destroying) return;
+    for (const entry of entries.values()) {
+      if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) continue;
+      entry.window.webContents.send(IPC.panelMusic, music);
+    }
+  }
+
   ipcMain.handle(IPC.panelModel, (event) => {
     const entry = entries.get(event.sender.id);
     if (!entry || entry.window.isDestroyed()) return null;
@@ -677,5 +727,6 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     destroy,
     isOpen: () => active !== null && !active.window.isDestroyed(),
     refresh,
+    pushMusic,
   };
 }

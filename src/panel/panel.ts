@@ -53,6 +53,17 @@ import {
   type RoundAction,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
+import {
+  MUSIC_ERROR_TEXT,
+  MUSIC_LOOP_LABELS,
+  MUSIC_STATUS_LABELS,
+  MUSIC_TRACKS,
+  defaultMusicState,
+  musicTrackById,
+  nextLoopMode,
+  type MusicState,
+  type MusicTrackId,
+} from '../shared/music';
 import { computeSkyState, moonPhasePath, type SkyState } from '../shared/sky';
 import {
   TITLE_MAX_LENGTH,
@@ -86,6 +97,7 @@ interface RoundRowRefs {
 
 type ActionsPane = 'ring' | 'rounds';
 type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title';
+type SettingsTab = 'actions' | 'combos' | 'living' | 'interact' | 'music';
 
 const ACTIONS_PANES: readonly ActionsPane[] = ['ring', 'rounds'];
 const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle', 'title'];
@@ -239,6 +251,25 @@ const comboAddBtn = document.getElementById('comboAddBtn') as HTMLButtonElement;
 const statusChip = document.getElementById('statusChip') as HTMLSpanElement;
 const versionText = document.getElementById('versionText') as HTMLSpanElement;
 const quitAppButton = document.getElementById('quitApp') as HTMLButtonElement;
+const pageMusic = document.getElementById('pageMusic') as HTMLElement;
+const tabMusic = document.getElementById('tabMusic') as HTMLButtonElement;
+const musicStatusChip = document.getElementById('musicStatus') as HTMLSpanElement;
+const musicNow = document.getElementById('musicNow') as HTMLDivElement;
+const musicNowTitle = document.getElementById('musicNowTitle') as HTMLElement;
+const musicNowArtist = document.getElementById('musicNowArtist') as HTMLSpanElement;
+const musicElapsed = document.getElementById('musicElapsed') as HTMLSpanElement;
+const musicDuration = document.getElementById('musicDuration') as HTMLSpanElement;
+const musicProgress = document.getElementById('musicProgress') as HTMLInputElement;
+const musicPlayButton = document.getElementById('musicPlay') as HTMLButtonElement;
+const musicPrevButton = document.getElementById('musicPrev') as HTMLButtonElement;
+const musicNextButton = document.getElementById('musicNext') as HTMLButtonElement;
+const musicLoopButton = document.getElementById('musicLoop') as HTMLButtonElement;
+const musicLoopLabel = document.getElementById('musicLoopLabel') as HTMLSpanElement;
+const musicMuteButton = document.getElementById('musicMute') as HTMLButtonElement;
+const musicVolumeSlider = document.getElementById('musicVolume') as HTMLInputElement;
+const musicVolumeValue = document.getElementById('musicVolumeValue') as HTMLSpanElement;
+const musicVolumeRow = musicVolumeSlider.closest('.music-volume-row') as HTMLDivElement;
+const musicPlaylist = document.getElementById('musicPlaylist') as HTMLDivElement;
 const penPig = document.getElementById('penPig') as HTMLElement | null;
 const penScene = document.getElementById('penScene') as HTMLDivElement;
 const sceneSun = penScene.querySelector<SVGGElement>('#sceneSun') as SVGGElement;
@@ -293,6 +324,7 @@ interface RandomIdleChipRefs {
   hint: string;
 }
 const randomIdleActionChips = new Map<RandomIdleAction, RandomIdleChipRefs>();
+const musicTrackRows = new Map<MusicTrackId, HTMLButtonElement>();
 
 let model: PanelModel | null = null;
 let actionsPane: ActionsPane = 'ring';
@@ -308,6 +340,10 @@ let selectedComboId: string | null = null;
 let skyTimer: number | null = null;
 let skyInterval: number | null = null;
 let lastMoonKey = '';
+let musicState: MusicState | null = null;
+let musicSeeking = false;
+let pendingMusicVolume: number | null = null;
+let musicVolumeTimer: number | null = null;
 
 /* T-0050: custom title editor state (draft survives XP pushes; reset on save/restore). */
 let titleDraftDirty = false;
@@ -458,6 +494,11 @@ function invoke(command: PanelCommand, onDone?: (next: PanelModel | null) => voi
     .finally(() => {
       busy = false;
     });
+}
+
+/** Music commands never queue behind / drop on the shared busy flag; state arrives via onMusic. */
+function invokeMusic(command: PanelCommand): void {
+  void api.invoke(command).catch((error) => console.error('[panel] music invoke failed', error));
 }
 
 function triggerRadial(item: PanelItem): void {
@@ -1084,17 +1125,19 @@ function setInteractPane(pane: InteractPane): void {
   }
 }
 
-function setSettingsTab(tab: 'actions' | 'combos' | 'living' | 'interact'): void {
+function setSettingsTab(tab: SettingsTab): void {
   app.dataset.tab = tab;
   pageActions.hidden = tab !== 'actions';
   pageCombos.hidden = tab !== 'combos';
   pageLiving.hidden = tab !== 'living';
   pageInteract.hidden = tab !== 'interact';
+  pageMusic.hidden = tab !== 'music';
   const tabs: [HTMLButtonElement, boolean][] = [
     [tabActions, tab === 'actions'],
     [tabCombos, tab === 'combos'],
     [tabLiving, tab === 'living'],
     [tabInteract, tab === 'interact'],
+    [tabMusic, tab === 'music'],
   ];
   for (const [button, current] of tabs) {
     button.classList.toggle('is-current', current);
@@ -1567,6 +1610,149 @@ function syncState(next: PanelModel): void {
   }
   syncTitlePanel(next);
   renderCombos(next);
+  applyMusic(next.music);
+}
+
+/* ---------- Music page (incremental updates only: progress ticks never rebuild lists/focus) ---------- */
+
+function formatClock(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function setRangeFill(input: HTMLInputElement, percent: number): void {
+  const clamped = Math.min(100, Math.max(0, percent));
+  input.style.setProperty('--range-fill', `${clamped.toFixed(2)}%`);
+}
+
+function buildMusicPlaylist(): void {
+  musicPlaylist.replaceChildren();
+  musicTrackRows.clear();
+  MUSIC_TRACKS.forEach((track, index) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'music-track';
+    row.dataset.trackId = track.id;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', 'false');
+
+    const indexEl = document.createElement('span');
+    indexEl.className = 'music-track-index';
+    indexEl.textContent = String(index + 1);
+
+    const copy = document.createElement('span');
+    copy.className = 'music-track-copy';
+    const title = document.createElement('strong');
+    title.textContent = track.title;
+    const artist = document.createElement('span');
+    artist.textContent = track.artist;
+    copy.append(title, artist);
+
+    const bars = document.createElement('span');
+    bars.className = 'music-track-bars';
+    bars.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 3; i += 1) bars.appendChild(document.createElement('i'));
+
+    const duration = document.createElement('span');
+    duration.className = 'music-track-duration';
+    duration.textContent = formatClock(track.durationMs);
+
+    row.append(indexEl, copy, bars, duration);
+    row.addEventListener('click', () => {
+      if (!musicState) return;
+      if (musicState.trackId === track.id) invokeMusic({ type: 'music-toggle' });
+      else invokeMusic({ type: 'music-select', trackId: track.id });
+    });
+    musicPlaylist.appendChild(row);
+    musicTrackRows.set(track.id, row);
+  });
+}
+
+function applyMusic(next: MusicState): void {
+  musicState = next;
+  const track = musicTrackById(next.trackId);
+  musicNow.dataset.playing = String(next.status === 'playing');
+  musicNow.dataset.error = String(next.status === 'error');
+  musicStatusChip.dataset.status = next.status;
+  const statusText = MUSIC_STATUS_LABELS[next.status] ?? MUSIC_STATUS_LABELS.idle;
+  if (musicStatusChip.textContent !== statusText) musicStatusChip.textContent = statusText;
+  if (musicNowTitle.textContent !== track.title) musicNowTitle.textContent = track.title;
+  const subtitle = next.status === 'error' ? MUSIC_ERROR_TEXT : track.artist;
+  if (musicNowArtist.textContent !== subtitle) musicNowArtist.textContent = subtitle;
+
+  const active = next.status === 'playing' || next.status === 'loading';
+  musicPlayButton.dataset.playing = String(active);
+  const playLabel = active ? '暂停' : '播放';
+  musicPlayButton.setAttribute('aria-label', playLabel);
+  musicPlayButton.title = playLabel;
+
+  musicLoopButton.dataset.loop = next.loop;
+  const loopLabel = MUSIC_LOOP_LABELS[next.loop];
+  if (musicLoopLabel.textContent !== loopLabel) musicLoopLabel.textContent = loopLabel;
+  musicLoopButton.setAttribute('aria-label', `循环模式：${loopLabel}`);
+  musicLoopButton.title = `点击切换循环模式（当前：${loopLabel}）`;
+
+  musicMuteButton.setAttribute('aria-pressed', String(next.muted));
+  const muteLabel = next.muted ? '取消静音' : '静音';
+  musicMuteButton.setAttribute('aria-label', muteLabel);
+  musicMuteButton.title = muteLabel;
+  musicVolumeRow.dataset.muted = String(next.muted);
+
+  const volumeBusy = pendingMusicVolume !== null || musicVolumeTimer !== null;
+  if (!volumeBusy) {
+    musicVolumeSlider.value = String(next.volume);
+    musicVolumeValue.textContent = `${next.volume}%`;
+    setRangeFill(musicVolumeSlider, next.volume);
+  }
+
+  const durationMs = next.durationMs > 0 ? next.durationMs : track.durationMs;
+  const maxMs = Math.max(1000, Math.floor(durationMs / 1000) * 1000);
+  musicProgress.max = String(maxMs);
+  musicProgress.disabled = next.status === 'error';
+  musicDuration.textContent = formatClock(durationMs);
+  if (!musicSeeking) {
+    const position = Math.min(durationMs, Math.max(0, next.positionMs));
+    musicProgress.value = String(Math.min(maxMs, Math.round(position)));
+    musicElapsed.textContent = formatClock(position);
+    setRangeFill(musicProgress, (position / Math.max(1, durationMs)) * 100);
+  }
+
+  for (const [id, row] of musicTrackRows) {
+    const selected = id === next.trackId;
+    const meta = musicTrackById(id);
+    row.setAttribute('aria-selected', String(selected));
+    row.dataset.playing = String(selected && next.status === 'playing');
+    row.setAttribute('aria-label', `${selected ? '当前曲目' : '播放'}：${meta.title} — ${meta.artist}`);
+    row.title = selected
+      ? `当前曲目：${meta.title}（点击${next.status === 'playing' ? '暂停' : '播放'}）`
+      : `点击切歌：${meta.title}`;
+  }
+}
+
+function flushMusicVolume(value: number): void {
+  if (musicVolumeTimer !== null) {
+    window.clearTimeout(musicVolumeTimer);
+    musicVolumeTimer = null;
+  }
+  pendingMusicVolume = null;
+  const next = Math.min(100, Math.max(0, Math.round(value)));
+  invokeMusic({ type: 'music-volume', volume: next });
+}
+
+function scheduleMusicVolume(value: number): void {
+  const next = Math.min(100, Math.max(0, Math.round(value)));
+  pendingMusicVolume = next;
+  musicVolumeValue.textContent = `${next}%`;
+  setRangeFill(musicVolumeSlider, next);
+  if (musicVolumeTimer !== null) return;
+  musicVolumeTimer = window.setTimeout(() => {
+    musicVolumeTimer = null;
+    const pending = pendingMusicVolume;
+    pendingMusicVolume = null;
+    if (pending !== null) invokeMusic({ type: 'music-volume', volume: pending });
+  }, 60);
 }
 
 function applyModel(next: PanelModel): void {
@@ -1660,6 +1846,44 @@ tabActions.addEventListener('click', () => setSettingsTab('actions'));
 tabCombos.addEventListener('click', () => setSettingsTab('combos'));
 tabLiving.addEventListener('click', () => setSettingsTab('living'));
 tabInteract.addEventListener('click', () => setSettingsTab('interact'));
+tabMusic.addEventListener('click', () => setSettingsTab('music'));
+
+musicPlayButton.addEventListener('click', () => invokeMusic({ type: 'music-toggle' }));
+musicPrevButton.addEventListener('click', () => invokeMusic({ type: 'music-prev' }));
+musicNextButton.addEventListener('click', () => invokeMusic({ type: 'music-next' }));
+musicMuteButton.addEventListener('click', () => invokeMusic({ type: 'music-toggle-mute' }));
+musicLoopButton.addEventListener('click', () => {
+  invokeMusic({ type: 'music-loop', loop: nextLoopMode(musicState?.loop ?? 'list') });
+});
+musicProgress.addEventListener('pointerdown', () => {
+  musicSeeking = true;
+});
+musicProgress.addEventListener('input', () => {
+  musicSeeking = true;
+  const value = Number(musicProgress.value);
+  if (!musicState) return;
+  const track = musicTrackById(musicState.trackId);
+  const durationMs = musicState.durationMs > 0 ? musicState.durationMs : track.durationMs;
+  musicElapsed.textContent = formatClock(value);
+  setRangeFill(musicProgress, (value / Math.max(1, durationMs)) * 100);
+});
+musicProgress.addEventListener('change', () => {
+  const positionMs = Math.max(0, Math.round(Number(musicProgress.value)));
+  musicSeeking = false;
+  invokeMusic({ type: 'music-seek', positionMs });
+});
+musicProgress.addEventListener('blur', () => {
+  musicSeeking = false;
+});
+musicVolumeSlider.addEventListener('input', () => {
+  scheduleMusicVolume(Number(musicVolumeSlider.value));
+});
+musicVolumeSlider.addEventListener('change', () => {
+  const value = pendingMusicVolume ?? Number(musicVolumeSlider.value);
+  flushMusicVolume(value);
+});
+buildMusicPlaylist();
+applyMusic(defaultMusicState());
 for (const pane of ACTIONS_PANES) {
   actionsPaneButtons[pane]?.addEventListener('click', () => setActionsPane(pane));
 }
@@ -1708,6 +1932,7 @@ comboAddBtn.addEventListener('click', () => {
 });
 
 api.onModel(applyModel);
+api.onMusic(applyMusic);
 void api.getModel().then((initial) => {
   if (initial) applyModel(initial);
 });

@@ -18,6 +18,7 @@ import {
   type HeartStyle,
   type HitEllipse,
   type LongPressMode,
+  type MusicAudioCommand,
   type PetAction,
   type PetCommand,
   type RandomIdleAction,
@@ -83,6 +84,7 @@ export interface PetWindowController {
   sendSteps(steps: ComboStep[]): void;
   sendConfig(config: PetConfig): void;
   sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean }): void;
+  sendMusic(command: MusicAudioCommand): void;
   setScale(percent: number): void;
   setPeekScale(percent: number): void;
   expand(): void;
@@ -442,6 +444,10 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
 
   function sendSteps(steps: ComboStep[]): void {
     sendCommand({ type: 'run-steps', steps });
+  }
+
+  function sendMusic(command: MusicAudioCommand): void {
+    sendCommand({ type: 'music', command });
   }
 
   function sendConfig(config: PetConfig): void {
@@ -939,7 +945,9 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   }
 
   function setMenuOpen(open: boolean): void {
+    const changed = menuOpen !== open;
     menuOpen = open;
+    if (changed) sendCommand({ type: 'panel', open });
     if (open) finishWalk();
     updatePointer();
   }
@@ -962,7 +970,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     }, 0);
   }
 
-  win.on('hide', () => notifyHover(false));
+  win.on('hide', () => {
+    notifyHover(false);
+    sendCommand({ type: 'window-hidden', hidden: true });
+  });
+  win.on('show', () => sendCommand({ type: 'window-hidden', hidden: false }));
   win.once('ready-to-show', () => show());
   // Fallback if ready-to-show never fires for a transparent hidden window.
   win.webContents.once('did-finish-load', () => {
@@ -1014,6 +1026,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendSteps,
     sendConfig,
     sendIdleBlockers,
+    sendMusic,
     setScale,
     setPeekScale,
     expand,
