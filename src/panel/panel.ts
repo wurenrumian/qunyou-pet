@@ -42,13 +42,7 @@ import {
   type RoundAction,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
-import {
-  SKY_KIND_LABELS,
-  computeSkyState,
-  formatLocalClock,
-  moonPhasePath,
-  type SkyState,
-} from '../shared/sky';
+import { computeSkyState, moonPhasePath, type SkyState } from '../shared/sky';
 import { iconSvg } from './icons';
 
 declare global {
@@ -106,7 +100,6 @@ const tabLiving = document.getElementById('tabLiving') as HTMLButtonElement;
 const tabInteract = document.getElementById('tabInteract') as HTMLButtonElement;
 const actionToast = document.getElementById('actionToast') as HTMLSpanElement;
 const selectionCount = document.getElementById('selectionCount') as HTMLSpanElement;
-const actionsHint = document.getElementById('actionsHint') as HTMLSpanElement;
 const actionsPaneButtons: Partial<Record<ActionsPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-actions-pane]').forEach((button) => {
   const pane = button.dataset.actionsPane;
@@ -188,8 +181,6 @@ const versionText = document.getElementById('versionText') as HTMLSpanElement;
 const quitAppButton = document.getElementById('quitApp') as HTMLButtonElement;
 const penPig = document.getElementById('penPig') as HTMLElement | null;
 const penScene = document.getElementById('penScene') as HTMLDivElement;
-const skyReadout = document.getElementById('skyReadout') as HTMLSpanElement;
-const skyReadoutText = document.getElementById('skyReadoutText') as HTMLSpanElement;
 const sceneSun = penScene.querySelector<SVGGElement>('#sceneSun') as SVGGElement;
 const sceneMoon = penScene.querySelector<SVGGElement>('#sceneMoon') as SVGGElement;
 const moonPhasePathEl = penScene.querySelector<SVGPathElement>('#moonPhasePath') as SVGPathElement;
@@ -292,13 +283,6 @@ function moonPosition(state: SkyState): { x: number; y: number } {
   return { x: 338 - progress * 28, y: 66 - Math.sin(Math.PI * progress) * 26 };
 }
 
-function skyTimingLabel(state: SkyState): string {
-  const rise = formatLocalClock(state.sunrise, state.timeZone);
-  const set = formatLocalClock(state.sunset, state.timeZone);
-  if (rise && set) return `日出 ${rise} · 日落 ${set}`;
-  return state.polar === 'day' ? '极昼 · 太阳不落' : '极夜 · 太阳不升';
-}
-
 function scheduleSkyUpdate(now: Date, state: SkyState): void {
   if (skyTimer !== null) window.clearTimeout(skyTimer);
   const untilChange = state.nextChange.getTime() - now.getTime() + 300;
@@ -318,7 +302,6 @@ function updateSkyScene(): void {
     console.error('[panel] sky update failed', error);
     return;
   }
-  const timing = skyTimingLabel(state);
   penScene.dataset.sky = state.kind;
   penScene.dataset.moon = state.moon.key;
   penScene.dataset.locationSource = state.locationSource;
@@ -338,14 +321,6 @@ function updateSkyScene(): void {
     moonPhasePathEl.setAttribute('d', moonPhasePath(0, 0, 13, state.moon.phase));
   }
 
-  const readout = `${timing} · ${state.moon.label}`;
-  if (skyReadoutText.textContent !== readout) skyReadoutText.textContent = readout;
-  const illumination = Math.round(state.moon.illumination * 100);
-  const description = `${SKY_KIND_LABELS[state.kind]} · ${timing} · 月相：${state.moon.label}（照明 ${illumination}%）`;
-  if (skyReadout.title !== description) {
-    skyReadout.title = description;
-    skyReadout.setAttribute('aria-label', description);
-  }
   scheduleSkyUpdate(now, state);
 }
 
@@ -770,8 +745,6 @@ function renderRadial(next: PanelModel): void {
 
 function setActionsPane(pane: ActionsPane): void {
   actionsPane = pane;
-  actionsHint.textContent =
-    pane === 'ring' ? '点动作放进圆环，按右侧按钮试播' : '每个动作可以播放 1–6 轮';
   for (const key of ACTIONS_PANES) {
     actionsPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     actionsPanes[key].hidden = key !== pane;
@@ -965,7 +938,7 @@ function populateComboAddSelect(): void {
   macroGroup.label = '互动玩法';
   const chargeOption = document.createElement('option');
   chargeOption.value = 'charge';
-  chargeOption.textContent = '蓄力爆猪（自动蓄力）';
+  chargeOption.textContent = '蓄力爆猪';
   macroGroup.appendChild(chargeOption);
   for (const food of FOOD_IDS) {
     const option = document.createElement('option');
@@ -975,7 +948,7 @@ function populateComboAddSelect(): void {
   }
   const lockOption = document.createElement('option');
   lockOption.value = 'lockScreen';
-  lockOption.textContent = '猪猪锁屏（开关）';
+  lockOption.textContent = '猪猪锁屏';
   macroGroup.appendChild(lockOption);
   comboAddSelect.appendChild(macroGroup);
   if (previous && [...comboAddSelect.options].some((option) => option.value === previous)) {
@@ -1029,7 +1002,7 @@ function renderCombos(next: PanelModel): void {
   if (combo.steps.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'combo-steps-empty';
-    empty.textContent = '从下方选择动作并点「添加步骤」';
+    empty.textContent = '从下方选动作并添加步骤';
     comboSteps.appendChild(empty);
     return;
   }

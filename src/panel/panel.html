@@ -145,19 +145,12 @@
                 <rect y="28" width="580" height="6" fill="#e5c89e" stroke="#b58c59" stroke-width="0.9" />
               </svg>
             </div>
-
-            <span id="skyReadout" class="sky-readout" role="note" aria-label="日出日落与月相" title="日出日落与月相">
-              <span id="skyReadoutText">日出 --:-- · 日落 --:--</span>
-            </span>
           </div>
 
           <div class="settings-pages">
             <section id="pageActions" class="settings-page actions-page" aria-labelledby="actionsHeading">
               <div class="page-head">
-                <div class="page-head-copy">
-                  <h2 id="actionsHeading">动作与圆环</h2>
-                  <span id="actionsHint" class="page-head-hint">点动作放进圆环，按右侧按钮试播</span>
-                </div>
+                <h2 id="actionsHeading">动作与圆环</h2>
                 <span id="selectionCount" class="selection-count" aria-live="polite">5 / 10</span>
               </div>
               <div class="page-subnav" role="group" aria-label="动作设置">
@@ -177,14 +170,11 @@
 
             <section id="pageCombos" class="settings-page combos-page" hidden aria-labelledby="combosHeading">
               <div class="page-head">
-                <div class="page-head-copy">
-                  <h2 id="combosHeading">组合编排</h2>
-                  <span class="page-head-hint">动作按顺序播放，每一步可附带粒子</span>
-                </div>
+                <h2 id="combosHeading">组合编排</h2>
                 <button id="comboNew" class="round-pill" type="button">+ 新建</button>
               </div>
               <div id="comboList" class="combo-list" role="tablist" aria-label="组合列表"></div>
-              <div id="comboEmpty" class="combo-empty">还没有组合，点右上角「+ 新建」<br />例如：喂食 → 翻身，再给翻身配上红心粒子</div>
+              <div id="comboEmpty" class="combo-empty">还没有组合，点右上角「+ 新建」</div>
               <div id="comboEditor" class="combo-editor" hidden>
                 <div class="combo-editor-top">
                   <input id="comboName" class="combo-name" type="text" maxlength="24" placeholder="组合名称" aria-label="组合名称" />
@@ -218,10 +208,9 @@
                   </span>
                   <div class="row-copy">
                     <strong>小猪大小</strong>
-                    <span>整个小猪和动作一起缩放</span>
                   </div>
                   <div class="size-control">
-                    <input id="petScale" class="size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="小猪大小" />
+                    <input id="petScale" class="size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="小猪大小" title="整个小猪和动作一起缩放 · 60–120%" />
                     <span id="petScaleValue" class="size-value">100%</span>
                   </div>
                 </div>
@@ -235,10 +224,9 @@
                   </span>
                   <div class="row-copy">
                     <strong>停靠探头大小</strong>
-                    <span>侧边探头相对当前小猪 · 60–120%</span>
                   </div>
                   <div class="size-control">
-                    <input id="edgePeekScale" class="size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="停靠探头大小" />
+                    <input id="edgePeekScale" class="size-slider" type="range" min="60" max="120" step="5" value="100" aria-label="停靠探头大小" title="侧边探头相对当前小猪 · 60–120%" />
                     <span id="edgePeekScaleValue" class="size-value">100%</span>
                   </div>
                 </div>
@@ -253,9 +241,8 @@
                   </span>
                   <div class="row-copy">
                     <strong>自己到处走</strong>
-                    <span>发呆时偶尔在桌面上散个步</span>
                   </div>
-                  <button id="autoWalk" class="switch" type="button" role="switch" aria-checked="true" aria-label="自己到处走">
+                  <button id="autoWalk" class="switch" type="button" role="switch" aria-checked="true" aria-label="自己到处走" title="发呆时偶尔在桌面上散个步">
                     <span class="switch-knob"></span>
                   </button>
                 </div>
@@ -268,9 +255,8 @@
                   </span>
                   <div class="row-copy">
                     <strong>左右镜像</strong>
-                    <span>小猪和所有动图一起左右翻转</span>
                   </div>
-                  <button id="mirror" class="switch" type="button" role="switch" aria-checked="false" aria-label="左右镜像">
+                  <button id="mirror" class="switch" type="button" role="switch" aria-checked="false" aria-label="左右镜像" title="小猪和所有动图一起左右翻转">
                     <span class="switch-knob"></span>
                   </button>
                 </div>
@@ -284,15 +270,13 @@
                   </span>
                   <div class="row-copy">
                     <strong>开机自启</strong>
-                    <span>登录 Windows 后，群友自己回到桌面</span>
                   </div>
-                  <button id="autoStart" class="switch" type="button" role="switch" aria-checked="false" aria-label="开机自启">
+                  <button id="autoStart" class="switch" type="button" role="switch" aria-checked="false" aria-label="开机自启" title="登录 Windows 后，群友自己回到桌面">
                     <span class="switch-knob"></span>
                   </button>
                 </div>
               </div>
               <div class="living-foot">
-                <span class="living-note">改动会自动保存在本机。</span>
                 <div class="living-foot-actions">
                   <span id="versionText" class="version">群友</span>
                   <button id="quitApp" class="quit-app-btn" type="button" title="退出群友">
@@ -308,10 +292,7 @@
 
             <section id="pageInteract" class="settings-page interact-page" hidden aria-labelledby="interactHeading">
               <div class="page-head">
-                <div class="page-head-copy">
-                  <h2 id="interactHeading">互动玩法</h2>
-                  <span class="page-head-hint">长按、桌面彩蛋、红心和投喂</span>
-                </div>
+                <h2 id="interactHeading">互动玩法</h2>
               </div>
               <div class="page-subnav" role="group" aria-label="互动设置">
                 <button class="subnav-btn" type="button" data-interact-pane="burst" aria-pressed="true">蓄力爆猪</button>
@@ -321,9 +302,8 @@
               </div>
 
               <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="蓄力爆猪">
-                <p class="panel-note">长按小猪蓄力，松手时按选中的方式爆开。</p>
                 <div class="mode-grid" role="group" aria-label="蓄力爆猪方式">
-                  <button id="burstModeRandom" class="mode-btn tone-gold" type="button" data-burst-mode="random" aria-pressed="false">
+                  <button id="burstModeRandom" class="mode-btn tone-gold" type="button" data-burst-mode="random" aria-pressed="false" title="每轮随机挑一种">
                     <span class="mode-top">
                       <span class="mode-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -337,9 +317,8 @@
                       </span>
                       <span class="mode-name">随机</span>
                     </span>
-                    <span class="mode-desc">每轮随机挑一种</span>
                   </button>
-                  <button id="burstModeAll" class="mode-btn tone-terracotta" type="button" data-burst-mode="all" aria-pressed="false">
+                  <button id="burstModeAll" class="mode-btn tone-terracotta" type="button" data-burst-mode="all" aria-pressed="false" title="向四周炸开">
                     <span class="mode-top">
                       <span class="mode-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -349,9 +328,8 @@
                       </span>
                       <span class="mode-name">四面八方</span>
                     </span>
-                    <span class="mode-desc">向四周炸开</span>
                   </button>
-                  <button id="burstModeForward" class="mode-btn tone-rose" type="button" data-burst-mode="forward" aria-pressed="false">
+                  <button id="burstModeForward" class="mode-btn tone-rose" type="button" data-burst-mode="forward" aria-pressed="false" title="朝面朝方向斜向上">
                     <span class="mode-top">
                       <span class="mode-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -363,9 +341,8 @@
                       </span>
                       <span class="mode-name">朝前抛洒</span>
                     </span>
-                    <span class="mode-desc">朝面朝方向斜向上</span>
                   </button>
-                  <button id="burstModeFountain" class="mode-btn tone-sky" type="button" data-burst-mode="fountain" aria-pressed="false">
+                  <button id="burstModeFountain" class="mode-btn tone-sky" type="button" data-burst-mode="fountain" aria-pressed="false" title="直直向上喷">
                     <span class="mode-top">
                       <span class="mode-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -375,7 +352,6 @@
                       </span>
                       <span class="mode-name">向上喷泉</span>
                     </span>
-                    <span class="mode-desc">直直向上喷</span>
                   </button>
                 </div>
                 <div class="option-card" aria-label="爆猪额外设置">
@@ -399,9 +375,8 @@
               </div>
 
               <div id="interactLockPanel" class="interact-panel" role="group" aria-label="猪猪锁屏" hidden>
-                <p class="panel-note">在桌面空降小猪，自己四处走动；随时可以关闭。</p>
                 <div class="group-card">
-                  <div class="setting-row compact-row">
+                  <div class="setting-row compact-row" title="运行时模式，不保存开关状态">
                     <span class="row-icon tone-sky" aria-hidden="true">
                       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="3.5" y="4.5" width="17" height="11.5" rx="2.2" />
@@ -413,7 +388,6 @@
                     </span>
                     <div class="row-copy">
                       <strong>猪猪锁屏</strong>
-                      <span>运行时模式，不保存开关状态</span>
                     </div>
                     <button id="lockScreen" class="switch" type="button" role="switch" aria-checked="false" aria-label="猪猪锁屏">
                       <span class="switch-knob"></span>
@@ -434,7 +408,6 @@
               </div>
 
               <div id="interactHeartPanel" class="interact-panel" role="group" aria-label="红心反馈" hidden>
-                <p class="panel-note">触发「红心」动作时，决定红心怎么出现。</p>
                 <div class="option-card">
                   <div class="option-row">
                     <span class="option-label">样式</span>
@@ -446,8 +419,7 @@
                   </div>
                   <div class="option-row">
                     <span class="option-label">每轮数量</span>
-                    <span class="option-hint">周身飘心时每轮飘出的颗数</span>
-                    <div class="stepper heart-stepper" role="group" aria-label="每轮飘心数量">
+                    <div class="stepper heart-stepper" role="group" aria-label="每轮飘心数量" title="周身飘心时每轮飘出的颗数">
                       <button id="heartCountMinus" class="round-btn" type="button" aria-label="减少每轮红心">−</button>
                       <span id="heartCountValue" class="round-value">6 颗</span>
                       <button id="heartCountPlus" class="round-btn" type="button" aria-label="增加每轮红心">+</button>
@@ -457,7 +429,6 @@
               </div>
 
               <div id="interactFeedPanel" class="interact-panel" role="group" aria-label="投喂零食" hidden>
-                <p class="panel-note">选一种零食，点「喂食」，小猪会自己走过去啃。</p>
                 <div class="feed-card">
                   <span id="feedArt" class="feed-art" aria-hidden="true"></span>
                   <div class="feed-copy">
