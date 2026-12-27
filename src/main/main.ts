@@ -438,6 +438,15 @@ function buildPanelItems(): PanelItem[] {
     },
     {
       kind: 'action',
+      id: 'tap',
+      action: 'tap',
+      label: '点击',
+      hint: '朝面朝的方向快速前顶一下，再弹回来',
+      icon: 'tap',
+      tone: 'gold',
+    },
+    {
+      kind: 'action',
       id: 'tremble',
       action: 'tremble',
       label: '蓄力抖',

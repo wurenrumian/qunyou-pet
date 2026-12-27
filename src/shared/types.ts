@@ -103,6 +103,7 @@ export const PET_ACTIONS = [
   'hop',
   'heart',
   'shake',
+  'tap',
   'tremble',
   'roll',
   'spin',
@@ -126,6 +127,7 @@ export const MENU_SELECTABLE_ACTIONS = [
   'hop',
   'heart',
   'shake',
+  'tap',
   'tremble',
   'spin',
   'spinReverse',
@@ -153,6 +155,7 @@ export const ROUND_ACTION_IDS = [
   'hop',
   'heart',
   'shake',
+  'tap',
   'tremble',
   'spin',
   'spinReverse',
@@ -258,6 +261,7 @@ export type PanelIcon =
   | 'spin'
   | 'spinReverse'
   | 'shake'
+  | 'tap'
   | 'hop'
   | 'heart'
   | 'charge'

@@ -45,6 +45,7 @@ const BLINK_MS = 130;
 const DANCE_DURATION_MS = 6500;
 const SPIN_CYCLE_MS = 780;
 const HOP_CYCLE_MS = 900;
+const TAP_MS = 400;
 const HEART_CYCLE_MS = 2000;
 const FLING_SPEED_PX_PER_S = 1500;
 const IDLE_WALK_MIN_MS = 9000;
@@ -77,7 +78,7 @@ const CRUMB_GROUND_Y = 212;
 type TransientAction = Exclude<PetAction, 'dance'>;
 type OverlayAction = Exclude<
   TransientAction,
-  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tremble'
+  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tap' | 'tremble'
 >;
 
 const ACTION_MS: Record<TransientAction, number> = {
@@ -85,6 +86,7 @@ const ACTION_MS: Record<TransientAction, number> = {
   hop: HOP_CYCLE_MS,
   heart: HEART_CYCLE_MS,
   shake: 900,
+  tap: TAP_MS,
   tremble: 1100,
   roll: 3300,
   spin: 800,
@@ -159,6 +161,7 @@ let autoWalk = true;
 let mirrored = false;
 let actionRounds: ActionRounds = {};
 let shakeAnimations: Animation[] = [];
+let tapAnimations: Animation[] = [];
 let hopAnimations: Animation[] = [];
 let pulseShadowAnimations: Animation[] = [];
 let overlayShadowAnimations: Animation[] = [];
@@ -682,6 +685,65 @@ function startShake(kind: 'shake' | 'tremble', rounds: number): void {
     `shadow-${kind}`,
     shadow,
     { duration: base, iterations: rounds, easing: 'linear', fill: 'none' },
+  );
+}
+
+/* ---------- 点击: one quick forward lunge/bump along the facing axis, then spring back ---------- */
+
+function stopTap(): void {
+  cancelAnimations(tapAnimations);
+}
+
+function startTap(rounds: number): void {
+  stopTap();
+  const dir = mirrored ? 1 : -1;
+  const lunge = (
+    offset: number,
+    forward: number,
+    sink: number,
+    lean: number,
+    scaleX: number,
+    scaleY: number,
+    easing: string,
+  ): Keyframe => ({
+    offset,
+    easing,
+    transform: `translate(${(dir * forward).toFixed(2)}px, ${sink.toFixed(2)}px) rotate(${(dir * lean).toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`,
+  });
+
+  // Forward is +x when mirrored, -x by default; positive lean tips the body toward facing.
+  // Peak snout advance stays inside the 220px window (pig bbox x 23.5..198.1 at rest;
+  // translate 10.5px + lean + stretch leaves ~7 CSS px of margin before the window edge).
+  const frames: Keyframe[] = [
+    lunge(0, 0, 0, 0, 1, 1, 'cubic-bezier(0.3, 0, 0.5, 1)'),
+    lunge(0.15, -2.2, 2, -1.5, 1.025, 0.972, 'cubic-bezier(0.15, 0.85, 0.3, 1)'),
+    lunge(0.35, 10.5, 2.6, 3.2, 1.02, 0.958, 'ease-in'),
+    lunge(0.46, 9.8, 3.2, 2.8, 1.032, 0.94, 'cubic-bezier(0.25, 0.6, 0.4, 1)'),
+    lunge(0.62, -2.8, -0.8, -1.7, 0.982, 1.015, 'ease-in-out'),
+    lunge(0.78, 1.2, 0.5, 0.6, 1.008, 0.995, 'ease-in-out'),
+    lunge(0.89, -0.4, 0, -0.2, 0.998, 1.001, 'ease-out'),
+    lunge(1, 0, 0, 0, 1, 1, 'linear'),
+  ];
+  trackAnimation(
+    tapAnimations,
+    swayEl.animate(frames, { duration: TAP_MS, iterations: rounds, easing: 'linear', fill: 'none' }),
+  );
+
+  // Footprint narrows/lifts on the lunge and rebound, widens back on the planted bump.
+  animateShadow(
+    tapAnimations,
+    'shadow-tap',
+    shadowFrames([
+      { at: 0 },
+      { at: 0.15, scaleX: 1.03, opacity: 0.98 },
+      { at: 0.35, scaleX: 0.92, scaleY: 0.97, opacity: 0.83 },
+      { at: 0.46, scaleX: 1.038, opacity: 0.99 },
+      { at: 0.62, scaleX: 0.95, scaleY: 0.98, opacity: 0.89 },
+      { at: 0.78, scaleX: 1.012, opacity: 0.99 },
+      { at: 0.89, scaleX: 0.996 },
+      { at: 1 },
+    ]),
+    { duration: TAP_MS, iterations: rounds, easing: 'linear', fill: 'none' },
   );
 }
 
@@ -1662,6 +1724,7 @@ function clearTransient(): void {
   actionToken += 1; // invalidates an overlay frame still decoding
   clearTransientTimer();
   stopShake();
+  stopTap();
   stopHop();
   stopHeart();
   cancelCharge();
@@ -1701,6 +1764,8 @@ function runTransient(name: TransientAction): void {
     startHeart(roundsFor(name));
   } else if (name === 'shake' || name === 'tremble') {
     startShake(name, roundsFor(name));
+  } else if (name === 'tap') {
+    startTap(roundsFor(name));
   } else {
     // Decode a fresh copy of the cached animation first, then swap it in over the SVG.
     // Hiding the SVG before the first frame is ready shows a blank frame (the "flash");
@@ -1744,6 +1809,7 @@ function runTransient(name: TransientAction): void {
     }
     transient = null;
     stopShake();
+    stopTap();
     stopHop();
     stopHeart();
     clearSpinState();
@@ -2234,6 +2300,7 @@ window.addEventListener('contextmenu', (e) => {
   cancelActionSequence();
   cancelCharge();
   cancelFeed();
+  if (transient === 'tap') clearTransient();
   if (activePointerId !== null) {
     suppressClick = true;
     return;
