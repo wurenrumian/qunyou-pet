@@ -160,6 +160,8 @@ let mirrored = false;
 let actionRounds: ActionRounds = {};
 let shakeAnimations: Animation[] = [];
 let hopAnimations: Animation[] = [];
+let pulseShadowAnimations: Animation[] = [];
+let overlayShadowAnimations: Animation[] = [];
 let heartAnimations: Animation[] = [];
 let heartEls: HTMLElement[] = [];
 let chargeBurstMode: ChargeBurstMode = 'random';
@@ -170,6 +172,9 @@ let stageScale = 1;
 let edgeDocked: EdgeDockSide | null = null;
 let dockedExpansionPending = false;
 let peekScalePercent = EDGE_PEEK_SCALE_DEFAULT;
+let edgeDockStateKnown = false;
+let peekEntranceAnimation: Animation | null = null;
+let peekEntranceToken = 0;
 
 let charging = false;
 let burstFired = false;
@@ -289,8 +294,76 @@ function buildPeekPig(): void {
   edgePeekEl.replaceChildren(clone);
 }
 
-function applyEdgeDocked(side: EdgeDockSide | null): void {
+const PEEK_ENTER_MS = 440;
+
+function stopPeekEntrance(): void {
+  peekEntranceToken += 1;
+  if (peekEntranceAnimation) {
+    try {
+      peekEntranceAnimation.cancel();
+    } catch {
+      // Already finished or cancelled.
+    }
+    peekEntranceAnimation = null;
+  }
+  edgePeekEl.classList.remove('entering');
+}
+
+/** One-shot dock-in: slide in from beyond the screen edge, squash gently, settle into peekBob. */
+function playPeekEntrance(side: EdgeDockSide): void {
+  stopPeekEntrance();
+  const pig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
+  if (!pig) return;
+  const token = peekEntranceToken;
+  // +x leaves through the right screen edge; -x leaves through the left. The mirror flip is
+  // folded into every keyframe so the kicker never flips the side-docked pig mid-slide.
+  const dir = side === 'left' ? -1 : 1;
+  const flip = side === 'left' ? -1 : 1;
+  const pose = (
+    offset: number,
+    tx: number,
+    sx: number,
+    sy: number,
+    opacity: number,
+    easing?: string,
+  ): Keyframe => ({
+    offset,
+    transform: `translate(${(tx * dir).toFixed(1)}px, 0px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) scaleX(${flip})`,
+    opacity: opacity.toFixed(3),
+    ...(easing ? { easing } : {}),
+  });
+  edgePeekEl.classList.add('entering');
+  const animation = pig.animate(
+    [
+      pose(0, 26, 0.9, 1.08, 0.55, 'cubic-bezier(0.2, 0.75, 0.3, 1)'),
+      pose(0.56, -3, 1.05, 0.95, 1, 'cubic-bezier(0.3, 0.6, 0.4, 1)'),
+      pose(0.8, 1, 0.985, 1.015, 1, 'ease-out'),
+      pose(1, 0, 1, 1, 1),
+    ],
+    { duration: PEEK_ENTER_MS, easing: 'linear', fill: 'none' },
+  );
+  animation.id = 'peek-enter';
+  peekEntranceAnimation = animation;
+  animation.finished.then(
+    () => {
+      if (token !== peekEntranceToken) return;
+      peekEntranceAnimation = null;
+      edgePeekEl.classList.remove('entering');
+      try {
+        animation.cancel();
+      } catch {
+        // Already inactive.
+      }
+    },
+    () => {
+      // Interrupted by expansion or a fresh dock; stopPeekEntrance already cleaned up.
+    },
+  );
+}
+
+function applyEdgeDocked(side: EdgeDockSide | null, animateEntrance = false): void {
   const previous = edgeDocked;
+  const entersDock = animateEntrance && previous === null && side !== null;
   edgeDocked = side;
   const docked = side !== null;
   document.body.classList.toggle('edge-docked', docked);
@@ -307,7 +380,10 @@ function applyEdgeDocked(side: EdgeDockSide | null): void {
       idleTimer = null;
     }
     applyPeekStyle(side);
+    if (entersDock) playPeekEntrance(side);
+    else stopPeekEntrance();
   } else {
+    stopPeekEntrance();
     api.setHitRegion({
       cx: HIT.cx * stageScale,
       cy: HIT.cy * stageScale,
@@ -489,6 +565,46 @@ function trackAnimation(list: Animation[], animation: Animation): Animation {
   return animation;
 }
 
+/* ---------- Ground shadow tracks ----------
+   Every shadow keyframe keeps the ellipse on its ground anchor and only expresses the
+   body's footprint: scaleX/scaleY widen on landing/squash and narrow on lift/stretch,
+   opacity follows the same airborne fade. No rotation, no mirroring, no drift. */
+
+interface ShadowPose {
+  at: number;
+  x?: number;
+  scaleX?: number;
+  scaleY?: number;
+  opacity?: number;
+}
+
+function shadowFrames(poses: readonly ShadowPose[]): Keyframe[] {
+  return poses.map((pose) => ({
+    offset: pose.at,
+    transform: `translate(${(pose.x ?? 0).toFixed(2)}px, 0px) scale(${(pose.scaleX ?? 1).toFixed(3)}, ${(pose.scaleY ?? 1).toFixed(3)})`,
+    opacity: (pose.opacity ?? 1).toFixed(3),
+  }));
+}
+
+function animateShadow(
+  list: Animation[],
+  id: string,
+  frames: Keyframe[],
+  options: KeyframeAnimationOptions,
+): Animation {
+  const animation = shadowEl.animate(frames, options);
+  animation.id = id;
+  return trackAnimation(list, animation);
+}
+
+function stopPulseShadow(): void {
+  cancelAnimations(pulseShadowAnimations);
+}
+
+function stopOverlayShadow(): void {
+  cancelAnimations(overlayShadowAnimations);
+}
+
 function stopShake(): void {
   cancelAnimations(shakeAnimations);
   cancelAnimations(chargeAnimations);
@@ -499,6 +615,7 @@ function startShake(kind: 'shake' | 'tremble', rounds: number): void {
   const direction = mirrored ? 1 : -1;
   const base = ACTION_MS[kind];
   const frames: Keyframe[] = [];
+  const shadow: Keyframe[] = [];
 
   if (kind === 'shake') {
     // Rapid back-and-forth along the facing axis, with a tiny lateral shiver.
@@ -516,6 +633,12 @@ function startShake(kind: 'shake' | 'tremble', rounds: number): void {
       frames.push({
         offset: t,
         transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${rotate.toFixed(2)}deg)`,
+      });
+      // The shiver spreads the footprint slightly and lightens it at the peak.
+      shadow.push({
+        offset: t,
+        transform: `scale(${(1 + 0.055 * envelope).toFixed(3)}, ${(1 - 0.02 * envelope).toFixed(3)})`,
+        opacity: (1 - 0.18 * envelope).toFixed(3),
       });
     }
   } else {
@@ -541,12 +664,59 @@ function startShake(kind: 'shake' | 'tremble', rounds: number): void {
         offset: t,
         transform: `translate(${(jitterX + brace).toFixed(2)}px, ${(jitterY + envelope * 0.8).toFixed(2)}px) rotate(${rotate.toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`,
       });
+      // Stretched bracing narrows and lightens the ground footprint with the same envelope.
+      shadow.push({
+        offset: t,
+        transform: `scale(${(1 - 0.1 * envelope).toFixed(3)}, 1)`,
+        opacity: (1 - 0.24 * envelope).toFixed(3),
+      });
     }
   }
 
   trackAnimation(
     shakeAnimations,
     swayEl.animate(frames, { duration: base, iterations: rounds, easing: 'linear', fill: 'none' }),
+  );
+  animateShadow(
+    shakeAnimations,
+    `shadow-${kind}`,
+    shadow,
+    { duration: base, iterations: rounds, easing: 'linear', fill: 'none' },
+  );
+}
+
+/* ---------- Q-bounce / spin shadow sync ---------- */
+
+function startBounceShadow(): void {
+  stopPulseShadow();
+  animateShadow(
+    pulseShadowAnimations,
+    'shadow-bounce',
+    shadowFrames([
+      { at: 0 },
+      { at: 0.16, scaleX: 1.13, opacity: 1 },
+      { at: 0.38, scaleX: 0.74, opacity: 0.58 },
+      { at: 0.56, scaleX: 1.05, opacity: 0.95 },
+      { at: 0.74, scaleX: 0.94, opacity: 0.88 },
+      { at: 1 },
+    ]),
+    { duration: 620, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)', fill: 'none' },
+  );
+}
+
+function startSpinShadow(rounds: number): void {
+  stopPulseShadow();
+  // Pure spin stays grounded: only the footprint follows the 0.9 clearance scale.
+  animateShadow(
+    pulseShadowAnimations,
+    'shadow-spin',
+    shadowFrames([
+      { at: 0 },
+      { at: 0.1, scaleX: 0.93, opacity: 0.9 },
+      { at: 0.9, scaleX: 0.93, opacity: 0.9 },
+      { at: 1 },
+    ]),
+    { duration: SPIN_CYCLE_MS, iterations: rounds, easing: 'linear', fill: 'none' },
   );
 }
 
@@ -600,7 +770,7 @@ function startHop(rounds: number): void {
     { offset: 0.94, transform: 'scale(1.02, 1)', opacity: 1 },
     { offset: 1, transform: 'scale(1, 1)', opacity: 1 },
   ];
-  trackAnimation(
+  const shadowAnim = trackAnimation(
     hopAnimations,
     shadowEl.animate(shadowFrames, {
       duration: HOP_CYCLE_MS,
@@ -609,10 +779,170 @@ function startHop(rounds: number): void {
       fill: 'none',
     }),
   );
+  shadowAnim.id = 'shadow-hop';
 }
 
 function stopHop(): void {
   cancelAnimations(hopAnimations);
+}
+
+/* ---------- Desktop GIF / transparent-WebP actions: shadow synced to each clip's own beat ---------- */
+
+const OVERLAY_SHADOW_POSES: Partial<Record<OverlayAction, readonly ShadowPose[]>> = {
+  // 翻身: two airborne flips (first ~0.15-0.20, second ~0.75-0.82) with rolling width changes between.
+  roll: [
+    { at: 0 },
+    { at: 0.055, scaleX: 1.035 },
+    { at: 0.125, scaleX: 0.93, opacity: 0.9 },
+    { at: 0.17, scaleX: 0.72, opacity: 0.55 },
+    { at: 0.235, scaleX: 1.06, opacity: 0.97 },
+    { at: 0.32, scaleX: 1.02, opacity: 0.985 },
+    { at: 0.4, scaleX: 0.985, opacity: 0.965 },
+    { at: 0.5, scaleX: 1.03, opacity: 0.985 },
+    { at: 0.58, scaleX: 0.99, opacity: 0.97 },
+    { at: 0.66, scaleX: 1.025, opacity: 0.985 },
+    { at: 0.705, scaleX: 1.06, opacity: 1 },
+    { at: 0.765, scaleX: 0.72, opacity: 0.55 },
+    { at: 0.82, scaleX: 1.05, opacity: 0.97 },
+    { at: 0.88, scaleX: 0.96, opacity: 0.94 },
+    { at: 0.94, scaleX: 1.015, opacity: 1 },
+    { at: 1 },
+  ],
+  // 吊着: suspended by the rope, so the shadow is smaller/lighter and trails the swing's x drift.
+  hang: [
+    { at: 0 },
+    { at: 0.06, x: 1.2, scaleX: 0.83, scaleY: 0.97, opacity: 0.62 },
+    { at: 0.11, x: 3, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.224, x: -4.1, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.28, x: -8.6, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.336, x: -4.2, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.448, x: 9.3, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.56, x: -0.6, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.616, x: -6.8, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.672, x: -5.1, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.784, x: 6.5, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.84, x: 8.9, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.896, x: 6, scaleX: 0.8, scaleY: 0.96, opacity: 0.55 },
+    { at: 0.94, x: 2, scaleX: 0.87, scaleY: 0.98, opacity: 0.68 },
+    { at: 1 },
+  ],
+  // 复活: gray pig lying wide -> sit-up hop into the air -> pink pig standing.
+  revive: [
+    { at: 0, scaleX: 1.05, opacity: 0.85 },
+    { at: 0.36, scaleX: 1.05, opacity: 0.85 },
+    { at: 0.43, scaleX: 0.78, opacity: 0.58 },
+    { at: 0.52, scaleX: 0.76, opacity: 0.55 },
+    { at: 0.62, scaleX: 1.04, opacity: 0.98 },
+    { at: 0.72, scaleX: 0.97, opacity: 0.92 },
+    { at: 0.82, scaleX: 1.01, opacity: 0.98 },
+    { at: 1 },
+  ],
+  // 倒地: standing -> tip and fall airborne -> land wide/gray (continues into 阵亡's pose).
+  fall: [
+    { at: 0 },
+    { at: 0.23, scaleX: 1.03, opacity: 0.98 },
+    { at: 0.47, scaleX: 0.92, opacity: 0.86 },
+    { at: 0.63, scaleX: 0.72, opacity: 0.55 },
+    { at: 0.74, scaleX: 0.78, opacity: 0.62 },
+    { at: 0.8, scaleX: 1.08, opacity: 0.97 },
+    { at: 0.9, scaleX: 1.04, opacity: 0.88 },
+    { at: 1, scaleX: 1.06, opacity: 0.86 },
+  ],
+  // 畏缩: wide crouch -> compact wriggle -> rising upright at the tail.
+  side: [
+    { at: 0, scaleX: 1.07, opacity: 0.98 },
+    { at: 0.15, scaleX: 0.98, opacity: 0.92 },
+    { at: 0.3, scaleX: 1.025, opacity: 0.95 },
+    { at: 0.45, scaleX: 0.96, opacity: 0.9 },
+    { at: 0.6, scaleX: 1.02, opacity: 0.95 },
+    { at: 0.78, scaleX: 0.97, opacity: 0.92 },
+    { at: 0.88, scaleX: 0.93, opacity: 0.86 },
+    { at: 1 },
+  ],
+  // 双猪: two bodies share one wider footprint with three gentle beats per round.
+  duo: [
+    { at: 0, scaleX: 1.06, opacity: 0.96 },
+    { at: 0.15, scaleX: 1.1, opacity: 0.99 },
+    { at: 0.3, scaleX: 1.04, opacity: 0.94 },
+    { at: 0.48, scaleX: 1.1, opacity: 0.99 },
+    { at: 0.64, scaleX: 1.04, opacity: 0.94 },
+    { at: 0.82, scaleX: 1.09, opacity: 0.98 },
+    { at: 1 },
+  ],
+  // 鼓劲: two crouch -> tall stretch pumps per round.
+  turn: [
+    { at: 0, scaleX: 1.04, opacity: 0.96 },
+    { at: 0.1, scaleX: 0.88, opacity: 0.78 },
+    { at: 0.22, scaleX: 0.87, opacity: 0.76 },
+    { at: 0.4, scaleX: 0.96, opacity: 0.9 },
+    { at: 0.5, scaleX: 1.04, opacity: 0.96 },
+    { at: 0.6, scaleX: 0.88, opacity: 0.78 },
+    { at: 0.72, scaleX: 0.87, opacity: 0.76 },
+    { at: 0.9, scaleX: 0.96, opacity: 0.9 },
+    { at: 1 },
+  ],
+};
+
+function overlayShadowFrames(name: OverlayAction): Keyframe[] {
+  const poses = OVERLAY_SHADOW_POSES[name];
+  if (poses) return shadowFrames(poses);
+
+  if (name === 'dance2') {
+    // 蹦迪2: 5 soft bounces across the 2.6s clip instead of chasing its 200ms frame loop.
+    const frames: Keyframe[] = [];
+    const cycles = 5;
+    const stepsPerCycle = 4;
+    const waveShape = [0, 0.7, 1, 0.7];
+    for (let i = 0; i <= cycles * stepsPerCycle; i += 1) {
+      const wave = waveShape[i % stepsPerCycle];
+      frames.push({
+        offset: i / (cycles * stepsPerCycle),
+        transform: `scale(${(1 + 0.05 * wave).toFixed(3)}, 1)`,
+        opacity: (1 - 0.09 * wave).toFixed(3),
+      });
+    }
+    return frames;
+  }
+
+  if (name === 'wiggle') {
+    // 奔跑: quick gallop lifts in the asset at ~66/266/466ms, repeated across the 1250ms action.
+    const frames: Keyframe[] = [];
+    const centers = [0.053, 0.213, 0.373, 0.586, 0.746, 0.906];
+    frames.push({ offset: 0, transform: 'scale(1, 1)', opacity: '1' });
+    for (const center of centers) {
+      frames.push({ offset: Math.max(0, center - 0.045), transform: 'scale(1, 1)', opacity: '1' });
+      frames.push({ offset: center, transform: 'scale(0.88, 1)', opacity: '0.76' });
+      frames.push({ offset: Math.min(1, center + 0.045), transform: 'scale(1, 1)', opacity: '1' });
+    }
+    frames.push({ offset: 1, transform: 'scale(1, 1)', opacity: '1' });
+    return frames;
+  }
+
+  return shadowFrames([{ at: 0 }, { at: 1 }]);
+}
+
+function startOverlayShadow(name: OverlayAction, rounds: number): void {
+  stopOverlayShadow();
+  if (name === 'dead') {
+    // 阵亡 persists until dismissed: hold the landed lying footprint with a slow, low breath.
+    animateShadow(
+      overlayShadowAnimations,
+      'shadow-dead',
+      shadowFrames([
+        { at: 0, scaleX: 1.06, opacity: 0.86 },
+        { at: 0.5, scaleX: 1.068, opacity: 0.83 },
+        { at: 1, scaleX: 1.06, opacity: 0.86 },
+      ]),
+      { duration: 2640, iterations: Infinity, easing: 'ease-in-out', fill: 'none' },
+    );
+    return;
+  }
+  animateShadow(overlayShadowAnimations, `shadow-${name}`, overlayShadowFrames(name), {
+    duration: ACTION_MS[name],
+    iterations: rounds,
+    easing: 'linear',
+    fill: name === 'fall' ? 'forwards' : 'none',
+  });
 }
 
 /* ---------- 红心: heart eyes or vector hearts floating around the body ---------- */
@@ -767,7 +1097,6 @@ function buildChargeFrames(direction: number): Keyframe[] {
 
 function cancelBurstRecoil(): void {
   cancelAnimations(burstAnimations);
-  petEl.classList.remove('bursting');
 }
 
 function cancelCharge(): void {
@@ -801,7 +1130,6 @@ function resolveBurstMode(): ResolvedChargeBurstMode {
 
 function playBurstRecoil(direction: number): void {
   cancelBurstRecoil();
-  petEl.classList.add('bursting');
   const recoil = swayEl.animate(
     [
       { offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
@@ -822,6 +1150,20 @@ function playBurstRecoil(direction: number): void {
   );
   trackAnimation(burstAnimations, recoil);
   trackAnimation(burstAnimations, ring);
+  // Starts at the fully-charged braced shadow (matching .pet.charging .shadow), squashes on
+  // the recoil, lifts, lands, and settles back to the ground anchor.
+  animateShadow(
+    burstAnimations,
+    'shadow-burst',
+    shadowFrames([
+      { at: 0, scaleX: 0.88, opacity: 0.72 },
+      { at: 0.18, scaleX: 1.12, opacity: 1 },
+      { at: 0.45, scaleX: 0.76, opacity: 0.6 },
+      { at: 0.72, scaleX: 1.05, opacity: 0.95 },
+      { at: 1 },
+    ]),
+    { duration: BURST_RECOIL_MS, easing: 'linear', fill: 'none' },
+  );
   recoil.finished.then(
     () => {
       if (burstAnimations.includes(recoil)) cancelBurstRecoil();
@@ -916,63 +1258,95 @@ function beginCharge(): void {
 
 /* ---------- Sweet-potato feeding ---------- */
 
+interface FeedPose {
+  x: number;
+  y: number;
+  rot: number;
+  sx: number;
+  sy: number;
+}
+
 // One continuous sway track: waddle to the food (0..520ms), 4 directional bites
 // (520..2520ms, nibble jitter along the facing axis like `shake`), hop back (2520..2940ms).
+function feedPoseAt(t: number, dir: number, fx: number, fy: number): FeedPose {
+  const eatStart = FEED_WALK_MS;
+  const eatEnd = FEED_WALK_MS + FEED_EAT_MS;
+  if (t < eatStart) {
+    const p = t / eatStart;
+    return {
+      x: dir * FEED_LEAN_X * p,
+      y: FEED_LEAN_Y * p + Math.abs(Math.sin(p * Math.PI * 3)) * 2.6 * (1 - p * 0.6),
+      rot: Math.sin(p * Math.PI * 3) * 5.5 * dir,
+      sx: 1 + Math.sin(p * Math.PI * 6) * 0.015,
+      sy: 1 - Math.sin(p * Math.PI * 6) * 0.015,
+    };
+  }
+  if (t < eatEnd) {
+    const u = ((t - eatStart) % FEED_BITE_MS) / FEED_BITE_MS;
+    const pulse =
+      u < 0.25
+        ? 1 - Math.pow(1 - u / 0.25, 3)
+        : u < 0.72
+          ? 1
+          : 1 - (() => {
+              const q = (u - 0.72) / 0.28;
+              return q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
+            })();
+    let jitter = 0;
+    if (u >= 0.25 && u <= 0.72) {
+      const v = (u - 0.25) / 0.47;
+      jitter = Math.sin(v * Math.PI * 2 * 4) * Math.sin(Math.PI * v);
+    }
+    return {
+      x: dir * FEED_LEAN_X + fx * FEED_LUNGE * pulse + fx * jitter * 2,
+      y: FEED_LEAN_Y + fy * FEED_LUNGE * pulse + fy * jitter * 2,
+      rot: -dir * 3.2 * pulse + dir * jitter * 2.4,
+      sx: 1 - 0.035 * pulse - 0.02 * Math.abs(jitter),
+      sy: 1 + 0.028 * pulse + 0.015 * Math.abs(jitter),
+    };
+  }
+  const p = Math.min(1, (t - eatEnd) / FEED_RETURN_MS);
+  const e = 1 - Math.pow(1 - p, 3);
+  const hop = Math.sin(Math.PI * p);
+  return {
+    x: dir * FEED_LEAN_X * (1 - e),
+    y: FEED_LEAN_Y * (1 - e) - hop * 6,
+    rot: -dir * 4 * hop,
+    sx: 1 - 0.035 * hop,
+    sy: 1 + 0.06 * hop,
+  };
+}
+
 function buildFeedFrames(dir: number, fx: number, fy: number): Keyframe[] {
   const frames: Keyframe[] = [];
   const stepMs = 16;
   const count = Math.ceil(FEED_TOTAL_MS / stepMs);
-  const eatStart = FEED_WALK_MS;
-  const eatEnd = FEED_WALK_MS + FEED_EAT_MS;
   for (let i = 0; i <= count; i += 1) {
     const t = Math.min(FEED_TOTAL_MS, i * stepMs);
-    const offset = t / FEED_TOTAL_MS;
-    let x = 0;
-    let y = 0;
-    let rot = 0;
-    let sx = 1;
-    let sy = 1;
-    if (t < eatStart) {
-      const p = t / eatStart;
-      x = dir * FEED_LEAN_X * p;
-      y = FEED_LEAN_Y * p + Math.abs(Math.sin(p * Math.PI * 3)) * 2.6 * (1 - p * 0.6);
-      rot = Math.sin(p * Math.PI * 3) * 5.5 * dir;
-      sx = 1 + Math.sin(p * Math.PI * 6) * 0.015;
-      sy = 1 - Math.sin(p * Math.PI * 6) * 0.015;
-    } else if (t < eatEnd) {
-      const u = ((t - eatStart) % FEED_BITE_MS) / FEED_BITE_MS;
-      const pulse =
-        u < 0.25
-          ? 1 - Math.pow(1 - u / 0.25, 3)
-          : u < 0.72
-            ? 1
-            : 1 - (() => {
-                const q = (u - 0.72) / 0.28;
-                return q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
-              })();
-      let jitter = 0;
-      if (u >= 0.25 && u <= 0.72) {
-        const v = (u - 0.25) / 0.47;
-        jitter = Math.sin(v * Math.PI * 2 * 4) * Math.sin(Math.PI * v);
-      }
-      x = dir * FEED_LEAN_X + fx * FEED_LUNGE * pulse + fx * jitter * 2;
-      y = FEED_LEAN_Y + fy * FEED_LUNGE * pulse + fy * jitter * 2;
-      rot = -dir * 3.2 * pulse + dir * jitter * 2.4;
-      sx = 1 - 0.035 * pulse - 0.02 * Math.abs(jitter);
-      sy = 1 + 0.028 * pulse + 0.015 * Math.abs(jitter);
-    } else {
-      const p = Math.min(1, (t - eatEnd) / FEED_RETURN_MS);
-      const e = 1 - Math.pow(1 - p, 3);
-      const hop = Math.sin(Math.PI * p);
-      x = dir * FEED_LEAN_X * (1 - e);
-      y = FEED_LEAN_Y * (1 - e) - hop * 6;
-      rot = -dir * 4 * hop;
-      sx = 1 - 0.035 * hop;
-      sy = 1 + 0.06 * hop;
-    }
+    const pose = feedPoseAt(t, dir, fx, fy);
     frames.push({
-      offset,
-      transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
+      offset: t / FEED_TOTAL_MS,
+      transform: `translate(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px) rotate(${pose.rot.toFixed(2)}deg) scale(${pose.sx.toFixed(3)}, ${pose.sy.toFixed(3)})`,
+    });
+  }
+  return frames;
+}
+
+// Same timeline as the sway: the shadow follows the pig's sideways lean and hop back,
+// swelling slightly on each downward peck and shrinking/fading on the return hop.
+function buildFeedShadowFrames(dir: number, fx: number, fy: number): Keyframe[] {
+  const frames: Keyframe[] = [];
+  const stepMs = 16;
+  const count = Math.ceil(FEED_TOTAL_MS / stepMs);
+  for (let i = 0; i <= count; i += 1) {
+    const t = Math.min(FEED_TOTAL_MS, i * stepMs);
+    const pose = feedPoseAt(t, dir, fx, fy);
+    const air = Math.min(1, Math.max(0, -pose.y) / 6);
+    const press = Math.min(1, Math.max(0, pose.y) / 10);
+    frames.push({
+      offset: t / FEED_TOTAL_MS,
+      transform: `translate(${(pose.x * 0.85).toFixed(2)}px, 0px) scale(${(1 - 0.26 * air + 0.03 * press).toFixed(3)}, ${(1 - 0.06 * air).toFixed(3)})`,
+      opacity: (1 - 0.4 * air).toFixed(3),
     });
   }
   return frames;
@@ -1190,6 +1564,12 @@ function startFeed(food: FoodId): Promise<boolean> {
     feedAnimations,
     swayEl.animate(buildFeedFrames(dir, fx, fy), { duration: FEED_TOTAL_MS, easing: 'linear', fill: 'none' }),
   );
+  animateShadow(
+    feedAnimations,
+    'shadow-feed',
+    buildFeedShadowFrames(dir, fx, fy),
+    { duration: FEED_TOTAL_MS, easing: 'linear', fill: 'none' },
+  );
   trackAnimation(
     feedAnimations,
     // Hold the final opacity:0 frame after the animation ends; with fill:'none' the food
@@ -1233,6 +1613,7 @@ function handleFeedCommand(food: FoodId): void {
 }
 
 function removeOverlay(): void {
+  stopOverlayShadow();
   overlayEl?.remove();
   overlayEl = null;
   for (const cls of [...petEl.classList]) {
@@ -1258,6 +1639,7 @@ function beginDead(): void {
     breatheEl.appendChild(img);
     petEl.classList.remove('action-fall');
     petEl.classList.add('action-dead');
+    startOverlayShadow('dead', 1);
     previous?.remove();
   };
   void img.decode().then(reveal, reveal);
@@ -1273,6 +1655,7 @@ function clearTransientTimer(): void {
 function clearSpinState(): void {
   swayEl.classList.remove('spin', 'spin-reverse', 'boing');
   swayEl.style.removeProperty('animation-duration');
+  stopPulseShadow();
 }
 
 function clearTransient(): void {
@@ -1285,6 +1668,7 @@ function clearTransient(): void {
   cancelBurstRecoil();
   cancelFeed();
   clearSpinState();
+  stopOverlayShadow();
   if (transient !== null) {
     transient = null;
     removeOverlay();
@@ -1302,6 +1686,7 @@ function runTransient(name: TransientAction): void {
     clearSpinState();
     void swayEl.offsetWidth; // restart the Q-bounce on repeated triggers
     swayEl.classList.add('boing');
+    startBounceShadow();
   } else if (name === 'spin' || name === 'spinReverse') {
     // Pure rotation around the pig centre; no boing/squash layer is involved.
     clearSpinState();
@@ -1309,6 +1694,7 @@ function runTransient(name: TransientAction): void {
     swayEl.style.animationDuration = `${(SPIN_CYCLE_MS * rounds) / 1000}s`;
     void swayEl.offsetWidth;
     swayEl.classList.add(name === 'spin' ? 'spin' : 'spin-reverse');
+    startSpinShadow(rounds);
   } else if (name === 'hop') {
     startHop(roundsFor(name));
   } else if (name === 'heart') {
@@ -1321,6 +1707,7 @@ function runTransient(name: TransientAction): void {
     // a fresh element also restarts the clip from frame 0.
     actionToken += 1;
     const token = actionToken;
+    const rounds = roundsFor(name);
     const img = new Image();
     img.className = `sprite overlay ${WIDE_ACTIONS[name] ? 'wide-overlay' : 'roll-overlay'}`;
     img.alt = '';
@@ -1332,6 +1719,7 @@ function runTransient(name: TransientAction): void {
       overlayEl = img;
       breatheEl.appendChild(img);
       petEl.classList.add(`action-${name}`);
+      startOverlayShadow(name, rounds);
     };
     void img.decode().then(reveal, reveal);
   }
@@ -1635,7 +2023,11 @@ api.onCommand((command) => {
   } else if (command.type === 'run-steps') {
     void runActionSteps(command.steps);
   } else if (command.type === 'edge-docked') {
-    applyEdgeDocked(command.side);
+    // The first edge-docked command mirrors the persisted startup state (initialDocked);
+    // only later transitions from expanded/dragging into a side play the dock-in.
+    const initialSync = !edgeDockStateKnown;
+    edgeDockStateKnown = true;
+    applyEdgeDocked(command.side, !initialSync);
   }
 });
 
