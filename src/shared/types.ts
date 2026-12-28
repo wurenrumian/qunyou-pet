@@ -77,7 +77,25 @@ export const IPC = {
   effectsExecute: 'effects:execute',
   effectsSun: 'effects:sun',
   lockScreenState: 'lockscreen:state',
+  mediaKey: 'pet:media-key',
 } as const;
+
+/** Top quick-music slot behavior: built-in random player or OS media keys. */
+export const QUICK_MUSIC_MODES = ['builtin', 'media'] as const;
+export type QuickMusicMode = (typeof QUICK_MUSIC_MODES)[number];
+export const QUICK_MUSIC_MODE_DEFAULT: QuickMusicMode = 'builtin';
+
+export function isQuickMusicMode(value: unknown): value is QuickMusicMode {
+  return isOneOf(QUICK_MUSIC_MODES, value);
+}
+
+/** OS media-key actions sent from the pet's top capsule to the main process. */
+export const MEDIA_KEY_ACTIONS = ['prev', 'playPause', 'next'] as const;
+export type MediaKeyAction = (typeof MEDIA_KEY_ACTIONS)[number];
+
+export function isMediaKeyAction(value: unknown): value is MediaKeyAction {
+  return isOneOf(MEDIA_KEY_ACTIONS, value);
+}
 
 /** Clickable ellipse of the pig, in window CSS pixels. */
 export interface HitEllipse {
@@ -627,6 +645,10 @@ export interface PanelModel {
   musicNotes: boolean;
   /** Whether hovering the pig reveals the quick random-music button (persisted, default on). */
   musicQuickHover: boolean;
+  /** Top quick-music slot: built-in random player or OS media keys (effective; non-Windows is builtin). */
+  quickMusicMode: QuickMusicMode;
+  /** Whether OS media keys can be delivered on this platform (Windows only). */
+  mediaKeysSupported: boolean;
   /** When the pig wears its headphones: playing | always | off (persisted). */
   musicHeadphones: MusicHeadphonesMode;
   /** Manually worn accessories (persisted; auto-wear from tracks is layered on in the renderer). */
@@ -682,6 +704,7 @@ export type PanelCommand =
   | { type: 'music-random-track'; trackId: MusicTrackId; enabled: boolean }
   | { type: 'set-music-notes'; enabled: boolean }
   | { type: 'set-music-quick-hover'; enabled: boolean }
+  | { type: 'set-quick-music-mode'; mode: QuickMusicMode }
   | { type: 'set-music-headphones'; mode: MusicHeadphonesMode }
   | { type: 'set-accessory'; id: AccessoryId; enabled: boolean }
   | { type: 'set-bubble-enabled'; enabled: boolean }
@@ -761,6 +784,8 @@ export type PetCommand =
       musicNotes: boolean;
       /** Whether hovering the pig reveals the quick random-music button (default on). */
       musicQuickHover: boolean;
+      /** Top quick-music slot mode (effective; non-Windows is builtin). */
+      quickMusicMode: QuickMusicMode;
       /** When the pig wears its headphones: playing | always | off. */
       musicHeadphones: MusicHeadphonesMode;
       /** Manually worn accessories (auto-wear follows the playing track in the renderer). */
@@ -840,5 +865,7 @@ export interface PetApi {
   musicEvent(event: MusicAudioEvent): void;
   /** Quick pet button: switch to a random track (different from current when possible) and play it. */
   musicRandom(): void;
+  /** Quick pet capsule: forward one OS media key to the main process. */
+  mediaKey(action: MediaKeyAction): void;
   onCommand(listener: (command: PetCommand) => void): () => void;
 }

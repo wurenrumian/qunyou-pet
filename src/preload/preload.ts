@@ -43,6 +43,7 @@ const api: PetApi = {
   cancelDock: () => ipcRenderer.send(IPC.cancelDock),
   musicEvent: (event: MusicAudioEvent) => ipcRenderer.send(IPC.musicEvent, event),
   musicRandom: () => ipcRenderer.send(IPC.musicRandom),
+  mediaKey: (action) => ipcRenderer.send(IPC.mediaKey, action),
   onCommand: (listener: (command: PetCommand) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, command: PetCommand) => listener(command);
     ipcRenderer.on(IPC.command, wrapped);

@@ -19,6 +19,7 @@ import {
   isLongPressTuningKey,
   isMenuAction,
   isPetAction,
+  isQuickMusicMode,
   isRandomIdleAction,
   isRoundAction,
   normalizeLongPressTuningValue,
@@ -290,6 +291,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-music-quick-hover':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-music-quick-hover', enabled: command.enabled };
+    case 'set-quick-music-mode':
+      if (!isQuickMusicMode(command.mode)) return null;
+      return { type: 'set-quick-music-mode', mode: command.mode };
     case 'set-music-headphones':
       if (!isMusicHeadphonesMode(command.mode)) return null;
       return { type: 'set-music-headphones', mode: command.mode };

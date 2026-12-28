@@ -1535,7 +1535,12 @@ body.edge-expanding .title-bubble {
   }
 }
 
-/* ---------- Top-center quick music note (synced hover HUD with #titleBubble) ---------- */
+/* ---------- Top-center quick music controls (synced hover HUD with #titleBubble) ---------- */
+body:not(.quick-music-mode-media) .quick-media,
+body.quick-music-mode-media .quick-music {
+  display: none;
+}
+
 .quick-music {
   position: fixed;
   top: 4px;
@@ -1646,6 +1651,109 @@ body.edge-expanding .quick-music {
   }
 }
 
+/* Media-key mode: compact 3-button capsule in the same top slot (~82x26). */
+.quick-media {
+  position: fixed;
+  top: 4px;
+  left: 50%;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 22px;
+  padding: 1px;
+  border-radius: 999px;
+  border: 1px solid rgba(173, 128, 72, 0.4);
+  background: rgba(255, 250, 240, 0.94);
+  color: #7b5633;
+  box-shadow:
+    0 2px 8px rgba(74, 46, 22, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  transform: translateX(-50%) translateY(-4px) scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 0.17s ease,
+    transform 0.17s cubic-bezier(0.2, 0.8, 0.3, 1),
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+body.hover-hud-visible:not(.quick-music-hover-hidden) .quick-media,
+.quick-media:focus-within {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.quick-media-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  appearance: none;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.12s ease;
+}
+
+.quick-media-btn:focus-visible {
+  outline: 2px solid #8aa86a;
+  outline-offset: -2px;
+}
+
+.quick-media-btn svg {
+  width: 13px;
+  height: 13px;
+  pointer-events: none;
+}
+
+.quick-media-btn:hover {
+  background: #fff7e8;
+  color: #506d38;
+}
+
+.quick-media-btn:active {
+  transform: scale(0.9);
+}
+
+.quick-media-btn.is-ping {
+  animation: quick-media-ping 240ms ease-out;
+}
+
+@keyframes quick-media-ping {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+body.speech-visible .quick-media,
+body.pet-busy .quick-media {
+  opacity: 0;
+  transform: translateX(-50%) translateY(3px) scale(0.86);
+  pointer-events: none;
+}
+
+body.edge-docked .quick-media,
+body.edge-docking .quick-media,
+body.edge-expanding .quick-media {
+  display: none;
+}
+
 /* ---------- Speech bubble (T-0051): transient text above the pig ---------- */
 .speech-bubble {
   --sb-bg: rgba(255, 250, 240, 0.97);
@@ -1747,6 +1855,20 @@ body.edge-expanding .speech-bubble {
     color: #c7e2a8;
   }
 
+  .quick-media {
+    border-color: rgba(243, 220, 180, 0.3);
+    background: rgba(43, 36, 29, 0.95);
+    color: #f0c58d;
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .quick-media-btn:hover {
+    background: rgba(56, 47, 38, 0.98);
+    color: #ffe0ad;
+  }
+
   .speech-bubble {
     --sb-bg: rgba(43, 36, 29, 0.97);
     --sb-border: rgba(243, 220, 180, 0.3);
@@ -1780,6 +1902,8 @@ body.edge-expanding .speech-bubble {
 @media (prefers-reduced-motion: reduce) {
   .quick-music,
   .quick-music svg,
+  .quick-media,
+  .quick-media-btn,
   .speech-bubble,
   .speech-bubble.is-pop,
   .speech-bubble.is-leaving {

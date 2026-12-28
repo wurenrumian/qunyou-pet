@@ -124,6 +124,7 @@
 - **自然律动与踩点 Q 弹**：全部曲目带实测 `rhythm`（BPM/拍周期/首拍偏移），`src/renderer/rhythm.ts` 按拍驱动 `#sway` 与 `#shadow` 轻柔摇摆；《邦友的酒》为 **129.95 BPM / 461.7 ms / 86 ms** 的踩点 Q 弹。仅在播放中、待机空闲、面板关闭且窗口可见时运行；`prefers-reduced-motion` 下关闭。
 - **曲目彩蛋**：《33 Max Verstappen》从「嘟嘟嘟嘟」起播并开场拱四下；《春日影》起播必弹「なんで「春日影」やったの！？」；《皇后大道东（伴奏）》按 `src/shared/lyrics.ts` 的 52 句时间戳歌词逐句弹气泡；播放《赌神》自动戴墨镜、Freebird (Solo) 自动背吉他。
 - **快捷随机按钮与随机池**：宠物窗顶部 30 px 圆形音符按钮（闲置淡出、悬停/播放可见；可用 `musicQuickHover` 关闭悬停显示），单击从 `musicRandomPool`（至少保留 1 首，默认全部 18 首）随机切歌播放，再点暂停。
+- **顶部按钮模式**（`quickMusicMode`，默认 `builtin`）：设置→音乐页「顶部按钮」可选 `builtin`（内置随机播歌，现有行为）或 `media`（系统媒体键：紧凑三键胶囊 上一首/播放暂停/下一首，约 82×26 px，由主进程经缓存 `csc.exe` winexe 调用 Win32 `keybd_event` 发送 `VK_MEDIA_PREV_TRACK`/`VK_MEDIA_PLAY_PAUSE`/`VK_MEDIA_NEXT_TRACK`，150 ms 防抖）。仅 Windows 支持；其他平台该选项禁用并显示「暂不支持」，宠物顶部仍保持内置按钮。
 - **音符哼唱特效**（`musicNotes`，默认关）：`src/renderer/music-notes.ts` 含 5 款 48×48 无描边矢量音符（6 组暖调配色），从猪口随镜像哼出；《邦友的酒》按 2 拍锁相发射。
 - **耳机佩戴模式**（`musicHeadphones`，默认 `playing`）：在 `playing`（播放时）/ `always`（常戴）/ `off`（关闭）间切换，纯分层 SVG 无 `<defs>` ID，防克隆冲突。
 
@@ -149,7 +150,7 @@
 | 锁屏 | `lockScreenCount` | `5`（开关本身为运行时态，不持久化） |
 | 随机待机 | `randomIdleEnabled`, `randomIdleActions`, `randomIdleMinSec`, `randomIdleMaxSec` | `true` / `['roll']` / `32` / `54` |
 | 成长称号 | `petXp`, `customTitle`, `xpDailyDate`, `xpDailyGain`, `xpCooldowns` | `0` / `''` / 当日 / `0` / `{}` |
-| 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicQuickHover`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `true` / `'playing'` / 全部 18 首 |
+| 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicQuickHover`, `quickMusicMode`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `true` / `'builtin'`（`'builtin' \| 'media'`） / `'playing'` / 全部 18 首 |
 | 饰品 | `accessories` | `[]`（可选 `halo` / `wings` / `sunglasses` / `scarf` / `guitar`） |
 | 气泡与声音 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `bubbleMixBuiltin`, `bubbleDisabledMounts`, `bubbleDisabledLines`, `voiceEnabled`, `sfxEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `true` / `[]` / `[]` / `false` / `true` / `75` / `false` |
 
@@ -157,6 +158,6 @@
 
 - **饰品**（`src/shared/accessories.ts`）：`halo` 光环、`wings` 小翅膀、`sunglasses` 墨镜、`scarf` 围巾、`guitar` 吉他，默认全关，在「起居」页开关并持久化到 `accessories`；手动佩戴与曲目自动佩戴取并集，暂停/切歌只撤掉自动部分。
 - **随包 Emoji**：`assets/emoji/{fire,candle,hand_splayed,loudly_crying}.png` 为 Microsoft Fluent Emoji 3D（MIT，见 [`assets/emoji/README.md`](../assets/emoji/README.md)）；喷火、金太阳等关键特效固定使用随包图标，其余 emoji 使用系统字体。
-- **设置页导航**：底栏 5 项「动作 / 互动 / 音乐 / 气泡 / 起居」；各页去掉左上大标题与说明行，子页签/分段切换直接放在顶栏（动作页 3 子页：放进圆环 / 调整轮数 / 组合编排，右侧随子页切换 选择数 / 重置轮数 / 组合数 + 新建；气泡页 气泡文字|小猪声音；音乐页状态胶囊移入正在播放卡片）。互动页改为左侧列表式 tab（长按玩法 / 猪猪锁屏 / 红心反馈 / 投喂零食 / 随机待机 / 我的称号）+ 右侧内容区（窄栏下爆猪方式 2×2、投喂食物条自动换行、随机待机卡分「可选动作 / 触发间隔」上下区且 13 个芯片两行排满、两个等宽步进器，内容内部滚动且外层零滚动）。起居页「外观（卡头右侧左右镜像开关 + 大小滑条）/ 行为（自己到处走·跟随鼠标点击·开机自启三列紧凑 tile + 跟随键盘敲击内联斜抬脚|垂直跺脚）/ 饰品」分卡。音乐页：正在播放卡片内同行放 曲名/艺人 + 时长进度条 + 状态胶囊；下一行单行控制条容纳「音符 / 悬停按钮 / 耳机模式 + 上一首·播放·下一首 + 静音·音量条·百分比 + 循环模式图标按钮（列表/单曲/随机，悬浮与读屏显示全名）」；播放列表两列紧凑卡片（踩点律动为绿点，悬浮显示完整曲名；点卡片切歌、右侧随机池按钮）。600×720 浅/深主题下外层零滚动。
+- **设置页导航**：底栏 5 项「动作 / 互动 / 音乐 / 气泡 / 起居」；各页去掉左上大标题与说明行，子页签/分段切换直接放在顶栏（动作页 3 子页：放进圆环 / 调整轮数 / 组合编排，右侧随子页切换 选择数 / 重置轮数 / 组合数 + 新建；气泡页 气泡文字|小猪声音；音乐页状态胶囊移入正在播放卡片）。互动页改为左侧列表式 tab（长按玩法 / 猪猪锁屏 / 红心反馈 / 投喂零食 / 随机待机 / 我的称号）+ 右侧内容区（窄栏下爆猪方式 2×2、投喂食物条自动换行、随机待机卡分「可选动作 / 触发间隔」上下区且 13 个芯片两行排满、两个等宽步进器，内容内部滚动且外层零滚动）。起居页「外观（卡头右侧左右镜像开关 + 大小滑条）/ 行为（自己到处走·跟随鼠标点击·开机自启三列紧凑 tile + 跟随键盘敲击内联斜抬脚|垂直跺脚）/ 饰品」分卡。音乐页：正在播放卡片内同行放 曲名/艺人 + 时长进度条 + 状态胶囊；下一行单行控制条容纳「音符 / 悬停按钮 / 耳机模式 + 上一首·播放·下一首 + 静音·音量条·百分比 + 循环模式图标按钮（列表/单曲/随机，悬浮与读屏显示全名）」；其下「顶部按钮」分段切换内置随机播歌 / 系统媒体键（非 Windows 禁用并提示暂不支持）；播放列表两列紧凑卡片（踩点律动为绿点，悬浮显示完整曲名；点卡片切歌、右侧随机池按钮）。600×720 浅/深主题下外层零滚动。
 - **设置页辅助**：起居页提供 GitHub 仓库链接、⭐ Star 与「检查更新」（GitHub Latest Release，手动触发）；设置页打开时可直接点击/长按/拖拽宠物试玩，仅当焦点移到其他窗口时收起，期间音乐律动与音符照常运行。
 - **跟随鼠标 / 键盘**：`followClick` 默认开，全局鼠标点击时小猪做一次 `tap`；`followKeyboard` 默认开，全局键盘按键时两只前蹄交替点地（约 90 ms 间隔，`front-hoof-a` / `front-hoof-b` 绕蹄根抬起→落地）。样式由 `followKeyboardStyle` 控制：`lift` **斜抬脚**（默认，原样式：抬起 + 11° 旋转，220 ms）或 `stomp` **垂直跺脚**（纯上下起落不旋转，200 ms），起居页两档切换。停靠、睡眠、拖拽、行走、面板打开、其他动作期间不触发；两项全局监听从「起居」页分别开关，仅 Windows 生效。

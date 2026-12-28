@@ -730,6 +730,28 @@
         <circle cx="15.5" cy="15.8" r="2.4" />
       </svg>
     </button>
+    <!-- Media-key mode: same top slot, compact 3-button capsule (prev / play-pause / next). -->
+    <div id="quickMedia" class="quick-media" role="group" aria-label="系统媒体控制">
+      <button id="quickMediaPrev" class="quick-media-btn" type="button" aria-label="上一首" title="上一首">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="5.4" y="6.2" width="2.3" height="11.6" rx="1.15" />
+          <path d="M18.6 7.05a.9.9 0 0 0-1.4-.74l-7.35 4.9a.92.92 0 0 0 0 1.58l7.35 4.9a.9.9 0 0 0 1.4-.74V7.05Z" />
+        </svg>
+      </button>
+      <button id="quickMediaPlayPause" class="quick-media-btn" type="button" aria-label="播放或暂停" title="播放/暂停">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M5.8 6.85a.9.9 0 0 1 1.38-.76l7.25 4.55a.92.92 0 0 1 0 1.56L7.18 16.75a.9.9 0 0 1-1.38-.76V6.85Z" />
+          <rect x="16.1" y="6.3" width="2.4" height="11.4" rx="1.2" />
+          <rect x="19.6" y="6.3" width="2.4" height="11.4" rx="1.2" />
+        </svg>
+      </button>
+      <button id="quickMediaNext" class="quick-media-btn" type="button" aria-label="下一首" title="下一首">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="16.3" y="6.2" width="2.3" height="11.6" rx="1.15" />
+          <path d="M5.4 7.05a.9.9 0 0 1 1.4-.74l7.35 4.9a.92.92 0 0 1 0 1.58l-7.35 4.9a.9.9 0 0 1-1.4-.74V7.05Z" />
+        </svg>
+      </button>
+    </div>
     <!-- Speech bubble shown above the pig for clicks/feed/actions/sleep etc. -->
     <div id="speechBubble" class="speech-bubble" role="status" aria-live="polite" hidden>
       <span id="speechBubbleText"></span>

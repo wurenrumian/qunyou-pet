@@ -26,6 +26,7 @@ import {
   type MusicAudioCommand,
   type MusicHeadphonesMode,
   type PanelView,
+  type QuickMusicMode,
   type PetAction,
   type PetCommand,
   type RandomIdleAction,
@@ -80,6 +81,7 @@ export interface PetConfig {
   voiceMuted: boolean;
   musicNotes: boolean;
   musicQuickHover: boolean;
+  quickMusicMode: QuickMusicMode;
   musicHeadphones: MusicHeadphonesMode;
   accessories: AccessoryId[];
   voiceUrls: Record<string, string>;
@@ -300,14 +302,17 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     return (dx * dx) / (hitRegion.rx * hitRegion.rx) + (dy * dy) / (hitRegion.ry * hitRegion.ry) <= 1;
   }
 
-  /** Small top-center quick-music note rendered above the pig (hidden while docked). */
+  /**
+   * Top-center quick-music controls rendered above the pig (hidden while docked):
+   * built-in note (padded 23px circle) or the 3-key media capsule (~80x26 at top 4px).
+   */
   function quickMusicHitTest(bounds: Rectangle, cursor: { x: number; y: number }): boolean {
     if (docked || docking) return false;
     const cx = bounds.x + bounds.width / 2;
-    const cy = bounds.y + 19;
     const dx = cursor.x - cx;
-    const dy = cursor.y - cy;
-    return dx * dx + dy * dy <= 23 * 23;
+    const dy = cursor.y - (bounds.y + 19);
+    if (dx * dx + dy * dy <= 23 * 23) return true;
+    return Math.abs(dx) <= 42 && cursor.y >= bounds.y && cursor.y <= bounds.y + 36;
   }
 
   /** Tell the renderer whether the title bubble may show (pig hovered and idle enough). */
@@ -698,6 +703,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       voiceMuted: config.voiceMuted,
       musicNotes: config.musicNotes,
       musicQuickHover: config.musicQuickHover,
+      quickMusicMode: config.quickMusicMode,
       musicHeadphones: config.musicHeadphones,
       accessories: [...config.accessories],
       voiceUrls: { ...config.voiceUrls },

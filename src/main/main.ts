@@ -25,6 +25,7 @@ import {
   MENU_SELECTABLE_ACTIONS,
   PET_SCALE_DEFAULT,
   FOLLOW_KEYBOARD_STYLE_DEFAULT,
+  QUICK_MUSIC_MODE_DEFAULT,
   RANDOM_IDLE_ACTIONS,
   RANDOM_IDLE_ACTIONS_DEFAULT,
   RANDOM_IDLE_ENABLED_DEFAULT,
@@ -35,7 +36,9 @@ import {
   isBuiltinMacroId,
   isFollowKeyboardStyle,
   isLongPressMode,
+  isMediaKeyAction,
   isMenuAction,
+  isQuickMusicMode,
   isResolvedChargeBurstMode,
   isRoundAction,
   petWindowPixels,
@@ -62,6 +65,7 @@ import {
   type PanelItem,
   type PanelModel,
   type PanelView,
+  type QuickMusicMode,
   type RandomIdleAction,
 } from '../shared/types';
 import {
@@ -114,6 +118,7 @@ import { createEffectsController, resolveAimTarget, type EffectsController } fro
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
 import { createKeyboardPressWatcher, type KeyboardPressWatcher } from './keyboard-press-watcher';
 import { createMouseClickWatcher, type MouseClickWatcher } from './mouse-click-watcher';
+import { createMediaKeys, type MediaKeysController } from './media-keys';
 import { createMusicController, type MusicController } from './music';
 import { createPanelController, type PanelController } from './panel-window';
 import { createPetWindow, type PetConfig, type PetWindowController } from './pet-window';
@@ -144,6 +149,7 @@ import { createTray, type TrayController } from './tray';
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
+const MEDIA_KEYS_SUPPORTED = process.platform === 'win32';
 
 let pet: PetWindowController | null = null;
 let tray: TrayController | null = null;
@@ -153,6 +159,7 @@ let effects: EffectsController | null = null;
 let lockScreen: LockScreenController | null = null;
 let mouseClickWatcher: MouseClickWatcher | null = null;
 let keyboardPressWatcher: KeyboardPressWatcher | null = null;
+let mediaKeys: MediaKeysController | null = null;
 let music: MusicController | null = null;
 let musicTrack: MusicTrackId = MUSIC_TRACK_DEFAULT;
 let musicVolume = MUSIC_VOLUME_DEFAULT;
@@ -160,6 +167,7 @@ let musicMuted = false;
 let musicLoop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
 let musicNotes = MUSIC_NOTES_DEFAULT;
 let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
+let quickMusicMode: QuickMusicMode = QUICK_MUSIC_MODE_DEFAULT;
 let musicHeadphones: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
 let accessories: AccessoryId[] = [];
@@ -220,6 +228,11 @@ let voiceVolume = VOICE_VOLUME_DEFAULT;
 let voiceMuted = VOICE_MUTED_DEFAULT;
 let voiceUrls: Record<string, string> = {};
 
+/** Non-Windows always behaves as the built-in random button even if state.json says media. */
+function effectiveQuickMusicMode(): QuickMusicMode {
+  return MEDIA_KEYS_SUPPORTED ? quickMusicMode : 'builtin';
+}
+
 function persistAppState(sync = false): void {
   if (!stateFile) return;
   const savedMusic = music?.getPersisted();
@@ -269,6 +282,7 @@ function persistAppState(sync = false): void {
     musicLoop,
     musicNotes,
     musicQuickHover,
+    quickMusicMode,
     musicHeadphones,
     musicRandomPool,
     accessories,
@@ -317,6 +331,7 @@ function currentPetConfig(): PetConfig {
     voiceMuted,
     musicNotes,
     musicQuickHover,
+    quickMusicMode: effectiveQuickMusicMode(),
     musicHeadphones,
     accessories: [...accessories],
     voiceUrls,
@@ -493,6 +508,7 @@ function start(): void {
   musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
   musicNotes = savedState.musicNotes ?? MUSIC_NOTES_DEFAULT;
   musicQuickHover = savedState.musicQuickHover ?? MUSIC_QUICK_HOVER_DEFAULT;
+  quickMusicMode = savedState.quickMusicMode ?? QUICK_MUSIC_MODE_DEFAULT;
   musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
   musicRandomPool = savedState.musicRandomPool ?? [...MUSIC_RANDOM_POOL_DEFAULT];
   accessories = savedState.accessories ? [...savedState.accessories] : [];
@@ -592,6 +608,10 @@ function start(): void {
     },
   });
   keyboardPressWatcher.setEnabled(followKeyboard);
+  mediaKeys = createMediaKeys({
+    cacheDir: path.join(app.getPath('userData'), 'cache'),
+  });
+  if (effectiveQuickMusicMode() === 'media') mediaKeys.warmUp();
 
   music = createMusicController({
     assetsDir,
@@ -896,6 +916,10 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.musicRandom, (event) => {
     if (!fromPet(event.sender)) return;
     music?.toggleRandom();
+  });
+  ipcMain.on(IPC.mediaKey, (event, action: unknown) => {
+    if (!fromPet(event.sender) || !isMediaKeyAction(action)) return;
+    mediaKeys?.sendMediaKey(action);
   });
 }
 
@@ -1230,6 +1254,8 @@ function buildPanelModel(view: PanelView): PanelModel {
     voiceMuted,
     musicNotes,
     musicQuickHover,
+    quickMusicMode: effectiveQuickMusicMode(),
+    mediaKeysSupported: MEDIA_KEYS_SUPPORTED,
     musicHeadphones,
     accessories: [...accessories],
     items: buildPanelItems(),
@@ -1588,6 +1614,16 @@ function handlePanelCommand(
       musicQuickHover = command.enabled;
       persistAppState();
       pushPetConfig();
+      return {};
+    }
+    case 'set-quick-music-mode': {
+      if (!isQuickMusicMode(command.mode)) return {};
+      if (!MEDIA_KEYS_SUPPORTED && command.mode === 'media') return {};
+      if (quickMusicMode === command.mode) return {};
+      quickMusicMode = command.mode;
+      persistAppState();
+      pushPetConfig();
+      if (effectiveQuickMusicMode() === 'media') mediaKeys?.warmUp();
       return {};
     }
     case 'set-accessory': {

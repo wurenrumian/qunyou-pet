@@ -3744,6 +3744,47 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.music-quick-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 30px;
+  margin-top: 8px;
+}
+
+.music-quick-mode-label {
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.music-quick-mode-seg {
+  padding: 2px;
+}
+
+.music-quick-mode-seg .seg-btn {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.music-quick-mode-seg .seg-btn:disabled {
+  cursor: default;
+}
+
+.music-quick-mode-seg[data-disabled="true"] {
+  opacity: 0.58;
+}
+
+.music-quick-mode-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--terracotta);
+  white-space: nowrap;
+}
+
 .music-playlist-head {
   display: flex;
   align-items: center;

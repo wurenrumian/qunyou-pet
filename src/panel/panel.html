@@ -761,6 +761,14 @@
                   </button>
                 </div>
               </div>
+              <div class="music-quick-mode" role="group" aria-label="顶部快捷按钮模式">
+                <span class="music-quick-mode-label">顶部按钮</span>
+                <div id="quickMusicModeSeg" class="segmented music-quick-mode-seg" role="group" aria-label="顶部快捷按钮">
+                  <button id="quickMusicModeBuiltin" class="seg-btn" type="button" data-mode="builtin" aria-pressed="true">内置随机播歌</button>
+                  <button id="quickMusicModeMedia" class="seg-btn" type="button" data-mode="media" aria-pressed="false">系统媒体键</button>
+                </div>
+                <span id="quickMusicModeHint" class="music-quick-mode-hint" hidden>暂不支持</span>
+              </div>
               <div class="music-playlist-head">
                 <span>播放列表</span>
                 <span id="musicRandomHint" class="music-playlist-hint">小按钮随机范围 9/9</span>

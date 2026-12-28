@@ -38,6 +38,7 @@ import {
   isHeartStyle,
   isLongPressMode,
   isMenuAction,
+  isQuickMusicMode,
   isRandomIdleAction,
   isRoundAction,
   normalizeLongPressTuning,
@@ -46,6 +47,7 @@ import {
   PET_SCALE_MAX,
   PET_SCALE_MIN,
   PET_SCALE_STEP,
+  QUICK_MUSIC_MODE_DEFAULT,
   RANDOM_IDLE_ACTIONS,
   RANDOM_IDLE_ACTIONS_DEFAULT,
   RANDOM_IDLE_ENABLED_DEFAULT,
@@ -69,6 +71,7 @@ import {
   type LongPressMode,
   type LongPressTuning,
   type MenuAction,
+  type QuickMusicMode,
   type RandomIdleAction,
 } from '../shared/types';
 import {
@@ -172,6 +175,7 @@ export interface PersistedState {
   musicLoop: MusicLoopMode | null;
   musicNotes: boolean | null;
   musicQuickHover: boolean | null;
+  quickMusicMode: QuickMusicMode | null;
   musicHeadphones: MusicHeadphonesMode | null;
   musicRandomPool: MusicTrackId[] | null;
   accessories: AccessoryId[] | null;
@@ -463,6 +467,7 @@ export function loadAppState(file: string): PersistedState {
       musicLoop: normalizeMusicLoop(raw.musicLoop),
       musicNotes: normalizeMusicNotes(raw.musicNotes),
       musicQuickHover: normalizeMusicQuickHover(raw.musicQuickHover),
+      quickMusicMode: isQuickMusicMode(raw.quickMusicMode) ? raw.quickMusicMode : null,
       musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
       musicRandomPool,
       accessories: normalizeAccessories(raw.accessories),
@@ -524,6 +529,7 @@ export function loadAppState(file: string): PersistedState {
       musicLoop: null,
       musicNotes: null,
       musicQuickHover: null,
+      quickMusicMode: null,
       musicHeadphones: null,
       musicRandomPool: null,
       accessories: null,
@@ -613,6 +619,7 @@ export function saveAppState(
     musicLoop: MusicLoopMode;
     musicNotes?: boolean;
     musicQuickHover?: boolean;
+    quickMusicMode?: QuickMusicMode;
     musicHeadphones?: MusicHeadphonesMode;
     musicRandomPool?: readonly MusicTrackId[];
     accessories?: readonly AccessoryId[];
@@ -681,6 +688,9 @@ export function saveAppState(
         musicNotes: normalizeMusicNotes(state.musicNotes) ?? MUSIC_NOTES_DEFAULT,
         musicQuickHover:
           normalizeMusicQuickHover(state.musicQuickHover) ?? MUSIC_QUICK_HOVER_DEFAULT,
+        quickMusicMode: isQuickMusicMode(state.quickMusicMode)
+          ? state.quickMusicMode
+          : QUICK_MUSIC_MODE_DEFAULT,
         musicHeadphones:
           normalizeMusicHeadphones(state.musicHeadphones) ?? MUSIC_HEADPHONES_DEFAULT,
         musicRandomPool:

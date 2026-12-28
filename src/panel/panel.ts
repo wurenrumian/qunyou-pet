@@ -9,6 +9,7 @@ import type {
   PanelIcon,
   PanelItem,
   PanelModel,
+  QuickMusicMode,
 } from '../shared/types';
 import {
   ACTION_ROUND_MAX,
@@ -407,6 +408,12 @@ const musicNotesToggleButton = document.getElementById('musicNotesToggle') as HT
 const musicHoverButton = document.getElementById('musicHoverBtn') as HTMLButtonElement;
 const musicHeadphonesButton = document.getElementById('musicHeadphonesBtn') as HTMLButtonElement;
 const musicHeadphonesLabel = document.getElementById('musicHeadphonesLabel') as HTMLSpanElement;
+const quickMusicModeSeg = document.getElementById('quickMusicModeSeg') as HTMLDivElement;
+const quickMusicModeButtons: Record<QuickMusicMode, HTMLButtonElement> = {
+  builtin: document.getElementById('quickMusicModeBuiltin') as HTMLButtonElement,
+  media: document.getElementById('quickMusicModeMedia') as HTMLButtonElement,
+};
+const quickMusicModeHint = document.getElementById('quickMusicModeHint') as HTMLSpanElement;
 const musicRandomHint = document.getElementById('musicRandomHint') as HTMLSpanElement;
 const musicLoopButton = document.getElementById('musicLoop') as HTMLButtonElement;
 const musicMuteButton = document.getElementById('musicMute') as HTMLButtonElement;
@@ -2576,6 +2583,21 @@ function syncState(next: PanelModel): void {
   musicHoverButton.title = next.musicQuickHover
     ? '悬停小猪时显示顶部随机播放音乐按钮（点击关闭）'
     : '悬停小猪时不显示顶部随机播放音乐按钮（点击开启）';
+  const mediaKeysSupported = next.mediaKeysSupported === true;
+  const quickMusicMode: QuickMusicMode = mediaKeysSupported ? next.quickMusicMode : 'builtin';
+  quickMusicModeSeg.dataset.disabled = String(!mediaKeysSupported);
+  quickMusicModeHint.hidden = mediaKeysSupported;
+  for (const mode of Object.keys(quickMusicModeButtons) as QuickMusicMode[]) {
+    const button = quickMusicModeButtons[mode];
+    button.disabled = !mediaKeysSupported;
+    button.setAttribute('aria-pressed', String(quickMusicMode === mode));
+    button.title =
+      mode === 'media' && !mediaKeysSupported
+        ? '系统媒体键暂不支持当前平台（仅 Windows）'
+        : mode === 'media'
+          ? '顶部按钮发送上一首 / 播放暂停 / 下一首系统媒体键'
+          : '顶部按钮随机播放内置曲库';
+  }
   musicHeadphonesButton.dataset.mode = next.musicHeadphones;
   const hpLabel = MUSIC_HEADPHONES_LABELS[next.musicHeadphones];
   if (musicHeadphonesLabel.textContent !== hpLabel) musicHeadphonesLabel.textContent = hpLabel;
@@ -3327,6 +3349,12 @@ musicHoverButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-music-quick-hover', enabled: !model.musicQuickHover });
 });
+for (const mode of Object.keys(quickMusicModeButtons) as QuickMusicMode[]) {
+  quickMusicModeButtons[mode].addEventListener('click', () => {
+    if (!model || !model.mediaKeysSupported || model.quickMusicMode === mode) return;
+    invoke({ type: 'set-quick-music-mode', mode });
+  });
+}
 musicHeadphonesButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-music-headphones', mode: nextHeadphonesMode(model.musicHeadphones) });

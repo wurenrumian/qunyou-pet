@@ -14,9 +14,11 @@ import {
   LONG_PRESS_TUNING_DEFAULTS,
   PET_BASE_SIZE,
   PET_SCALE_DEFAULT,
+  QUICK_MUSIC_MODE_DEFAULT,
   edgePeekLayout,
   isFollowKeyboardStyle,
   isLongPressMode,
+  isQuickMusicMode,
   petWindowPixels,
   type ActionRounds,
   type ChargeBurstMode,
@@ -30,8 +32,10 @@ import {
   type HitEllipse,
   type LongPressEffectMode,
   type LongPressMode,
+  type MediaKeyAction,
   type PanelView,
   type PetAction,
+  type QuickMusicMode,
   type PetApi,
   type ResolvedChargeBurstMode,
   type WalkResult,
@@ -219,6 +223,12 @@ const titleBubbleNameEl = byId<HTMLSpanElement>('titleBubbleName');
 const titleBubbleFillEl = byId<HTMLSpanElement>('titleBubbleFill');
 const titleBubbleXpEl = byId<HTMLSpanElement>('titleBubbleXp');
 const quickMusicEl = byId<HTMLButtonElement>('quickMusic');
+const quickMediaEl = byId<HTMLDivElement>('quickMedia');
+const quickMediaButtons: Record<MediaKeyAction, HTMLButtonElement> = {
+  prev: byId<HTMLButtonElement>('quickMediaPrev'),
+  playPause: byId<HTMLButtonElement>('quickMediaPlayPause'),
+  next: byId<HTMLButtonElement>('quickMediaNext'),
+};
 const hoofAEl = document.querySelector<SVGPathElement>('#pig .front-hoof-a');
 const hoofBEl = document.querySelector<SVGPathElement>('#pig .front-hoof-b');
 const expandPigEl = document.createElement('div');
@@ -276,6 +286,7 @@ let musicNotes: MusicNotes | null = null;
 let rhythm: RhythmBounce | null = null;
 let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
+let quickMusicMode: QuickMusicMode = QUICK_MUSIC_MODE_DEFAULT;
 let musicIsPlaying = false;
 let currentMusicTrackId: MusicTrackId | null = null;
 let lyricTimer: number | null = null;
@@ -290,6 +301,10 @@ function syncHeadphones(): void {
     musicHeadphonesMode === 'always' ||
     (musicHeadphonesMode === 'playing' && musicIsPlaying);
   petEl.classList.toggle('headphones-on', show);
+}
+
+function syncQuickMusicMode(): void {
+  document.body.classList.toggle('quick-music-mode-media', quickMusicMode === 'media');
 }
 let charging = false;
 let burstFired = false;
@@ -3392,6 +3407,10 @@ api.onCommand((command) => {
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
+    quickMusicMode = isQuickMusicMode(command.quickMusicMode)
+      ? command.quickMusicMode
+      : QUICK_MUSIC_MODE_DEFAULT;
+    syncQuickMusicMode();
     musicHeadphonesMode = isMusicHeadphonesMode(command.musicHeadphones)
       ? command.musicHeadphones
       : MUSIC_HEADPHONES_DEFAULT;
@@ -3770,7 +3789,9 @@ function isInsideQuickMusic(clientX: number, clientY: number): boolean {
   const cx = (window.innerWidth || petWindowPixels(petScalePercent)) / 2;
   const dx = clientX - cx;
   const dy = clientY - 19;
-  return dx * dx + dy * dy <= 23 * 23;
+  if (dx * dx + dy * dy <= 23 * 23) return true;
+  // Media capsule (~82x26 at top 4px) plus a little slop, matching pet-window hit-testing.
+  return Math.abs(dx) <= 42 && clientY >= 0 && clientY <= 36;
 }
 window.addEventListener('mousemove', (e) => {
   const now = performance.now();
@@ -4011,6 +4032,26 @@ quickMusicEl.addEventListener('contextmenu', (event) => {
   event.preventDefault();
   event.stopPropagation();
 });
+// Media capsule: keep the pet window from concentrating focus on the button and never
+// let a capsule click/right-click fall through to the pig's pointer or menu handlers.
+quickMediaEl.addEventListener('mousedown', (event) => event.preventDefault());
+quickMediaEl.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+});
+for (const action of Object.keys(quickMediaButtons) as MediaKeyAction[]) {
+  const button = quickMediaButtons[action];
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    api.mediaKey(action);
+    button.classList.remove('is-ping');
+    void button.offsetWidth;
+    button.classList.add('is-ping');
+  });
+  button.addEventListener('animationend', () => button.classList.remove('is-ping'));
+}
+syncQuickMusicMode();
 
 // Warm only the tiny static dead pose; animated GIFs decode on demand to keep idle RAM low.
 new Image().src = OVERLAY_SRC.dead;
