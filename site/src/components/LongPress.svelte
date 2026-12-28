@@ -225,21 +225,21 @@
 
   .ascii-stage {
     margin: 20px 0 0;
-    padding: 22px 24px;
+    padding: 24px 20px;
     border-radius: 18px;
     border: 1px dashed color-mix(in srgb, var(--terracotta) 36%, var(--border));
     background: var(--bg-soft);
     color: var(--heading);
-    font-family: var(--font-mono);
-    font-size: clamp(0.84rem, 1.35vw, 0.98rem);
-    line-height: 1.5;
+    font-family: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', 'Liberation Mono', ui-monospace, monospace;
+    font-size: clamp(0.76rem, 1.2vw, 0.92rem);
+    line-height: 1.34;
     white-space: pre;
     overflow-x: auto;
-    min-height: 152px;
+    min-height: 204px;
     display: flex;
     align-items: center;
     justify-content: center;
-    letter-spacing: 0.02em;
+    font-variant-ligatures: none;
   }
 
   .detail-tagline {

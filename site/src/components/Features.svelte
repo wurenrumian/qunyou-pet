@@ -98,20 +98,21 @@
 
   .feature-ascii {
     margin: 0;
-    padding: 14px 16px;
+    padding: 16px 12px;
     border-radius: 14px;
     border: 1px dashed color-mix(in srgb, var(--tone) 32%, var(--border));
     background: var(--bg-soft);
-    color: color-mix(in srgb, var(--tone) 72%, var(--heading));
-    font-family: var(--font-mono);
-    font-size: 0.84rem;
-    line-height: 1.45;
+    color: color-mix(in srgb, var(--tone) 75%, var(--heading));
+    font-family: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', 'Liberation Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.32;
     white-space: pre;
     overflow-x: auto;
-    min-height: 82px;
+    min-height: 132px;
     display: flex;
     align-items: center;
     justify-content: center;
+    font-variant-ligatures: none;
   }
 
   .feature-meta {
