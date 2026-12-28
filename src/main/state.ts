@@ -70,6 +70,7 @@ import {
   normalizeXpDailyGain,
   type XpCooldowns,
 } from '../shared/progression';
+import { normalizeAccessories, type AccessoryId } from '../shared/accessories';
 import {
   MUSIC_LOOP_DEFAULT,
   MUSIC_TRACK_DEFAULT,
@@ -151,6 +152,7 @@ export interface PersistedState {
   musicNotes: boolean | null;
   musicHeadphones: MusicHeadphonesMode | null;
   musicRandomPool: MusicTrackId[] | null;
+  accessories: AccessoryId[] | null;
   bubbleEnabled: boolean | null;
   bubbleChance: number | null;
   bubbleCustomLines: string[] | null;
@@ -465,6 +467,7 @@ export function loadAppState(file: string): PersistedState {
       musicNotes: normalizeMusicNotes(raw.musicNotes),
       musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
       musicRandomPool: normalizeMusicRandomPool(raw.musicRandomPool),
+      accessories: normalizeAccessories(raw.accessories),
       bubbleEnabled: normalizeBubbleEnabled(raw.bubbleEnabled),
       bubbleChance: normalizeBubbleChance(raw.bubbleChance),
       bubbleCustomLines: Array.isArray(raw.bubbleCustomLines)
@@ -514,6 +517,7 @@ export function loadAppState(file: string): PersistedState {
       musicNotes: null,
       musicHeadphones: null,
       musicRandomPool: null,
+      accessories: null,
       bubbleEnabled: null,
       bubbleChance: null,
       bubbleCustomLines: null,
@@ -567,6 +571,7 @@ export function saveAppState(
     musicNotes?: boolean;
     musicHeadphones?: MusicHeadphonesMode;
     musicRandomPool?: readonly MusicTrackId[];
+    accessories?: readonly AccessoryId[];
     bubbleEnabled?: boolean;
     bubbleChance?: number;
     bubbleCustomLines?: readonly string[];
@@ -625,6 +630,7 @@ export function saveAppState(
           normalizeMusicHeadphones(state.musicHeadphones) ?? MUSIC_HEADPHONES_DEFAULT,
         musicRandomPool:
           normalizeMusicRandomPool(state.musicRandomPool) ?? [...MUSIC_RANDOM_POOL_DEFAULT],
+        accessories: normalizeAccessories(state.accessories) ?? [],
         bubbleEnabled: normalizeBubbleEnabled(state.bubbleEnabled) ?? BUBBLE_ENABLED_DEFAULT,
         bubbleChance: normalizeBubbleChance(state.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT,
         bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),

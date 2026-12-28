@@ -1,0 +1,86 @@
+/**
+ * T-0082 accessories: small decorative vector layers worn by the pig.
+ *
+ * Manual selection lives in state.json (canonical order, deduped). Auto-wear is derived from
+ * the currently playing built-in track; the track ids are string constants on purpose so this
+ * module stays independent of shared/music.ts while both branches are developed separately.
+ */
+export const ACCESSORY_IDS = ['halo', 'wings', 'sunglasses', 'scarf', 'guitar'] as const;
+export type AccessoryId = (typeof ACCESSORY_IDS)[number];
+
+export interface AccessoryMeta {
+  id: AccessoryId;
+  /** Chinese short label used on settings chips and tooltips. */
+  label: string;
+  /** Longer description shown as the button tooltip. */
+  hint: string;
+  /** Plain glyph hint for menus / text surfaces that do not render custom SVG icons. */
+  glyph: string;
+}
+
+export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
+  halo: { id: 'halo', label: '光环', hint: '头顶飘浮的金色光环', glyph: '◯' },
+  wings: { id: 'wings', label: '小翅膀', hint: '背后展开的浅色小翅膀', glyph: '✦' },
+  sunglasses: {
+    id: 'sunglasses',
+    label: '墨镜',
+    hint: '酷黑墨镜 · 播放《赌神》时自动戴上',
+    glyph: '◑',
+  },
+  scarf: { id: 'scarf', label: '围巾', hint: '脖子上的暖色针织围巾', glyph: '≋' },
+  guitar: {
+    id: 'guitar',
+    label: '吉他',
+    hint: '抱在身前的木吉他 · 播放 Freebird 时自动背上',
+    glyph: '♪',
+  },
+};
+
+/** Track id → accessory worn automatically while that track is playing. */
+export const ACCESSORY_AUTO_TRACKS: Readonly<Record<string, AccessoryId>> = {
+  'god-of-gamblers': 'sunglasses',
+  'freebird-solo': 'guitar',
+};
+
+export function isAccessoryId(value: unknown): value is AccessoryId {
+  return typeof value === 'string' && (ACCESSORY_IDS as readonly string[]).includes(value);
+}
+
+/**
+ * Keep valid, unique accessory ids in canonical order.
+ * Non-array values are rejected with `null`; an empty or all-invalid array means "none worn".
+ */
+export function normalizeAccessories(value: unknown): AccessoryId[] | null {
+  if (!Array.isArray(value)) return null;
+  const picked = new Set<AccessoryId>();
+  for (const entry of value) {
+    if (isAccessoryId(entry)) picked.add(entry);
+  }
+  return ACCESSORY_IDS.filter((id) => picked.has(id));
+}
+
+/** Accessory that a track auto-equips, or null when the track has no auto accessory. */
+export function autoAccessoryForTrack(trackId: string | null): AccessoryId | null {
+  if (typeof trackId !== 'string' || trackId.length === 0) return null;
+  return Object.hasOwn(ACCESSORY_AUTO_TRACKS, trackId) ? ACCESSORY_AUTO_TRACKS[trackId] : null;
+}
+
+/**
+ * Active set = manual selection ∪ auto accessory of the currently playing track.
+ * Manual picks are never removed by the auto rule; pausing or switching tracks drops only auto wear.
+ */
+export function resolveActiveAccessories(
+  manual: readonly AccessoryId[],
+  musicPlaying: boolean,
+  trackId: string | null,
+): AccessoryId[] {
+  const picked = new Set<AccessoryId>();
+  for (const id of manual) {
+    if (isAccessoryId(id)) picked.add(id);
+  }
+  if (musicPlaying) {
+    const auto = autoAccessoryForTrack(trackId);
+    if (auto) picked.add(auto);
+  }
+  return ACCESSORY_IDS.filter((id) => picked.has(id));
+}

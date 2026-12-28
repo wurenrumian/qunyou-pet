@@ -52,6 +52,7 @@ import {
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
 } from '../shared/bubble';
+import { isAccessoryId } from '../shared/accessories';
 
 const MENU_SIZE = { width: 380, height: 380 } as const;
 const SETTINGS_SIZE = { width: 600, height: 720 } as const;
@@ -368,6 +369,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-music-headphones':
       if (!isMusicHeadphonesMode(command.mode)) return null;
       return { type: 'set-music-headphones', mode: command.mode };
+    case 'set-accessory':
+      if (!isAccessoryId(command.id) || typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-accessory', id: command.id, enabled: command.enabled };
     case 'set-bubble-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-bubble-enabled', enabled: command.enabled };

@@ -65,6 +65,7 @@ import {
   xpGainedToday,
   type XpCooldowns,
 } from '../shared/progression';
+import { isAccessoryId, normalizeAccessories, type AccessoryId } from '../shared/accessories';
 import {
   MUSIC_HEADPHONES_DEFAULT,
   MUSIC_LOOP_DEFAULT,
@@ -142,6 +143,7 @@ let musicLoop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
 let musicNotes = MUSIC_NOTES_DEFAULT;
 let musicHeadphones: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
+let accessories: AccessoryId[] = [];
 let isQuitting = false;
 let danceActive = false;
 let stateFile = '';
@@ -249,6 +251,7 @@ function persistAppState(): void {
     musicNotes,
     musicHeadphones,
     musicRandomPool,
+    accessories,
     bubbleEnabled,
     bubbleChance,
     bubbleCustomLines,
@@ -283,6 +286,7 @@ function currentPetConfig(): PetConfig {
     voiceMuted,
     musicNotes,
     musicHeadphones,
+    accessories: [...accessories],
     voiceUrls,
   };
 }
@@ -453,6 +457,7 @@ function start(): void {
   musicNotes = savedState.musicNotes ?? MUSIC_NOTES_DEFAULT;
   musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
   musicRandomPool = savedState.musicRandomPool ?? [...MUSIC_RANDOM_POOL_DEFAULT];
+  accessories = savedState.accessories ? [...savedState.accessories] : [];
   bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
   bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
   bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
@@ -1083,6 +1088,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     voiceMuted,
     musicNotes,
     musicHeadphones,
+    accessories: [...accessories],
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -1415,6 +1421,22 @@ function handlePanelCommand(
       if (typeof command.enabled !== 'boolean') return {};
       if (musicNotes === command.enabled) return {};
       musicNotes = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-accessory': {
+      if (!isAccessoryId(command.id)) return {};
+      const next = normalizeAccessories(
+        command.enabled
+          ? [...accessories, command.id]
+          : accessories.filter((id) => id !== command.id),
+      );
+      if (!next) return {};
+      const unchanged =
+        next.length === accessories.length && next.every((id, index) => id === accessories[index]);
+      if (unchanged) return {};
+      accessories = next;
       persistAppState();
       pushPetConfig();
       return {};

@@ -38,6 +38,7 @@ import {
 } from '../shared/music';
 import { progressionFor } from '../shared/progression';
 import { sonicChargeOmega } from '../shared/sonic';
+import { AccessoryController } from './accessories';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { RandomIdleScheduler } from './idle-random';
 import {
@@ -256,6 +257,7 @@ let musicNotes: MusicNotes | null = null;
 let rhythm: RhythmBounce | null = null;
 let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicIsPlaying = false;
+let accessoryController: AccessoryController | null = null;
 
 function syncHeadphones(): void {
   const show =
@@ -3115,6 +3117,7 @@ api.onCommand((command) => {
       ? command.musicHeadphones
       : MUSIC_HEADPHONES_DEFAULT;
     syncHeadphones();
+    accessoryController?.setManual(command.accessories);
     const nextLevel = progressionFor(petXp, customTitle).level;
     if (levelInitialized && nextLevel > lastKnownLevel) bubbleVoice?.trigger('levelUp');
     lastKnownLevel = nextLevel;
@@ -3545,6 +3548,7 @@ window.addEventListener('pagehide', () => {
 
 /* ---------- Boot ---------- */
 
+accessoryController = new AccessoryController(petEl);
 musicNotes = new MusicNotes({
   container: fxEl,
   isMirrored: () => mirrored,
@@ -3572,6 +3576,7 @@ musicAudio = new RendererMusicAudio(api, (playing, trackId) => {
   musicNotes?.setAudio(playing, trackId);
   musicIsPlaying = playing;
   syncHeadphones();
+  accessoryController?.setMusic(playing, trackId);
   petEl.classList.toggle('music-playing', playing);
   quickMusicEl.classList.toggle('is-playing', playing);
   quickMusicEl.setAttribute('aria-pressed', String(playing));
@@ -3608,6 +3613,7 @@ quickMusicEl.addEventListener('contextmenu', (event) => {
 new Image().src = OVERLAY_SRC.dead;
 
 buildPeekPig();
+accessoryController?.refresh();
 applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE) * 100));
 renderTitleBubbleContent();
 dragFeed = createDragFeed({

@@ -10,6 +10,7 @@ import {
   PET_SCALE_STEP,
   edgePeekLayout,
   petWindowPixels,
+  type AccessoryId,
   type ActionRounds,
   type ChargeBurstMode,
   type ComboStep,
@@ -68,6 +69,7 @@ export interface PetConfig {
   voiceMuted: boolean;
   musicNotes: boolean;
   musicHeadphones: MusicHeadphonesMode;
+  accessories: AccessoryId[];
   voiceUrls: Record<string, string>;
 }
 
@@ -657,6 +659,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       voiceMuted: config.voiceMuted,
       musicNotes: config.musicNotes,
       musicHeadphones: config.musicHeadphones,
+      accessories: [...config.accessories],
       voiceUrls: { ...config.voiceUrls },
     });
   }

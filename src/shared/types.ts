@@ -1,5 +1,6 @@
 import type { XpSource } from './progression';
 import type { VoiceClipId } from './bubble';
+import type { AccessoryId } from './accessories';
 import type {
   MusicAudioCommand,
   MusicAudioEvent,
@@ -19,6 +20,7 @@ export type {
   MusicTrackId,
 } from './music';
 export type { BubbleTrigger, VoiceClipId } from './bubble';
+export type { AccessoryId } from './accessories';
 
 /** IPC channel names shared by main, preload and renderer. */
 export const IPC = {
@@ -518,6 +520,8 @@ export interface PanelModel {
   musicNotes: boolean;
   /** When the pig wears its headphones: playing | always | off (persisted). */
   musicHeadphones: MusicHeadphonesMode;
+  /** Manually worn accessories (persisted; auto-wear from tracks is layered on in the renderer). */
+  accessories: AccessoryId[];
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -567,6 +571,7 @@ export type PanelCommand =
   | { type: 'music-random-track'; trackId: MusicTrackId; enabled: boolean }
   | { type: 'set-music-notes'; enabled: boolean }
   | { type: 'set-music-headphones'; mode: MusicHeadphonesMode }
+  | { type: 'set-accessory'; id: AccessoryId; enabled: boolean }
   | { type: 'set-bubble-enabled'; enabled: boolean }
   | { type: 'set-bubble-chance'; chance: number }
   | { type: 'set-bubble-custom-lines'; lines: string[] }
@@ -620,6 +625,8 @@ export type PetCommand =
       musicNotes: boolean;
       /** When the pig wears its headphones: playing | always | off. */
       musicHeadphones: MusicHeadphonesMode;
+      /** Manually worn accessories (auto-wear follows the playing track in the renderer). */
+      accessories: AccessoryId[];
       /** Absolute file:// URLs for the bundled voice clips, keyed by clip id. */
       voiceUrls: Record<string, string>;
     }

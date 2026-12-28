@@ -56,6 +56,11 @@ import {
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg } from '../shared/foods';
 import {
+  ACCESSORY_IDS,
+  ACCESSORY_META,
+  type AccessoryId,
+} from '../shared/accessories';
+import {
   MUSIC_ERROR_TEXT,
   MUSIC_HEADPHONES_LABELS,
   MUSIC_LOOP_LABELS,
@@ -207,6 +212,41 @@ const petScaleSlider = document.getElementById('petScale') as HTMLInputElement;
 const petScaleValue = document.getElementById('petScaleValue') as HTMLSpanElement;
 const edgePeekScaleSlider = document.getElementById('edgePeekScale') as HTMLInputElement;
 const edgePeekScaleValue = document.getElementById('edgePeekScaleValue') as HTMLSpanElement;
+const accessoryPicker = document.getElementById('accessoryPicker') as HTMLDivElement;
+const accessoryChips = new Map<AccessoryId, HTMLButtonElement>();
+const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
+  halo:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<ellipse cx="12" cy="7.4" rx="7" ry="2.5" />' +
+    '<path d="M7.6 13.4c.6 3 2.8 4.8 6.8 4.8" />' +
+    '<path d="M19 3.2v2.4M17.8 4.4h2.4" />' +
+    '</svg>',
+  wings:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M11.4 12.8C8.8 11.4 6 8.8 3.6 5.4c.2 3.2 1.6 5.8 4 7.6c1.2 1 2.6 1.8 3.8 2.2z" />' +
+    '<path d="M12.6 12.8c2.6-1.4 5.4-4 7.8-7.4c-.2 3.2-1.6 5.8-4 7.6c-1.2 1-2.6 1.8-3.8 2.2z" />' +
+    '</svg>',
+  sunglasses:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="7.4" cy="12" r="3.6" />' +
+    '<circle cx="16.6" cy="12" r="3.6" />' +
+    '<path d="M11 12c.4-.8 1-1.2 2-1.2s1.6.4 2 1.2" />' +
+    '<path d="M3.8 11.4 2 10M20.2 11.4 22 10" />' +
+    '</svg>',
+  scarf:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4 7.4c2.6 1.4 5.4 1.4 8 0s5.4-1.4 8 0" />' +
+    '<path d="M4.4 11.2c2.4 1.2 4.8 1.2 7.2 0s5-1.2 7.4 0" />' +
+    '<path d="M8.8 13.2v5.6M12 12.6v5.8" />' +
+    '<path d="M8.8 19.4v1.4M12 19v1.6" />' +
+    '</svg>',
+  guitar:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M9.2 18V6.6l8.8-1.7v10.9" />' +
+    '<circle cx="6.7" cy="18" r="2.4" />' +
+    '<circle cx="15.5" cy="15.8" r="2.4" />' +
+    '</svg>',
+};
 const heartCountMinus = document.getElementById('heartCountMinus') as HTMLButtonElement;
 const heartCountPlus = document.getElementById('heartCountPlus') as HTMLButtonElement;
 const heartCountValue = document.getElementById('heartCountValue') as HTMLSpanElement;
@@ -825,6 +865,33 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
 function chooseChargeBurst(mode: ChargeBurstMode): void {
   if (busy || !model) return;
   invoke({ type: 'set-charge-burst-mode', mode });
+}
+
+function toggleAccessory(id: AccessoryId): void {
+  if (busy || !model) return;
+  invoke({ type: 'set-accessory', id, enabled: !model.accessories.includes(id) });
+}
+
+function initAccessoryPicker(): void {
+  for (const id of ACCESSORY_IDS) {
+    const meta = ACCESSORY_META[id];
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'accessory-chip';
+    chip.dataset.accessory = id;
+    chip.setAttribute('aria-pressed', 'false');
+    const icon = document.createElement('span');
+    icon.className = 'accessory-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = ACCESSORY_ICON_SVG[id];
+    const name = document.createElement('span');
+    name.className = 'accessory-name';
+    name.textContent = meta.label;
+    chip.append(icon, name);
+    chip.addEventListener('click', () => toggleAccessory(id));
+    accessoryPicker.appendChild(chip);
+    accessoryChips.set(id, chip);
+  }
 }
 
 function toggleChargeBurstFood(food: FoodId): void {
@@ -2083,6 +2150,13 @@ function syncState(next: PanelModel): void {
   for (const [mode, button] of burstModeButtons) {
     button.setAttribute('aria-pressed', String(next.chargeBurstMode === mode));
   }
+  for (const [id, chip] of accessoryChips) {
+    const meta = ACCESSORY_META[id];
+    const selected = next.accessories.includes(id);
+    chip.setAttribute('aria-pressed', String(selected));
+    chip.setAttribute('aria-label', `${meta.label}：${meta.hint}`);
+    chip.title = `${meta.label}：${meta.hint}${selected ? '（点击摘下）' : '（点击佩戴）'}`;
+  }
   for (const [food, chip] of burstFoodChips) {
     const selected = next.chargeBurstFoods.includes(food);
     chip.setAttribute('aria-pressed', String(selected));
@@ -2524,6 +2598,7 @@ lockCountMinus.addEventListener('click', () => changeLockScreenCount(-1));
 lockCountPlus.addEventListener('click', () => changeLockScreenCount(1));
 initFoodPicker();
 initBurstFoodPicker();
+initAccessoryPicker();
 initTitleLadder();
 titleInput.addEventListener('input', onTitleInput);
 titleInput.addEventListener('keydown', (event) => {

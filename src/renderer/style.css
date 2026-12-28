@@ -257,6 +257,66 @@ body.window-hidden *::after {
   }
 }
 
+/* T-0082 accessories: hidden by default; `acc-on-<id>` (set on #pet and on cloned pig SVGs)
+   fades the matching layer in. Pure opacity/transform so breathing, mirroring, sleep and
+   the GIF/WebP overlay swap (which hides the whole SVG) keep working untouched. */
+.accessory {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.acc-on-halo .acc-halo,
+.acc-on-wings .acc-wings,
+.acc-on-sunglasses .acc-sunglasses,
+.acc-on-scarf .acc-scarf,
+.acc-on-guitar .acc-guitar {
+  opacity: 1;
+}
+
+/* Halo floats gently above the head while worn. */
+.acc-on-halo .acc-halo {
+  animation: accHaloFloat 2.9s ease-in-out infinite;
+}
+
+@keyframes accHaloFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.7px);
+  }
+}
+
+/* Light strum/sway while music plays with the guitar worn. */
+.acc-on-guitar.acc-music .acc-guitar {
+  transform-box: view-box;
+  transform-origin: 62px 95px;
+  animation: accGuitarStrum 0.46s ease-in-out infinite alternate;
+}
+
+@keyframes accGuitarStrum {
+  from {
+    transform: rotate(-2.1deg) translateY(0);
+  }
+  to {
+    transform: rotate(2.3deg) translateY(-1.3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accessory {
+    transition: none;
+    animation: none;
+  }
+
+  .acc-on-halo .acc-halo,
+  .acc-on-guitar.acc-music .acc-guitar {
+    animation: none;
+  }
+}
+
 /* Red-heart eyes: swap the two eye ellipses for beating vector hearts. */
 .eye-hearts {
   opacity: 0;
