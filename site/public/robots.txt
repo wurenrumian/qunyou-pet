@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://wurenrumian.github.io/qunyou-pet/sitemap.xml

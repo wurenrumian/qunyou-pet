@@ -3,17 +3,71 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="author" content="wurenrumian" />
     <meta
       name="description"
-      content="群友 QunyouPet — 桌面上的小猪伙伴。Electron + TypeScript 打造的跨平台桌面宠物，支持 Windows、macOS 与 Linux。"
+      content="群友 QunyouPet — 桌面上的小猪伙伴。Electron + TypeScript 打造的跨平台桌面宠物，支持 Windows、macOS 与 Linux，内置 22 种动作、9 种长按玩法、饰品换装与 18 首随节拍摇摆的音乐。"
     />
+    <link rel="canonical" href="https://wurenrumian.github.io/qunyou-pet/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="群友 QunyouPet" />
+    <meta property="og:title" content="群友 QunyouPet — 桌面上的小猪伙伴" />
+    <meta
+      property="og:description"
+      content="Electron + TypeScript 跨平台桌面宠物：会呼吸、会散步、会蹦迪，会跟着音乐摇摆，还能喷火、猪叫、换饰品。"
+    />
+    <meta property="og:url" content="https://wurenrumian.github.io/qunyou-pet/" />
+    <meta property="og:image" content="https://wurenrumian.github.io/qunyou-pet/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="群友 QunyouPet — 桌面上的小猪伙伴" />
+    <meta
+      name="twitter:description"
+      content="Electron + TypeScript 跨平台桌面宠物：会呼吸、会散步、会蹦迪，会跟着音乐摇摆，还能喷火、猪叫、换饰品。"
+    />
+    <meta name="twitter:image" content="https://wurenrumian.github.io/qunyou-pet/og.png" />
     <meta name="theme-color" content="#f7f0e3" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#181512" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>群友 QunyouPet — 桌面上的小猪伙伴</title>
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem('qunyou-theme');
+          const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch {}
+      })();
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "群友 QunyouPet",
+        "alternateName": "QunyouPet",
+        "description": "Electron + TypeScript 打造的跨平台桌面宠物小猪，支持 22 种动作、9 种长按玩法、饰品换装与 18 首随节拍摇摆的音乐。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "inLanguage": "zh-CN",
+        "url": "https://wurenrumian.github.io/qunyou-pet/",
+        "downloadUrl": "https://github.com/wurenrumian/qunyou-pet/releases/latest",
+        "codeRepository": "https://github.com/wurenrumian/qunyou-pet",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+        "license": "https://github.com/wurenrumian/qunyou-pet/blob/main/LICENSE"
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <p style="margin: 48px auto; max-width: 560px; font-family: system-ui, sans-serif; line-height: 1.8">
+        群友 QunyouPet 展示站需要 JavaScript 才能渲染交互内容。你可以直接前往
+        <a href="https://github.com/wurenrumian/qunyou-pet">GitHub 仓库</a> 查看介绍、README 与 Releases 下载。
+      </p>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

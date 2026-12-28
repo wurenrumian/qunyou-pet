@@ -648,8 +648,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       viewBox: `0 0 ${width} ${height}`,
     });
     const g = svgNode('g', { transform: `translate(${target.x.toFixed(1)} ${target.y.toFixed(1)})` });
-    const reach = Math.max(92, Math.min(235, Math.max(width, height) * 0.145)) * (0.8 + 0.35 * charge);
-    const rays = 8 + Math.round(charge * 2);
+    const reach = Math.max(150, Math.min(540, Math.max(width, height) * 0.245)) * (0.72 + 0.46 * charge);
+    const rays = 11 + Math.round(charge * 3);
 
     const addPolyline = (points: string, lightWidth: number, opacity = 1): void => {
       g.append(
@@ -675,52 +675,72 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     // Collect ray vertices per ring index so we can connect crisp spider-web concentric glass cracks.
     const rayNodes: Point[][] = [];
     for (let i = 0; i < rays; i += 1) {
-      const baseAngle = (i / rays) * Math.PI * 2 + rand(-0.14, 0.14);
-      const radius = reach * rand(0.62, 1.08);
-      const steps = 4;
+      const baseAngle = (i / rays) * Math.PI * 2 + rand(-0.16, 0.16);
+      const radius = reach * rand(0.58, 1.08);
+      const steps = 5;
       let angle = baseAngle;
       const pts: Point[] = [];
       for (let s = 0; s <= steps; s += 1) {
         const t = s / steps;
-        if (s > 0) angle += rand(-0.08, 0.08);
-        const r = s === 0 ? rand(2, 5) : radius * t + rand(-3, 3);
+        if (s > 0) angle += rand(-0.085, 0.085);
+        const r = s === 0 ? rand(2, 5) : radius * t + rand(-4, 4);
         pts.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
       }
       rayNodes.push(pts);
       addPolyline(
         pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
-        rand(1.15, 1.85),
+        rand(1.15, 2.05),
       );
-      // Clean secondary fork on alternating rays only (avoid tangled clutter).
+      // Forked secondary cracks on alternating rays, plus a small twig on half of those.
       if (i % 2 === 0 && pts[2]) {
         const forkStart = pts[2];
-        const forkAngle = angle + (Math.random() < 0.5 ? -1 : 1) * rand(0.45, 0.78);
-        const forkLen = radius * rand(0.24, 0.38);
+        const forkAngle = angle + (Math.random() < 0.5 ? -1 : 1) * rand(0.42, 0.8);
+        const forkLen = radius * rand(0.28, 0.46);
         const midX = forkStart.x + Math.cos(forkAngle) * forkLen * 0.52;
         const midY = forkStart.y + Math.sin(forkAngle) * forkLen * 0.52;
-        const endX = midX + Math.cos(forkAngle + rand(-0.16, 0.16)) * forkLen * 0.52;
-        const endY = midY + Math.sin(forkAngle + rand(-0.16, 0.16)) * forkLen * 0.52;
+        const endX = midX + Math.cos(forkAngle + rand(-0.18, 0.18)) * forkLen * 0.52;
+        const endY = midY + Math.sin(forkAngle + rand(-0.18, 0.18)) * forkLen * 0.52;
         addPolyline(
           `${forkStart.x.toFixed(1)},${forkStart.y.toFixed(1)} ${midX.toFixed(1)},${midY.toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}`,
           0.95,
-          0.8,
+          0.82,
         );
+        if (i % 4 === 0) {
+          const twigAngle = forkAngle + rand(-0.6, 0.6);
+          const twigLen = forkLen * rand(0.28, 0.42);
+          const tx = midX + Math.cos(twigAngle) * twigLen;
+          const ty = midY + Math.sin(twigAngle) * twigLen;
+          addPolyline(`${midX.toFixed(1)},${midY.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}`, 0.75, 0.66);
+        }
       }
     }
 
-    // Two clean concentric cobweb fracture rings connecting adjacent rays (signature shattered-glass look).
-    for (const ringStep of [1, 2]) {
+    // Subtle translucent fracture facets between rays (depth without hiding the desktop).
+    g.append(
+      svgNode('path', {
+        d: `M 0 0 L ${rayNodes[0][1].x.toFixed(1)} ${rayNodes[0][1].y.toFixed(1)} L ${rayNodes[1][2].x.toFixed(1)} ${rayNodes[1][2].y.toFixed(1)} L ${rayNodes[2][1].x.toFixed(1)} ${rayNodes[2][1].y.toFixed(1)} Z`,
+        fill: 'rgba(232, 245, 255, 0.07)',
+      }),
+      svgNode('path', {
+        d: `M 0 0 L ${rayNodes[5][2].x.toFixed(1)} ${rayNodes[5][2].y.toFixed(1)} L ${rayNodes[6][1].x.toFixed(1)} ${rayNodes[6][1].y.toFixed(1)} L ${rayNodes[7][2].x.toFixed(1)} ${rayNodes[7][2].y.toFixed(1)} Z`,
+        fill: 'rgba(222, 240, 255, 0.06)',
+      }),
+    );
+
+    // Three irregular cobweb fracture rings connecting adjacent rays.
+    for (const ringStep of [1, 2, 3]) {
       for (let i = 0; i < rayNodes.length; i += 1) {
-        if (ringStep === 2 && i % 2 === 1) continue;
+        if (ringStep === 2 && i % 3 === 1) continue;
+        if (ringStep === 3 && i % 2 === 1) continue;
         const a = rayNodes[i][ringStep];
         const b = rayNodes[(i + 1) % rayNodes.length][ringStep];
         if (!a || !b) continue;
-        const midX = (a.x + b.x) * 0.5 * rand(0.88, 0.98);
-        const midY = (a.y + b.y) * 0.5 * rand(0.88, 0.98);
+        const midX = (a.x + b.x) * 0.5 * rand(0.86, 0.98);
+        const midY = (a.y + b.y) * 0.5 * rand(0.86, 0.98);
         addPolyline(
           `${a.x.toFixed(1)},${a.y.toFixed(1)} ${midX.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`,
-          ringStep === 1 ? 1.05 : 0.85,
-          ringStep === 1 ? 0.88 : 0.65,
+          ringStep === 1 ? 1.1 : ringStep === 2 ? 0.9 : 0.75,
+          ringStep === 1 ? 0.9 : ringStep === 2 ? 0.68 : 0.5,
         );
       }
     }
@@ -766,27 +786,56 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       flash,
       [
         { opacity: 0 },
-        { opacity: 0.9, offset: 0.1 },
+        { opacity: 1, offset: 0.08 },
         { opacity: 0 },
       ],
-      { duration: 240, easing: 'ease-out', fill: 'forwards' },
+      { duration: 260, easing: 'ease-out', fill: 'forwards' },
     );
 
-    // Two clean, crisp shockwave rings (replaces 5 overlapping bright rings + full-screen border glow).
-    for (let i = 0; i < 2; i += 1) {
+    // Hot white impact core burst.
+    const core = document.createElement('div');
+    core.className = 'lp-ram-core';
+    core.style.left = `${target.x.toFixed(1)}px`;
+    core.style.top = `${target.y.toFixed(1)}px`;
+    layer.appendChild(core);
+    waitAnim(
+      core,
+      [
+        { transform: 'translate(-50%, -50%) scale(0.18)', opacity: 0.95 },
+        { transform: 'translate(-50%, -50%) scale(1.25)', opacity: 0 },
+      ],
+      { duration: 230, easing: 'cubic-bezier(0.16, 0.78, 0.28, 1)', fill: 'forwards' },
+    );
+
+    // Brief glassy frost flash around the screen edges.
+    const edgeFlash = document.createElement('div');
+    edgeFlash.className = 'lp-ram-edge';
+    layer.appendChild(edgeFlash);
+    waitAnim(
+      edgeFlash,
+      [
+        { opacity: 0 },
+        { opacity: 0.55, offset: 0.18 },
+        { opacity: 0 },
+      ],
+      { duration: 300, easing: 'ease-out', fill: 'forwards' },
+    );
+
+    // Crisp shockwave rings expanding from the impact point.
+    for (let i = 0; i < 3; i += 1) {
       const ring = document.createElement('div');
       ring.className = 'lp-ram-ring';
       ring.style.left = `${target.x.toFixed(1)}px`;
       ring.style.top = `${target.y.toFixed(1)}px`;
       layer.appendChild(ring);
-      const reach = (200 + 110 * charge) * (1 + i * 0.35);
+      const reach = (190 + 105 * charge) * (1 + i * 0.4);
       waitAnim(
         ring,
         [
-          { transform: 'translate(-50%, -50%) scale(0.14)', opacity: 0.85 },
+          { transform: 'translate(-50%, -50%) scale(0.12)', opacity: 0.9 - i * 0.12 },
           { transform: `translate(-50%, -50%) scale(${(reach / 100).toFixed(2)})`, opacity: 0 },
         ],
-        { duration: 360 + i * 85, delay: i * 40, easing: 'cubic-bezier(0.12, 0.78, 0.24, 1)', fill: 'forwards' },
+        { duration: 340 + i * 95, delay: i * 36, easing: 'cubic-bezier(0.12, 0.78, 0.24, 1)', fill: 'forwards' },
       );
     }
 
@@ -795,46 +844,60 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const cracks = buildCracks(width, height, target, charge);
     shake.appendChild(cracks);
     layer.appendChild(shake);
+    cracks.style.transformOrigin = `${target.x.toFixed(1)}px ${target.y.toFixed(1)}px`;
+    cracks.animate(
+      [
+        { transform: 'scale(0.35)', opacity: 0 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      { duration: 135, easing: 'cubic-bezier(0.14, 0.82, 0.24, 1)', fill: 'backwards' },
+    );
     const jitter: Keyframe[] = [{ transform: 'translate(0px, 0px)' }];
-    const jitterFrames = 10;
+    const jitterFrames = 12;
     for (let i = 1; i <= jitterFrames; i += 1) {
       const decay = 1 - i / (jitterFrames + 1);
-      const amp = 12 * decay;
+      const amp = (14 + 6 * charge) * decay;
       jitter.push({
         transform: `translate(${rand(-amp, amp).toFixed(1)}px, ${rand(-amp, amp).toFixed(1)}px)`,
         offset: i / (jitterFrames + 1),
       });
     }
     jitter.push({ transform: 'translate(0px, 0px)' });
-    shake.animate(jitter, { duration: 320, easing: 'linear', fill: 'none' });
+    shake.animate(jitter, { duration: 360, easing: 'linear', fill: 'none' });
 
-    // Restrained crisp white/ice sparks + small translucent glass splinters.
-    spawnSparks(layer, target.x, target.y, 10, ['#ffffff', '#e4f1ff', '#ffe6c7'], 40, 145, 2.5, 6, 440);
+    // Crisp white/ice sparks + varied translucent glass splinters.
+    spawnSparks(layer, target.x, target.y, 16, ['#ffffff', '#e4f1ff', '#ffe6c7'], 45, 195, 2.5, 6.5, 500);
 
-    const shardCount = 9;
+    const shardClips = [
+      'polygon(50% 0, 100% 72%, 12% 100%)',
+      'polygon(8% 18%, 96% 0, 78% 100%, 0 76%)',
+      'polygon(30% 0, 100% 42%, 62% 100%)'
+    ];
+    const shardCount = 15;
     for (let i = 0; i < shardCount; i += 1) {
       const shard = document.createElement('div');
       shard.className = 'lp-ram-shard';
-      const size = rand(5.5, 11.5);
+      const size = rand(5.5, 14);
       shard.style.left = `${target.x.toFixed(1)}px`;
       shard.style.top = `${target.y.toFixed(1)}px`;
       shard.style.width = `${size.toFixed(1)}px`;
-      shard.style.height = `${(size * rand(0.45, 0.9)).toFixed(1)}px`;
+      shard.style.height = `${(size * rand(0.5, 1)).toFixed(1)}px`;
+      shard.style.clipPath = shardClips[i % shardClips.length];
       layer.appendChild(shard);
       const angle = rand(0, Math.PI * 2);
-      const distance = rand(48, 155);
-      const spin = rand(-420, 420);
+      const distance = rand(55, 215) * (0.8 + 0.35 * charge);
+      const spin = rand(-520, 520);
       waitAnim(
         shard,
         [
-          { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 0.92 },
+          { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 0.95 },
           {
-            transform: `translate(calc(-50% + ${(Math.cos(angle) * distance).toFixed(1)}px), calc(-50% + ${(Math.sin(angle) * distance + 48).toFixed(1)}px)) rotate(${spin.toFixed(0)}deg) scale(0.45)`,
+            transform: `translate(calc(-50% + ${(Math.cos(angle) * distance).toFixed(1)}px), calc(-50% + ${(Math.sin(angle) * distance + 62).toFixed(1)}px)) rotate(${spin.toFixed(0)}deg) scale(0.38)`,
             opacity: 0,
           },
         ],
         {
-          duration: Math.min(580, Math.max(300, stayMs * 0.45)) * rand(0.85, 1),
+          duration: Math.min(680, Math.max(340, stayMs * 0.5)) * rand(0.82, 1),
           easing: 'cubic-bezier(0.16, 0.68, 0.3, 1)',
           fill: 'forwards',
         },
@@ -1171,8 +1234,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const targetDist = Math.hypot(target.x - pose.wickX, target.y - pose.wickY);
     const travelDir = aimDirection({ x: pose.wickX, y: pose.wickY }, payload);
     const perp = { x: -travelDir.y, y: travelDir.x };
-    const spread = (18 + 20 * charge) * unit;
-    const stopRadius = clamp(targetDist * 0.17, 14 * unit, (40 + 34 * charge) * unit);
+    const spread = (44 + 42 * charge) * unit;
+    const stopRadius = clamp(targetDist * 0.24, 24 * unit, (72 + 58 * charge) * unit);
     const spacing = 1 / (11 + 1.5 * charge);
 
     // Soft wick flare sits behind the candle (gradients only; no blur filters).
@@ -1206,8 +1269,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
     const spawnFlame = (born: number): void => {
       const size = clamp((34 + 16 * charge) * unit * rand(0.84, 1.18), 22, 66);
-      const startX = pose.wickX + rand(-3.5, 3.5) * unit;
-      const startY = pose.wickY + rand(-3.5, 3.5) * unit;
+      const startX = pose.wickX + rand(-5, 5) * unit;
+      const startY = pose.wickY + rand(-5, 5) * unit;
       const el = document.createElement('div');
       el.className = 'lp-fire-emoji';
       el.style.width = `${(size * 1.4).toFixed(1)}px`;
@@ -1330,7 +1393,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const layer = createLayer('squeal');
     const unit = clamp(payload.unit, 0.7, 1.4);
     const charge = clamp(payload.charge, 0, 1);
-    const power = 0.68 + 0.5 * charge;
     const total = clamp(payload.durationMs, 300, 8000) / 1000;
     const fadeTail = Math.min(0.18, total * 0.28);
     const from = mouthStart(payload);
@@ -1372,17 +1434,30 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     layer.append(svg);
 
     const coneHalf = 0.5;
+    const coneHalf = 0.14 + 0.04 * charge;
+    const coneTan = Math.tan(coneHalf);
     const coneRadius = reach;
-    const coneX1 = coneRadius * Math.cos(-coneHalf);
-    const coneY1 = coneRadius * Math.sin(-coneHalf);
-    const coneX2 = coneRadius * Math.cos(coneHalf);
-    const coneY2 = coneRadius * Math.sin(coneHalf);
+    // Donut-sector beam whose virtual apex sits behind the snout, so the mouth end starts noticeably wider
+    // while the circular cut-out (around the mouth) still removes any sharp cone tip.
+    const baseOffset = 140 * unit;
+    const innerRadius = Math.min(reach * 0.45, 58 * unit);
+    const outerHalfWidth = (coneRadius + baseOffset) * coneTan;
+    const t2 = coneTan * coneTan;
+    const qa = 1 + t2;
+    const qb = 2 * t2 * baseOffset;
+    const qc = t2 * baseOffset * baseOffset - innerRadius * innerRadius;
+    const innerX = clamp((-qb + Math.sqrt(Math.max(0, qb * qb - 4 * qa * qc))) / (2 * qa), 0, coneRadius);
+    const innerY = (innerX + baseOffset) * coneTan;
+    const outerArcRadius = Math.hypot(coneRadius, outerHalfWidth);
     const cone = svgNode('path', {
       class: 'lp-squeal-cone',
       fill: `url(#lp-squeal-cone-${uid})`,
       d:
-        `M 0 0 L ${coneX1.toFixed(1)} ${coneY1.toFixed(1)} ` +
-        `A ${coneRadius.toFixed(1)} ${coneRadius.toFixed(1)} 0 0 1 ${coneX2.toFixed(1)} ${coneY2.toFixed(1)} Z`,
+        `M ${coneRadius.toFixed(1)} ${(-outerHalfWidth).toFixed(1)} ` +
+        `L ${innerX.toFixed(1)} ${(-innerY).toFixed(1)} ` +
+        `A ${innerRadius.toFixed(1)} ${innerRadius.toFixed(1)} 0 0 1 ${innerX.toFixed(1)} ${innerY.toFixed(1)} ` +
+        `L ${coneRadius.toFixed(1)} ${outerHalfWidth.toFixed(1)} ` +
+        `A ${outerArcRadius.toFixed(1)} ${outerArcRadius.toFixed(1)} 0 0 0 ${coneRadius.toFixed(1)} ${(-outerHalfWidth).toFixed(1)} Z`,
     });
     g.append(cone);
 
@@ -1390,9 +1465,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       group: SVGGElement;
       born: number;
       life: number;
-      under: SVGPathElement;
-      main: SVGPathElement;
-      hi: SVGPathElement;
+      under: SVGEllipseElement;
+      main: SVGEllipseElement;
+      hi: SVGEllipseElement;
     }
     const waves: Wave[] = [];
     const underWidth = (7.5 + 3.2 * charge) * unit;
@@ -1410,9 +1485,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     };
     const spawnWave = (at: number): void => {
       const group = svgNode('g', { class: 'lp-squeal-wave', opacity: 0 });
-      const under = svgNode('path', { class: 'lp-squeal-wave-under', 'stroke-width': underWidth.toFixed(2) });
-      const main = svgNode('path', { class: 'lp-squeal-wave-main', 'stroke-width': mainWidth.toFixed(2) });
-      const hi = svgNode('path', { class: 'lp-squeal-wave-hi', 'stroke-width': hiWidth.toFixed(2) });
+      const under = svgNode('ellipse', { class: 'lp-squeal-wave-under', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': underWidth.toFixed(2) });
+      const main = svgNode('ellipse', { class: 'lp-squeal-wave-main', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': mainWidth.toFixed(2) });
+      const hi = svgNode('ellipse', { class: 'lp-squeal-wave-hi', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': hiWidth.toFixed(2) });
       group.append(under, main, hi);
       g.append(group);
       waves.push({ group, born: at, life: 0.66, under, main, hi });

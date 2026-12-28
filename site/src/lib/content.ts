@@ -75,9 +75,9 @@ export const FEATURES: Feature[] = [
     points: [
       '光环、小翅膀、墨镜、围巾、吉他，可自由佩戴',
       '播放《赌神》自动戴墨镜，Freebird 自动背吉他',
-      '歌词 / 音符哼唱、耳机佩戴模式、自定义随机池、悬停音符开关',
+      '《皇后大道东（伴奏）》逐句时间戳歌词、音符哼唱、耳机佩戴模式、自定义随机池、悬停音符开关',
       '《邦友的酒》踩点 Q 弹，《33 Max Verstappen》从「嘟嘟嘟嘟」起播并拱四下',
-      '《春日影》起播弹出台词气泡；「太阳」动作变成纯金神猪，台下感恩表情包围观'
+      '《春日影》起播弹出台词气泡；《赌神》自动墨镜、Freebird 自动吉他；「太阳」动作变成纯金神猪，台下感恩表情包围观'
     ]
   },
   {
@@ -178,9 +178,9 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
   {
     id: 'squeal',
     name: '猪叫',
-    tagline: '连续声波，一路哼过去',
-    description: '最新加入的长按玩法：松手朝指针方向放出连续声波猪叫，一圈圈声波与合成猪叫一起扩散出去。',
-    meta: ['全新长按玩法', '连续声波'],
+    tagline: 'QoP 大招同款，一路轰到屏幕边',
+    description: '松手朝指针方向轰出一条窄扇形音波：扁平椭圆声波环先快后慢、越到远端越密集，一直打到屏幕边缘；同时合成连续猪叫，打中中心还会挖出圆孔、不再收成尖角。',
+    meta: ['扁椭圆立体声波', '先快后慢 · 远端密集'],
     isNew: true
   }
 ];
@@ -198,7 +198,7 @@ export const ACCESSORIES: Accessory[] = [
   { id: 'wings', name: '小翅膀', hint: '长在猪背上的两只小翅膀，随时准备起飞。' },
   { id: 'sunglasses', name: '墨镜', hint: '酷盖必备；播放《赌神》时还会自动戴上。' },
   { id: 'scarf', name: '围巾', hint: '一条暖呼呼的围巾，陪你过冬。' },
-  { id: 'guitar', name: '吉他', hint: '背上一把吉他；播放 Freebird 时自动上身。' }
+  { id: 'guitar', name: '吉他', hint: '背上一把电吉他；播放 Freebird 时自动上身。' }
 ];
 
 export type TrackTag = '彩蛋' | '华语' | '经典' | '古典·纯音乐' | '日系' | '电子';
@@ -276,8 +276,9 @@ export const TRACKS: Track[] = [
     id: 'queen-road',
     title: '皇后大道东（伴奏）',
     artist: '内置曲目',
-    tags: ['华语'],
-    note: '伴奏版，留给小猪和你的现场发挥。'
+    tags: ['彩蛋', '华语'],
+    note: '伴奏版带 52 句时间戳歌词，小猪会按拍点逐句冒出歌词气泡。',
+    egg: '时间戳歌词气泡'
   },
   {
     id: 'doudizhu',

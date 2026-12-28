@@ -249,11 +249,11 @@ body {
 
 .lp-ram-core {
   position: absolute;
-  width: 190px;
-  height: 190px;
+  width: 150px;
+  height: 150px;
   border-radius: 50%;
-  background: radial-gradient(circle, #ffffff 0%, #fff2cf 15%, rgba(255, 188, 96, 0.92) 34%, rgba(255, 96, 44, 0.55) 56%, rgba(255, 90, 40, 0) 76%);
-  filter: drop-shadow(0 0 24px rgba(255, 150, 70, 0.8));
+  background: radial-gradient(circle, rgba(255, 255, 255, 1) 0%, rgba(238, 248, 255, 0.9) 18%, rgba(190, 226, 255, 0.5) 42%, rgba(190, 226, 255, 0) 72%);
+  box-shadow: 0 0 28px rgba(220, 240, 255, 0.65);
   pointer-events: none;
 }
 

@@ -77,6 +77,10 @@
             <strong>Noto Emoji：</strong>基础侧身猪图形来自 Google Noto Emoji（Copyright 2013 Google, Inc.），该部分保留
             <strong>Apache License 2.0</strong> 授权；小猪叫声为本项目从零合成的原创音效。
           </li>
+          <li>
+            <strong>Fluent Emoji 3D：</strong>喷火与金太阳使用的 🔥 🕯️ 🖐️ 😭 素材来自 Microsoft Fluent Emoji（Copyright Microsoft Corporation），按
+            <strong>MIT License</strong> 授权。
+          </li>
         </ul>
       </section>
     </div>

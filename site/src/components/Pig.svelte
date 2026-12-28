@@ -7,40 +7,47 @@
 <!--
   基础侧身猪图形取自 googlefonts/noto-emoji 2D/svg/emoji_u1f416.svg
   (Copyright 2013 Google, Inc.)，保留 Apache License 2.0 授权；
-  睫毛/饰品/动画为本项目新增。详见仓库 ASSETS-LICENSE.md。
+  饰品/动画为本项目新增。详见仓库 ASSETS-LICENSE.md。
 -->
 <div class="pig">
   <svg viewBox="0 0 128 128" role="img" aria-label="小猪群友">
     {#if accessories.includes('wings')}
-      <g class="acc acc-wings">
-        <path
-          d="M64 32 C54 26 47 15 47 3 C56 9 65 11 74 11 C69 18 68 25 72 30 Z"
-          fill="#fffdf7"
-          stroke="#c9a67c"
-          stroke-width="1.8"
-          stroke-linejoin="round"
-        />
-        <path
-          d="M57 25 C54 18 56 11 60 6 M63 27 C61 20 64 14 69 11"
-          fill="none"
-          stroke="#e2c8a6"
-          stroke-width="1.3"
-          stroke-linecap="round"
-        />
-        <path
-          d="M74 30 C78 19 89 10 104 7 C99 15 100 21 105 25 C94 26 85 30 80 36 Z"
-          fill="#f7ecd9"
-          stroke="#c9a67c"
-          stroke-width="1.8"
-          stroke-linejoin="round"
-        />
-        <path
-          d="M80 26 C83 20 89 15 96 13 M86 29 C89 24 95 21 101 20"
-          fill="none"
-          stroke="#e2c8a6"
-          stroke-width="1.3"
-          stroke-linecap="round"
-        />
+      <g class="acc acc-wings acc-wings-back" aria-hidden="true">
+        <g transform="translate(-8 0.5)">
+          <path
+            d="M57 25.5 C60.5 17 67.5 9.2 76.5 7.4 C79.6 6.8 81 9.6 78.8 13 C82.5 12.6 84.4 15.2 82.2 18.6 C80.4 21.4 77 22.8 73.6 23.4 C76.6 24.4 76.6 27 73.4 28.6 C68.8 30.8 61.5 30.4 56 28.4 Z"
+            fill="#eef3fa"
+            stroke="#a8b7cc"
+            stroke-width="1"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M58 27 C62.8 28.2 69.2 28.2 73.2 26.2 C74.8 25.2 74.6 23.8 72.8 23 C69.2 24.6 63.8 25.8 58.8 26.2 Z"
+            fill="#dce5f2"
+          />
+          <path
+            d="M78.2 13.2 C73.8 15.4 68 19.2 62.6 23.4"
+            fill="none"
+            stroke="#c5d1e2"
+            stroke-width="0.9"
+            stroke-linecap="round"
+          />
+          <path
+            d="M73.4 23.2 C68.8 24.6 63.6 25.8 59.4 26.6"
+            fill="none"
+            stroke="#c5d1e2"
+            stroke-width="0.9"
+            stroke-linecap="round"
+          />
+          <path
+            d="M59.8 23.2 C63.6 16.4 69.6 10.6 76 9.2"
+            fill="none"
+            stroke="#ffffff"
+            stroke-width="1.25"
+            stroke-linecap="round"
+            opacity="0.92"
+          />
+        </g>
       </g>
     {/if}
 
@@ -125,115 +132,305 @@
       />
     </g>
 
-    {#if accessories.includes('scarf')}
-      <g class="acc acc-scarf">
+    {#if accessories.includes('wings')}
+      <g class="acc acc-wings acc-wings-front" aria-hidden="true">
         <path
-          d="M49 88 C57 97 70 97 79 88 C83 85 84 79 82 75 C74 84 61 86 52 80 Z"
-          fill="#c96f4a"
-          stroke="#9e4f30"
-          stroke-width="1.6"
+          d="M73 36 C77 28 85 18 96 14.5 C99.5 13.5 101.5 16.5 99.5 20 C103.5 19.5 106 22 104 26 C102.5 29 99 30.8 95.5 31.8 C98.5 33 99 35.8 96 38 C91.5 41.2 81.5 44 74.5 42.5 C71.5 41.8 71.2 39 73 36 Z"
+          fill="#b87d63"
+          opacity="0.22"
+          transform="translate(-0.8 2.2)"
+        />
+        <path
+          d="M73 35.5 C76.8 27 85 17 96 13.2 C99.8 12 102 15 99.6 19 C104 18.2 106.5 21 104.2 25.2 C102.5 28.4 98.8 30.2 95 31.2 C98.4 32.4 98.6 35.6 95.2 37.8 C90.4 40.9 80.5 43.2 73.8 41.5 C70.8 40.7 70.8 38.2 73 35.5 Z"
+          fill="#f8fbff"
+          stroke="#a8b7cc"
+          stroke-width="1.05"
           stroke-linejoin="round"
         />
         <path
-          d="M53 85 C61 91 71 90 78 83"
+          d="M74.8 40.4 C81.2 41.8 89.8 39.8 94.4 36.8 C96.4 35.4 96.4 33.4 94.2 32.2 C90 34.4 82.8 37 76.2 38 Z"
+          fill="#dde6f3"
+        />
+        <path
+          d="M99 19.2 C94 21.8 87 26.2 80.8 31.2"
           fill="none"
-          stroke="#f0c9a4"
-          stroke-width="1.8"
+          stroke="#c5d1e2"
+          stroke-width="0.95"
           stroke-linecap="round"
-          opacity="0.85"
         />
         <path
-          d="M73 90 C77 98 78 106 76 113 L86 113 C87 105 85 96 82 88 Z"
-          fill="#b85c3a"
-          stroke="#9e4f30"
-          stroke-width="1.6"
-          stroke-linejoin="round"
-        />
-        <path
-          d="M78 108 L84 107 M78 112 L85 111"
+          d="M94.5 31 C89 32.8 82.5 34.8 77.5 36.4"
           fill="none"
-          stroke="#f0c9a4"
-          stroke-width="1.3"
+          stroke="#c5d1e2"
+          stroke-width="0.95"
           stroke-linecap="round"
-          opacity="0.75"
         />
-      </g>
-    {/if}
-
-    {#if accessories.includes('guitar')}
-      <g class="acc acc-guitar">
-        <path d="M88 67 L110 44" stroke="#7c4a2c" stroke-width="6.5" stroke-linecap="round" />
-        <rect
-          x="104"
-          y="35"
-          width="13"
-          height="9"
-          rx="3"
-          transform="rotate(44 110.5 39.5)"
-          fill="#5a3520"
-        />
-        <ellipse
-          cx="78"
-          cy="79"
-          rx="22"
-          ry="16.5"
-          transform="rotate(-34 78 79)"
-          fill="#c96f4a"
-          stroke="#7c4a2c"
-          stroke-width="2.2"
-        />
-        <circle cx="74" cy="74" r="5.6" fill="#4f2d1c" />
-        <path d="M66 80 L72 86" stroke="#7c4a2c" stroke-width="3" stroke-linecap="round" />
         <path
-          d="M71 71 L107 43 M73 74 L109 46 M75 77 L110 49"
-          stroke="#f6e7cd"
-          stroke-width="0.9"
-          opacity="0.75"
+          d="M72.6 35.8 C74.4 32.2 78.6 30.5 82 32.2 C83.8 33.2 83.6 36.8 81 38.8 C78 41 73.2 41.2 71.8 38.8 C71.2 37.8 71.8 36.8 72.6 35.8 Z"
+          fill="#ffffff"
+          stroke="#c9d4e4"
+          stroke-width="0.65"
+        />
+        <path
+          d="M76.5 32.4 C81 24.8 88.2 17.5 95.8 15"
+          fill="none"
+          stroke="#ffffff"
+          stroke-width="1.35"
+          stroke-linecap="round"
+          opacity="0.95"
         />
       </g>
     {/if}
 
     {#if accessories.includes('sunglasses')}
-      <g class="acc acc-sunglasses">
+      <g class="acc acc-sunglasses" aria-hidden="true">
+        <path d="M14.2 57.6 L10.6 55.2" fill="none" stroke="#23202a" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M62.4 66.6 C66.8 65.2 70.6 63.2 73.6 59.8" fill="none" stroke="#23202a" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M63 65.6 C67 64.3 70.4 62.4 73 59.4" fill="none" stroke="#7c778b" stroke-width="0.65" stroke-linecap="round" opacity="0.55" />
+        <path d="M30.5 60.4 C34.8 59.4 40 60.4 44.2 62.6" fill="none" stroke="#23202a" stroke-width="2.8" stroke-linecap="round" />
+        <path d="M31.2 59.5 C35 58.6 39.6 59.6 43.4 61.5" fill="none" stroke="#6d677a" stroke-width="0.65" stroke-linecap="round" opacity="0.48" />
+        <g transform="translate(22.6 60.2) rotate(11.4)">
+          <path
+            d="M-8.8 -4.4 C-8.8 -6.4 -5 -7.2 0 -7.2 C5 -7.2 8.8 -6.4 8.8 -4.4 C9.1 1.6 6.8 6.6 0.4 6.8 C-6.2 6.8 -8.9 2.2 -8.8 -4.4 Z"
+            fill="#26232e"
+          />
+          <path
+            d="M-7.1 -3.8 C-7.1 -5.1 -3.9 -5.6 0 -5.6 C3.9 -5.6 7.1 -5.1 7.1 -3.8 C7.3 1.2 5.4 5.1 0.3 5.2 C-4.8 5.2 -7.2 1.6 -7.1 -3.8 Z"
+            fill="#161620"
+          />
+          <path d="M-5.2 2.4 L-1.2 -4.6 L1 -4.6 L-3.2 3.2 Z" fill="#a8b4d8" opacity="0.22" />
+          <path d="M-1.2 4 L3.4 -4.4 L4.6 -4.1 L0.1 4.3 Z" fill="#a8b4d8" opacity="0.14" />
+          <path d="M-6.4 -5.8 C-2.6 -6.5 2.4 -6.5 6.4 -5.8" fill="none" stroke="#857f96" stroke-width="0.9" stroke-linecap="round" opacity="0.58" />
+          <circle cx="-7.5" cy="-3.4" r="0.7" fill="#d8d2e2" opacity="0.75" />
+        </g>
+        <g transform="translate(52.6 66.4) rotate(11.4)">
+          <path
+            d="M-9.8 -4.8 C-9.8 -7.1 -5.6 -7.9 0 -7.9 C5.6 -7.9 9.8 -7.1 9.8 -4.8 C10.1 1.8 7.5 7.2 0.4 7.5 C-6.8 7.5 -9.9 2.4 -9.8 -4.8 Z"
+            fill="#26232e"
+          />
+          <path
+            d="M-7.9 -4.1 C-7.9 -5.5 -4.4 -6.1 0 -6.1 C4.4 -6.1 7.9 -5.5 7.9 -4.1 C8.1 1.4 6 5.6 0.3 5.8 C-5.4 5.8 -8 1.8 -7.9 -4.1 Z"
+            fill="#161620"
+          />
+          <path d="M-5.8 2.6 L-1.4 -5 L1.1 -5 L-3.6 3.6 Z" fill="#b4c0e4" opacity="0.24" />
+          <path d="M-1.3 4.4 L3.8 -4.8 L5.2 -4.5 L0.2 4.8 Z" fill="#b4c0e4" opacity="0.15" />
+          <path d="M-7.2 -6.3 C-3 -7.1 2.8 -7.1 7.2 -6.3" fill="none" stroke="#8f89a0" stroke-width="1" stroke-linecap="round" opacity="0.62" />
+          <circle cx="8.2" cy="-3.7" r="0.8" fill="#ded8e8" opacity="0.8" />
+        </g>
+      </g>
+    {/if}
+
+    {#if accessories.includes('scarf')}
+      <g class="acc acc-scarf" aria-hidden="true">
         <path
-          d="M33 61.5 Q38 62 42.5 64.5"
-          fill="none"
-          stroke="#2b2926"
-          stroke-width="3"
-          stroke-linecap="round"
+          d="M14.2 91.5 C23.8 100.2 40.8 102.8 56.2 98.4 C62.8 96.5 67.6 93.4 70.6 89.6 C66.2 91 60.4 92.6 54.6 93.6 C40 96.2 25.4 94.2 16.6 89.4 Z"
+          fill="#68241d"
+          opacity="0.18"
+          transform="translate(0 2.2)"
         />
         <path
-          d="M62 64.5 L75 57"
-          fill="none"
-          stroke="#2b2926"
-          stroke-width="3"
-          stroke-linecap="round"
+          d="M25.6 96.8 C25.6 101.6 26.2 106 27.2 110.2 L34.6 109.4 C34.2 105.2 33.4 101 32.4 96.8 Z"
+          fill="#a63030"
+          stroke="#7b1e21"
+          stroke-width="0.7"
+          stroke-linejoin="round"
         />
-        <ellipse cx="23" cy="60" rx="11" ry="8" transform="rotate(8 23 60)" fill="#2b2926" />
-        <ellipse cx="52.5" cy="66" rx="11" ry="8" transform="rotate(8 52.5 66)" fill="#2b2926" />
+        <path d="M26.3 102 L33.4 101.4" fill="none" stroke="#fff2dc" stroke-width="2.1" opacity="0.92" />
+        <path d="M26.9 106.4 L34.1 105.8" fill="none" stroke="#fff2dc" stroke-width="1.9" opacity="0.9" />
+        <g fill="none" stroke-linecap="round" stroke-width="1.15">
+          <path d="M27.8 110.4 L28 113.5" stroke="#fff2dc" />
+          <path d="M30.1 110.1 L30.5 113.4" stroke="#a63030" />
+          <path d="M32.4 109.8 L32.9 113.1" stroke="#fff2dc" />
+          <path d="M34.2 109.6 L34.8 112.6" stroke="#a63030" />
+        </g>
         <path
-          d="M17 57.5 Q21 55.5 25 56.5"
+          d="M17.2 94 C15.4 98.8 14.4 103.6 14.4 108.8 L23.4 109.4 C24 104 24.4 99.4 24 94.6 Z"
+          fill="#cb423e"
+          stroke="#8b2524"
+          stroke-width="0.75"
+          stroke-linejoin="round"
+        />
+        <path d="M15.6 99.6 L23.9 100.2" fill="none" stroke="#fff3e0" stroke-width="2.5" />
+        <path d="M14.8 104.8 L23.6 105.4" fill="none" stroke="#fff3e0" stroke-width="2.3" />
+        <g fill="none" stroke-linecap="round" stroke-width="1.2">
+          <path d="M15 109.2 L14.3 112.8" stroke="#fff3e0" />
+          <path d="M17.3 109.4 L17.1 113.1" stroke="#cb423e" />
+          <path d="M19.5 109.6 L19.6 113.2" stroke="#fff3e0" />
+          <path d="M21.7 109.6 L22.1 112.9" stroke="#cb423e" />
+          <path d="M23.2 109.6 L23.8 112.6" stroke="#fff3e0" />
+        </g>
+        <path
+          d="M14.8 88.2 C22.4 92.6 33.4 94.6 46.8 92.8 C55.6 91.6 62.8 89.2 67.6 86 C70.4 84.2 73 86.2 72.2 89.8 C71.2 94.2 61.6 99.2 47.4 101 C32.8 102.8 20.6 100.2 14.2 95 C11.4 92.8 12 86.6 14.8 88.2 Z"
+          fill="#cb423e"
+          stroke="#8b2524"
+          stroke-width="0.9"
+          stroke-linejoin="round"
+        />
+        <path d="M30.2 92.4 L28.4 100.6" fill="none" stroke="#fff3e0" stroke-width="3.6" stroke-linecap="butt" opacity="0.95" />
+        <path d="M46.6 92.6 L47 100.8" fill="none" stroke="#fff3e0" stroke-width="3.8" stroke-linecap="butt" opacity="0.95" />
+        <path d="M61.4 89.4 L63.8 96.4" fill="none" stroke="#fff3e0" stroke-width="3.4" stroke-linecap="butt" opacity="0.95" />
+        <path
+          d="M15.8 89.8 C23.4 94 34 95.8 46.8 94 C55.2 92.8 62.2 90.6 67.4 87.6"
           fill="none"
-          stroke="#f6e7cd"
-          stroke-width="1.6"
+          stroke="#f4a18f"
+          stroke-width="1.35"
           stroke-linecap="round"
-          opacity="0.55"
+          opacity="0.58"
         />
         <path
-          d="M46.5 63.5 Q50.5 61.5 54.5 62.5"
+          d="M14.8 94.2 C21.8 99.2 33.4 101.4 47.2 99.6 C58.6 98.2 67.6 94 70.8 89.8"
           fill="none"
-          stroke="#f6e7cd"
-          stroke-width="1.6"
+          stroke="#8b2524"
+          stroke-width="1.2"
           stroke-linecap="round"
-          opacity="0.55"
+          opacity="0.3"
+        />
+        <path
+          d="M16 91.6 C18.2 89.2 23.6 89.8 26.8 92.6 C28 93.6 27.4 96.8 25.2 97.6 C21.8 98.8 17.8 98 16 95.6 C15 94.2 15.2 92.6 16 91.6 Z"
+          fill="#d84f49"
+          stroke="#8b2524"
+          stroke-width="0.75"
+        />
+        <path
+          d="M18 91.8 C20.2 90.8 23.4 91.2 25.6 92.8"
+          fill="none"
+          stroke="#f6afa0"
+          stroke-width="1"
+          stroke-linecap="round"
+          opacity="0.72"
         />
       </g>
     {/if}
 
+    {#if accessories.includes('guitar')}
+      <g class="acc acc-guitar" aria-hidden="true">
+        <g transform="translate(64 87) rotate(-32) scale(0.86)">
+          <path
+            d="M-24 -7.2 C-27 -3.4 -27.2 3.4 -24 7.6 C-20.4 12.2 -13.6 14.8 -8.2 12.8 C-4.2 11.4 -2.2 8.8 1.2 9.2 C5 9.6 8.2 13.8 12.2 13 C14.6 12.5 14.2 9.6 11.6 7.8 C9.8 6.4 9.6 4.4 10.6 3 L10.6 -3 C9.6 -4.6 10.4 -6.6 13.4 -8.2 C16.6 -9.8 16.8 -12.6 14.4 -13.6 C11.4 -14.8 7.8 -10.4 3.2 -9.4 C-0.8 -8.6 -3.8 -11 -7.6 -12.6 C-13.2 -14.8 -20.2 -12.2 -24 -7.2 Z"
+            fill="#7d4a34"
+            opacity="0.22"
+            transform="translate(-1 2.4)"
+          />
+          <rect x="8.5" y="-3" width="38.5" height="6" rx="0.9" fill="#d9b27a" stroke="#5b3a1c" stroke-width="0.65" />
+          <path
+            d="M45.5 -3.4 L51 -5.6 C54 -6.4 58.6 -5.2 59.4 -2.6 C60 -0.8 57.6 1.2 54 2.2 L45.5 2.8 Z"
+            fill="#d9b27a"
+            stroke="#5b3a1c"
+            stroke-width="0.68"
+            stroke-linejoin="round"
+          />
+          <g fill="#e6ecf4" stroke="#5a6575" stroke-width="0.4">
+            <circle cx="48.2" cy="-5.6" r="0.9" />
+            <circle cx="50.4" cy="-6.4" r="0.9" />
+            <circle cx="52.6" cy="-6.8" r="0.9" />
+            <circle cx="54.8" cy="-6.7" r="0.9" />
+            <circle cx="57" cy="-6" r="0.9" />
+            <circle cx="58.8" cy="-4.7" r="0.9" />
+          </g>
+          <ellipse cx="48.6" cy="-0.4" rx="1.6" ry="0.7" fill="#2c2420" />
+          <path
+            d="M-24 -7.2 C-27 -3.4 -27.2 3.4 -24 7.6 C-20.4 12.2 -13.6 14.8 -8.2 12.8 C-4.2 11.4 -2.2 8.8 1.2 9.2 C5 9.6 8.2 13.8 12.2 13 C14.6 12.5 14.2 9.6 11.6 7.8 C9.8 6.4 9.6 4.4 10.6 3 L10.6 -3 C9.6 -4.6 10.4 -6.6 13.4 -8.2 C16.6 -9.8 16.8 -12.6 14.4 -13.6 C11.4 -14.8 7.8 -10.4 3.2 -9.4 C-0.8 -8.6 -3.8 -11 -7.6 -12.6 C-13.2 -14.8 -20.2 -12.2 -24 -7.2 Z"
+            fill="#245c82"
+            stroke="#143248"
+            stroke-width="1"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M-25 3.6 C-24.2 8.4 -19.8 12.6 -13.8 13 C-9.2 13.2 -5.8 11.2 -3.2 8.8 C0.2 7.8 4.4 8.6 8.4 11.6 C10.6 12.6 13 12 13.4 10.6 C11.6 11.6 8.8 10.2 5.4 7.8 C1.6 5.6 -2.6 6.2 -5.8 8.6 C-9.4 11 -14.6 12 -19 10 C-22 8.6 -24.2 6.2 -25 3.6 Z"
+            fill="#163b56"
+            opacity="0.72"
+          />
+          <path
+            d="M-21 -6.6 C-17.8 -11.2 -11.4 -12 -6.8 -9.6 C-3 -7.8 0.8 -7 4.8 -8 C8.8 -9 11.4 -12 13.8 -11.6"
+            fill="none"
+            stroke="#75b6dc"
+            stroke-width="1.35"
+            stroke-linecap="round"
+            opacity="0.72"
+          />
+          <path
+            d="M-9.2 -7.4 C-3.2 -8.2 3.8 -7.2 8.8 -4.4 L9.2 3.6 C5.2 5.2 1.8 7.8 -1.8 9.2 C-6.4 10.8 -11.6 10.8 -14.4 8.8 C-16.2 7.4 -14.8 4.6 -12.8 3.6 L-12.8 -3.8 C-12.2 -5.8 -11 -7 -9.2 -7.4 Z"
+            fill="#f8f4eb"
+            stroke="#c9c0ae"
+            stroke-width="0.6"
+            stroke-linejoin="round"
+          />
+          <rect x="-8.6" y="-4.6" width="3.2" height="9.2" rx="1.1" fill="#2c2f38" stroke="#c8d0dc" stroke-width="0.65" />
+          <rect x="-2.4" y="-4.6" width="2.8" height="9.2" rx="1" fill="#d9dfe8" stroke="#6c7686" stroke-width="0.55" />
+          <rect x="3.6" y="-4.4" width="3.1" height="8.8" rx="1" fill="#2c2f38" stroke="#c8d0dc" stroke-width="0.65" />
+          <g fill="#f0f4fa" opacity="0.85">
+            <circle cx="-7" cy="-2.6" r="0.45" />
+            <circle cx="-7" cy="0" r="0.45" />
+            <circle cx="-7" cy="2.6" r="0.45" />
+            <circle cx="5.1" cy="-2.4" r="0.45" />
+            <circle cx="5.1" cy="0" r="0.45" />
+            <circle cx="5.1" cy="2.4" r="0.45" />
+          </g>
+          <rect x="-17.8" y="-5.4" width="4.4" height="10.8" rx="1.2" fill="#cdd5e0" stroke="#4d5766" stroke-width="0.6" />
+          <path d="M-15.6 -4.2 V4.2" fill="none" stroke="#46505e" stroke-width="0.9" stroke-linecap="round" />
+          <path d="M-16.8 5 C-19.6 7.4 -21.8 8.2 -23.4 7.8" fill="none" stroke="#dde4ee" stroke-width="0.85" stroke-linecap="round" />
+          <circle cx="-23.6" cy="7.8" r="0.85" fill="#f8f4eb" stroke="#6d7686" stroke-width="0.35" />
+          <g fill="#f4efe4" stroke="#857d70" stroke-width="0.45">
+            <circle cx="-11.4" cy="7.6" r="1.45" />
+            <circle cx="-7.2" cy="7.8" r="1.35" />
+          </g>
+          <path d="M-3 7.1 L-1.2 8.4" fill="none" stroke="#2d3138" stroke-width="0.9" stroke-linecap="round" />
+          <circle cx="-1" cy="8.6" r="0.7" fill="#f8f4eb" stroke="#6c7482" stroke-width="0.3" />
+          <ellipse cx="-21.4" cy="5.4" rx="2.2" ry="1.2" fill="#cfd6e0" stroke="#535d6c" stroke-width="0.4" transform="rotate(-24 -21.4 5.4)" />
+          <circle cx="-26.4" cy="0" r="0.95" fill="#e6ecf4" stroke="#5a6575" stroke-width="0.35" />
+          <rect x="9.6" y="-2.4" width="36.2" height="4.8" rx="0.6" fill="#3a281c" />
+          <g fill="none" stroke="#e4e8f0" stroke-width="0.5" opacity="0.76">
+            <path d="M14.4 -2.4 V2.4" />
+            <path d="M18.6 -2.4 V2.4" />
+            <path d="M22.8 -2.4 V2.4" />
+            <path d="M26.8 -2.4 V2.4" />
+            <path d="M30.6 -2.4 V2.4" />
+            <path d="M34.2 -2.4 V2.4" />
+            <path d="M37.8 -2.4 V2.4" />
+            <path d="M41.2 -2.4 V2.4" />
+          </g>
+          <g fill="#f5efe2" opacity="0.8">
+            <circle cx="20.7" cy="0" r="0.6" />
+            <circle cx="28.7" cy="0" r="0.6" />
+            <circle cx="36" cy="0" r="0.6" />
+          </g>
+          <rect x="44.8" y="-2.8" width="1.4" height="5.6" rx="0.4" fill="#f7f1e3" />
+          <g fill="none" stroke="#f7f9fc" stroke-width="0.36" opacity="0.9">
+            <path d="M-15.4 -2.1 L45.6 -1.8" />
+            <path d="M-15.4 -0.7 L45.6 -0.6" />
+            <path d="M-15.4 0.7 L45.6 0.6" />
+            <path d="M-15.4 2.1 L45.6 1.8" />
+          </g>
+        </g>
+      </g>
+    {/if}
+
     {#if accessories.includes('halo')}
-      <g class="acc acc-halo">
-        <ellipse cx="42" cy="12" rx="21" ry="5.4" fill="none" stroke="#f3c04f" stroke-width="6" opacity="0.32" />
-        <ellipse cx="42" cy="12" rx="21" ry="5.4" fill="none" stroke="#d9a441" stroke-width="2.8" />
+      <g class="acc acc-halo" aria-hidden="true">
+        <g transform="translate(39 15.5)">
+          <ellipse cx="0" cy="0" rx="16.5" ry="4.1" fill="none" stroke="#ffd85e" stroke-width="7.6" opacity="0.16" />
+          <ellipse cx="0" cy="0" rx="16.5" ry="4.1" fill="none" stroke="#ffe072" stroke-width="5.2" opacity="0.22" />
+          <ellipse cx="0" cy="0" rx="16.5" ry="4.1" fill="none" stroke="#c88912" stroke-width="3.6" />
+          <ellipse cx="0" cy="-0.2" rx="16.5" ry="4.1" fill="none" stroke="#f6c232" stroke-width="2.7" />
+          <path
+            d="M-13.2 -2.2 C-7.5 -4.3 6.2 -4.4 12.8 -2.1"
+            fill="none"
+            stroke="#fff9d6"
+            stroke-width="1.1"
+            stroke-linecap="round"
+            opacity="0.95"
+          />
+          <path
+            d="M-11.2 2.9 C-5.5 4.1 5.5 4.1 11.2 2.9"
+            fill="none"
+            stroke="#fff3b5"
+            stroke-width="0.7"
+            stroke-linecap="round"
+            opacity="0.6"
+          />
+          <path d="M18.8 -3.8 l0.9 2.1 2.1 0.9 -2.1 0.9 -0.9 2.1 -0.9 -2.1 -2.1 -0.9 2.1 -0.9z" fill="#fff7cc" opacity="0.95" />
+          <circle cx="-18.6" cy="-1.2" r="0.95" fill="#fff8d6" opacity="0.88" />
+        </g>
       </g>
     {/if}
   </svg>
@@ -258,16 +455,6 @@
     animation: pig-blink 5.6s ease-in-out infinite;
   }
 
-  .acc-wings path {
-    transform-box: fill-box;
-    transform-origin: bottom left;
-    animation: wing-flap 1.9s ease-in-out infinite;
-  }
-
-  .acc-wings path:last-child {
-    animation-delay: -0.25s;
-  }
-
   .acc-halo {
     transform-box: fill-box;
     transform-origin: center;
@@ -282,16 +469,6 @@
     }
     94% {
       transform: scaleY(0.12);
-    }
-  }
-
-  @keyframes wing-flap {
-    0%,
-    100% {
-      transform: rotate(0deg);
-    }
-    50% {
-      transform: rotate(-9deg);
     }
   }
 

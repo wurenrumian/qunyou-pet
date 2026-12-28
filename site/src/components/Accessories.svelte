@@ -7,15 +7,30 @@
   } from '../lib/content';
   import { reveal } from '../lib/reveal';
 
-  let active = $state<AccessoryId[]>(['halo', 'scarf']);
+  const PRESETS: { id: string; label: string; items: AccessoryId[] }[] = [
+    { id: 'angel', label: '天使', items: ['halo', 'wings'] },
+    { id: 'rock', label: '摇滚', items: ['sunglasses', 'guitar'] },
+    { id: 'winter', label: '暖冬', items: ['scarf'] }
+  ];
+
+  let active = $state<AccessoryId[]>(['halo', 'wings']);
   let lastToggled = $state<AccessoryId | null>(null);
   let hopping = $state(false);
 
   const currentHint = $derived(
     lastToggled
       ? ACCESSORIES.find((item) => item.id === lastToggled)?.hint ?? ''
-      : '点选任意饰品试穿；播放对应曲目时还会自动戴上墨镜或背上吉他。'
+      : '点选预设穿搭或自由组合；播放对应曲目时还会自动戴上墨镜或背上电吉他。'
   );
+
+  function applyPreset(items: AccessoryId[]): void {
+    lastToggled = null;
+    active = [...items];
+  }
+
+  function isPresetActive(items: AccessoryId[]): boolean {
+    return items.length === active.length && items.every((id) => active.includes(id));
+  }
 
   function toggle(id: AccessoryId): void {
     lastToggled = id;
@@ -37,6 +52,19 @@
         <p class="section-lead">
           光环、小翅膀、墨镜、围巾、吉他，五件饰品可以自由叠戴，混搭出只属于你的群友。
         </p>
+
+        <div class="acc-presets" role="group" aria-label="穿搭预设">
+          {#each PRESETS as preset (preset.id)}
+            <button
+              type="button"
+              class={['acc-preset', { on: isPresetActive(preset.items) }]}
+              aria-pressed={isPresetActive(preset.items)}
+              onclick={() => applyPreset(preset.items)}
+            >
+              {preset.label}
+            </button>
+          {/each}
+        </div>
 
         <div class="acc-toggles" role="group" aria-label="选择饰品">
           {#each ACCESSORIES as item (item.id)}
@@ -108,11 +136,40 @@
     margin-top: 16px;
   }
 
+  .acc-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 22px;
+  }
+
+  .acc-preset {
+    padding: 5px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .acc-preset:hover {
+    color: var(--heading);
+  }
+
+  .acc-preset.on {
+    background: var(--terracotta);
+    border-color: var(--terracotta);
+    color: #fff;
+  }
+
   .acc-toggles {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 26px;
+    margin-top: 14px;
   }
 
   .acc-toggle {
