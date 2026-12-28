@@ -1461,7 +1461,7 @@ function handlePanelCommand(
       const normalized = normalizeFeedFood(command.food);
       if (normalized === null) return {};
       pet?.sendFeed(pickConcreteFood(normalized));
-      return { close: true };
+      return {};
     }
     case 'music-toggle':
       music?.toggle();
