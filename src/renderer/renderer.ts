@@ -73,6 +73,7 @@ const TAP_MS = 400;
 const SPIN_CYCLE_MS = 780;
 const HOP_CYCLE_MS = 900;
 const TOSS_CYCLE_MS = 1400;
+const SUN_CYCLE_MS = 3200;
 const TOSS_TAIL_TRIM_MS = 100;
 const HEART_CYCLE_MS = 2000;
 const FLING_SPEED_PX_PER_S = 1500;
@@ -114,13 +115,14 @@ const CRUMB_GROUND_Y = 212;
 type TransientAction = Exclude<PetAction, 'dance'>;
 type OverlayAction = Exclude<
   TransientAction,
-  'bounce' | 'hop' | 'heart' | 'spin' | 'spinReverse' | 'shake' | 'tap' | 'tremble'
+  'bounce' | 'hop' | 'heart' | 'sun' | 'spin' | 'spinReverse' | 'shake' | 'tap' | 'tremble'
 >;
 
 const ACTION_MS: Record<TransientAction, number> = {
   bounce: 640,
   hop: HOP_CYCLE_MS,
   heart: HEART_CYCLE_MS,
+  sun: SUN_CYCLE_MS,
   shake: 900,
   tap: TAP_MS, // procedural forward lunge + spring back, synced with shadow
   ram: 300, // 15f x 20ms left-pig GIF loop; last frame (f14) is pixel-identical to f0 (rest)
@@ -226,6 +228,8 @@ let pulseShadowAnimations: Animation[] = [];
 let overlayShadowAnimations: Animation[] = [];
 let heartAnimations: Animation[] = [];
 let heartEls: HTMLElement[] = [];
+let sunAnimations: Animation[] = [];
+let sunActive = false;
 let chargeBurstMode: ChargeBurstMode = 'random';
 let heartStyle: HeartStyle = 'eyes';
 let heartCount = HEART_COUNT_DEFAULT;
@@ -1739,6 +1743,50 @@ function stopHeart(): void {
   petEl.classList.remove('heart-eyes');
 }
 
+/* ---------- 金太阳: golden pig + full-screen gratitude crowd overlay ---------- */
+
+function startSun(): void {
+  stopSun();
+  sunActive = true;
+  petEl.classList.add('sun-gold');
+  const sway = trackAnimation(
+    sunAnimations,
+    swayEl.animate(
+      [
+        { offset: 0, transform: 'translate(0px, 0px) scale(1, 1)', easing: 'ease-out' },
+        { offset: 0.08, transform: 'translate(0px, -5px) scale(1.07, 1.08)', easing: 'ease-in-out' },
+        { offset: 0.54, transform: 'translate(0px, -9px) scale(1.02, 1.035)', easing: 'ease-in-out' },
+        { offset: 1, transform: 'translate(0px, 0px) scale(1, 1)' },
+      ],
+      { duration: SUN_CYCLE_MS, easing: 'linear', fill: 'none' },
+    ),
+  );
+  sway.id = 'sun-float';
+  const shadow = trackAnimation(
+    sunAnimations,
+    shadowEl.animate(
+      [
+        { offset: 0, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-out' },
+        { offset: 0.08, transform: 'scale(0.88, 0.98)', opacity: 0.82, easing: 'ease-in-out' },
+        { offset: 0.54, transform: 'scale(0.78, 0.95)', opacity: 0.62, easing: 'ease-in-out' },
+        { offset: 1, transform: 'scale(1, 1)', opacity: 1 },
+      ],
+      { duration: SUN_CYCLE_MS, easing: 'linear', fill: 'none' },
+    ),
+  );
+  shadow.id = 'sun-shadow';
+  api.sunStart(SUN_CYCLE_MS);
+  bubbleVoice?.trigger('sun');
+}
+
+function stopSun(): void {
+  if (!sunActive) return;
+  sunActive = false;
+  cancelAnimations(sunAnimations);
+  petEl.classList.remove('sun-gold');
+  api.sunEnd();
+}
+
 /* ---------- Long-press charge + burst ---------- */
 
 // Escalating tremble for 蓄力爆猪: builds from a gentle shiver into a rapid, intense
@@ -2685,6 +2733,7 @@ function clearTransient(): void {
   stopShake();
   stopHop();
   stopHeart();
+  stopSun();
   cancelCharge();
   cancelBurstRecoil();
   cancelFeed();
@@ -2728,6 +2777,8 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     startHop(roundsFor(name));
   } else if (name === 'heart') {
     startHeart(roundsFor(name));
+  } else if (name === 'sun') {
+    startSun();
   } else if (name === 'shake' || name === 'tremble') {
     startShake(name, roundsFor(name));
   } else if (name === 'tap') {
@@ -2779,6 +2830,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     stopShake();
     stopHop();
     stopHeart();
+    stopSun();
     clearSpinState();
     removeOverlay();
     updateTitleBubble();
@@ -3063,6 +3115,8 @@ function handleActionCommand(action: PetAction): void {
   api.awardXp('action');
   if (action === 'roll') {
     // 翻身台词在 runTransient 中触发，覆盖随机待机与组合路径。
+  } else if (action === 'sun') {
+    // 太阳专属气泡在 startSun 中必显。
   } else {
     bubbleVoice?.trigger(action === 'wiggle' ? 'walk' : 'action');
   }

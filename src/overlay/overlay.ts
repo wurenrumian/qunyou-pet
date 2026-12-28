@@ -1,4 +1,4 @@
-import type { EffectsBurstPayload } from '../preload/effects';
+import type { EffectsBurstPayload, EffectsSunPayload } from '../preload/effects';
 import { renderFoodSvg } from '../shared/foods';
 import { createLongPressFx } from './longpress';
 import type {
@@ -361,14 +361,107 @@ function spawn(payload: EffectsBurstPayload): void {
   startLoop();
 }
 
+/* ---------- 金太阳: warm full-screen glow + gratitude emoji crowd ---------- */
+
+const SUN_EMOJI_FONT =
+  '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
+
+let sunRoot: HTMLElement | null = null;
+let sunTimers: number[] = [];
+
+function clearSunTimers(): void {
+  for (const id of sunTimers) window.clearTimeout(id);
+  sunTimers = [];
+}
+
+function clearSunFx(): void {
+  clearSunTimers();
+  sunRoot?.remove();
+  sunRoot = null;
+}
+
+function startSunFx(payload: EffectsSunPayload): void {
+  clearSunFx();
+  const root = document.createElement('div');
+  root.className = 'sun-fx';
+  root.style.setProperty('--sun-x', `${(payload.origin.x / payload.width) * 100}%`);
+  root.style.setProperty('--sun-y', `${(payload.origin.y / payload.height) * 100}%`);
+  root.style.setProperty('--sun-bottom', `${Math.max(8, payload.height - payload.floorY + 6)}px`);
+
+  const glow = document.createElement('div');
+  glow.className = 'sun-glow';
+
+  const crowd = document.createElement('div');
+  crowd.className = 'sun-crowd';
+  const width = Math.max(320, payload.width);
+  const rows: Array<{ cls: string; count: number; size: [number, number]; delay: number }> = [
+    { cls: 'sun-row-back', count: Math.max(6, Math.min(14, Math.round(width / 160))), size: [24, 31], delay: 90 },
+    { cls: 'sun-row-front', count: Math.max(7, Math.min(18, Math.round(width / 128))), size: [32, 42], delay: 0 },
+  ];
+
+  for (const row of rows) {
+    const rowEl = document.createElement('div');
+    rowEl.className = `sun-row ${row.cls}`;
+    for (let i = 0; i < row.count; i += 1) {
+      const fan = document.createElement('span');
+      fan.className = 'sun-fan';
+      const size = row.size[0] + Math.random() * (row.size[1] - row.size[0]);
+      const delay = row.delay + i * 55 + Math.random() * 60;
+      fan.style.setProperty('--d', `${Math.round(delay)}ms`);
+      fan.style.fontSize = `${size.toFixed(1)}px`;
+      fan.style.setProperty('--tilt', `${(Math.random() * 10 - 5).toFixed(1)}deg`);
+      fan.style.setProperty('--sway', `${(0.82 + Math.random() * 0.4).toFixed(2)}s`);
+      fan.style.fontFamily = SUN_EMOJI_FONT;
+
+      const hands = document.createElement('span');
+      hands.className = 'sun-hands';
+      const handL = document.createElement('span');
+      handL.className = 'sun-hand sun-hand-l';
+      handL.textContent = '🖐️';
+      const handR = document.createElement('span');
+      handR.className = 'sun-hand sun-hand-r';
+      handR.textContent = '🖐️';
+      hands.append(handL, handR);
+      const cry = document.createElement('span');
+      cry.className = 'sun-cry';
+      cry.textContent = '😭';
+      fan.append(hands, cry);
+      rowEl.appendChild(fan);
+    }
+    crowd.appendChild(rowEl);
+  }
+
+  root.append(glow, crowd);
+  stage.appendChild(root);
+  sunRoot = root;
+
+  const duration = Math.max(900, payload.durationMs);
+  const fadeAt = Math.max(350, duration - 520);
+  sunTimers.push(
+    window.setTimeout(() => {
+      sunRoot?.classList.add('leaving');
+    }, fadeAt),
+  );
+  sunTimers.push(
+    window.setTimeout(() => {
+      if (sunRoot === root) clearSunFx();
+    }, duration + 120),
+  );
+}
+
 const longPressFx = createLongPressFx(stage, template);
 window.effects.onBurst(spawn);
 window.effects.onAim((payload) => longPressFx.setAim(payload));
 window.effects.onExecute((payload) => longPressFx.execute(payload));
+window.effects.onSun((payload) => {
+  if (payload) startSunFx(payload);
+  else clearSunFx();
+});
 window.addEventListener('pagehide', () => {
   if (rafId !== 0) cancelAnimationFrame(rafId);
   rafId = 0;
   for (const p of particles) p.el.remove();
   particles = [];
+  clearSunFx();
   longPressFx.dispose();
 });

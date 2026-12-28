@@ -19,6 +19,7 @@ import type {
   EffectsAimPayload,
   EffectsBurstPayload,
   EffectsExecutePayload,
+  EffectsSunPayload,
 } from '../preload/effects';
 
 /** Renderer particles/effects live at most ~3.4s; close the overlay slightly after the last effect. */
@@ -61,6 +62,10 @@ export interface EffectsController {
     unit: number,
     settings: EffectsExecuteSettings,
   ): void;
+  /** Golden-sun action: warm glow + gratitude emoji crowd on the pet's display. */
+  sun(origin: { x: number; y: number }, unit: number, durationMs: number): void;
+  /** Clear the golden-sun overlay early (interrupted action). */
+  clearSun(): void;
   close(): void;
 }
 
@@ -75,7 +80,8 @@ export interface EffectsControllerOptions {
 type Outbound =
   | { kind: 'burst'; payload: EffectsBurstPayload }
   | { kind: 'aim'; payload: EffectsAimPayload | null }
-  | { kind: 'execute'; payload: EffectsExecutePayload };
+  | { kind: 'execute'; payload: EffectsExecutePayload }
+  | { kind: 'sun'; payload: EffectsSunPayload | null };
 
 interface OverlayEntry {
   readonly displayId: number;
@@ -225,6 +231,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
   const overlays = new Map<number, OverlayEntry>();
   let closed = false;
   let aimDisplayId: number | null = null;
+  let sunDisplayId: number | null = null;
 
   function disarmIdle(entry: OverlayEntry): void {
     if (!entry.idleTimer) return;
@@ -245,6 +252,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     if (!entry) return;
     overlays.delete(displayId);
     if (aimDisplayId === displayId) aimDisplayId = null;
+    if (sunDisplayId === displayId) sunDisplayId = null;
     disarmIdle(entry);
     entry.queue.length = 0;
     if (!entry.win.isDestroyed()) entry.win.destroy();
@@ -272,6 +280,10 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     } else if (outbound.kind === 'aim') {
       contents.send(IPC.effectsAim, outbound.payload);
       if (outbound.payload) showEntry(entry);
+    } else if (outbound.kind === 'sun') {
+      contents.send(IPC.effectsSun, outbound.payload);
+      if (outbound.payload) showEntry(entry);
+      else if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
     } else {
       contents.send(IPC.effectsExecute, outbound.payload);
       showEntry(entry);
@@ -315,6 +327,20 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     }
     if (entry.queue.length >= MAX_QUEUED_COMMANDS) entry.queue.shift();
     entry.queue.push({ kind: 'execute', payload });
+  }
+
+  function deliverSun(entry: OverlayEntry, payload: EffectsSunPayload | null): void {
+    if (entry.loaded) {
+      sendNow(entry, { kind: 'sun', payload });
+      return;
+    }
+    for (let i = entry.queue.length - 1; i >= 0; i -= 1) {
+      if (entry.queue[i].kind === 'sun') entry.queue.splice(i, 1);
+    }
+    if (payload) {
+      if (entry.queue.length >= MAX_QUEUED_COMMANDS) entry.queue.shift();
+      entry.queue.push({ kind: 'sun', payload });
+    }
   }
 
   function flushQueue(entry: OverlayEntry): void {
@@ -382,6 +408,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       disarmIdle(entry);
       entry.queue.length = 0;
       if (aimDisplayId === displayId) aimDisplayId = null;
+      if (sunDisplayId === displayId) sunDisplayId = null;
       if (overlays.get(displayId) === entry) overlays.delete(displayId);
     });
 
@@ -564,11 +591,52 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       armIdle(entry);
     },
 
+    sun(origin, unit, durationMs) {
+      if (closed) return;
+      if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return;
+      const display = screen.getDisplayNearestPoint({
+        x: Math.round(origin.x),
+        y: Math.round(origin.y),
+      });
+      const entry = ensureOverlay(display);
+      const bounds = display.bounds;
+      const workArea = display.workArea;
+      const duration = Number.isFinite(durationMs)
+        ? Math.max(600, Math.min(12000, Math.round(durationMs)))
+        : 3200;
+      const payload: EffectsSunPayload = {
+        origin: {
+          x: clamp(origin.x - bounds.x, 0, bounds.width),
+          y: clamp(origin.y - bounds.y, 0, bounds.height),
+        },
+        unit: normalizeUnit(unit),
+        width: bounds.width,
+        height: bounds.height,
+        floorY: workArea.y + workArea.height - bounds.y,
+        durationMs: duration,
+      };
+      sunDisplayId = display.id;
+      entry.effectUntil = Math.max(entry.effectUntil, Date.now() + duration + 500);
+      deliverSun(entry, payload);
+      armIdle(entry);
+    },
+
+    clearSun() {
+      if (closed || sunDisplayId === null) return;
+      const entry = overlays.get(sunDisplayId);
+      sunDisplayId = null;
+      if (!entry) return;
+      deliverSun(entry, null);
+      if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
+      armIdle(entry);
+    },
+
     close() {
       if (closed) return;
       closed = true;
       screen.removeListener('display-removed', onDisplayRemoved);
       aimDisplayId = null;
+      sunDisplayId = null;
       for (const displayId of [...overlays.keys()]) destroyOverlay(displayId);
       overlays.clear();
     },

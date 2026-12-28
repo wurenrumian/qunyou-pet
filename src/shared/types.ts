@@ -42,10 +42,14 @@ export const IPC = {
   panelModelChanged: 'panel:model-changed',
   panelViewReady: 'panel:view-ready',
   panelMusic: 'panel:music',
+  panelOpenExternal: 'panel:open-external',
+  panelCheckUpdate: 'panel:check-update',
   musicEvent: 'pet:music-event',
   musicRandom: 'pet:music-random',
   chargeBurst: 'pet:charge-burst',
   chargeBurstPrewarm: 'pet:charge-burst-prewarm',
+  sunStart: 'pet:sun-start',
+  sunEnd: 'pet:sun-end',
   longPressAim: 'pet:long-press-aim',
   longPressAimEnd: 'pet:long-press-aim-end',
   longPressExecute: 'pet:long-press-execute',
@@ -56,6 +60,7 @@ export const IPC = {
   effectsBurst: 'effects:burst',
   effectsAim: 'effects:aim',
   effectsExecute: 'effects:execute',
+  effectsSun: 'effects:sun',
   lockScreenState: 'lockscreen:state',
 } as const;
 
@@ -172,6 +177,7 @@ export const PET_ACTIONS = [
   'bounce',
   'hop',
   'heart',
+  'sun',
   'shake',
   'tap',
   'ram',
@@ -195,6 +201,7 @@ export const MENU_SELECTABLE_ACTIONS = [
   'dance2',
   'hop',
   'heart',
+  'sun',
   'shake',
   'tap',
   'ram',
@@ -603,6 +610,14 @@ export type PanelCommand =
   | { type: 'quit' }
   | { type: 'close' };
 
+export interface UpdateCheckResult {
+  ok: boolean;
+  current: string;
+  latest: string | null;
+  url: string | null;
+  error?: string;
+}
+
 export interface PanelApi {
   getModel(): Promise<PanelModel | null>;
   invoke(command: PanelCommand): Promise<PanelModel | null>;
@@ -610,6 +625,10 @@ export interface PanelApi {
   /** Lightweight music-only push (progress/state) that never rebuilds other pages. */
   onMusic(listener: (music: MusicState) => void): () => void;
   viewReady(): void;
+  /** Open a whitelisted project URL (GitHub repo / releases) in the system browser. */
+  openExternal(url: string): Promise<boolean>;
+  /** Query GitHub Releases for the latest version and compare against the app version. */
+  checkUpdate(): Promise<UpdateCheckResult>;
 }
 
 export type PetCommand =
@@ -710,6 +729,8 @@ export interface PetApi {
   cancelWalk(): void;
   chargeBurst(request: ChargeBurstRequest): void;
   chargeBurstPrewarm(): void;
+  sunStart(durationMs: number): void;
+  sunEnd(): void;
   longPressAim(request: LongPressAimRequest): void;
   longPressAimEnd(): void;
   longPressExecute(request: LongPressExecuteRequest): void;

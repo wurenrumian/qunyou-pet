@@ -10,6 +10,7 @@ export const BUBBLE_TRIGGERS = [
   'drag',
   'walk',
   'roll',
+  'sun',
 ] as const;
 export type BubbleTrigger = (typeof BUBBLE_TRIGGERS)[number];
 
@@ -23,6 +24,7 @@ export const BUBBLE_TRIGGER_LABELS: Record<BubbleTrigger, string> = {
   drag: '拖拽',
   walk: '跑动',
   roll: '翻身',
+  sun: '太阳',
 };
 
 /** Custom lines replace built-in small-talk triggers; milestone lines stay specific. */
@@ -44,7 +46,7 @@ export const BUBBLE_CHANCE_STEP = 5;
 export const BUBBLE_CHANCE_DEFAULT = 35;
 
 /** Milestone triggers always show a bubble when bubbles are enabled, regardless of chance. */
-export const ALWAYS_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = ['levelUp', 'sleep'];
+export const ALWAYS_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = ['levelUp', 'sleep', 'sun'];
 
 export const VOICE_ENABLED_DEFAULT = false;
 export const VOICE_MUTED_DEFAULT = false;
@@ -104,6 +106,7 @@ export const BUILTIN_BUBBLE_LINES: Record<BubbleTrigger, readonly string[]> = {
   drag: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
   walk: ["Let's GO"],
   roll: ['我从山中来'],
+  sun: ['太阳升起来啦！'],
 };
 
 export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]> = {

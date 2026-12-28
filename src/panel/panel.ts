@@ -324,6 +324,9 @@ const comboAddBtn = document.getElementById('comboAddBtn') as HTMLButtonElement;
 const statusChip = document.getElementById('statusChip') as HTMLSpanElement;
 const versionText = document.getElementById('versionText') as HTMLSpanElement;
 const quitAppButton = document.getElementById('quitApp') as HTMLButtonElement;
+const repoLinkButton = document.getElementById('repoLinkBtn') as HTMLButtonElement;
+const starRepoButton = document.getElementById('starRepoBtn') as HTMLButtonElement;
+const checkUpdateButton = document.getElementById('checkUpdateBtn') as HTMLButtonElement;
 const pageMusic = document.getElementById('pageMusic') as HTMLElement;
 const tabMusic = document.getElementById('tabMusic') as HTMLButtonElement;
 const pageBubble = document.getElementById('pageBubble') as HTMLElement;
@@ -2588,6 +2591,97 @@ window.addEventListener('contextmenu', (event) => {
 });
 document.getElementById('settingsClose')?.addEventListener('click', () => invoke({ type: 'close' }));
 quitAppButton.addEventListener('click', () => invoke({ type: 'quit' }));
+
+const REPO_URL = 'https://github.com/wurenrumian/qunyou-pet';
+let updateCheckBusy = false;
+let updateResetTimer: number | null = null;
+let updateReleaseUrl: string | null = null;
+
+function parseVersionParts(version: string): number[] {
+  return version
+    .trim()
+    .replace(/^v/i, '')
+    .split(/[.+-]/)
+    .map((part) => {
+      const match = /^\d+/.exec(part);
+      return match ? Number(match[0]) : 0;
+    });
+}
+
+function compareVersions(a: string, b: string): number {
+  const left = parseVersionParts(a);
+  const right = parseVersionParts(b);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function setCheckUpdateButton(label: string, title: string): void {
+  checkUpdateButton.textContent = label;
+  checkUpdateButton.title = title;
+}
+
+function resetCheckUpdateButton(delay: number): void {
+  if (updateResetTimer !== null) window.clearTimeout(updateResetTimer);
+  updateResetTimer = window.setTimeout(() => {
+    updateResetTimer = null;
+    if (updateCheckBusy) return;
+    updateReleaseUrl = null;
+    setCheckUpdateButton('检查更新', '从 GitHub Releases 检查最新版本');
+  }, delay);
+}
+
+repoLinkButton.addEventListener('click', () => {
+  void api.openExternal(REPO_URL);
+});
+starRepoButton.addEventListener('click', () => {
+  void api.openExternal(REPO_URL);
+});
+checkUpdateButton.addEventListener('click', async () => {
+  if (updateCheckBusy) return;
+  if (updateReleaseUrl) {
+    const url = updateReleaseUrl;
+    updateReleaseUrl = null;
+    void api.openExternal(url);
+    resetCheckUpdateButton(1200);
+    return;
+  }
+  if (updateResetTimer !== null) {
+    window.clearTimeout(updateResetTimer);
+    updateResetTimer = null;
+  }
+  updateCheckBusy = true;
+  checkUpdateButton.disabled = true;
+  setCheckUpdateButton('检查中…', '正在检查 GitHub Releases 最新版本');
+  try {
+    const result = await api.checkUpdate();
+    if (!result.ok) {
+      setCheckUpdateButton('检查失败', `检查更新失败：${result.error ?? '网络不可用'}`);
+      resetCheckUpdateButton(2400);
+    } else if (result.latest && compareVersions(result.latest, result.current) > 0) {
+      updateReleaseUrl = result.url ?? `${REPO_URL}/releases/latest`;
+      setCheckUpdateButton(
+        `发现 v${result.latest}`,
+        `发现新版本 v${result.latest}（当前 v${result.current}），点击打开下载页`,
+      );
+    } else {
+      setCheckUpdateButton(
+        `已是最新 v${result.latest ?? result.current}`,
+        '当前已是最新版本',
+      );
+      resetCheckUpdateButton(2600);
+    }
+  } catch {
+    setCheckUpdateButton('检查失败', '检查更新失败：网络不可用');
+    resetCheckUpdateButton(2400);
+  } finally {
+    updateCheckBusy = false;
+    checkUpdateButton.disabled = false;
+  }
+});
 for (const [mode, button] of longPressModeButtons) {
   button.addEventListener('click', () => chooseLongPressMode(mode));
 }

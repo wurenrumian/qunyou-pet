@@ -1,4 +1,4 @@
-import { app, ipcMain, screen } from 'electron';
+import { app, ipcMain, screen, shell } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -643,6 +643,52 @@ function registerIpcHandlers(petController: PetWindowController): void {
     if (!fromPet(event.sender)) return;
     setLockScreenActive(!lockScreenActive);
   });
+  ipcMain.handle(IPC.panelOpenExternal, async (_event, raw: unknown) => {
+    if (typeof raw !== 'string') return false;
+    try {
+      const url = new URL(raw);
+      if (
+        url.protocol !== 'https:' ||
+        url.hostname !== 'github.com' ||
+        !url.pathname.startsWith('/wurenrumian/qunyou-pet')
+      ) {
+        return false;
+      }
+      await shell.openExternal(url.toString());
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  ipcMain.handle(IPC.panelCheckUpdate, async () => {
+    const current = app.getVersion();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch('https://api.github.com/repos/wurenrumian/qunyou-pet/releases/latest', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'qunyou-pet',
+        },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        return { ok: false, current, latest: null, url: null, error: `HTTP ${response.status}` };
+      }
+      const data = (await response.json()) as { tag_name?: unknown; html_url?: unknown };
+      const tag =
+        typeof data.tag_name === 'string' ? data.tag_name.trim().replace(/^v/i, '') : null;
+      const url =
+        typeof data.html_url === 'string'
+          ? data.html_url
+          : 'https://github.com/wurenrumian/qunyou-pet/releases/latest';
+      return { ok: true, current, latest: tag, url };
+    } catch {
+      return { ok: false, current, latest: null, url: null, error: '网络不可用' };
+    } finally {
+      clearTimeout(timer);
+    }
+  });
   ipcMain.on(IPC.chargeBurstPrewarm, (event) => {
     if (!fromPet(event.sender)) return;
     const bounds = petController.window.getBounds();
@@ -650,6 +696,18 @@ function registerIpcHandlers(petController: PetWindowController): void {
       x: bounds.x + bounds.width / 2,
       y: bounds.y + bounds.height / 2,
     });
+  });
+  ipcMain.on(IPC.sunStart, (event, durationMs: unknown) => {
+    if (!fromPet(event.sender) || !isFiniteNumber(durationMs)) return;
+    const bounds = petController.window.getBounds();
+    effects?.sun(
+      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+      petScale / 100,
+      durationMs,
+    );
+  });
+  ipcMain.on(IPC.sunEnd, (event) => {
+    if (fromPet(event.sender)) effects?.clearSun();
   });
   ipcMain.on(IPC.chargeBurst, (event, request: unknown) => {
     if (!fromPet(event.sender) || !isChargeBurstRequest(request)) return;
@@ -869,6 +927,15 @@ function buildPanelItems(): PanelItem[] {
       hint: '眼冒红心或周身飘起红心',
       icon: 'heart',
       tone: 'rose',
+    },
+    {
+      kind: 'action',
+      id: 'sun',
+      action: 'sun',
+      label: '太阳',
+      hint: '金光一闪，变成金太阳普照大地',
+      icon: 'sun',
+      tone: 'gold',
     },
     {
       kind: 'action',

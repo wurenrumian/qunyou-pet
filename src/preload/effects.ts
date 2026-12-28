@@ -66,6 +66,17 @@ export interface EffectsExecutePayload {
   count: number;
 }
 
+export interface EffectsSunPayload {
+  /** Pet body centre in overlay CSS px (warm glow centre). */
+  origin: { x: number; y: number };
+  unit: number;
+  width: number;
+  height: number;
+  /** Work-area bottom relative to the overlay top; the gratitude crowd stands here. */
+  floorY: number;
+  durationMs: number;
+}
+
 export interface EffectsApi {
   /** Subscribe to burst commands; returns an unsubscribe function. */
   onBurst(listener: (payload: EffectsBurstPayload) => void): () => void;
@@ -73,6 +84,8 @@ export interface EffectsApi {
   onAim(listener: (payload: EffectsAimPayload | null) => void): () => void;
   /** Subscribe to long-press release effects. */
   onExecute(listener: (payload: EffectsExecutePayload) => void): () => void;
+  /** Subscribe to the golden-sun action overlay (`null` clears it). */
+  onSun(listener: (payload: EffectsSunPayload | null) => void): () => void;
 }
 
 declare global {
@@ -169,6 +182,31 @@ function parseExecutePayload(value: unknown): EffectsExecutePayload | null {
   };
 }
 
+function parseSunPayload(value: unknown): EffectsSunPayload | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (
+    !finite(raw.unit) ||
+    raw.unit <= 0 ||
+    !finite(raw.floorY) ||
+    !finite(raw.durationMs) ||
+    raw.durationMs < 300
+  ) {
+    return null;
+  }
+  const origin = finitePoint(raw.origin);
+  const viewport = parseViewport(raw);
+  if (!origin || !viewport) return null;
+  return {
+    origin,
+    unit: raw.unit,
+    width: viewport.width,
+    height: viewport.height,
+    floorY: raw.floorY,
+    durationMs: raw.durationMs,
+  };
+}
+
 function parsePayload(value: unknown): EffectsBurstPayload | null {
   if (typeof value !== 'object' || value === null) return null;
   const { origin, mode, facing, foods, foodRatio, edgeMode, floorY, width, height } =
@@ -241,6 +279,20 @@ const api: EffectsApi = {
     ipcRenderer.on(IPC.effectsExecute, wrapped);
     return () => {
       ipcRenderer.removeListener(IPC.effectsExecute, wrapped);
+    };
+  },
+  onSun(listener) {
+    const wrapped = (_event: IpcRendererEvent, raw: unknown) => {
+      if (raw === null) {
+        listener(null);
+        return;
+      }
+      const payload = parseSunPayload(raw);
+      if (payload) listener(payload);
+    };
+    ipcRenderer.on(IPC.effectsSun, wrapped);
+    return () => {
+      ipcRenderer.removeListener(IPC.effectsSun, wrapped);
     };
   },
 };

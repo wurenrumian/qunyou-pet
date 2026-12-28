@@ -2171,7 +2171,50 @@ button:focus-visible {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.foot-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.foot-link-btn:hover {
+  border-color: var(--picked-border);
+  background: var(--surface-picked);
+  color: var(--sage-deep);
+}
+
+.foot-link-btn:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.foot-star-btn {
+  border-color: rgba(140, 100, 25, 0.35);
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.foot-star-btn:hover {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
 }
 
 .quit-app-btn {
