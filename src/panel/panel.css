@@ -326,6 +326,20 @@ button:focus-visible {
   animation: none;
 }
 
+.radial-view.is-closing .radial-ring {
+  animation: ring-out 0.15s ease-in both;
+}
+
+.radial-view.is-closing .radial-item {
+  animation: bud-out 0.15s ease-in both;
+  animation-delay: 0ms;
+  pointer-events: none;
+}
+
+.radial-view.is-closing .radial-hint {
+  opacity: 0;
+}
+
 /* Layered thin orbital tracks stay transparent so the desktop wallpaper and
    centered pig show through; the round buttons carry their own themed depth. */
 .radial-ring {
@@ -4012,7 +4026,6 @@ button:focus-visible {
     transform: translate(-50%, -50%) scale(1);
   }
 }
-
 @keyframes bud {
   from {
     opacity: 0;
@@ -4021,6 +4034,26 @@ button:focus-visible {
   to {
     opacity: 1;
     transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(1);
+  }
+}
+@keyframes ring-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
+}
+@keyframes bud-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(calc(var(--dx) * 0.84), calc(var(--dy) * 0.84)) scale(0.72);
   }
 }
 
