@@ -22,6 +22,7 @@ import {
   MENU_ACTION_LIMIT,
   MENU_SELECTABLE_ACTIONS,
   PET_SCALE_DEFAULT,
+  FOLLOW_KEYBOARD_STYLE_DEFAULT,
   RANDOM_IDLE_ACTIONS,
   RANDOM_IDLE_ACTIONS_DEFAULT,
   RANDOM_IDLE_ENABLED_DEFAULT,
@@ -30,12 +31,14 @@ import {
   comboMacroId,
   edgePeekLayout,
   isBuiltinMacroId,
+  isFollowKeyboardStyle,
   isLongPressMode,
   isMenuAction,
   isResolvedChargeBurstMode,
   isRoundAction,
   petWindowPixels,
   type ActionRounds,
+  type BubbleMountId,
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
   type ChargeBurstRequest,
@@ -44,6 +47,7 @@ import {
   type CustomBubbleLine,
   type EdgeDockSide,
   type FeedFoodChoice,
+  type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
   type HitEllipse,
@@ -98,6 +102,8 @@ import {
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
   normalizeBubbleMixBuiltin,
+  normalizeDisabledBuiltinLines,
+  normalizeDisabledBubbleMounts,
   normalizeSfxEnabled,
   normalizeVoiceVolume,
 } from '../shared/bubble';
@@ -163,6 +169,7 @@ let menuActions: MenuAction[] = [...DEFAULT_MENU_ACTIONS];
 let autoWalk = true;
 let followClick = true;
 let followKeyboard = true;
+let followKeyboardStyle: FollowKeyboardStyle = FOLLOW_KEYBOARD_STYLE_DEFAULT;
 let mirror = false;
 let petScale = PET_SCALE_DEFAULT;
 let heartStyle: HeartStyle = 'eyes';
@@ -203,6 +210,8 @@ let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
 let bubbleChance = BUBBLE_CHANCE_DEFAULT;
 let bubbleCustomLines: CustomBubbleLine[] = [];
 let bubbleMixBuiltin = BUBBLE_MIX_BUILTIN_DEFAULT;
+let bubbleDisabledMounts: BubbleMountId[] = [];
+let bubbleDisabledLines: string[] = [];
 let voiceEnabled = VOICE_ENABLED_DEFAULT;
 let sfxEnabled = SFX_ENABLED_DEFAULT;
 let voiceVolume = VOICE_VOLUME_DEFAULT;
@@ -225,6 +234,7 @@ function persistAppState(sync = false): void {
     autoWalk,
     followClick,
     followKeyboard,
+    followKeyboardStyle,
     mirror,
     petScale,
     heartStyle,
@@ -264,6 +274,8 @@ function persistAppState(sync = false): void {
     bubbleChance,
     bubbleCustomLines,
     bubbleMixBuiltin,
+    bubbleDisabledMounts,
+    bubbleDisabledLines,
     voiceEnabled,
     sfxEnabled,
     voiceVolume,
@@ -275,6 +287,7 @@ function currentPetConfig(): PetConfig {
   return {
     autoWalk,
     mirror,
+    followKeyboardStyle,
     petScale,
     peekScale: edgePeekScale,
     heartStyle,
@@ -294,6 +307,8 @@ function currentPetConfig(): PetConfig {
     bubbleChance,
     bubbleCustomLines: bubbleCustomLines.map((line) => ({ ...line })),
     bubbleMixBuiltin,
+    bubbleDisabledMounts: [...bubbleDisabledMounts],
+    bubbleDisabledLines: [...bubbleDisabledLines],
     voiceEnabled,
     sfxEnabled,
     voiceVolume,
@@ -430,6 +445,7 @@ function start(): void {
   autoWalk = savedState.autoWalk ?? true;
   followClick = savedState.followClick ?? true;
   followKeyboard = savedState.followKeyboard ?? true;
+  followKeyboardStyle = savedState.followKeyboardStyle ?? FOLLOW_KEYBOARD_STYLE_DEFAULT;
   mirror = savedState.mirror ?? false;
   petScale = savedState.petScale ?? PET_SCALE_DEFAULT;
   heartStyle = savedState.heartStyle ?? 'eyes';
@@ -482,6 +498,8 @@ function start(): void {
   bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
   bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
   bubbleMixBuiltin = savedState.bubbleMixBuiltin ?? BUBBLE_MIX_BUILTIN_DEFAULT;
+  bubbleDisabledMounts = normalizeDisabledBubbleMounts(savedState.bubbleDisabledMounts ?? []);
+  bubbleDisabledLines = normalizeDisabledBuiltinLines(savedState.bubbleDisabledLines ?? []);
   voiceEnabled = savedState.voiceEnabled ?? VOICE_ENABLED_DEFAULT;
   sfxEnabled = savedState.sfxEnabled ?? SFX_ENABLED_DEFAULT;
   voiceVolume = savedState.voiceVolume ?? VOICE_VOLUME_DEFAULT;
@@ -1131,7 +1149,7 @@ function buildPanelItems(): PanelItem[] {
       hint:
         combo.steps.length > 0
           ? `组合动作 · ${combo.steps.length} 步`
-          : '组合动作（先到组合页添加步骤）',
+          : '组合动作（先在动作 → 组合编排添加步骤）',
       icon: 'combo',
       tone: index % 2 === 0 ? 'sage' : 'rose',
     })),
@@ -1156,6 +1174,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     autoWalk,
     followClick,
     followKeyboard,
+    followKeyboardStyle,
     mirror,
     petScale,
     heartStyle,
@@ -1186,6 +1205,8 @@ function buildPanelModel(view: PanelView): PanelModel {
     bubbleChance,
     bubbleCustomLines: bubbleCustomLines.map((line) => ({ ...line })),
     bubbleMixBuiltin,
+    bubbleDisabledMounts: [...bubbleDisabledMounts],
+    bubbleDisabledLines: [...bubbleDisabledLines],
     voiceEnabled,
     sfxEnabled,
     voiceVolume,
@@ -1258,6 +1279,14 @@ function handlePanelCommand(
       keyboardPressWatcher?.setEnabled(followKeyboard);
       persistAppState();
       return {};
+    case 'set-follow-keyboard-style': {
+      if (!isFollowKeyboardStyle(command.style)) return {};
+      if (followKeyboardStyle === command.style) return {};
+      followKeyboardStyle = command.style;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
     case 'set-random-idle-enabled':
       if (typeof command.enabled !== 'boolean') return {};
       randomIdleEnabled = command.enabled;
@@ -1598,6 +1627,24 @@ function handlePanelCommand(
       const next = normalizeBubbleMixBuiltin(command.enabled);
       if (next === null || next === bubbleMixBuiltin) return {};
       bubbleMixBuiltin = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-bubble-disabled-mounts': {
+      if (!Array.isArray(command.mounts)) return {};
+      const next = normalizeDisabledBubbleMounts(command.mounts);
+      if (JSON.stringify(next) === JSON.stringify(bubbleDisabledMounts)) return {};
+      bubbleDisabledMounts = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-bubble-disabled-lines': {
+      if (!Array.isArray(command.keys)) return {};
+      const next = normalizeDisabledBuiltinLines(command.keys);
+      if (JSON.stringify(next) === JSON.stringify(bubbleDisabledLines)) return {};
+      bubbleDisabledLines = next;
       persistAppState();
       pushPetConfig();
       return {};

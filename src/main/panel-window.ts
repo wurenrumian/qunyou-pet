@@ -12,6 +12,7 @@ import {
   isChargeBurstMode,
   isChargeBurstEdgeMode,
   isFeedFoodChoice,
+  isFollowKeyboardStyle,
   isFoodId,
   isHeartStyle,
   isLongPressMode,
@@ -41,6 +42,8 @@ import {
   isBubbleMountId,
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
+  normalizeDisabledBuiltinLines,
+  normalizeDisabledBubbleMounts,
 } from '../shared/bubble';
 import { isAccessoryId } from '../shared/accessories';
 
@@ -111,6 +114,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-follow-keyboard':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-follow-keyboard', enabled: command.enabled };
+    case 'set-follow-keyboard-style':
+      if (!isFollowKeyboardStyle(command.style)) return null;
+      return { type: 'set-follow-keyboard-style', style: command.style };
     case 'set-random-idle-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-random-idle-enabled', enabled: command.enabled };
@@ -313,6 +319,12 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-bubble-mix-builtin':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-bubble-mix-builtin', enabled: command.enabled };
+    case 'set-bubble-disabled-mounts':
+      if (!Array.isArray(command.mounts)) return null;
+      return { type: 'set-bubble-disabled-mounts', mounts: normalizeDisabledBubbleMounts(command.mounts) };
+    case 'set-bubble-disabled-lines':
+      if (!Array.isArray(command.keys)) return null;
+      return { type: 'set-bubble-disabled-lines', keys: normalizeDisabledBuiltinLines(command.keys) };
     case 'set-voice-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-voice-enabled', enabled: command.enabled };

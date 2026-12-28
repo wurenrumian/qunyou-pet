@@ -110,7 +110,8 @@
 定义位于 `src/shared/bubble.ts`，渲染控制器为 `src/renderer/bubble-voice.ts`：
 
 - **挂载点注册表**：`BUBBLE_MOUNTS` 统一声明 10 个气泡挂载点（`click` 点击、`feed` 投喂、`action` 动作、`longPress` 长按、`drag` 拖拽、`walk` 跑动、`roll` 翻身、`levelUp` 升级、`sleep` 睡觉、`sun` 太阳），带 `alwaysShow` / `allowCustom` / 内置台词集合；`feed` 下含拖拽喂食 `text` / `image` 子变体；`roll` 保持固定专句。
-- **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级、睡觉与太阳必显。自定义台词 1–24 字、上限 **24** 条，可选场景标签（缺省 = 全部场景；旧版 `string[]` 自动迁移），按池加权混用内置梗（专属场景 75% 自定义 / 通用 60%，关闭「混用内置梗」即纯自定义），防紧邻重复，最多 3 行，打开菜单/设置自动收起。
+- **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级、睡觉与太阳必显。自定义台词 1–24 字、上限 **24** 条，可挂单个或多个场景标签（缺省 = 全部场景；旧版 `string[]` 自动迁移），按池加权混用内置梗（专属场景 75% 自定义 / 通用 60%，关闭「混用内置梗」即纯自定义），防紧邻重复，最多 3 行，打开菜单/设置自动收起。
+- **内置台词局部禁用**：内置词典（37 条，含拖拽喂食变体）可按场景整体停用（`bubbleDisabledMounts`）或逐条停用（`bubbleDisabledLines`，稳定 key 为 `mount|pool|text`）；被停用的内置台词不进入抽取池，自定义台词仍生效；某场景全部停用且无可用自定义台词时不弹气泡。
 - **气泡归属**：每次显示记录来源并按优先级 `preview > milestone（升级/睡觉/太阳） > lyric / easterEgg（歌词、春日影） > interaction` 防抢断；停歌/切歌只关闭 `owner === 'lyric'` 的气泡。
 - **小猪声音**：双开关 + 统一音量/静音（`0–100`，默认 75，统一曲线 `volumeToGain(v) = (v/100)^1.7`）：**日常叫声** `voiceEnabled` 默认关（8 段本地合成触发叫声，见 [`assets/voice/README.md`](../assets/voice/README.md)）、**特效音效** `sfxEnabled` 默认开（长按连续猪叫合成声、投喂吃完小嗝 `burp.mp3`）。含触发冷却、轻微音高随机化、里程碑播放保护（升级叫声不被普通触发 450 ms 后硬打断）与播放时 BGM 自动闪避。
 
@@ -141,7 +142,7 @@
 | 分组 | 字段 | 默认值 / 说明 |
 | --- | --- | --- |
 | 位置与停靠 | `x`, `y`, `edgeDocked` | 主屏右下角 / `null`（`'left' \| 'right' \| null`） |
-| 外观与基础行为 | `petScale`, `edgePeekScale`, `mirror`, `autoWalk`, `followClick`, `followKeyboard` | `100` / `100` / `false` / `true` / `true` / `true` |
+| 外观与基础行为 | `petScale`, `edgePeekScale`, `mirror`, `autoWalk`, `followClick`, `followKeyboard`, `followKeyboardStyle` | `100` / `100` / `false` / `true` / `true` / `true` / `'lift'`（`'lift'` 斜抬脚 / `'stomp'` 垂直跺脚） |
 | 圆环与动作 | `menuActions`, `menuMacros`, `actionRounds`, `combos` | 默认 5 动作 / `[]` / `{}` / `[]`；旧 `angry`/`turn` 自动迁移为 `ram` |
 | 互动与红心 | `heartStyle`, `heartCount`, `feedFood` | `'eyes'` / `12` / `'sweet-potato'` |
 | 长按玩法 | `longPressMode`, `longPressTuning`, `chargeBurstMode`, `chargeBurstFoods`, `chargeBurstFoodRatio`, `chargeBurstEdgeMode` | `'burst'` / 默认表 / `'random'` / 6 全选 / `15` / `'bounce'` |
@@ -150,11 +151,12 @@
 | 成长称号 | `petXp`, `customTitle`, `xpDailyDate`, `xpDailyGain`, `xpCooldowns` | `0` / `''` / 当日 / `0` / `{}` |
 | 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicQuickHover`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `true` / `'playing'` / 全部 18 首 |
 | 饰品 | `accessories` | `[]`（可选 `halo` / `wings` / `sunglasses` / `scarf` / `guitar`） |
-| 气泡与声音 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `bubbleMixBuiltin`, `voiceEnabled`, `sfxEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `true` / `false` / `true` / `75` / `false` |
+| 气泡与声音 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `bubbleMixBuiltin`, `bubbleDisabledMounts`, `bubbleDisabledLines`, `voiceEnabled`, `sfxEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `true` / `[]` / `[]` / `false` / `true` / `75` / `false` |
 
 ## 10. 饰品、随包 Emoji 与设置辅助
 
 - **饰品**（`src/shared/accessories.ts`）：`halo` 光环、`wings` 小翅膀、`sunglasses` 墨镜、`scarf` 围巾、`guitar` 吉他，默认全关，在「起居」页开关并持久化到 `accessories`；手动佩戴与曲目自动佩戴取并集，暂停/切歌只撤掉自动部分。
 - **随包 Emoji**：`assets/emoji/{fire,candle,hand_splayed,loudly_crying}.png` 为 Microsoft Fluent Emoji 3D（MIT，见 [`assets/emoji/README.md`](../assets/emoji/README.md)）；喷火、金太阳等关键特效固定使用随包图标，其余 emoji 使用系统字体。
+- **设置页导航**：底栏 5 项「动作 / 互动 / 音乐 / 气泡 / 起居」；各页去掉左上大标题与说明行，子页签/分段切换直接放在顶栏（动作页 3 子页：放进圆环 / 调整轮数 / 组合编排，右侧随子页切换 选择数 / 重置轮数 / 组合数 + 新建；互动页 6 子页；气泡页 气泡文字|小猪声音；音乐页状态胶囊移入正在播放卡片）；起居页按「外观（大小、停靠探头、左右镜像）/ 行为（自动散步、跟随鼠标、跟随键盘 + 斜抬脚/垂直跺脚、开机自启）/ 饰品」分卡。600×720 浅/深主题下外层零滚动。
 - **设置页辅助**：起居页提供 GitHub 仓库链接、⭐ Star 与「检查更新」（GitHub Latest Release，手动触发）；设置页打开时可直接点击/长按/拖拽宠物试玩，仅当焦点移到其他窗口时收起，期间音乐律动与音符照常运行。
-- **跟随鼠标 / 键盘**：`followClick` 默认开，全局鼠标点击时小猪做一次 `tap`；`followKeyboard` 默认开，全局键盘按键时两只前蹄交替点地（约 90 ms 间隔，`front-hoof-a` / `front-hoof-b` 绕蹄根抬起→落地，220 ms 回落）。停靠、睡眠、拖拽、行走、面板打开、其他动作期间不触发；两项全局监听从「起居」页分别开关，仅 Windows 生效。
+- **跟随鼠标 / 键盘**：`followClick` 默认开，全局鼠标点击时小猪做一次 `tap`；`followKeyboard` 默认开，全局键盘按键时两只前蹄交替点地（约 90 ms 间隔，`front-hoof-a` / `front-hoof-b` 绕蹄根抬起→落地）。样式由 `followKeyboardStyle` 控制：`lift` **斜抬脚**（默认，原样式：抬起 + 11° 旋转，220 ms）或 `stomp` **垂直跺脚**（纯上下起落不旋转，200 ms），起居页两档切换。停靠、睡眠、拖拽、行走、面板打开、其他动作期间不触发；两项全局监听从「起居」页分别开关，仅 Windows 生效。

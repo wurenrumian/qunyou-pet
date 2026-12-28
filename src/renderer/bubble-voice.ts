@@ -11,6 +11,8 @@ import {
   isVoiceClipId,
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
+  normalizeDisabledBuiltinLines,
+  normalizeDisabledBubbleMounts,
   normalizeVoiceVolume,
   pickBubbleLine,
   pickVoiceClipId,
@@ -41,6 +43,8 @@ export interface BubbleVoiceConfig {
   bubbleChance: number;
   bubbleCustomLines: CustomBubbleLine[];
   bubbleMixBuiltin: boolean;
+  bubbleDisabledMounts: BubbleMountId[];
+  bubbleDisabledLines: string[];
   voiceEnabled: boolean;
   sfxEnabled: boolean;
   voiceVolume: number;
@@ -53,6 +57,8 @@ const DEFAULT_CONFIG: BubbleVoiceConfig = {
   bubbleChance: BUBBLE_CHANCE_DEFAULT,
   bubbleCustomLines: [],
   bubbleMixBuiltin: BUBBLE_MIX_BUILTIN_DEFAULT,
+  bubbleDisabledMounts: [],
+  bubbleDisabledLines: [],
   voiceEnabled: VOICE_ENABLED_DEFAULT,
   sfxEnabled: SFX_ENABLED_DEFAULT,
   voiceVolume: VOICE_VOLUME_DEFAULT,
@@ -132,6 +138,14 @@ export class BubbleVoiceController {
           ? normalizeBubbleCustomLines(next.bubbleCustomLines)
           : this.config.bubbleCustomLines,
       bubbleMixBuiltin: next.bubbleMixBuiltin ?? this.config.bubbleMixBuiltin,
+      bubbleDisabledMounts:
+        next.bubbleDisabledMounts !== undefined
+          ? normalizeDisabledBubbleMounts(next.bubbleDisabledMounts)
+          : this.config.bubbleDisabledMounts,
+      bubbleDisabledLines:
+        next.bubbleDisabledLines !== undefined
+          ? normalizeDisabledBuiltinLines(next.bubbleDisabledLines)
+          : this.config.bubbleDisabledLines,
       voiceEnabled: next.voiceEnabled ?? this.config.voiceEnabled,
       sfxEnabled: next.sfxEnabled ?? this.config.sfxEnabled,
       voiceVolume:
@@ -197,12 +211,16 @@ export class BubbleVoiceController {
         const text = pickBubbleLine(mount, {
           customLines: this.config.bubbleCustomLines,
           mixBuiltin: this.config.bubbleMixBuiltin,
+          disabledMounts: this.config.bubbleDisabledMounts,
+          disabledLines: this.config.bubbleDisabledLines,
           lastLine: this.lastText,
           dragFeedKind,
         });
-        this.lastText = text;
-        this.lastBubbleAt = now;
-        this.showBubble(text, undefined, owner);
+        if (text) {
+          this.lastText = text;
+          this.lastBubbleAt = now;
+          this.showBubble(text, undefined, owner);
+        }
       }
     }
     if (
@@ -274,8 +292,11 @@ export class BubbleVoiceController {
     const picked = pickBubbleLine(target, {
       customLines: this.config.bubbleCustomLines,
       mixBuiltin: this.config.bubbleMixBuiltin,
+      disabledMounts: this.config.bubbleDisabledMounts,
+      disabledLines: this.config.bubbleDisabledLines,
       lastLine: this.lastText,
     });
+    if (!picked) return;
     this.lastText = picked;
     this.showBubble(picked, 3000, 'preview');
   }

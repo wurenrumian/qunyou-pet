@@ -43,6 +43,7 @@ import {
   isChargeBurstEdgeMode,
   isChargeBurstMode,
   isComboEffect,
+  isFollowKeyboardStyle,
   isFoodId,
   isHeartStyle,
   isLongPressMode,
@@ -53,6 +54,7 @@ import {
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
   type FeedFoodChoice,
+  type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
   type LongPressMode,
@@ -94,6 +96,7 @@ import {
   CUSTOM_BUBBLE_TRIGGERS,
   VOICE_VOLUME_MAX,
   VOICE_VOLUME_MIN,
+  builtinBubbleLineKey,
   normalizeBubbleChance,
   normalizeVoiceVolume,
   validateBubbleLine,
@@ -133,12 +136,12 @@ interface RoundRowRefs {
   plus: HTMLButtonElement;
 }
 
-type ActionsPane = 'ring' | 'rounds';
+type ActionsPane = 'ring' | 'rounds' | 'combos';
 type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title';
-type SettingsTab = 'actions' | 'combos' | 'living' | 'interact' | 'bubble' | 'music';
+type SettingsTab = 'actions' | 'living' | 'interact' | 'bubble' | 'music';
 type BubblePane = 'text' | 'voice';
 
-const ACTIONS_PANES: readonly ActionsPane[] = ['ring', 'rounds'];
+const ACTIONS_PANES: readonly ActionsPane[] = ['ring', 'rounds', 'combos'];
 const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle', 'title'];
 
 const ICON_PLAY =
@@ -161,11 +164,9 @@ const settingsActions = document.getElementById('settingsActions') as HTMLDivEle
 const settingsMacros = document.getElementById('settingsMacros') as HTMLDivElement;
 const settingsRounds = document.getElementById('settingsRounds') as HTMLDivElement;
 const pageActions = document.getElementById('pageActions') as HTMLElement;
-const pageCombos = document.getElementById('pageCombos') as HTMLElement;
 const pageLiving = document.getElementById('pageLiving') as HTMLElement;
 const pageInteract = document.getElementById('pageInteract') as HTMLElement;
 const tabActions = document.getElementById('tabActions') as HTMLButtonElement;
-const tabCombos = document.getElementById('tabCombos') as HTMLButtonElement;
 const tabLiving = document.getElementById('tabLiving') as HTMLButtonElement;
 const tabInteract = document.getElementById('tabInteract') as HTMLButtonElement;
 const selectionCount = document.getElementById('selectionCount') as HTMLSpanElement;
@@ -173,11 +174,12 @@ const resetRoundsBtn = document.getElementById('resetRoundsBtn') as HTMLButtonEl
 const actionsPaneButtons: Partial<Record<ActionsPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-actions-pane]').forEach((button) => {
   const pane = button.dataset.actionsPane;
-  if (pane === 'ring' || pane === 'rounds') actionsPaneButtons[pane] = button;
+  if (pane === 'ring' || pane === 'rounds' || pane === 'combos') actionsPaneButtons[pane] = button;
 });
 const actionsPanes: Record<ActionsPane, HTMLElement> = {
   ring: document.getElementById('actionsRingPanel') as HTMLElement,
   rounds: document.getElementById('actionsRoundsPanel') as HTMLElement,
+  combos: document.getElementById('actionsCombosPanel') as HTMLElement,
 };
 const interactPaneButtons: Partial<Record<InteractPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-interact-pane]').forEach((button) => {
@@ -221,6 +223,12 @@ const autoStartButton = document.getElementById('autoStart') as HTMLButtonElemen
 const autoWalkButton = document.getElementById('autoWalk') as HTMLButtonElement;
 const followClickButton = document.getElementById('followClick') as HTMLButtonElement;
 const followKeyboardButton = document.getElementById('followKeyboard') as HTMLButtonElement;
+const kbStyleRow = document.getElementById('kbStyleRow') as HTMLDivElement;
+const kbStyleButtons = new Map<FollowKeyboardStyle, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('[data-kb-style]').forEach((button) => {
+  const style = button.dataset.kbStyle;
+  if (isFollowKeyboardStyle(style)) kbStyleButtons.set(style, button);
+});
 const mirrorButton = document.getElementById('mirror') as HTMLButtonElement;
 const petScaleSlider = document.getElementById('petScale') as HTMLInputElement;
 const petScaleValue = document.getElementById('petScaleValue') as HTMLSpanElement;
@@ -293,6 +301,7 @@ const feedSweetPotatoButton = document.getElementById('feedSweetPotato') as HTML
 let bubblePane: BubblePane = 'text';
 let bubbleBuiltinView = false;
 let bubbleLinesSignature = '';
+let bubbleMountMenuIndex: number | null = null;
 let bubbleVolumeDragging = false;
 let bubbleChanceDragging = false;
 let pendingBubbleChance: number | null = null;
@@ -367,6 +376,7 @@ const bubbleAddButton = document.getElementById('bubbleAdd') as HTMLButtonElemen
 const bubblePreviewButton = document.getElementById('bubblePreview') as HTMLButtonElement;
 const bubbleFeedback = document.getElementById('bubbleFeedback') as HTMLDivElement;
 const bubbleLinesEl = document.getElementById('bubbleLines') as HTMLDivElement;
+const bubbleLinesCard = bubbleLinesEl.closest('.bubble-lines-card') as HTMLDivElement;
 const bubbleLinesCount = document.getElementById('bubbleLinesCount') as HTMLSpanElement;
 const bubbleMixCheckbox = document.getElementById('bubbleMixBuiltin') as HTMLInputElement;
 const bubbleBuiltinToggle = document.getElementById('bubbleBuiltinToggle') as HTMLButtonElement;
@@ -1370,6 +1380,10 @@ function replayRadialEntrance(): void {
 }
 
 function syncActionsHeader(next: PanelModel): void {
+  const isCombos = actionsPane === 'combos';
+  selectionCount.hidden = isCombos;
+  comboCount.hidden = !isCombos;
+  comboNewButton.hidden = !isCombos;
   if (actionsPane === 'rounds') {
     const tuned = Object.values(next.actionRounds).filter((v) => (v ?? 1) > 1).length;
     selectionCount.textContent = tuned > 0 ? `已调 ${tuned} 项` : '全为 1 轮';
@@ -1378,6 +1392,10 @@ function syncActionsHeader(next: PanelModel): void {
   } else {
     selectionCount.textContent = `${ringSelectionCount(next)} / ${MENU_ACTION_LIMIT}`;
     resetRoundsBtn.hidden = true;
+    if (isCombos) {
+      comboCount.textContent = `${next.combos.length} / ${COMBO_LIMIT}`;
+      comboNewButton.disabled = next.combos.length >= COMBO_LIMIT;
+    }
   }
 }
 
@@ -1416,6 +1434,7 @@ function setBubbleFeedback(text: string, kind: 'ok' | 'error' | '' = ''): void {
 
 function setBubblePane(pane: BubblePane): void {
   bubblePane = pane;
+  if (pane !== 'text') closeBubbleMountMenu();
   for (const key of ['text', 'voice'] as const) {
     bubblePaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     bubblePanes[key].hidden = key !== pane;
@@ -1463,41 +1482,151 @@ function previewBubbleLine(text?: string): void {
   else invokeNow({ type: 'preview-bubble' });
 }
 
-function buildLineMountSelect(line: CustomBubbleLine, index: number): HTMLSelectElement {
-  const select = document.createElement('select');
-  select.className = 'bubble-line-mount';
-  const currentMount = line.mounts?.[0];
-  const all = document.createElement('option');
-  all.value = '';
-  all.textContent = '全部场景';
-  select.appendChild(all);
-  for (const id of CUSTOM_BUBBLE_TRIGGERS) {
-    const option = document.createElement('option');
-    option.value = id;
-    option.textContent = BUBBLE_MOUNTS[id].label;
-    select.appendChild(option);
-  }
-  select.value = currentMount ?? '';
-  select.title = currentMount ? `仅使用于「${BUBBLE_MOUNTS[currentMount].label}」` : '全部场景可用';
-  select.setAttribute('aria-label', `台词「${line.text}」的适用场景`);
-  select.addEventListener('change', () => changeBubbleLineMount(index, select.value));
-  return select;
+function lineMounts(line: CustomBubbleLine): BubbleMountId[] {
+  return CUSTOM_BUBBLE_TRIGGERS.filter((id) => line.mounts?.includes(id));
 }
 
-function changeBubbleLineMount(index: number, value: string): void {
-  if (busy || !model) return;
-  const mount = isCustomBubbleMount(value) ? value : undefined;
+function buildLineMountBadge(line: CustomBubbleLine, index: number): HTMLButtonElement {
+  const badge = document.createElement('button');
+  badge.type = 'button';
+  badge.className = 'bubble-line-mount';
+  badge.dataset.lineIndex = String(index);
+  const mounts = lineMounts(line);
+  const labels = mounts.map((id) => BUBBLE_MOUNTS[id].label);
+  badge.textContent =
+    mounts.length === 0 ? '全部' : mounts.length === 1 ? labels[0] : `${labels[0]}+${mounts.length - 1}`;
+  badge.title = mounts.length === 0 ? '全部场景可用' : `适用：${labels.join('、')}`;
+  badge.setAttribute('aria-haspopup', 'dialog');
+  badge.setAttribute('aria-expanded', String(bubbleMountMenuIndex === index));
+  badge.setAttribute(
+    'aria-label',
+    `台词「${line.text}」的适用场景：${mounts.length === 0 ? '全部场景' : labels.join('、')}`,
+  );
+  badge.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleBubbleMountMenu(index);
+  });
+  return badge;
+}
+
+function closeBubbleMountMenu(): void {
+  bubbleMountMenuIndex = null;
+  bubbleLinesCard.querySelector('.bubble-mount-menu')?.remove();
+  for (const badge of bubbleLinesEl.querySelectorAll<HTMLButtonElement>('.bubble-line-mount')) {
+    badge.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function toggleBubbleMountMenu(index: number): void {
+  if (bubbleMountMenuIndex === index) {
+    closeBubbleMountMenu();
+    return;
+  }
+  bubbleMountMenuIndex = index;
+  renderBubbleMountMenu();
+}
+
+function positionBubbleMountMenu(menu: HTMLElement, badge: HTMLElement): void {
+  const cardRect = bubbleLinesCard.getBoundingClientRect();
+  const badgeRect = badge.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const gap = 4;
+  const pad = 6;
+  const maxLeft = Math.max(pad, cardRect.width - menuRect.width - pad);
+  const left = Math.min(Math.max(pad, badgeRect.left - cardRect.left), maxLeft);
+  let top = badgeRect.bottom - cardRect.top + gap;
+  if (top + menuRect.height > cardRect.height - pad) {
+    const above = badgeRect.top - cardRect.top - gap - menuRect.height;
+    top = above >= pad ? above : Math.max(pad, cardRect.height - menuRect.height - pad);
+  }
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+
+function renderBubbleMountMenu(): void {
+  bubbleLinesCard.querySelector('.bubble-mount-menu')?.remove();
+  for (const badge of bubbleLinesEl.querySelectorAll<HTMLButtonElement>('.bubble-line-mount')) {
+    badge.setAttribute('aria-expanded', String(Number(badge.dataset.lineIndex) === bubbleMountMenuIndex));
+  }
+  const index = bubbleMountMenuIndex;
+  if (index === null || !model || bubbleBuiltinView) return;
+  const line = model.bubbleCustomLines[index];
+  const badge = bubbleLinesEl.querySelector<HTMLButtonElement>(
+    `.bubble-line-mount[data-line-index="${index}"]`,
+  );
+  if (!line || !badge) {
+    bubbleMountMenuIndex = null;
+    return;
+  }
+  const mounts = lineMounts(line);
+  const menu = document.createElement('div');
+  menu.className = 'bubble-mount-menu';
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', `台词「${line.text}」的适用场景`);
+
+  const head = document.createElement('div');
+  head.className = 'bubble-mount-menu-head';
+  const title = document.createElement('span');
+  title.textContent = '适用场景';
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'bubble-mount-reset';
+  reset.textContent = '全部场景';
+  reset.title = '不限制场景（全部场景可用）';
+  reset.setAttribute('aria-pressed', String(mounts.length === 0));
+  reset.addEventListener('click', () => setBubbleLineMounts(index, []));
+  head.append(title, reset);
+
+  const list = document.createElement('div');
+  list.className = 'bubble-mount-menu-list';
+  for (const id of CUSTOM_BUBBLE_TRIGGERS) {
+    const option = document.createElement('label');
+    option.className = 'bubble-mount-option';
+    option.title = `仅在「${BUBBLE_MOUNTS[id].label}」场景使用`;
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = mounts.includes(id);
+    checkbox.dataset.mount = id;
+    checkbox.addEventListener('change', () => {
+      const current = lineMounts(model?.bubbleCustomLines[index] ?? line);
+      const next = checkbox.checked
+        ? [...current, id]
+        : current.filter((mount) => mount !== id);
+      setBubbleLineMounts(index, next);
+    });
+    const label = document.createElement('span');
+    label.textContent = BUBBLE_MOUNTS[id].label;
+    option.append(checkbox, label);
+    list.appendChild(option);
+  }
+  menu.append(head, list);
+  menu.addEventListener('pointerdown', (event) => event.stopPropagation());
+  bubbleLinesCard.appendChild(menu);
+  positionBubbleMountMenu(menu, badge);
+}
+
+function setBubbleLineMounts(index: number, mounts: BubbleMountId[]): void {
+  if (!model) return;
+  if (busy) {
+    renderBubbleMountMenu();
+    return;
+  }
+  const ordered = CUSTOM_BUBBLE_TRIGGERS.filter((id) => mounts.includes(id));
   const lines = model.bubbleCustomLines.map((line, i) => {
     if (i !== index) return line;
-    return mount ? { text: line.text, mounts: [mount] } : { text: line.text };
+    return ordered.length > 0 ? { text: line.text, mounts: ordered } : { text: line.text };
   });
   invoke({ type: 'set-bubble-custom-lines', lines }, (next) => {
     if (!next) {
+      bubbleLinesSignature = '';
+      if (model) syncBubblePanel(model);
       setBubbleFeedback('保存失败，请重试', 'error');
       return;
     }
     setBubbleFeedback(
-      mount ? `仅使用于「${BUBBLE_MOUNTS[mount].label}」` : '已设为全部场景',
+      ordered.length === 0
+        ? '全部场景'
+        : `适用于「${ordered.map((id) => BUBBLE_MOUNTS[id].label).join('、')}」`,
       'ok',
     );
   });
@@ -1562,6 +1691,7 @@ function addBubbleLine(): void {
 
 function removeBubbleLine(index: number): void {
   if (busy || !model) return;
+  bubbleMountMenuIndex = null;
   const nextLines = model.bubbleCustomLines.filter((_, i) => i !== index);
   invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
     if (!next) {
@@ -1575,6 +1705,7 @@ function removeBubbleLine(index: number): void {
 
 function toggleBubbleBuiltinView(): void {
   bubbleBuiltinView = !bubbleBuiltinView;
+  bubbleMountMenuIndex = null;
   if (model) {
     bubbleLinesSignature = '';
     syncBubblePanel(model);
@@ -1591,43 +1722,145 @@ function buildBuiltinLineButton(text: string, mount: BubbleMountId): HTMLButtonE
   return button;
 }
 
-function renderBuiltinDictionary(): void {
+function toggleBuiltinLine(key: string, checked: boolean, checkbox: HTMLInputElement): void {
+  if (!model) return;
+  if (busy) {
+    checkbox.checked = !model.bubbleDisabledLines.includes(key);
+    return;
+  }
+  const disabled = model.bubbleDisabledLines.filter((item) => item !== key);
+  if (!checked) disabled.push(key);
+  invoke({ type: 'set-bubble-disabled-lines', keys: disabled }, (next) => {
+    if (!next) {
+      bubbleLinesSignature = '';
+      if (model) syncBubblePanel(model);
+      setBubbleFeedback('保存失败，请重试', 'error');
+      return;
+    }
+    setBubbleFeedback(checked ? '已启用这条内置台词' : '已停用这条内置台词', 'ok');
+  });
+}
+
+function toggleBuiltinMount(mount: BubbleMountId, enabled: boolean, checkbox: HTMLInputElement): void {
+  if (!model) return;
+  if (busy) {
+    checkbox.checked = !model.bubbleDisabledMounts.includes(mount);
+    return;
+  }
+  const disabled = new Set(model.bubbleDisabledMounts);
+  if (enabled) disabled.delete(mount);
+  else disabled.add(mount);
+  const mounts = BUBBLE_MOUNT_IDS.filter((id) => disabled.has(id));
+  invoke({ type: 'set-bubble-disabled-mounts', mounts }, (next) => {
+    if (!next) {
+      bubbleLinesSignature = '';
+      if (model) syncBubblePanel(model);
+      setBubbleFeedback('保存失败，请重试', 'error');
+      return;
+    }
+    setBubbleFeedback(
+      enabled
+        ? `已启用「${BUBBLE_MOUNTS[mount].label}」内置台词`
+        : `已停用「${BUBBLE_MOUNTS[mount].label}」内置台词`,
+      'ok',
+    );
+  });
+}
+
+function buildBuiltinLineRow(
+  text: string,
+  key: string,
+  mount: BubbleMountId,
+  mountDisabled: boolean,
+  disabledLines: readonly string[],
+): HTMLDivElement {
+  const item = document.createElement('div');
+  item.className = 'bubble-builtin-item';
+  item.dataset.builtinKey = key;
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.className = 'bubble-builtin-check';
+  checkbox.checked = !mountDisabled && !disabledLines.includes(key);
+  checkbox.disabled = mountDisabled;
+  checkbox.title = mountDisabled ? '该场景内置台词已停用' : '启用或停用这条内置台词';
+  checkbox.setAttribute('aria-label', `启用内置台词：${text}`);
+  checkbox.addEventListener('change', () => toggleBuiltinLine(key, checkbox.checked, checkbox));
+  item.append(checkbox, buildBuiltinLineButton(text, mount));
+  return item;
+}
+
+function renderBuiltinDictionary(next: PanelModel): void {
+  const disabledMounts = next.bubbleDisabledMounts;
+  const disabledLines = next.bubbleDisabledLines;
   for (const id of BUBBLE_MOUNT_IDS) {
     const spec: BubbleMountSpec = BUBBLE_MOUNTS[id];
+    const mountDisabled = disabledMounts.includes(id);
     const group = document.createElement('div');
-    group.className = 'bubble-builtin-group';
+    group.className = `bubble-builtin-group${mountDisabled ? ' is-mount-disabled' : ''}`;
     const head = document.createElement('div');
     head.className = 'bubble-builtin-head';
     const name = document.createElement('strong');
     name.textContent = spec.label;
-    const meta = document.createElement('span');
-    meta.textContent = spec.alwaysShow
+    const info = document.createElement('span');
+    info.className = 'bubble-builtin-info';
+    info.textContent = spec.alwaysShow
       ? '里程碑 · 必显'
       : spec.allowCustom
         ? '可自定义'
         : '固定台词';
-    head.append(name, meta);
+    const meta = document.createElement('span');
+    meta.className = 'bubble-builtin-meta';
+    const enabledBase = spec.builtinLines.filter(
+      (line) => !disabledLines.includes(builtinBubbleLineKey(id, 'base', line)),
+    ).length;
+    meta.textContent = mountDisabled ? '已停用' : `启用 ${enabledBase}/${spec.builtinLines.length}`;
+    const mountToggle = document.createElement('label');
+    mountToggle.className = 'bubble-builtin-mount';
+    mountToggle.title = '启用该场景的内置台词';
+    const mountCheckbox = document.createElement('input');
+    mountCheckbox.type = 'checkbox';
+    mountCheckbox.dataset.builtinMount = id;
+    mountCheckbox.checked = !mountDisabled;
+    mountCheckbox.setAttribute('aria-label', `启用「${spec.label}」的内置台词`);
+    mountCheckbox.addEventListener('change', () =>
+      toggleBuiltinMount(id, mountCheckbox.checked, mountCheckbox),
+    );
+    const mountLabel = document.createElement('span');
+    mountLabel.textContent = '内置';
+    mountToggle.append(mountCheckbox, mountLabel);
+    head.append(name, info, meta, mountToggle);
     group.appendChild(head);
     const list = document.createElement('div');
     list.className = 'bubble-builtin-list';
-    for (const line of spec.builtinLines) list.appendChild(buildBuiltinLineButton(line, id));
+    for (const line of spec.builtinLines) {
+      list.appendChild(
+        buildBuiltinLineRow(line, builtinBubbleLineKey(id, 'base', line), id, mountDisabled, disabledLines),
+      );
+    }
     group.appendChild(list);
     if (spec.variants) {
       for (const [kind, lines] of Object.entries(spec.variants)) {
+        const pool = kind === 'text' || kind === 'image' ? kind : null;
+        if (!pool) continue;
         const variant = document.createElement('div');
         variant.className = 'bubble-builtin-variant';
         const variantLabel = document.createElement('span');
         variantLabel.className = 'bubble-builtin-variant-label';
-        variantLabel.textContent =
-          kind === 'text'
-            ? '拖拽喂食·文字'
-            : kind === 'image'
-              ? '拖拽喂食·图片'
-              : `拖拽喂食·${kind}`;
+        variantLabel.textContent = pool === 'text' ? '拖拽喂食·文字' : '拖拽喂食·图片';
         variant.appendChild(variantLabel);
         const variantList = document.createElement('div');
         variantList.className = 'bubble-builtin-list';
-        for (const line of lines) variantList.appendChild(buildBuiltinLineButton(line, id));
+        for (const line of lines) {
+          variantList.appendChild(
+            buildBuiltinLineRow(
+              line,
+              builtinBubbleLineKey(id, pool, line),
+              id,
+              mountDisabled,
+              disabledLines,
+            ),
+          );
+        }
         variant.appendChild(variantList);
         group.appendChild(variant);
       }
@@ -1638,16 +1871,22 @@ function renderBuiltinDictionary(): void {
 
 function renderBubbleLines(next: PanelModel): void {
   bubbleLinesEl.replaceChildren();
+  bubbleLinesCard.querySelector('.bubble-mount-menu')?.remove();
   if (bubbleBuiltinView) {
-    renderBuiltinDictionary();
+    bubbleMountMenuIndex = null;
+    renderBuiltinDictionary(next);
     return;
   }
   if (next.bubbleCustomLines.length === 0) {
+    bubbleMountMenuIndex = null;
     const empty = document.createElement('span');
     empty.className = 'bubble-empty';
     empty.textContent = '还没有自定义台词，互动时使用内置梗';
     bubbleLinesEl.appendChild(empty);
     return;
+  }
+  if (bubbleMountMenuIndex !== null && bubbleMountMenuIndex >= next.bubbleCustomLines.length) {
+    bubbleMountMenuIndex = null;
   }
   next.bubbleCustomLines.forEach((line, index) => {
     const row = document.createElement('div');
@@ -1666,9 +1905,10 @@ function renderBubbleLines(next: PanelModel): void {
     remove.setAttribute('aria-label', `删除台词：${line.text}`);
     remove.title = '删除台词';
     remove.addEventListener('click', () => removeBubbleLine(index));
-    row.append(buildLineMountSelect(line, index), text, remove);
+    row.append(buildLineMountBadge(line, index), text, remove);
     bubbleLinesEl.appendChild(row);
   });
+  if (bubbleMountMenuIndex !== null) renderBubbleMountMenu();
 }
 
 function auditionItemTag(item: AuditionItem): string {
@@ -1814,7 +2054,9 @@ function syncBubblePanel(next: PanelModel): void {
     : `查看内置台词 (${BUILTIN_BUBBLE_LINE_COUNT}) ▸`;
   bubbleBuiltinToggle.setAttribute('aria-pressed', String(bubbleBuiltinView));
   bubbleLinesEl.setAttribute('aria-label', bubbleBuiltinView ? '内置台词词典' : '自定义台词');
-  const signature = `${bubbleBuiltinView ? 'b' : 'c'}|${JSON.stringify(next.bubbleCustomLines)}`;
+  const signature = bubbleBuiltinView
+    ? `b|${JSON.stringify(next.bubbleDisabledMounts)}|${JSON.stringify(next.bubbleDisabledLines)}`
+    : `c|${JSON.stringify(next.bubbleCustomLines)}`;
   if (signature !== bubbleLinesSignature) {
     bubbleLinesSignature = signature;
     renderBubbleLines(next);
@@ -1824,15 +2066,14 @@ function syncBubblePanel(next: PanelModel): void {
 
 function setSettingsTab(tab: SettingsTab): void {
   app.dataset.tab = tab;
+  if (tab !== 'bubble') closeBubbleMountMenu();
   pageActions.hidden = tab !== 'actions';
-  pageCombos.hidden = tab !== 'combos';
   pageLiving.hidden = tab !== 'living';
   pageInteract.hidden = tab !== 'interact';
   pageBubble.hidden = tab !== 'bubble';
   pageMusic.hidden = tab !== 'music';
   const tabs: [HTMLButtonElement, boolean][] = [
     [tabActions, tab === 'actions'],
-    [tabCombos, tab === 'combos'],
     [tabLiving, tab === 'living'],
     [tabInteract, tab === 'interact'],
     [tabBubble, tab === 'bubble'],
@@ -2222,6 +2463,11 @@ function syncState(next: PanelModel): void {
   autoWalkButton.setAttribute('aria-checked', String(next.autoWalk));
   followClickButton.setAttribute('aria-checked', String(next.followClick));
   followKeyboardButton.setAttribute('aria-checked', String(next.followKeyboard));
+  kbStyleRow.dataset.disabled = String(!next.followKeyboard);
+  for (const [style, button] of kbStyleButtons) {
+    button.disabled = !next.followKeyboard;
+    button.setAttribute('aria-pressed', String(next.followKeyboardStyle === style));
+  }
   mirrorButton.setAttribute('aria-checked', String(next.mirror));
   musicNotesToggleButton.setAttribute('aria-pressed', String(next.musicNotes));
   musicNotesToggleButton.setAttribute(
@@ -2667,6 +2913,10 @@ backdrop.addEventListener('click', () => invoke({ type: 'close' }));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     event.preventDefault();
+    if (bubbleMountMenuIndex !== null) {
+      closeBubbleMountMenu();
+      return;
+    }
     if (quitArmed) {
       clearQuitArm();
       hideRadialHint();
@@ -2734,6 +2984,12 @@ followKeyboardButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-follow-keyboard', enabled: !model.followKeyboard });
 });
+for (const [style, button] of kbStyleButtons) {
+  button.addEventListener('click', () => {
+    if (!model || busy || !model.followKeyboard || model.followKeyboardStyle === style) return;
+    invoke({ type: 'set-follow-keyboard-style', style });
+  });
+}
 mirrorButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-mirror', enabled: !model.mirror });
@@ -2885,7 +3141,6 @@ titleSaveButton.addEventListener('click', saveCustomTitle);
 titleResetButton.addEventListener('click', restoreDefaultTitle);
 feedSweetPotatoButton.addEventListener('click', feedSelectedFood);
 tabActions.addEventListener('click', () => setSettingsTab('actions'));
-tabCombos.addEventListener('click', () => setSettingsTab('combos'));
 tabLiving.addEventListener('click', () => setSettingsTab('living'));
 tabInteract.addEventListener('click', () => setSettingsTab('interact'));
 tabBubble.addEventListener('click', () => setSettingsTab('bubble'));
@@ -2924,6 +3179,12 @@ bubbleMixCheckbox.addEventListener('change', () => {
   });
 });
 bubbleBuiltinToggle.addEventListener('click', toggleBubbleBuiltinView);
+document.addEventListener('pointerdown', (event) => {
+  if (bubbleMountMenuIndex === null) return;
+  const target = event.target as Element | null;
+  if (target?.closest('.bubble-mount-menu') || target?.closest('.bubble-line-mount')) return;
+  closeBubbleMountMenu();
+});
 bubbleInput.addEventListener('input', () => {
   updateBubbleInputState();
   const count = model?.bubbleCustomLines.length ?? 0;

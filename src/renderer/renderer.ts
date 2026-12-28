@@ -4,6 +4,7 @@ import {
   EDGE_PEEK_SCALE_DEFAULT,
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
+  FOLLOW_KEYBOARD_STYLE_DEFAULT,
   FOOD_IDS,
   HEART_COUNT_DEFAULT,
   HEART_COUNT_MAX,
@@ -14,6 +15,7 @@ import {
   PET_BASE_SIZE,
   PET_SCALE_DEFAULT,
   edgePeekLayout,
+  isFollowKeyboardStyle,
   isLongPressMode,
   petWindowPixels,
   type ActionRounds,
@@ -22,6 +24,7 @@ import {
   type ComboStep,
   type EdgeDockSide,
   type FeedFoodChoice,
+  type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
   type HitEllipse,
@@ -327,6 +330,7 @@ const FOLLOW_CLICK_COOLDOWN_MS = 105;
 let lastHoofTapAt = 0;
 const FOLLOW_KEYBOARD_COOLDOWN_MS = 90;
 let nextHoofTap = 0;
+let followKeyboardStyle: FollowKeyboardStyle = FOLLOW_KEYBOARD_STYLE_DEFAULT;
 const hoofTapAnimations = new Map<Element, Animation>();
 let chargeSeed = 0;
 let chargeLastTs = 0;
@@ -3278,14 +3282,23 @@ function tapFrontHoof(): void {
   nextHoofTap += 1;
   if (!hoof) return;
   hoofTapAnimations.get(hoof)?.cancel();
-  const frames: Keyframe[] = [
-    { offset: 0, transform: 'translateY(0) rotate(0deg)' },
-    { offset: 0.3, transform: 'translateY(-4.2px) rotate(11deg)' },
-    { offset: 0.55, transform: 'translateY(1px) rotate(-2.5deg) scaleY(0.97)' },
-    { offset: 0.74, transform: 'translateY(-0.7px) rotate(1.2deg)' },
-    { offset: 1, transform: 'translateY(0) rotate(0deg)' },
-  ];
-  const animation = hoof.animate(frames, { duration: 220, easing: 'ease-out', fill: 'none' });
+  const frames: Keyframe[] =
+    followKeyboardStyle === 'stomp'
+      ? [
+          { offset: 0, transform: 'translateY(0)' },
+          { offset: 0.32, transform: 'translateY(-5px)' },
+          { offset: 0.6, transform: 'translateY(0.8px)' },
+          { offset: 0.78, transform: 'translateY(-0.6px)' },
+          { offset: 1, transform: 'translateY(0)' },
+        ]
+      : [
+          { offset: 0, transform: 'translateY(0) rotate(0deg)' },
+          { offset: 0.3, transform: 'translateY(-4.2px) rotate(11deg)' },
+          { offset: 0.55, transform: 'translateY(1px) rotate(-2.5deg) scaleY(0.97)' },
+          { offset: 0.74, transform: 'translateY(-0.7px) rotate(1.2deg)' },
+          { offset: 1, transform: 'translateY(0) rotate(0deg)' },
+        ];
+  const animation = hoof.animate(frames, { duration: followKeyboardStyle === 'stomp' ? 200 : 220, easing: 'ease-out', fill: 'none' });
   hoofTapAnimations.set(hoof, animation);
   animation.addEventListener('finish', () => {
     if (hoofTapAnimations.get(hoof) === animation) hoofTapAnimations.delete(hoof);
@@ -3340,11 +3353,16 @@ api.onCommand((command) => {
     mirrored = command.mirror;
     petXp = Number.isFinite(command.petXp) ? Math.max(0, Math.floor(command.petXp)) : 0;
     customTitle = typeof command.customTitle === 'string' ? command.customTitle : '';
+    followKeyboardStyle = isFollowKeyboardStyle(command.followKeyboardStyle)
+      ? command.followKeyboardStyle
+      : FOLLOW_KEYBOARD_STYLE_DEFAULT;
     bubbleVoice?.setConfig({
       bubbleEnabled: command.bubbleEnabled,
       bubbleChance: command.bubbleChance,
       bubbleCustomLines: command.bubbleCustomLines,
       bubbleMixBuiltin: command.bubbleMixBuiltin,
+      bubbleDisabledMounts: command.bubbleDisabledMounts,
+      bubbleDisabledLines: command.bubbleDisabledLines,
       voiceEnabled: command.voiceEnabled,
       sfxEnabled: command.sfxEnabled,
       voiceVolume: command.voiceVolume,

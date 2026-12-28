@@ -18,6 +18,7 @@ import {
   type ComboStep,
   type CustomBubbleLine,
   type EdgeDockSide,
+  type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
   type HitEllipse,
@@ -51,6 +52,7 @@ const WALK_TICK_MS = 16;
 export interface PetConfig {
   autoWalk: boolean;
   mirror: boolean;
+  followKeyboardStyle: FollowKeyboardStyle;
   petScale: number;
   peekScale: number;
   heartStyle: HeartStyle;
@@ -70,6 +72,8 @@ export interface PetConfig {
   bubbleChance: number;
   bubbleCustomLines: CustomBubbleLine[];
   bubbleMixBuiltin: boolean;
+  bubbleDisabledMounts: BubbleMountId[];
+  bubbleDisabledLines: string[];
   voiceEnabled: boolean;
   sfxEnabled: boolean;
   voiceVolume: number;
@@ -666,6 +670,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       type: 'config',
       autoWalk: config.autoWalk,
       mirror: config.mirror,
+      followKeyboardStyle: config.followKeyboardStyle,
       petScale: config.petScale,
       peekScale: config.peekScale,
       heartStyle: config.heartStyle,
@@ -685,6 +690,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       bubbleChance: config.bubbleChance,
       bubbleCustomLines: config.bubbleCustomLines.map((line) => ({ ...line })),
       bubbleMixBuiltin: config.bubbleMixBuiltin,
+      bubbleDisabledMounts: [...config.bubbleDisabledMounts],
+      bubbleDisabledLines: [...config.bubbleDisabledLines],
       voiceEnabled: config.voiceEnabled,
       sfxEnabled: config.sfxEnabled,
       voiceVolume: config.voiceVolume,

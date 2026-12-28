@@ -27,6 +27,15 @@ export function isOneOf<T extends string>(list: readonly T[], value: unknown): v
   return typeof value === 'string' && (list as readonly string[]).includes(value);
 }
 
+/** Keyboard-follow hoof animation style: lift = slanted lift with rotation, stomp = pure vertical stomp. */
+export const FOLLOW_KEYBOARD_STYLES = ['lift', 'stomp'] as const;
+export type FollowKeyboardStyle = (typeof FOLLOW_KEYBOARD_STYLES)[number];
+export const FOLLOW_KEYBOARD_STYLE_DEFAULT: FollowKeyboardStyle = 'lift';
+
+export function isFollowKeyboardStyle(value: unknown): value is FollowKeyboardStyle {
+  return isOneOf(FOLLOW_KEYBOARD_STYLES, value);
+}
+
 /** IPC channel names shared by main, preload and renderer. */
 export const IPC = {
   setHitRegion: 'pet:set-hit-region',
@@ -550,6 +559,7 @@ export interface PanelModel {
   autoWalk: boolean;
   followClick: boolean;
   followKeyboard: boolean;
+  followKeyboardStyle: FollowKeyboardStyle;
   mirror: boolean;
   petScale: number;
   heartStyle: HeartStyle;
@@ -599,6 +609,10 @@ export interface PanelModel {
   bubbleCustomLines: CustomBubbleLine[];
   /** Mix custom lines with built-in lines (weighted pools) when true; pure custom when false. */
   bubbleMixBuiltin: boolean;
+  /** Mounts whose entire built-in line pool is disabled (custom lines still apply). */
+  bubbleDisabledMounts: BubbleMountId[];
+  /** Individual built-in line keys (`builtinBubbleLineKey`) excluded from drawing. */
+  bubbleDisabledLines: string[];
   /** Ambient voice clips (日常叫声, default off). */
   voiceEnabled: boolean;
   /** Sound effects such as the 猪叫 long-press stream and post-meal burp (default on). */
@@ -626,6 +640,7 @@ export type PanelCommand =
   | { type: 'set-auto-walk'; enabled: boolean }
   | { type: 'set-follow-click'; enabled: boolean }
   | { type: 'set-follow-keyboard'; enabled: boolean }
+  | { type: 'set-follow-keyboard-style'; style: FollowKeyboardStyle }
   | { type: 'set-random-idle-enabled'; enabled: boolean }
   | { type: 'set-random-idle-action'; action: RandomIdleAction; enabled: boolean }
   | { type: 'set-random-idle-interval'; bound: 'min' | 'max'; seconds: number }
@@ -669,6 +684,8 @@ export type PanelCommand =
   | { type: 'set-bubble-chance'; chance: number }
   | { type: 'set-bubble-custom-lines'; lines: CustomBubbleLine[] }
   | { type: 'set-bubble-mix-builtin'; enabled: boolean }
+  | { type: 'set-bubble-disabled-mounts'; mounts: BubbleMountId[] }
+  | { type: 'set-bubble-disabled-lines'; keys: string[] }
   | { type: 'set-voice-enabled'; enabled: boolean }
   | { type: 'set-sfx-enabled'; enabled: boolean }
   | { type: 'set-voice-volume'; volume: number }
@@ -709,6 +726,7 @@ export type PetCommand =
       type: 'config';
       autoWalk: boolean;
       mirror: boolean;
+      followKeyboardStyle: FollowKeyboardStyle;
       petScale: number;
       peekScale: number;
       heartStyle: HeartStyle;
@@ -729,6 +747,8 @@ export type PetCommand =
       bubbleChance: number;
       bubbleCustomLines: CustomBubbleLine[];
       bubbleMixBuiltin: boolean;
+      bubbleDisabledMounts: BubbleMountId[];
+      bubbleDisabledLines: string[];
       voiceEnabled: boolean;
       sfxEnabled: boolean;
       voiceVolume: number;

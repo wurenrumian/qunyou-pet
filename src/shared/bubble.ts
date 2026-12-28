@@ -129,12 +129,65 @@ export const ALWAYS_BUBBLE_TRIGGERS: readonly BubbleMountId[] = BUBBLE_MOUNT_IDS
   (id) => BUBBLE_MOUNTS[id].alwaysShow,
 );
 
-/** Built-in lines shown in the settings dictionary (base lines plus drag-feed variants). */
-export const BUILTIN_BUBBLE_LINE_COUNT = BUBBLE_MOUNT_IDS.reduce((sum, id) => {
-  const spec = BUBBLE_MOUNTS[id];
-  const variants = spec.variants ? Object.values(spec.variants) : [];
-  return sum + spec.builtinLines.length + variants.reduce((n, lines) => n + lines.length, 0);
-}, 0);
+/** Built-in pools: base lines plus feed drag-feed variants. */
+export type BuiltinBubblePool = 'base' | 'text' | 'image';
+
+export interface BuiltinBubbleLineEntry {
+  key: string;
+  mount: BubbleMountId;
+  pool: BuiltinBubblePool;
+  text: string;
+}
+
+export function builtinBubbleLineKey(
+  mount: BubbleMountId,
+  pool: BuiltinBubblePool,
+  text: string,
+): string {
+  return `${mount}|${pool}|${text}`;
+}
+
+/** Every built-in line with a stable key (base pool + feed drag-feed variants). */
+export const BUILTIN_BUBBLE_LINE_ENTRIES: readonly BuiltinBubbleLineEntry[] = BUBBLE_MOUNT_IDS.flatMap(
+  (id) => {
+    const spec = BUBBLE_MOUNTS[id];
+    const entries: BuiltinBubbleLineEntry[] = spec.builtinLines.map((text) => ({
+      key: builtinBubbleLineKey(id, 'base', text),
+      mount: id,
+      pool: 'base',
+      text,
+    }));
+    for (const [pool, lines] of Object.entries(spec.variants ?? {})) {
+      if (pool !== 'text' && pool !== 'image') continue;
+      for (const text of lines) {
+        entries.push({ key: builtinBubbleLineKey(id, pool, text), mount: id, pool, text });
+      }
+    }
+    return entries;
+  },
+);
+
+const BUILTIN_BUBBLE_LINE_KEY_SET = new Set(BUILTIN_BUBBLE_LINE_ENTRIES.map((entry) => entry.key));
+
+export const BUILTIN_BUBBLE_LINE_COUNT = BUILTIN_BUBBLE_LINE_ENTRIES.length;
+
+/** Keep only existing built-in line keys, deduped in input order. */
+export function normalizeDisabledBuiltinLines(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string' || !BUILTIN_BUBBLE_LINE_KEY_SET.has(entry)) continue;
+    if (!out.includes(entry)) out.push(entry);
+  }
+  return out;
+}
+
+/** Keep valid mount ids whose built-in pool can be turned off, deduped in canonical order. */
+export function normalizeDisabledBubbleMounts(raw: unknown): BubbleMountId[] {
+  if (!Array.isArray(raw)) return [];
+  const wanted = new Set(raw.filter(isBubbleMountId));
+  return BUBBLE_MOUNT_IDS.filter((id) => wanted.has(id));
+}
 
 export const BUBBLE_LINES_MAX = 24;
 export const BUBBLE_LINE_MAX_LENGTH = 24;
@@ -305,14 +358,11 @@ export function validateBubbleLine(raw: unknown): BubbleLineResult {
   return { ok: true, value: trimmed };
 }
 
-/** Keep only customisable mount ids, deduped in input order; empty means "all scenes". */
+/** Keep only customisable mount ids, deduped in canonical order; empty means "all scenes". */
 export function normalizeBubbleLineMounts(raw: unknown): BubbleMountId[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  const out: BubbleMountId[] = [];
-  for (const entry of raw) {
-    if (!isBubbleMountId(entry) || !BUBBLE_MOUNTS[entry].allowCustom) continue;
-    if (!out.includes(entry)) out.push(entry);
-  }
+  const wanted = new Set(raw.filter(isBubbleMountId));
+  const out = BUBBLE_MOUNT_IDS.filter((id) => wanted.has(id) && BUBBLE_MOUNTS[id].allowCustom);
   return out.length > 0 ? out : undefined;
 }
 
@@ -374,6 +424,10 @@ export interface PickBubbleLineOptions {
   mixBuiltin?: boolean;
   lastLine?: string | null;
   dragFeedKind?: 'text' | 'image';
+  /** Mounts whose entire built-in pool is disabled. */
+  disabledMounts?: readonly BubbleMountId[];
+  /** Built-in line keys (`builtinBubbleLineKey`) excluded from the pool. */
+  disabledLines?: readonly string[];
   rng?: () => number;
 }
 
@@ -390,7 +444,15 @@ export function pickBubbleLine(
   const rng = options.rng ?? Math.random;
   const lastLine = options.lastLine ?? null;
   const mixBuiltin = options.mixBuiltin ?? BUBBLE_MIX_BUILTIN_DEFAULT;
-  const builtin = builtinBubbleLines(mount, options.dragFeedKind);
+  const poolKind: BuiltinBubblePool =
+    mount === 'feed' && options.dragFeedKind ? options.dragFeedKind : 'base';
+  const mountDisabled = (options.disabledMounts ?? []).includes(mount);
+  const disabledKeys = new Set(options.disabledLines ?? []);
+  const builtin = mountDisabled
+    ? []
+    : builtinBubbleLines(mount, options.dragFeedKind).filter(
+        (line) => !disabledKeys.has(builtinBubbleLineKey(mount, poolKind, line)),
+      );
   const spec = BUBBLE_MOUNTS[mount];
   const lines = spec.allowCustom ? (options.customLines ?? []) : [];
   const specific = lines.filter(
@@ -400,7 +462,7 @@ export function pickBubbleLine(
   const customPool = (specific.length > 0 ? specific : general).map((line) => line.text);
   let pool: readonly string[] = builtin;
   if (customPool.length > 0) {
-    if (!mixBuiltin) {
+    if (!mixBuiltin || builtin.length === 0) {
       pool = customPool;
     } else {
       const probability =
@@ -408,7 +470,7 @@ export function pickBubbleLine(
       pool = rng() < probability ? customPool : builtin;
     }
   }
-  return pickNonRepeating(pool, lastLine, rng) ?? builtin[0] ?? '';
+  return pickNonRepeating(pool, lastLine, rng) ?? pool[0] ?? '';
 }
 
 /** Pick a voice clip for a mount, avoiding immediate repeats when there is a choice. */

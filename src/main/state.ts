@@ -12,6 +12,7 @@ import {
   EDGE_PEEK_SCALE_DEFAULT,
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
+  FOLLOW_KEYBOARD_STYLE_DEFAULT,
   COMBO_LABEL_MAX,
   COMBO_LIMIT,
   COMBO_STEPS_MAX,
@@ -31,6 +32,7 @@ import {
   isChargeBurstMode,
   isComboEffect,
   isFeedFoodChoice,
+  isFollowKeyboardStyle,
   isFoodId,
   isHeartStyle,
   isLongPressMode,
@@ -54,11 +56,13 @@ import {
   type ActionRounds,
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
+  type BubbleMountId,
   type ComboAction,
   type ComboStep,
   type CustomBubbleLine,
   type EdgeDockSide,
   type FeedFoodChoice,
+  type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
   type LongPressMode,
@@ -109,6 +113,8 @@ import {
   normalizeBubbleCustomLines,
   normalizeBubbleEnabled,
   normalizeBubbleMixBuiltin,
+  normalizeDisabledBuiltinLines,
+  normalizeDisabledBubbleMounts,
   normalizeSfxEnabled,
   normalizeVoiceEnabled,
   normalizeVoiceMuted,
@@ -131,6 +137,7 @@ export interface PersistedState {
   autoWalk: boolean | null;
   followClick: boolean | null;
   followKeyboard: boolean | null;
+  followKeyboardStyle: FollowKeyboardStyle | null;
   mirror: boolean | null;
   petScale: number | null;
   heartStyle: HeartStyle | null;
@@ -171,6 +178,8 @@ export interface PersistedState {
   bubbleChance: number | null;
   bubbleCustomLines: CustomBubbleLine[] | null;
   bubbleMixBuiltin: boolean | null;
+  bubbleDisabledMounts: BubbleMountId[] | null;
+  bubbleDisabledLines: string[] | null;
   voiceEnabled: boolean | null;
   sfxEnabled: boolean | null;
   voiceVolume: number | null;
@@ -420,6 +429,7 @@ export function loadAppState(file: string): PersistedState {
       autoWalk: typeof raw.autoWalk === 'boolean' ? raw.autoWalk : null,
       followClick: typeof raw.followClick === 'boolean' ? raw.followClick : null,
       followKeyboard: typeof raw.followKeyboard === 'boolean' ? raw.followKeyboard : null,
+      followKeyboardStyle: isFollowKeyboardStyle(raw.followKeyboardStyle) ? raw.followKeyboardStyle : null,
       mirror: typeof raw.mirror === 'boolean' ? raw.mirror : null,
       petScale: normalizePetScale(raw.petScale),
       heartStyle: normalizeHeartStyle(raw.heartStyle),
@@ -461,6 +471,12 @@ export function loadAppState(file: string): PersistedState {
         ? normalizeBubbleCustomLines(raw.bubbleCustomLines)
         : null,
       bubbleMixBuiltin: normalizeBubbleMixBuiltin(raw.bubbleMixBuiltin),
+      bubbleDisabledMounts: Array.isArray(raw.bubbleDisabledMounts)
+        ? normalizeDisabledBubbleMounts(raw.bubbleDisabledMounts)
+        : null,
+      bubbleDisabledLines: Array.isArray(raw.bubbleDisabledLines)
+        ? normalizeDisabledBuiltinLines(raw.bubbleDisabledLines)
+        : null,
       voiceEnabled: normalizeVoiceEnabled(raw.voiceEnabled),
       sfxEnabled: normalizeSfxEnabled(raw.sfxEnabled),
       voiceVolume: normalizeVoiceVolume(raw.voiceVolume),
@@ -474,6 +490,7 @@ export function loadAppState(file: string): PersistedState {
       autoWalk: null,
       followClick: null,
       followKeyboard: null,
+      followKeyboardStyle: null,
       mirror: null,
       petScale: null,
       heartStyle: null,
@@ -513,6 +530,8 @@ export function loadAppState(file: string): PersistedState {
       bubbleChance: null,
       bubbleCustomLines: null,
       bubbleMixBuiltin: null,
+      bubbleDisabledMounts: null,
+      bubbleDisabledLines: null,
       voiceEnabled: null,
       sfxEnabled: null,
       voiceVolume: null,
@@ -560,6 +579,7 @@ export function saveAppState(
     autoWalk: boolean;
     followClick: boolean;
     followKeyboard?: boolean;
+    followKeyboardStyle?: FollowKeyboardStyle;
     mirror: boolean;
     petScale: number;
     heartStyle: HeartStyle;
@@ -599,6 +619,8 @@ export function saveAppState(
     bubbleChance?: number;
     bubbleCustomLines?: readonly CustomBubbleLine[];
     bubbleMixBuiltin?: boolean;
+    bubbleDisabledMounts?: readonly BubbleMountId[];
+    bubbleDisabledLines?: readonly string[];
     voiceEnabled?: boolean;
     sfxEnabled?: boolean;
     voiceVolume?: number;
@@ -617,6 +639,9 @@ export function saveAppState(
         autoWalk: state.autoWalk,
         followClick: state.followClick,
         followKeyboard: state.followKeyboard ?? true,
+        followKeyboardStyle: isFollowKeyboardStyle(state.followKeyboardStyle)
+          ? state.followKeyboardStyle
+          : FOLLOW_KEYBOARD_STYLE_DEFAULT,
         mirror: state.mirror,
         petScale: normalizePetScale(state.petScale) ?? PET_SCALE_DEFAULT,
         heartStyle: normalizeHeartStyle(state.heartStyle) ?? 'eyes',
@@ -664,6 +689,8 @@ export function saveAppState(
         bubbleChance: normalizeBubbleChance(state.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT,
         bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),
         bubbleMixBuiltin: normalizeBubbleMixBuiltin(state.bubbleMixBuiltin) ?? BUBBLE_MIX_BUILTIN_DEFAULT,
+        bubbleDisabledMounts: normalizeDisabledBubbleMounts(state.bubbleDisabledMounts ?? []),
+        bubbleDisabledLines: normalizeDisabledBuiltinLines(state.bubbleDisabledLines ?? []),
         voiceEnabled: normalizeVoiceEnabled(state.voiceEnabled) ?? VOICE_ENABLED_DEFAULT,
         sfxEnabled: normalizeSfxEnabled(state.sfxEnabled) ?? SFX_ENABLED_DEFAULT,
         voiceVolume: normalizeVoiceVolume(state.voiceVolume) ?? VOICE_VOLUME_DEFAULT,

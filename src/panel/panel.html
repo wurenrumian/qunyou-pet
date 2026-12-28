@@ -148,17 +148,19 @@
           </div>
 
           <div class="settings-pages">
-            <section id="pageActions" class="settings-page actions-page" aria-labelledby="actionsHeading">
-              <div class="page-head">
-                <h2 id="actionsHeading">动作与圆环</h2>
+            <section id="pageActions" class="settings-page actions-page" aria-label="动作与圆环">
+              <div class="page-bar">
+                <div class="page-subnav" role="group" aria-label="动作设置">
+                  <button id="actionsPaneRing" class="subnav-btn" type="button" data-actions-pane="ring" aria-pressed="true">放进圆环</button>
+                  <button id="actionsPaneRounds" class="subnav-btn" type="button" data-actions-pane="rounds" aria-pressed="false">调整轮数</button>
+                  <button id="actionsPaneCombos" class="subnav-btn" type="button" data-actions-pane="combos" aria-pressed="false">组合编排</button>
+                </div>
                 <div class="page-head-actions">
                   <span id="selectionCount" class="selection-count" aria-live="polite">5 / 10</span>
                   <button id="resetRoundsBtn" class="round-pill round-reset-btn" type="button" hidden>重置轮数</button>
+                  <span id="comboCount" class="selection-count" aria-live="polite" hidden>0 / 12</span>
+                  <button id="comboNew" class="round-pill" type="button" hidden>+ 新建</button>
                 </div>
-              </div>
-              <div class="page-subnav" role="group" aria-label="动作设置">
-                <button id="actionsPaneRing" class="subnav-btn" type="button" data-actions-pane="ring" aria-pressed="true">放进圆环</button>
-                <button id="actionsPaneRounds" class="subnav-btn" type="button" data-actions-pane="rounds" aria-pressed="false">调整轮数</button>
               </div>
               <div id="actionsRingPanel" class="subpage-panel" role="group" aria-label="圆环动作">
                 <div class="library-label">互动玩法</div>
@@ -169,52 +171,42 @@
               <div id="actionsRoundsPanel" class="subpage-panel" role="group" aria-label="动作轮数" hidden>
                 <div id="settingsRounds" class="rounds-grid" role="group" aria-label="动作轮数"></div>
               </div>
-            </section>
-
-            <section id="pageCombos" class="settings-page combos-page" hidden aria-labelledby="combosHeading">
-              <div class="page-head">
-                <h2 id="combosHeading">组合编排</h2>
-                <div class="page-head-actions">
-                  <span id="comboCount" class="selection-count" aria-live="polite">0 / 12</span>
-                  <button id="comboNew" class="round-pill" type="button">+ 新建</button>
+              <div id="actionsCombosPanel" class="subpage-panel combos-subpanel" role="group" aria-label="组合编排" hidden>
+                <div id="comboList" class="combo-list" role="tablist" aria-label="组合列表"></div>
+                <div id="comboEmpty" class="combo-empty">
+                  <div class="combo-empty-card">
+                    <p class="combo-empty-title">把多个动作和粒子串成一套连招</p>
+                    <button id="comboEmptyNew" class="round-pill combo-empty-btn" type="button">+ 新建空白组合</button>
+                    <div class="combo-templates">
+                      <span class="combo-tpl-label">或一键套用：</span>
+                      <button id="comboTplCelebrate" class="combo-tpl-btn" type="button" data-combo-tpl="celebrate">干饭庆祝</button>
+                      <button id="comboTplDisco" class="combo-tpl-btn" type="button" data-combo-tpl="disco">旋转蹦迪</button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div id="comboList" class="combo-list" role="tablist" aria-label="组合列表"></div>
-              <div id="comboEmpty" class="combo-empty">
-                <div class="combo-empty-card">
-                  <p class="combo-empty-title">把多个动作和粒子串成一套连招</p>
-                  <button id="comboEmptyNew" class="round-pill combo-empty-btn" type="button">+ 新建空白组合</button>
-                  <div class="combo-templates">
-                    <span class="combo-tpl-label">或一键套用：</span>
-                    <button id="comboTplCelebrate" class="combo-tpl-btn" type="button" data-combo-tpl="celebrate">干饭庆祝</button>
-                    <button id="comboTplDisco" class="combo-tpl-btn" type="button" data-combo-tpl="disco">旋转蹦迪</button>
+                <div id="comboEditor" class="combo-editor" hidden>
+                  <div class="combo-editor-top">
+                    <input id="comboName" class="combo-name" type="text" maxlength="24" placeholder="组合名称" aria-label="组合名称" />
+                    <button id="comboRingToggle" class="combo-ring-btn" type="button" aria-pressed="false">放进圆环</button>
+                    <button id="comboPreview" class="combo-preview-btn" type="button">试播</button>
+                    <button id="comboDelete" class="combo-delete-btn" type="button" aria-label="删除组合" title="删除组合">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="m7 7 10 10M17 7 7 17" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div id="comboSteps" class="combo-steps" aria-label="组合步骤"></div>
+                  <div class="combo-add">
+                    <select id="comboAddSelect" class="combo-add-select" aria-label="选择要添加的步骤"></select>
+                    <button id="comboAddBtn" class="round-pill combo-add-btn" type="button">添加步骤</button>
                   </div>
                 </div>
               </div>
-              <div id="comboEditor" class="combo-editor" hidden>
-                <div class="combo-editor-top">
-                  <input id="comboName" class="combo-name" type="text" maxlength="24" placeholder="组合名称" aria-label="组合名称" />
-                  <button id="comboRingToggle" class="combo-ring-btn" type="button" aria-pressed="false">放进圆环</button>
-                  <button id="comboPreview" class="combo-preview-btn" type="button">试播</button>
-                  <button id="comboDelete" class="combo-delete-btn" type="button" aria-label="删除组合" title="删除组合">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                      <path d="m7 7 10 10M17 7 7 17" />
-                    </svg>
-                  </button>
-                </div>
-                <div id="comboSteps" class="combo-steps" aria-label="组合步骤"></div>
-                <div class="combo-add">
-                  <select id="comboAddSelect" class="combo-add-select" aria-label="选择要添加的步骤"></select>
-                  <button id="comboAddBtn" class="round-pill combo-add-btn" type="button">添加步骤</button>
-                </div>
-              </div>
             </section>
 
-            <section id="pageLiving" class="settings-page living-page" hidden aria-labelledby="livingHeading">
-              <div class="page-head">
-                <h2 id="livingHeading">日常与显示</h2>
-              </div>
+            <section id="pageLiving" class="settings-page living-page" hidden aria-label="起居">
               <div class="living-group">
+                <div class="living-group-head"><span>外观</span></div>
                 <div class="setting-row">
                   <span class="row-icon tone-rose" aria-hidden="true">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -246,6 +238,23 @@
                     <span id="edgePeekScaleValue" class="size-value">100%</span>
                   </div>
                 </div>
+                <div class="setting-row">
+                  <span class="row-icon tone-gold" aria-hidden="true">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 8h15M15 4l4 4-4 4" />
+                      <path d="M20 16H5M9 12l-4 4 4 4" />
+                    </svg>
+                  </span>
+                  <div class="row-copy">
+                    <strong>左右镜像</strong>
+                  </div>
+                  <button id="mirror" class="switch" type="button" role="switch" aria-checked="false" aria-label="左右镜像" title="小猪和所有动图一起左右翻转">
+                    <span class="switch-knob"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="living-group">
+                <div class="living-group-head"><span>行为</span></div>
                 <div class="setting-row">
                   <span class="row-icon tone-sky" aria-hidden="true">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -286,21 +295,13 @@
                   <div class="row-copy">
                     <strong>跟随键盘敲击</strong>
                   </div>
-                  <button id="followKeyboard" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随键盘敲击" title="敲键盘时小猪用前蹄跟着点地（停靠或设置面板打开时不触发）">
-                    <span class="switch-knob"></span>
-                  </button>
-                </div>
-                <div class="setting-row">
-                  <span class="row-icon tone-gold" aria-hidden="true">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4 8h15M15 4l4 4-4 4" />
-                      <path d="M20 16H5M9 12l-4 4 4 4" />
-                    </svg>
-                  </span>
-                  <div class="row-copy">
-                    <strong>左右镜像</strong>
+                  <div id="kbStyleRow" class="kb-style-row" data-disabled="false">
+                    <div class="segmented kb-style-seg" role="group" aria-label="跟随键盘敲击的前蹄动作" title="键盘敲击时前蹄的动作">
+                      <button class="seg-btn" type="button" data-kb-style="lift" aria-pressed="true" title="斜抬脚：前蹄斜着抬起再落下">斜抬脚</button>
+                      <button class="seg-btn" type="button" data-kb-style="stomp" aria-pressed="false" title="垂直跺脚：前蹄垂直抬起再跺下">垂直跺脚</button>
+                    </div>
                   </div>
-                  <button id="mirror" class="switch" type="button" role="switch" aria-checked="false" aria-label="左右镜像" title="小猪和所有动图一起左右翻转">
+                  <button id="followKeyboard" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随键盘敲击" title="敲键盘时小猪用前蹄跟着点地（停靠或设置面板打开时不触发）">
                     <span class="switch-knob"></span>
                   </button>
                 </div>
@@ -343,10 +344,7 @@
               </div>
             </section>
 
-            <section id="pageInteract" class="settings-page interact-page" hidden aria-labelledby="interactHeading">
-              <div class="page-head">
-                <h2 id="interactHeading">互动玩法</h2>
-              </div>
+            <section id="pageInteract" class="settings-page interact-page" hidden aria-label="互动玩法">
               <div class="page-subnav" role="group" aria-label="互动设置">
                 <button class="subnav-btn" type="button" data-interact-pane="burst" aria-pressed="true">长按玩法</button>
                 <button class="subnav-btn" type="button" data-interact-pane="lock" aria-pressed="false">猪猪锁屏</button>
@@ -618,11 +616,7 @@
               </div>
             </section>
 
-            <section id="pageMusic" class="settings-page music-page" hidden aria-labelledby="musicHeading">
-              <div class="page-head music-head">
-                <h2 id="musicHeading">音乐</h2>
-                <span id="musicStatus" class="music-status-chip" data-status="idle" aria-live="polite">未播放</span>
-              </div>
+            <section id="pageMusic" class="settings-page music-page" hidden aria-label="音乐">
               <div id="musicNow" class="music-now" data-playing="false" data-error="false">
                 <span class="music-now-art" aria-hidden="true">
                   <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -635,6 +629,7 @@
                   <strong id="musicNowTitle">云原神</strong>
                   <span id="musicNowArtist">鹿喑、多多poi</span>
                 </div>
+                <span id="musicStatus" class="music-status-chip" data-status="idle" aria-live="polite">未播放</span>
               </div>
               <div class="music-progress-row">
                 <span id="musicElapsed" class="music-time">0:00</span>
@@ -737,14 +732,11 @@
               <div id="musicPlaylist" class="music-playlist" role="listbox" aria-label="播放列表"></div>
             </section>
 
-            <section id="pageBubble" class="settings-page bubble-page" hidden aria-labelledby="bubbleHeading">
-              <div class="page-head bubble-head">
-                <h2 id="bubbleHeading">气泡与声音</h2>
-                <div class="page-head-actions">
-                  <div class="bubble-pane-switch" role="group" aria-label="气泡与声音设置">
-                    <button class="subnav-btn" type="button" data-bubble-pane="text" aria-pressed="true">气泡文字</button>
-                    <button class="subnav-btn" type="button" data-bubble-pane="voice" aria-pressed="false">小猪声音</button>
-                  </div>
+            <section id="pageBubble" class="settings-page bubble-page" hidden aria-label="气泡与声音">
+              <div class="page-bar bubble-bar">
+                <div class="bubble-pane-switch" role="group" aria-label="气泡与声音设置">
+                  <button class="subnav-btn" type="button" data-bubble-pane="text" aria-pressed="true">气泡文字</button>
+                  <button class="subnav-btn" type="button" data-bubble-pane="voice" aria-pressed="false">小猪声音</button>
                 </div>
               </div>
               <div id="bubbleTextPane" class="bubble-pane" role="group" aria-label="气泡文字">
@@ -868,16 +860,6 @@
                     <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.7" />
                   </svg>
                   <span class="nav-label">动作</span>
-                </span>
-              </button>
-              <button id="tabCombos" class="nav-item" type="button" aria-label="组合" title="组合">
-                <span class="nav-pill" aria-hidden="true">
-                  <svg class="nav-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="5.2" cy="12" r="2.4" />
-                    <circle cx="18.8" cy="12" r="2.4" />
-                    <path d="M7.6 12h8.8M10.4 9.2v5.6M13.6 9.2v5.6" />
-                  </svg>
-                  <span class="nav-label">组合</span>
                 </span>
               </button>
               <button id="tabInteract" class="nav-item" type="button" aria-label="互动" title="互动">
