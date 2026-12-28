@@ -189,6 +189,17 @@ body.window-hidden *::after {
   will-change: transform;
 }
 
+/* Pause stepped 5fps breathing while smooth compositor rhythm or hop animations own the body. */
+.pet.rhythm-bouncing .breathe,
+.pet.hopping .breathe {
+  animation-play-state: paused;
+}
+
+.pet.rhythm-bouncing .shadow,
+.pet.hopping .shadow {
+  animation: none;
+}
+
 .sprite {
   position: absolute;
   inset: 0;
@@ -263,7 +274,7 @@ body.window-hidden *::after {
 .accessory {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 220ms ease;
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 0.85, 0.32, 1);
 }
 
 .acc-on-halo .acc-halo,
@@ -533,12 +544,14 @@ body.window-hidden *::after {
   }
 }
 
-/* Walking direction overrides the idle facing (mirror) for both the SVG and any overlay. */
-.pet.walk-left {
+/* Walking & directional mouth aim (fire / squeal) override idle facing for SVG and overlays. */
+.pet.walk-left,
+.pet.aim-left {
   --flip: 1;
 }
 
-.pet.walk-right {
+.pet.walk-right,
+.pet.aim-right {
   --flip: -1;
 }
 
@@ -1849,18 +1862,29 @@ body.drop-hover .edge-peek .peek-pig {
   color: #6b2418;
 }
 
-/* ---------- 金太阳 action: golden god-pig + warm aura ---------- */
+/* ---------- 金太阳 action: sculpted metallic-gold god-pig + warm aura ---------- */
+.sun-gold-sheen {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms ease;
+}
+
+.pet.sun-gold .sun-gold-sheen {
+  opacity: 1;
+}
+
 .pet::before {
   content: '';
   position: absolute;
-  inset: 10px;
+  inset: 8px;
   z-index: 0;
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(255, 246, 196, 0.82) 0%,
-    rgba(255, 216, 98, 0.46) 38%,
-    rgba(255, 196, 64, 0) 70%
+    rgba(255, 248, 206, 0.88) 0%,
+    rgba(255, 208, 72, 0.56) 36%,
+    rgba(235, 152, 24, 0.22) 56%,
+    rgba(235, 152, 24, 0) 74%
   );
   filter: blur(3px);
   opacity: 0;
@@ -1876,16 +1900,22 @@ body.drop-hover .edge-peek .peek-pig {
 }
 
 .pet.sun-gold .pig-svg {
-  filter: sepia(1) saturate(3.4) hue-rotate(-16deg) brightness(1.07)
-    drop-shadow(0 0 9px rgba(255, 208, 74, 0.95));
+  filter:
+    sepia(1)
+    saturate(3.75)
+    hue-rotate(-10deg)
+    brightness(0.86)
+    contrast(1.24)
+    drop-shadow(0 0 5px rgba(255, 218, 96, 0.94))
+    drop-shadow(0 0 13px rgba(232, 146, 18, 0.62));
 }
 
 .pet.sun-gold .shadow {
   background: radial-gradient(
     ellipse at center,
-    rgba(122, 82, 12, 0.34) 0%,
-    rgba(150, 104, 20, 0.18) 46%,
-    rgba(160, 110, 20, 0) 72%
+    rgba(134, 86, 12, 0.38) 0%,
+    rgba(168, 112, 20, 0.2) 46%,
+    rgba(168, 112, 20, 0) 72%
   );
 }
 
@@ -1902,7 +1932,8 @@ body.drop-hover .edge-peek .peek-pig {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pet::before {
+  .pet::before,
+  .sun-gold-sheen {
     transition: none;
   }
 

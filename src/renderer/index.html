@@ -32,18 +32,18 @@
                   <path d="M45 30 C37 29 29 28 24 26 C25 23 30 23 35 25 C39 27 43 29 46 31 Z" fill="#eadfc9" />
                   <path d="M45 30 C37 26 30 21 25 16 C27 13 32 14 36 18 C40 22 43 26 46 29 Z" fill="#f3ead8" />
                   <path d="M45 29 C40 23 35 16 32 9 C35 7 39 10 41 14 C43 19 45 24 47 28 Z" fill="#fbf5e9" />
-                  <!-- rear/right small wing: sprouting from the upper-back rear above the rump, fanning up-right -->
-                  <path d="M92 37 C98 34 105 33 110 33 C113 36 110 40 105 42 C100 44 96 42 93 40 Z" fill="#eadfc9" />
-                  <path d="M91 35 C96 29 102 23 107 19 C110 21 108 26 104 30 C100 34 97 37 94 39 Z" fill="#f3ead8" />
-                  <path d="M90 33 C89 26 92 19 95 13 C98 12 100 16 99 21 C97 26 95 31 94 35 Z" fill="#fbf5e9" />
+                  <!-- rear/right small wing: sprouting from the upper-back rear clear of the tail, fanning up-right -->
+                  <path d="M84 29 C91 26 98 25 103 26 C105 29 102 33 97 34 C92 35 88 33 85 31 Z" fill="#eadfc9" />
+                  <path d="M83 27 C89 21 96 16 101 13 C104 15 102 20 98 24 C93 27 89 29 86 30 Z" fill="#f3ead8" />
+                  <path d="M82 26 C82 19 86 12 90 7 C93 6 95 10 93 15 C91 20 88 24 86 28 Z" fill="#fbf5e9" />
                 </g>
                 <g fill="none" stroke="#fffdf6" stroke-width="0.9" stroke-linecap="round" opacity="0.85">
                   <path d="M42 29 C36 26 29 25 26 26" />
                   <path d="M42 27 C36 23 30 19 27 17" />
                   <path d="M42 25 C38 20 34 14 33 11" />
-                  <path d="M96 39 C101 37 106 36 109 35" />
-                  <path d="M96 36 C100 32 104 27 106 22" />
-                  <path d="M94 32 C93 26 94 21 96 17" />
+                  <path d="M88 30 C94 29 99 28 102 27" />
+                  <path d="M88 28 C93 24 97 19 100 15" />
+                  <path d="M86 24 C86 18 88 13 90 10" />
                 </g>
               </g>
               <path
@@ -66,6 +66,41 @@
                 fill="#ffd2b1"
                 d="M47.1,98.2c0,0-0.04,4.93,0.14,9.85c0.14,3.8,0.14,8.17,0.56,9.29c0.7,1.87,4.08,2.96,7.04,3.1c3.24,0.15,5.42-1.48,6.76-2.82c0.7-0.7,0.7-4.22,0.84-9.29c0.08-2.96,0.28-11.68,0.28-11.68L47.1,98.2z"
               />
+              <!-- Metallic-gold specular sheen shown only during 金太阳 (pure layered vector, clone-safe) -->
+              <g class="sun-gold-sheen" aria-hidden="true">
+                <!-- Warm burnished lower-flank shading tucked strictly inside the body contour -->
+                <path
+                  d="M22 88 C38 97 64 98 86 89 C98 84 108 72 110 56 C112 67 107 79 97 86 C86 93 66 98 44 97 C34 96 26 93 22 88 Z"
+                  fill="#9b5a00"
+                  opacity="0.34"
+                />
+                <!-- Gleaming specular crown ribbon across upper back & forehead -->
+                <path
+                  d="M42 28 C58 21 82 20 100 31 C106 35 110 41 112 48 C107 39 98 33 87 29 C71 24 53 26 42 32 Z"
+                  fill="#fff7cc"
+                  opacity="0.72"
+                />
+                <path
+                  d="M48 31 C63 25 81 25 94 33"
+                  fill="none"
+                  stroke="#ffffff"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  opacity="0.82"
+                />
+                <path
+                  d="M28 38 C34 32 42 28 50 26"
+                  fill="none"
+                  stroke="#fffbe0"
+                  stroke-width="2.1"
+                  stroke-linecap="round"
+                  opacity="0.68"
+                />
+                <!-- Soft metallic cheek & rump glint -->
+                <ellipse cx="96" cy="54" rx="10" ry="4.6" fill="#fff3b8" opacity="0.36" transform="rotate(24 96 54)" />
+                <ellipse cx="36" cy="48" rx="7.5" ry="3.4" fill="#fff5c4" opacity="0.36" transform="rotate(-14 36 48)" />
+              </g>
+
               <path
                 fill="#e6508f"
                 d="M62.82,43.58c-0.75-1.63-4.58,0-5.54,2.44c-1.22,3.1,0,6.1,1.78,9.48c1.22,2.31,6.76,9.48,13.14,7.98c7.42-1.75,5.35-13.33,5.07-14.64c-0.28-1.31-1.17-3.06-2.72-2.82c-1.78,0.28-0.93,3.24-0.84,5.44c0.09,2.44,0.19,6.57-2.72,7.23c-3.11,0.7-5.31-1.34-7.04-4.13c-1.69-2.72-3.66-4.79-3.1-7.32C61.2,45.68,63.38,44.8,62.82,43.58z"
@@ -399,16 +434,16 @@
                 </g>
               </g>
 
-              <!-- T-0082 halo: floating gold ring centered directly above the head, glowing layers only (no defs/filters). -->
+              <!-- T-0082 halo: floating gold ring centered directly above the head, clear of headphones (no defs/filters). -->
               <g class="accessory acc-halo" aria-hidden="true">
-                <ellipse cx="60" cy="10" rx="22" ry="8" fill="#ffd95a" opacity="0.13" transform="rotate(-6 60 10)" />
-                <ellipse cx="60" cy="10" rx="19.4" ry="6" fill="#ffd45a" opacity="0.22" transform="rotate(-6 60 10)" />
-                <ellipse cx="60" cy="10" rx="17" ry="4.3" fill="none" stroke="#eeb92f" stroke-width="3.2" transform="rotate(-6 60 10)" />
-                <ellipse cx="60" cy="10" rx="17" ry="4.3" fill="none" stroke="#fff3ad" stroke-width="1.05" opacity="0.92" transform="rotate(-6 60 10) translate(0 -0.7)" />
-                <ellipse cx="60" cy="10" rx="15.6" ry="2.9" fill="none" stroke="#b07a12" stroke-width="0.65" opacity="0.32" transform="rotate(-6 60 10) translate(0 1.4)" />
-                <path d="M80 5 l1.2 2.4 2.4 1.2 -2.4 1.2 -1.2 2.4 -1.2 -2.4 -2.4 -1.2 2.4 -1.2z" fill="#fff6c4" opacity="0.95" />
-                <circle cx="40.4" cy="7.6" r="0.9" fill="#fff6c4" opacity="0.85" />
-                <circle cx="84.2" cy="14.4" r="0.75" fill="#ffe98a" opacity="0.8" />
+                <ellipse cx="60" cy="7.5" rx="22" ry="8" fill="#ffd95a" opacity="0.13" transform="rotate(-6 60 7.5)" />
+                <ellipse cx="60" cy="7.5" rx="19.4" ry="6" fill="#ffd45a" opacity="0.22" transform="rotate(-6 60 7.5)" />
+                <ellipse cx="60" cy="7.5" rx="17" ry="4.3" fill="none" stroke="#eeb92f" stroke-width="3.2" transform="rotate(-6 60 7.5)" />
+                <ellipse cx="60" cy="7.5" rx="17" ry="4.3" fill="none" stroke="#fff3ad" stroke-width="1.05" opacity="0.92" transform="rotate(-6 60 7.5) translate(0 -0.7)" />
+                <ellipse cx="60" cy="7.5" rx="15.6" ry="2.9" fill="none" stroke="#b07a12" stroke-width="0.65" opacity="0.32" transform="rotate(-6 60 7.5) translate(0 1.4)" />
+                <path d="M80 2.5 l1.2 2.4 2.4 1.2 -2.4 1.2 -1.2 2.4 -1.2 -2.4 -2.4 -1.2 2.4 -1.2z" fill="#fff6c4" opacity="0.95" />
+                <circle cx="40.4" cy="5.1" r="0.9" fill="#fff6c4" opacity="0.85" />
+                <circle cx="84.2" cy="11.9" r="0.75" fill="#ffe98a" opacity="0.8" />
               </g>
             </svg>
           </div>

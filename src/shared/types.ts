@@ -648,6 +648,7 @@ export type PetCommand =
       longPressMode: LongPressMode;
       /** Tuned 猪叫 wave (and WebAudio squeal) duration so the synth matches the visual stream. */
       squealDurationMs: number;
+      fireDurationMs: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];

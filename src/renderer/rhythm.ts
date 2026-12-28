@@ -21,130 +21,145 @@ interface ActiveGrid {
 /** Periodic drift audit (audio clock vs document timeline) while the compositor animation runs. */
 const SYNC_CHECK_INTERVAL_MS = 650;
 const SYNC_TOLERANCE_MS = 35;
-/** While an action/drag/charge keeps the pet busy, sleep the watchdog instead of ticking every frame. */
-const BUSY_POLL_MS = 60;
+/** When resuming from an action, start immediately if already this close to a neutral beat point. */
+const RESUME_SNAP_EPSILON_MS = 55;
 
-// "邦友的酒" Q-bounce: impact squash on the beat, spring up, land, settle.
+// "邦友的酒" Q-bounce: starts & ends cleanly at neutral rest (0, 0, scale 1) so the loop wraps
+// with zero beat-boundary twitch and resumes seamlessly after hop/actions.
 const SWAY_FRAMES: Keyframe[] = [
   {
     offset: 0,
-    transform: 'translate(0px, 1.5px) scale(1.09, 0.89)',
+    transform: 'translate(0px, 0px) scale(1, 1)',
+    easing: 'cubic-bezier(0.22, 0.72, 0.38, 1)',
+  },
+  {
+    offset: 0.08,
+    transform: 'translate(0px, 1.5px) scale(1.085, 0.895)',
     easing: 'cubic-bezier(0.18, 0.72, 0.36, 1)',
   },
   {
-    offset: 0.14,
-    transform: 'translate(0px, -4px) scale(0.965, 1.06)',
+    offset: 0.2,
+    transform: 'translate(0px, -4.5px) scale(0.965, 1.06)',
     easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
   },
   {
-    offset: 0.42,
+    offset: 0.46,
     transform: 'translate(0px, -13px) scale(0.94, 1.075)',
     easing: 'cubic-bezier(0.42, 0, 0.68, 0.62)',
   },
   {
-    offset: 0.74,
-    transform: 'translate(0px, 0px) scale(1.03, 0.965)',
+    offset: 0.76,
+    transform: 'translate(0px, 0.5px) scale(1.03, 0.965)',
     easing: 'ease-out',
   },
   {
-    offset: 0.86,
-    transform: 'translate(0px, 1.5px) scale(1.085, 0.895)',
+    offset: 0.88,
+    transform: 'translate(0px, 1.4px) scale(1.07, 0.91)',
     easing: 'cubic-bezier(0.25, 0.6, 0.35, 1)',
   },
   { offset: 1, transform: 'translate(0px, 0px) scale(1, 1)' },
 ];
 
-// Ground shadow stays anchored and echoes the body's lift/squash on the same beat phase.
+// Ground shadow stays anchored and echoes the body's lift/squash on the exact same beat phase.
 const SHADOW_FRAMES: Keyframe[] = [
   {
     offset: 0,
-    transform: 'translate(0px, 0px) scale(1.14, 1.02)',
+    transform: 'translate(0px, 0px) scale(1, 1)',
+    opacity: 1,
+    easing: 'cubic-bezier(0.22, 0.72, 0.38, 1)',
+  },
+  {
+    offset: 0.08,
+    transform: 'translate(0px, 0px) scale(1.13, 1.02)',
     opacity: 1,
     easing: 'cubic-bezier(0.18, 0.72, 0.36, 1)',
   },
   {
-    offset: 0.14,
+    offset: 0.2,
     transform: 'translate(0px, 0px) scale(0.94, 0.99)',
     opacity: 0.9,
     easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
   },
   {
-    offset: 0.42,
+    offset: 0.46,
     transform: 'translate(0px, 0px) scale(0.78, 0.94)',
     opacity: 0.62,
     easing: 'cubic-bezier(0.42, 0, 0.68, 0.62)',
   },
   {
-    offset: 0.74,
+    offset: 0.76,
     transform: 'translate(0px, 0px) scale(1.02, 1)',
     opacity: 0.96,
     easing: 'ease-out',
   },
   {
-    offset: 0.86,
-    transform: 'translate(0px, 0px) scale(1.13, 1.02)',
+    offset: 0.88,
+    transform: 'translate(0px, 0px) scale(1.11, 1.015)',
     opacity: 1,
     easing: 'cubic-bezier(0.25, 0.6, 0.35, 1)',
   },
   { offset: 1, transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
 ];
 
-// Gentle natural sway for every other track: one soft side-to-side lean over two beats with a
-// small lift on each beat (rotate +-2.2deg, lift 1.4px, volume scale ~1.2%), never frantic.
+// Gentle natural sway for every other track: starts, mid-crosses (0.5), and ends at exact
+// neutral rest (0, 0, 0deg, scale 1) with a soft right/left lean over two beats.
 const GENTLE_SWAY_FRAMES: Keyframe[] = [
   {
     offset: 0,
-    transform: 'translate(0px, -1.4px) rotate(2.2deg) scale(0.994, 1.012)',
+    transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
     easing: 'ease-in-out',
   },
   {
     offset: 0.25,
-    transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
+    transform: 'translate(0px, -1.6px) rotate(2.2deg) scale(0.994, 1.012)',
     easing: 'ease-in-out',
   },
   {
     offset: 0.5,
-    transform: 'translate(0px, -1.4px) rotate(-2.2deg) scale(0.994, 1.012)',
+    transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
     easing: 'ease-in-out',
   },
   {
     offset: 0.75,
-    transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
+    transform: 'translate(0px, -1.6px) rotate(-2.2deg) scale(0.994, 1.012)',
     easing: 'ease-in-out',
   },
-  { offset: 1, transform: 'translate(0px, -1.4px) rotate(2.2deg) scale(0.994, 1.012)' },
+  { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
 ];
 
 const GENTLE_SHADOW_FRAMES: Keyframe[] = [
-  { offset: 0, transform: 'scale(0.955, 0.985)', opacity: 0.93, easing: 'ease-in-out' },
-  { offset: 0.25, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-in-out' },
-  { offset: 0.5, transform: 'scale(0.955, 0.985)', opacity: 0.93, easing: 'ease-in-out' },
-  { offset: 0.75, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-in-out' },
-  { offset: 1, transform: 'scale(0.955, 0.985)', opacity: 0.93 },
+  { offset: 0, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-in-out' },
+  { offset: 0.25, transform: 'scale(0.955, 0.985)', opacity: 0.93, easing: 'ease-in-out' },
+  { offset: 0.5, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-in-out' },
+  { offset: 0.75, transform: 'scale(0.955, 0.985)', opacity: 0.93, easing: 'ease-in-out' },
+  { offset: 1, transform: 'scale(1, 1)', opacity: 1 },
 ];
 
 /**
  * Beat-locked sway/bounce for the built-in library.
  *
- * Key to smoothness: the WAAPI animations run purely on the compositor and are phase-locked ONCE
- * via `animation.startTime` (no per-frame `currentTime` writes — those force a style/commit every
- * frame on the main thread and used to compete with `hop` when both lived on `#sway`). A cheap rAF
- * watchdog only checks idle/visibility state and stops the animations synchronously before any
- * action poses `#sway`; a ~0.65s drift audit re-aligns `startTime` if the audio clock drifts or
- * seeks. Cancelling removes both animations cleanly so no WAAPI is left behind.
+ * Purely compositor-driven and event-scheduled:
+ * - Zero idle rAF loop and zero 60ms busy polling (eliminates main-thread churn & resume dead-gaps).
+ * - Both bounce and gentle keyframes start/end cleanly at neutral rest (0, 0, scale 1).
+ * - On `suspend()`, captures any mid-air residual transform so an incoming action (like `hop`)
+ *   can blend smoothly with a short compositor `composite: 'add'` decay instead of snapping 12px.
+ * - On resume after an action, aligns `startTime` to the next upcoming neutral beat crossing so
+ *   the pig never teleports mid-air on frame 1 while staying locked to the exact audio beat.
  */
 export class RhythmBounce {
   private audioPlaying = false;
   private trackId: MusicTrackId | null = null;
-  private raf: number | null = null;
-  private idlePoll: number | null = null;
+  private auditTimer: number | null = null;
   private swayAnim: Animation | null = null;
   private shadowAnim: Animation | null = null;
   private activeGrid: ActiveGrid | null = null;
-  private lastSyncCheckAt = 0;
   private disposed = false;
   private windowHidden = false;
   private reducedMotion = false;
+  private smoothEntry = false;
+  private refreshQueued = false;
+  private suspendedTransform: string | null = null;
+  private suspendedAt = 0;
   private readonly reducedMotionQuery: MediaQueryList;
 
   constructor(private readonly options: RhythmBounceOptions) {
@@ -160,7 +175,10 @@ export class RhythmBounce {
     const trackChanged = this.trackId !== trackId;
     this.audioPlaying = playing;
     this.trackId = trackId;
-    if (!playing || trackId === null || trackChanged) this.stopAnimation();
+    if (!playing || trackId === null || trackChanged) {
+      this.stopAnimation();
+      this.smoothEntry = true;
+    }
     this.refresh();
   }
 
@@ -172,41 +190,76 @@ export class RhythmBounce {
     this.refresh();
   }
 
-  /** Re-evaluate playback/visibility/idle state immediately (panel, seek, config, etc.). */
+  /** Re-evaluate playback/visibility/idle state (coalesced in a microtask to avoid transient thrash). */
   refresh(): void {
     if (this.disposed) {
       this.stopEverything();
       return;
     }
-    if (!this.shouldTrack()) {
-      this.clearWatch();
-      this.stopAnimation();
+    if (this.refreshQueued) return;
+    this.refreshQueued = true;
+    queueMicrotask(() => {
+      this.refreshQueued = false;
+      this.syncNow();
+    });
+  }
+
+  private syncNow(): void {
+    if (this.disposed) {
+      this.stopEverything();
       return;
     }
-    if (this.options.isIdle()) {
-      if (this.idlePoll !== null) {
-        window.clearTimeout(this.idlePoll);
-        this.idlePoll = null;
-      }
-      if (this.raf === null) this.raf = window.requestAnimationFrame(this.tick);
-    } else if (this.raf === null && this.idlePoll === null) {
-      this.scheduleBusyPoll();
+    if (!this.shouldTrack() || !this.options.isIdle()) {
+      this.stopAnimation();
+      this.clearAuditTimer();
+      return;
+    }
+    const grid = this.grid();
+    if (!grid) {
+      this.stopAnimation();
+      this.clearAuditTimer();
+      return;
+    }
+    if (this.ensureAnimation(grid)) {
+      this.ensureAuditTimer();
     }
   }
 
   /**
    * Synchronously drop the sway animations before an action/drag/charge poses `#sway`, so two
-   * transform animations never share the element during the hand-off frame.
+   * transform animations never compete on the element. Captures any mid-air offset once so the
+   * incoming action (e.g. `hop`) can smoothly absorb it without a 12px snap.
    */
   suspend(): void {
-    if (this.swayAnim || this.shadowAnim) this.stopAnimation();
+    this.refreshQueued = false;
+    if (this.swayAnim || this.shadowAnim) {
+      this.captureSuspendTransform();
+      this.stopAnimation();
+      this.smoothEntry = true;
+    }
+    this.clearAuditTimer();
+  }
+
+  /**
+   * Consume the one-shot residual transform captured right before `suspend()` (within `maxAgeMs`),
+   * or `null` if the pig was already at rest or not rhythm-bouncing.
+   */
+  consumeSuspendTransform(maxAgeMs = 80): string | null {
+    const tr = this.suspendedTransform;
+    const at = this.suspendedAt;
+    this.suspendedTransform = null;
+    this.suspendedAt = 0;
+    if (!tr || performance.now() - at > maxAgeMs) return null;
+    return tr;
   }
 
   /** Immediately re-lock the phase after a seek or fresh start. */
   resync(): void {
     if (!this.audioPlaying || this.trackId === null) return;
     if (!this.options.isIdle()) return;
-    if (this.swayAnim && this.shadowAnim && this.activeGrid) this.applyPhase(this.activeGrid);
+    if (this.swayAnim && this.shadowAnim && this.activeGrid) {
+      this.applyPhase(this.activeGrid, false);
+    }
   }
 
   dispose(): void {
@@ -214,6 +267,7 @@ export class RhythmBounce {
     this.disposed = true;
     this.audioPlaying = false;
     this.trackId = null;
+    this.suspendedTransform = null;
     this.stopEverything();
     this.reducedMotionQuery.removeEventListener('change', this.onReducedMotionChange);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -229,6 +283,20 @@ export class RhythmBounce {
     if (document.hidden) this.stopAnimation();
     this.refresh();
   };
+
+  private captureSuspendTransform(): void {
+    try {
+      const tr = window.getComputedStyle(this.options.sway).transform;
+      if (!tr || tr === 'none' || tr === 'matrix(1, 0, 0, 1, 0, 0)') {
+        this.suspendedTransform = null;
+        return;
+      }
+      this.suspendedTransform = tr;
+      this.suspendedAt = performance.now();
+    } catch {
+      this.suspendedTransform = null;
+    }
+  }
 
   private grid(): ActiveGrid | null {
     if (this.trackId === null) return null;
@@ -256,57 +324,22 @@ export class RhythmBounce {
     );
   }
 
-  private tick = (): void => {
-    this.raf = null;
-    if (!this.shouldTrack()) {
-      this.stopAnimation();
-      return;
-    }
-    if (!this.options.isIdle()) {
-      this.stopAnimation();
-      this.scheduleBusyPoll();
-      return;
-    }
-    const grid = this.grid();
-    if (!grid) {
-      this.stopAnimation();
-      this.raf = window.requestAnimationFrame(this.tick);
-      return;
-    }
-    if (this.ensureAnimation(grid)) {
-      const now = performance.now();
-      if (now - this.lastSyncCheckAt >= SYNC_CHECK_INTERVAL_MS) {
-        this.lastSyncCheckAt = now;
-        this.syncIfDrifted(grid);
-      }
-    }
-    this.raf = window.requestAnimationFrame(this.tick);
-  };
-
-  private scheduleBusyPoll(): void {
-    if (this.idlePoll !== null || this.disposed) return;
-    this.idlePoll = window.setTimeout(() => {
-      this.idlePoll = null;
-      if (!this.shouldTrack()) {
+  private ensureAuditTimer(): void {
+    if (this.auditTimer !== null || this.disposed) return;
+    this.auditTimer = window.setInterval(() => {
+      if (!this.shouldTrack() || !this.options.isIdle()) {
         this.stopAnimation();
+        this.clearAuditTimer();
         return;
       }
-      if (!this.options.isIdle()) {
-        this.scheduleBusyPoll();
-        return;
-      }
-      if (this.raf === null) this.raf = window.requestAnimationFrame(this.tick);
-    }, BUSY_POLL_MS);
+      if (this.activeGrid) this.syncIfDrifted(this.activeGrid);
+    }, SYNC_CHECK_INTERVAL_MS);
   }
 
-  private clearWatch(): void {
-    if (this.raf !== null) {
-      window.cancelAnimationFrame(this.raf);
-      this.raf = null;
-    }
-    if (this.idlePoll !== null) {
-      window.clearTimeout(this.idlePoll);
-      this.idlePoll = null;
+  private clearAuditTimer(): void {
+    if (this.auditTimer !== null) {
+      window.clearInterval(this.auditTimer);
+      this.auditTimer = null;
     }
   }
 
@@ -315,11 +348,26 @@ export class RhythmBounce {
     return ((raw % grid.periodMs) + grid.periodMs) % grid.periodMs;
   }
 
-  /** Anchor both compositor animations so their local time matches the audio beat phase. */
-  private applyPhase(grid: ActiveGrid): void {
+  /**
+   * Anchor both compositor animations to the audio beat phase.
+   * When `waitForNeutral` is true (resuming after hop/action), schedule `startTime` at the next
+   * upcoming neutral crossing (beat 0 for bounce; beat 0 or half-period for gentle sway) so the
+   * pig never teleports mid-air on frame 1 while staying 100% phase-locked to the beat.
+   */
+  private applyPhase(grid: ActiveGrid, waitForNeutral: boolean): void {
     const phase = this.phaseMs(grid);
     const timelineNow = document.timeline.currentTime;
-    const anchor = (typeof timelineNow === 'number' ? timelineNow : performance.now()) - phase;
+    const now = typeof timelineNow === 'number' ? timelineNow : performance.now();
+    let anchor = now - phase;
+    if (waitForNeutral) {
+      const step = grid.style === 'gentle' ? grid.periodMs / 2 : grid.periodMs;
+      const intoStep = phase % step;
+      const toNext = step - intoStep;
+      if (intoStep > RESUME_SNAP_EPSILON_MS && toNext > 32) {
+        // Defer start onto the exact upcoming neutral beat crossing (<= 1 beat away).
+        anchor = now + toNext;
+      }
+    }
     try {
       if (this.swayAnim) this.swayAnim.startTime = anchor;
       if (this.shadowAnim) this.shadowAnim.startTime = anchor;
@@ -356,8 +404,8 @@ export class RhythmBounce {
       this.swayAnim = sway;
       this.shadowAnim = shadow;
       this.activeGrid = grid;
-      this.applyPhase(grid);
-      this.lastSyncCheckAt = performance.now();
+      this.applyPhase(grid, this.smoothEntry);
+      this.smoothEntry = false;
       this.options.pet.classList.add('rhythm-bouncing');
       return true;
     } catch {
@@ -371,12 +419,13 @@ export class RhythmBounce {
   private syncIfDrifted(grid: ActiveGrid): void {
     if (!this.swayAnim || !this.shadowAnim) return;
     const current = Number(this.swayAnim.currentTime);
-    if (!Number.isFinite(current)) return;
+    // Negative currentTime means we're waiting for the scheduled smooth-entry downbeat; don't disturb it.
+    if (!Number.isFinite(current) || current < 0) return;
     const target = this.phaseMs(grid);
     const period = grid.periodMs;
     let delta = target - (current % period);
-    delta = ((delta + period / 2) % period + period) % period - period / 2;
-    if (Math.abs(delta) > SYNC_TOLERANCE_MS) this.applyPhase(grid);
+    delta = (((delta + period / 2) % period) + period) % period - period / 2;
+    if (Math.abs(delta) > SYNC_TOLERANCE_MS) this.applyPhase(grid, false);
   }
 
   private stopAnimation(): void {
@@ -402,7 +451,7 @@ export class RhythmBounce {
   }
 
   private stopEverything(): void {
-    this.clearWatch();
+    this.clearAuditTimer();
     this.stopAnimation();
   }
 }

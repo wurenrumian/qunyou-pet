@@ -206,7 +206,7 @@ function isRoundAction(value: unknown): value is RoundAction {
   return typeof value === 'string' && (ROUND_ACTION_IDS as readonly string[]).includes(value);
 }
 
-function persistAppState(): void {
+function persistAppState(sync = false): void {
   if (!stateFile) return;
   const savedMusic = music?.getPersisted();
   if (savedMusic) {
@@ -262,7 +262,7 @@ function persistAppState(): void {
     voiceEnabled,
     voiceVolume,
     voiceMuted,
-  });
+  }, sync);
 }
 
 function currentPetConfig(): PetConfig {
@@ -276,6 +276,7 @@ function currentPetConfig(): PetConfig {
     actionRounds: { ...actionRounds },
     longPressMode,
     squealDurationMs: longPressTuning.squealDurationMs,
+    fireDurationMs: longPressTuning.fireDurationMs,
     chargeBurstMode,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
@@ -349,6 +350,7 @@ if (!gotSingleInstanceLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    persistAppState(true);
     mouseClickWatcher?.dispose();
     music?.dispose();
     effects?.close();

@@ -295,6 +295,13 @@ let chargeAnimations: Animation[] = [];
 let burstAnimations: Animation[] = [];
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
 let squealDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
+let fireDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
+let aimFacing: 'left' | 'right' | null = null;
+let aimFacingTimer: number | null = null;
+let lastRenderedXp = -1;
+let lastRenderedTitle: string | null = null;
+let lastAppliedScale = -1;
+let lastAppliedScaleMode = '';
 let chargeMode: LongPressMode = 'burst';
 let chargeAim = false;
 let chargeProgress = 0;
@@ -489,6 +496,9 @@ function hoverHudAllowed(): boolean {
 }
 
 function renderTitleBubbleContent(): void {
+  if (lastRenderedXp === petXp && lastRenderedTitle === customTitle) return;
+  lastRenderedXp = petXp;
+  lastRenderedTitle = customTitle;
   const info = progressionFor(petXp, customTitle);
   titleBubbleLevelEl.textContent = `Lv.${info.level}`;
   titleBubbleNameEl.textContent = info.title;
@@ -522,6 +532,7 @@ function syncChromeClasses(): void {
   document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
   titleBubbleEl.setAttribute('aria-hidden', String(!titleBubbleShown));
   musicNotes?.refresh();
+  rhythm?.refresh();
 }
 
 function updateTitleBubble(): void {
@@ -551,6 +562,10 @@ function applyStageScale(percent: number): void {
   const clamped = Number.isFinite(percent)
     ? Math.min(120, Math.max(60, Math.round(percent)))
     : PET_SCALE_DEFAULT;
+  const modeKey = `${edgeDocked ?? ''}|${edgeExpandSide ?? ''}|${peekScalePercent}`;
+  if (clamped === lastAppliedScale && modeKey === lastAppliedScaleMode) return;
+  lastAppliedScale = clamped;
+  lastAppliedScaleMode = modeKey;
   petScalePercent = clamped;
   stageScale = petWindowPixels(petScalePercent) / PET_BASE_SIZE;
   document.documentElement.style.setProperty('--pet-scale', String(stageScale));
@@ -1444,35 +1459,53 @@ function startSpinShadow(rounds: number): void {
 
 /* ---------- 蹦跳: procedural anticipation -> stretch leap -> landing squash -> rebound ---------- */
 
-function startHop(rounds: number): void {
+function startHop(rounds: number): Animation {
+  petEl.classList.add('hopping');
   const dir = mirrored ? 1 : -1;
   const frames: Keyframe[] = [
-    { offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+    {
+      offset: 0,
+      transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
+      easing: 'cubic-bezier(0.32, 0, 0.67, 0.5)',
+    },
     {
       offset: 0.14,
       transform: `translate(${(dir * 1.5).toFixed(2)}px, 5px) rotate(${(-dir * 2).toFixed(2)}deg) scale(1.11, 0.84)`,
+      easing: 'cubic-bezier(0.18, 0.72, 0.32, 1)',
     },
     {
       offset: 0.24,
       transform: `translate(${(dir * 3).toFixed(2)}px, -9px) rotate(${(dir * 2).toFixed(2)}deg) scale(0.91, 1.13)`,
+      easing: 'cubic-bezier(0.22, 0.68, 0.36, 1)',
     },
     {
       offset: 0.45,
       transform: `translate(${(dir * 8).toFixed(2)}px, -20px) rotate(${(dir * 3).toFixed(2)}deg) scale(0.95, 1.07)`,
+      easing: 'cubic-bezier(0.5, 0, 0.78, 0.48)',
     },
     {
       offset: 0.62,
       transform: `translate(${(dir * 5.5).toFixed(2)}px, -7px) rotate(${(dir * 1.5).toFixed(2)}deg) scale(0.95, 1.08)`,
+      easing: 'cubic-bezier(0.45, 0.05, 0.75, 0.65)',
     },
     {
       offset: 0.76,
       transform: `translate(0px, 6px) rotate(${(-dir * 1).toFixed(2)}deg) scale(1.14, 0.83)`,
+      easing: 'cubic-bezier(0.2, 0.75, 0.35, 1)',
     },
-    { offset: 0.86, transform: 'translate(0px, -6px) rotate(0deg) scale(0.97, 1.05)' },
-    { offset: 0.94, transform: 'translate(0px, 1.5px) rotate(0deg) scale(1.025, 0.97)' },
+    {
+      offset: 0.86,
+      transform: 'translate(0px, -6px) rotate(0deg) scale(0.97, 1.05)',
+      easing: 'ease-in-out',
+    },
+    {
+      offset: 0.94,
+      transform: 'translate(0px, 1.5px) rotate(0deg) scale(1.025, 0.97)',
+      easing: 'ease-out',
+    },
     { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
   ];
-  trackAnimation(
+  const hopAnim = trackAnimation(
     hopAnimations,
     swayEl.animate(frames, {
       duration: HOP_CYCLE_MS,
@@ -1481,15 +1514,31 @@ function startHop(rounds: number): void {
       fill: 'none',
     }),
   );
+  hopAnim.id = 'sway-hop';
+  // Seamlessly absorb any mid-air rhythm offset via a short compositor-only additive decay.
+  const carryTransform = rhythm?.consumeSuspendTransform();
+  if (carryTransform) {
+    const blend = trackAnimation(
+      hopAnimations,
+      swayEl.animate(
+        [
+          { transform: carryTransform, easing: 'cubic-bezier(0.22, 0.78, 0.36, 1)' },
+          { transform: 'translate(0px, 0px) scale(1, 1)' },
+        ],
+        { duration: 95, composite: 'add', fill: 'none' },
+      ),
+    );
+    blend.id = 'hop-handoff';
+  }
   const shadowFrames: Keyframe[] = [
-    { offset: 0, transform: 'scale(1, 1)', opacity: 1 },
-    { offset: 0.14, transform: 'scale(1.04, 1)', opacity: 1 },
-    { offset: 0.24, transform: 'scale(0.9, 1)', opacity: 0.86 },
-    { offset: 0.45, transform: 'scale(0.68, 0.95)', opacity: 0.52 },
-    { offset: 0.62, transform: 'scale(0.82, 0.98)', opacity: 0.74 },
-    { offset: 0.76, transform: 'scale(1.08, 1)', opacity: 1 },
-    { offset: 0.86, transform: 'scale(0.96, 1)', opacity: 0.9 },
-    { offset: 0.94, transform: 'scale(1.02, 1)', opacity: 1 },
+    { offset: 0, transform: 'scale(1, 1)', opacity: 1, easing: 'cubic-bezier(0.32, 0, 0.67, 0.5)' },
+    { offset: 0.14, transform: 'scale(1.04, 1)', opacity: 1, easing: 'cubic-bezier(0.18, 0.72, 0.32, 1)' },
+    { offset: 0.24, transform: 'scale(0.9, 1)', opacity: 0.86, easing: 'cubic-bezier(0.22, 0.68, 0.36, 1)' },
+    { offset: 0.45, transform: 'scale(0.68, 0.95)', opacity: 0.52, easing: 'cubic-bezier(0.5, 0, 0.78, 0.48)' },
+    { offset: 0.62, transform: 'scale(0.82, 0.98)', opacity: 0.74, easing: 'cubic-bezier(0.45, 0.05, 0.75, 0.65)' },
+    { offset: 0.76, transform: 'scale(1.08, 1)', opacity: 1, easing: 'cubic-bezier(0.2, 0.75, 0.35, 1)' },
+    { offset: 0.86, transform: 'scale(0.96, 1)', opacity: 0.9, easing: 'ease-in-out' },
+    { offset: 0.94, transform: 'scale(1.02, 1)', opacity: 1, easing: 'ease-out' },
     { offset: 1, transform: 'scale(1, 1)', opacity: 1 },
   ];
   const shadowAnim = trackAnimation(
@@ -1502,9 +1551,11 @@ function startHop(rounds: number): void {
     }),
   );
   shadowAnim.id = 'shadow-hop';
+  return hopAnim;
 }
 
 function stopHop(): void {
+  petEl.classList.remove('hopping');
   cancelAnimations(hopAnimations);
 }
 
@@ -1862,16 +1913,50 @@ function clearChargeClasses(): void {
   swayEl.style.removeProperty('transform');
 }
 
+function applyAimFacing(side: 'left' | 'right' | null): void {
+  aimFacing = side;
+  petEl.classList.toggle('aim-left', side === 'left');
+  petEl.classList.toggle('aim-right', side === 'right');
+}
+
+function clearAimFacing(): void {
+  if (aimFacingTimer !== null) {
+    window.clearTimeout(aimFacingTimer);
+    aimFacingTimer = null;
+  }
+  applyAimFacing(null);
+}
+
+function holdAimFacing(side: 'left' | 'right', durationMs: number): void {
+  clearAimFacing();
+  applyAimFacing(side);
+  aimFacingTimer = window.setTimeout(() => {
+    aimFacingTimer = null;
+    applyAimFacing(null);
+  }, Math.max(200, Math.round(durationMs)));
+}
+
+/** Resolve facing toward the pointer target for directional mouth modes (fire / squeal). */
+function resolveDirectionalFacing(targetX: number): 'left' | 'right' {
+  const centerX = window.screenX + window.innerWidth / 2;
+  const dx = targetX - centerX;
+  if (Math.abs(dx) > 14) return dx >= 0 ? 'right' : 'left';
+  return aimFacing ?? (mirrored ? 'right' : 'left');
+}
+
 /** Send the current aim state to the main-process overlay (pointer-driven charges only). */
 function sendAim(force = false): void {
   if (!chargeAim || !charging) return;
   const now = performance.now();
   if (!force && now - lastAimSentAt < AIM_SEND_INTERVAL_MS) return;
   lastAimSentAt = now;
+  const directional = chargeMode === 'fire' || chargeMode === 'squeal';
+  const facing = directional ? resolveDirectionalFacing(chargeTarget.x) : mirrored ? 'right' : 'left';
+  if (directional) applyAimFacing(facing);
   api.longPressAim({
     mode: chargeMode,
     charge: chargeProgress,
-    facing: mirrored ? 'right' : 'left',
+    facing,
     target: { x: chargeTarget.x, y: chargeTarget.y },
   });
 }
@@ -1979,6 +2064,7 @@ function cancelCharge(): void {
   }
   cancelAnimations(chargeAnimations);
   endAim();
+  clearAimFacing();
   charging = false;
   burstFired = false;
   chargeProgress = 0;
@@ -2059,6 +2145,7 @@ function fireBurst(): void {
   }
   cancelAnimations(chargeAnimations);
   endAim();
+  clearAimFacing();
   charging = false;
   burstFired = false;
   chargeProgress = 0;
@@ -2262,8 +2349,9 @@ function releaseCharge(): void {
   }
   const mode = chargeMode as LongPressEffectMode;
   const charge = chargeProgress;
-  const facing = mirrored ? 'right' : 'left';
   const target = { x: chargeTarget.x, y: chargeTarget.y };
+  const directional = mode === 'fire' || mode === 'squeal';
+  const facing = directional ? resolveDirectionalFacing(target.x) : mirrored ? 'right' : 'left';
   const handoffAngle = sonicAngle;
   const handoffOmega =
     Math.abs(sonicChargeSignedOmega) > 0.1
@@ -2271,6 +2359,9 @@ function releaseCharge(): void {
       : sonicChargeOmega(charge) * (mirrored ? 1 : -1);
   if (mode !== 'walk') markFxBusy();
   cancelCharge();
+  if (directional) {
+    holdAimFacing(facing, mode === 'fire' ? fireDurationMs : squealDurationMs);
+  }
   if (mode === 'sonic') {
     // Carry the exact charge spin angle & speed straight into flight with zero snap frame.
     startSonicFlightSpin(handoffAngle, handoffOmega, Math.max(0.25, charge));
@@ -2747,6 +2838,7 @@ function clearTransient(): void {
   stopHop();
   stopHeart();
   stopSun();
+  clearAimFacing();
   cancelCharge();
   cancelBurstRecoil();
   cancelFeed();
@@ -2773,6 +2865,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   updateTitleBubble();
   if (name === 'roll') bubbleVoice?.trigger('roll');
 
+  let hopAnim: Animation | null = null;
   if (name === 'bounce') {
     clearSpinState();
     void swayEl.offsetWidth; // restart the Q-bounce on repeated triggers
@@ -2788,7 +2881,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     swayEl.classList.add(name === 'spin' ? 'spin' : 'spin-reverse');
     startSpinShadow(rounds);
   } else if (name === 'hop') {
-    startHop(roundsFor(name));
+    hopAnim = startHop(roundsFor(name));
   } else if (name === 'heart') {
     startHeart(roundsFor(name));
   } else if (name === 'sun') {
@@ -2829,9 +2922,13 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     randomIdleScheduler.sync();
     return;
   }
-  transientTimer = window.setTimeout(() => {
-    transientTimer = null;
-    if (transient !== name) return;
+  const finishToken = actionToken;
+  const finishTransient = (): void => {
+    if (transientTimer !== null) {
+      window.clearTimeout(transientTimer);
+      transientTimer = null;
+    }
+    if (transient !== name || actionToken !== finishToken) return;
     if (name === 'fall') {
       stopShake();
       clearSpinState();
@@ -2850,7 +2947,14 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     updateTitleBubble();
     settleTransient();
     randomIdleScheduler.sync();
-  }, delay);
+  };
+  if (hopAnim) {
+    // Let the compositor WAAPI finish its exact last frame (never clipped early by setTimeout).
+    void hopAnim.finished.then(finishTransient, () => {});
+    transientTimer = window.setTimeout(finishTransient, delay + 140);
+  } else {
+    transientTimer = window.setTimeout(finishTransient, delay);
+  }
 }
 
 /* ---------- Sleep ---------- */
@@ -3212,6 +3316,9 @@ api.onCommand((command) => {
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
+    fireDurationMs = Number.isFinite(command.fireDurationMs)
+      ? Math.min(3600, Math.max(600, command.fireDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
@@ -3649,6 +3756,7 @@ window.addEventListener('pagehide', () => {
   musicNotes?.dispose();
   rhythm?.dispose();
   clearLyricTimer();
+  clearAimFacing();
   musicAudio?.dispose();
   stopSqueal();
   bubbleVoice?.dispose();

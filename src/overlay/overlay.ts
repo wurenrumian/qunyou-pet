@@ -1,5 +1,6 @@
 import type { EffectsBurstPayload, EffectsSunPayload } from '../preload/effects';
 import { renderFoodSvg } from '../shared/foods';
+import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 import { createLongPressFx } from './longpress';
 import type {
   ChargeBurstEdgeMode,
@@ -395,36 +396,40 @@ function startSunFx(payload: EffectsSunPayload): void {
   crowd.className = 'sun-crowd';
   const width = Math.max(320, payload.width);
   const rows: Array<{ cls: string; count: number; size: [number, number]; delay: number }> = [
-    { cls: 'sun-row-back', count: Math.max(6, Math.min(14, Math.round(width / 160))), size: [24, 31], delay: 90 },
-    { cls: 'sun-row-front', count: Math.max(7, Math.min(18, Math.round(width / 128))), size: [32, 42], delay: 0 },
+    { cls: 'sun-row-back', count: Math.max(6, Math.min(14, Math.round(width / 156))), size: [28, 35], delay: 80 },
+    { cls: 'sun-row-front', count: Math.max(7, Math.min(17, Math.round(width / 126))), size: [36, 46], delay: 0 },
   ];
 
   for (const row of rows) {
     const rowEl = document.createElement('div');
     rowEl.className = `sun-row ${row.cls}`;
+    const span = Math.max(1, row.count - 1);
     for (let i = 0; i < row.count; i += 1) {
       const fan = document.createElement('span');
       fan.className = 'sun-fan';
       const size = row.size[0] + Math.random() * (row.size[1] - row.size[0]);
-      const delay = row.delay + i * 55 + Math.random() * 60;
+      // Spread wave smoothly across the full display width within ~460ms so right-side fans
+      // arrive well before peak glow and stay up long enough before the 3.2s fade-out.
+      const waveOffset = (i / span) * 320;
+      const delay = row.delay + waveOffset + Math.random() * 55;
       fan.style.setProperty('--d', `${Math.round(delay)}ms`);
       fan.style.fontSize = `${size.toFixed(1)}px`;
       fan.style.setProperty('--tilt', `${(Math.random() * 10 - 5).toFixed(1)}deg`);
-      fan.style.setProperty('--sway', `${(0.82 + Math.random() * 0.4).toFixed(2)}s`);
+      fan.style.setProperty('--sway', `${(0.8 + Math.random() * 0.36).toFixed(2)}s`);
       fan.style.fontFamily = SUN_EMOJI_FONT;
 
       const hands = document.createElement('span');
       hands.className = 'sun-hands';
       const handL = document.createElement('span');
       handL.className = 'sun-hand sun-hand-l';
-      handL.textContent = '🖐️';
+      handL.appendChild(createBundledEmojiNode('hand_splayed', 'sun-hand-glyph'));
       const handR = document.createElement('span');
       handR.className = 'sun-hand sun-hand-r';
-      handR.textContent = '🖐️';
+      handR.appendChild(createBundledEmojiNode('hand_splayed', 'sun-hand-glyph'));
       hands.append(handL, handR);
       const cry = document.createElement('span');
       cry.className = 'sun-cry';
-      cry.textContent = '😭';
+      cry.appendChild(createBundledEmojiNode('loudly_crying', 'sun-cry-glyph'));
       fan.append(hands, cry);
       rowEl.appendChild(fan);
     }
@@ -449,6 +454,7 @@ function startSunFx(payload: EffectsSunPayload): void {
   );
 }
 
+preloadBundledEmojis();
 const longPressFx = createLongPressFx(stage, template);
 window.effects.onBurst(spawn);
 window.effects.onAim((payload) => longPressFx.setAim(payload));

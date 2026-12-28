@@ -3,6 +3,7 @@ import type {
   EffectsExecutePayload,
 } from '../preload/effects';
 import type { LongPressMode } from '../shared/types';
+import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -92,11 +93,11 @@ interface AimLike {
 
 /** Mouth/nozzle start in overlay CSS px: snout sits lower-left (or lower-right when mirrored). */
 function mouthStart(payload: AimLike): Point {
-  const unit = clamp(payload.unit, 0.7, 1.4);
+  const unit = clamp(payload.unit, 0.55, 1.4);
   const side = payload.facing === 'left' ? -1 : 1;
   return {
-    x: payload.origin.x + side * 62 * unit,
-    y: payload.origin.y + 32 * unit,
+    x: payload.origin.x + side * 60 * unit,
+    y: payload.origin.y + 20 * unit,
   };
 }
 
@@ -123,16 +124,16 @@ interface CandlePose {
 
 /** 🕯️ held in front of the snout (slightly toward the aim) while charging or spraying fire. */
 function candlePose(payload: AimLike, chargeInput: number): CandlePose {
-  const unit = clamp(payload.unit, 0.7, 1.4);
+  const unit = clamp(payload.unit, 0.55, 1.4);
   const charge = clamp(chargeInput, 0, 1);
   const side = payload.facing === 'left' ? -1 : 1;
   const dir = aimDirection(mouthStart(payload), payload);
-  const x = payload.origin.x + side * 74 * unit + dir.x * 6 * unit;
-  const y = payload.origin.y + 30 * unit + dir.y * 4 * unit;
-  const deg = clamp(dir.x * 12 + dir.y * 7, -22, 22);
-  const size = clamp((40 + 8 * charge) * unit, 34, 50);
+  const x = payload.origin.x + side * 68 * unit + dir.x * 7 * unit;
+  const y = payload.origin.y + 24 * unit + dir.y * 5 * unit;
+  const deg = clamp(dir.x * 13 + dir.y * 7, -22, 22);
+  const size = clamp((44 + 8 * charge) * unit, 26, 58);
   const rad = (deg * Math.PI) / 180;
-  const wickDist = size * 0.3;
+  const wickDist = size * 0.31;
   return {
     x,
     y,
@@ -145,22 +146,12 @@ function candlePose(payload: AimLike, chargeInput: number): CandlePose {
 
 type FireTint = 'red' | 'blue';
 
-declare global {
-  interface Window {
-    /** Test/debug override for the candle + flame tint roll (`'red'` | `'blue'`). */
-    __lpFireTint?: unknown;
-  }
-}
-
 /** Red candle is the default (~73%); blue candle + blue flames roll ~27% per fire charge. */
 function pickFireBlue(): boolean {
-  const forced = window.__lpFireTint;
-  if (forced === 'blue') return true;
-  if (forced === 'red') return false;
   return Math.random() < 0.27;
 }
 
-/** Shared candle emoji element for the aim layer (charging) and the fire fx layer (spraying). */
+/** Shared candle element (bundled Fluent 3D PNG with emoji fallback) for aim and spray layers. */
 function buildCandle(pose: CandlePose, blue = false): HTMLDivElement {
   const el = document.createElement('div');
   el.className = blue ? 'lp-candle lp-candle-blue' : 'lp-candle';
@@ -170,11 +161,8 @@ function buildCandle(pose: CandlePose, blue = false): HTMLDivElement {
   el.style.transform = `translate(-50%, -50%) rotate(${pose.deg.toFixed(2)}deg)`;
   const halo = document.createElement('span');
   halo.className = 'lp-candle-halo';
-  const emoji = document.createElement('span');
-  emoji.className = 'lp-candle-emoji';
-  emoji.textContent = '🕯️';
-  emoji.setAttribute('aria-hidden', 'true');
-  el.append(halo, emoji);
+  const glyph = createBundledEmojiNode('candle', 'lp-candle-emoji');
+  el.append(halo, glyph);
   return el;
 }
 
@@ -185,6 +173,7 @@ export interface LongPressFx {
 }
 
 export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElement): LongPressFx {
+  preloadBundledEmojis();
   const fxLayer = document.createElement('div');
   fxLayer.className = 'lp-fx';
   const aimLayer = document.createElement('div');
@@ -1166,10 +1155,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
   function runFire(payload: EffectsExecutePayload): void {
     const layer = createLayer('fire');
-    const unit = clamp(payload.unit, 0.7, 1.4);
+    const unit = clamp(payload.unit, 0.55, 1.4);
     const charge = clamp(payload.charge, 0, 1);
     const total = clamp(payload.durationMs, 300, 8000) / 1000;
-    const fadeTail = Math.min(0.2, total * 0.28);
+    const fadeTail = Math.min(0.22, total * 0.28);
     const blue = fireTintBlue ?? pickFireBlue();
     fireTintBlue = null;
     const tint: FireTint = blue ? 'blue' : 'red';
@@ -1182,14 +1171,14 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const targetDist = Math.hypot(target.x - pose.wickX, target.y - pose.wickY);
     const travelDir = aimDirection({ x: pose.wickX, y: pose.wickY }, payload);
     const perp = { x: -travelDir.y, y: travelDir.x };
-    const spread = (16 + 18 * charge) * unit;
-    const stopRadius = clamp(targetDist * 0.16, 12 * unit, (38 + 32 * charge) * unit);
-    const spacing = 1 / (10.4 + 1.2 * charge);
+    const spread = (18 + 20 * charge) * unit;
+    const stopRadius = clamp(targetDist * 0.17, 14 * unit, (40 + 34 * charge) * unit);
+    const spacing = 1 / (11 + 1.5 * charge);
 
-    // Soft wick flare sits behind the candle emoji (gradients only; no blur filters).
+    // Soft wick flare sits behind the candle (gradients only; no blur filters).
     const wickFlare = document.createElement('div');
     wickFlare.className = 'lp-fire-wick';
-    const flareSize = (30 + 10 * charge) * unit;
+    const flareSize = (32 + 12 * charge) * unit;
     wickFlare.style.width = `${flareSize.toFixed(1)}px`;
     wickFlare.style.height = `${flareSize.toFixed(1)}px`;
     wickFlare.style.left = `${pose.wickX.toFixed(1)}px`;
@@ -1216,21 +1205,21 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const flames: Flame[] = [];
 
     const spawnFlame = (born: number): void => {
-      const size = clamp((32 + 16 * charge) * unit * rand(0.84, 1.16), 26, 64);
+      const size = clamp((34 + 16 * charge) * unit * rand(0.84, 1.18), 22, 66);
+      const startX = pose.wickX + rand(-3.5, 3.5) * unit;
+      const startY = pose.wickY + rand(-3.5, 3.5) * unit;
       const el = document.createElement('div');
       el.className = 'lp-fire-emoji';
-      el.style.width = `${(size * 1.45).toFixed(1)}px`;
-      el.style.height = `${(size * 1.45).toFixed(1)}px`;
+      el.style.width = `${(size * 1.4).toFixed(1)}px`;
+      el.style.height = `${(size * 1.4).toFixed(1)}px`;
       el.style.fontSize = `${size.toFixed(1)}px`;
-      const glyph = document.createElement('span');
-      glyph.className = 'lp-fire-emoji-glyph';
-      glyph.textContent = '🔥';
-      glyph.setAttribute('aria-hidden', 'true');
+      // Position at the candle wick and start invisible so delayed companion flames never flash at (0,0).
+      el.style.opacity = '0';
+      el.style.transform = `translate3d(${startX.toFixed(1)}px, ${startY.toFixed(1)}px, 0) translate(-50%, -50%) scale(0.5)`;
+      const glyph = createBundledEmojiNode('fire', 'lp-fire-emoji-glyph');
       el.appendChild(glyph);
       layer.appendChild(el);
 
-      const startX = pose.wickX + rand(-3.5, 3.5) * unit;
-      const startY = pose.wickY + rand(-3.5, 3.5) * unit;
       // Scatter to rest in a small cluster around the aim point (tightens for close targets).
       const stopAngle = rand(0, Math.PI * 2);
       const stopDist = Math.sqrt(Math.random()) * stopRadius;
@@ -1243,7 +1232,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       const dist = Math.hypot(stopX - startX, stopY - startY);
       const speed = (540 + 140 * charge) * unit;
       const flight = clamp(dist / speed, 0.34, 0.82);
-      const linger = rand(0.5, 0.9);
+      const linger = rand(0.55, 0.95);
       const remaining = Math.max(0.08, total - born);
       const life = Math.min(flight + linger, remaining);
       const rot0 = rand(-18, 18);

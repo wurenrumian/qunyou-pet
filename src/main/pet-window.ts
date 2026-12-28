@@ -56,6 +56,7 @@ export interface PetConfig {
   actionRounds: ActionRounds;
   longPressMode: LongPressMode;
   squealDurationMs: number;
+  fireDurationMs: number;
   chargeBurstMode: ChargeBurstMode;
   randomIdleEnabled: boolean;
   randomIdleActions: RandomIdleAction[];
@@ -649,6 +650,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       actionRounds: config.actionRounds,
       longPressMode: config.longPressMode,
       squealDurationMs: config.squealDurationMs,
+      fireDurationMs: config.fireDurationMs,
       chargeBurstMode: config.chargeBurstMode,
       randomIdleEnabled: config.randomIdleEnabled,
       randomIdleActions: [...config.randomIdleActions],

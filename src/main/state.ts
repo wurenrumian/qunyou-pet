@@ -535,6 +535,34 @@ export function loadAppState(file: string): PersistedState {
 
 const ensuredStateDirs = new Set<string>();
 const lastWrittenState = new Map<string, string>();
+const pendingAsyncState = new Map<string, string>();
+const activeAsyncWrites = new Set<string>();
+
+function drainAsyncWrite(file: string): void {
+  if (activeAsyncWrites.has(file)) return;
+  const serialized = pendingAsyncState.get(file);
+  if (serialized === undefined) return;
+  pendingAsyncState.delete(file);
+  activeAsyncWrites.add(file);
+  const dir = path.dirname(file);
+  const ensureDir = ensuredStateDirs.has(dir)
+    ? Promise.resolve()
+    : fs.promises.mkdir(dir, { recursive: true }).then(() => {
+        ensuredStateDirs.add(dir);
+      });
+  void ensureDir
+    .then(() => fs.promises.writeFile(file, serialized, 'utf8'))
+    .then(() => {
+      lastWrittenState.set(file, serialized);
+    })
+    .catch((error) => {
+      console.error('[qunyou-pet] failed to save state:', error);
+    })
+    .finally(() => {
+      activeAsyncWrites.delete(file);
+      if (pendingAsyncState.has(file)) drainAsyncWrite(file);
+    });
+}
 
 export function saveAppState(
   file: string,
@@ -585,6 +613,7 @@ export function saveAppState(
     voiceVolume?: number;
     voiceMuted?: boolean;
   },
+  sync = false,
 ): void {
   try {
     const idleInterval = normalizeRandomIdleInterval(state.randomIdleMinSec, state.randomIdleMaxSec);
@@ -649,14 +678,20 @@ export function saveAppState(
       null,
       2,
     );
-    if (lastWrittenState.get(file) === serialized) return;
-    const dir = path.dirname(file);
-    if (!ensuredStateDirs.has(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-      ensuredStateDirs.add(dir);
+    if (lastWrittenState.get(file) === serialized && !pendingAsyncState.has(file)) return;
+    if (sync) {
+      pendingAsyncState.delete(file);
+      const dir = path.dirname(file);
+      if (!ensuredStateDirs.has(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+        ensuredStateDirs.add(dir);
+      }
+      fs.writeFileSync(file, serialized, 'utf8');
+      lastWrittenState.set(file, serialized);
+      return;
     }
-    fs.writeFileSync(file, serialized, 'utf8');
-    lastWrittenState.set(file, serialized);
+    pendingAsyncState.set(file, serialized);
+    drainAsyncWrite(file);
   } catch (error) {
     console.error('[qunyou-pet] failed to save state:', error);
   }
