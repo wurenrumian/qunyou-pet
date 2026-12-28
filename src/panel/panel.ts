@@ -403,7 +403,6 @@ const musicHeadphonesButton = document.getElementById('musicHeadphonesBtn') as H
 const musicHeadphonesLabel = document.getElementById('musicHeadphonesLabel') as HTMLSpanElement;
 const musicRandomHint = document.getElementById('musicRandomHint') as HTMLSpanElement;
 const musicLoopButton = document.getElementById('musicLoop') as HTMLButtonElement;
-const musicLoopLabel = document.getElementById('musicLoopLabel') as HTMLSpanElement;
 const musicMuteButton = document.getElementById('musicMute') as HTMLButtonElement;
 const musicVolumeSlider = document.getElementById('musicVolume') as HTMLInputElement;
 const musicVolumeValue = document.getElementById('musicVolumeValue') as HTMLSpanElement;
@@ -2765,7 +2764,6 @@ function applyMusic(next: MusicState): void {
 
   musicLoopButton.dataset.loop = next.loop;
   const loopLabel = MUSIC_LOOP_LABELS[next.loop];
-  if (musicLoopLabel.textContent !== loopLabel) musicLoopLabel.textContent = loopLabel;
   musicLoopButton.setAttribute('aria-label', `循环模式：${loopLabel}`);
   musicLoopButton.title = `点击切换循环模式（当前：${loopLabel}）`;
 

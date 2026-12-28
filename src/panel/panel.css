@@ -3448,7 +3448,8 @@ button:focus-visible {
 }
 
 .music-transport {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 6px;
   flex: none;
@@ -3459,8 +3460,18 @@ button:focus-visible {
 .music-transport-main {
   display: flex;
   align-items: center;
+  justify-self: center;
   flex: none;
   gap: 5px;
+}
+
+.music-transport-right {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
 }
 
 .music-btn {
@@ -3531,6 +3542,7 @@ button:focus-visible {
 .music-transport-left {
   display: inline-flex;
   align-items: center;
+  justify-self: start;
   flex: none;
   gap: 3px;
 }
@@ -3582,17 +3594,15 @@ button:focus-visible {
 .music-loop-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
-  gap: 3px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 999px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid var(--chip-border);
   background: var(--chip-bg);
   color: var(--ink-soft);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
   transition:
     background-color 0.16s ease,
     border-color 0.16s ease,
@@ -3600,8 +3610,8 @@ button:focus-visible {
 }
 
 .music-loop-btn .icon {
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   flex: none;
 }
 
