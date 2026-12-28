@@ -9,6 +9,7 @@ export const BUBBLE_TRIGGERS = [
   'sleep',
   'drag',
   'walk',
+  'roll',
 ] as const;
 export type BubbleTrigger = (typeof BUBBLE_TRIGGERS)[number];
 
@@ -21,6 +22,7 @@ export const BUBBLE_TRIGGER_LABELS: Record<BubbleTrigger, string> = {
   sleep: '睡觉',
   drag: '拖拽',
   walk: '跑动',
+  roll: '翻身',
 };
 
 /** Custom lines replace built-in small-talk triggers; milestone lines stay specific. */
@@ -101,6 +103,7 @@ export const BUILTIN_BUBBLE_LINES: Record<BubbleTrigger, readonly string[]> = {
   sleep: ['好困呀，晚安……', '先睡一会儿，别吵我。', '梦中也要摸鱼……'],
   drag: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
   walk: ["Let's GO"],
+  roll: ['我从山中来'],
 };
 
 export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]> = {

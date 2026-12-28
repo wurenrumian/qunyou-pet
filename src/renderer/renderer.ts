@@ -2679,6 +2679,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   transient = name;
   randomIdleScheduler.sync();
   updateTitleBubble();
+  if (name === 'roll') bubbleVoice?.trigger('roll');
 
   if (name === 'bounce') {
     clearSpinState();
@@ -3031,7 +3032,11 @@ function handleActionCommand(action: PetAction): void {
   expandFromDockImmediately();
   cancelActionSequence();
   api.awardXp('action');
-  bubbleVoice?.trigger(action === 'wiggle' ? 'walk' : 'action');
+  if (action === 'roll') {
+    // 翻身台词在 runTransient 中触发，覆盖随机待机与组合路径。
+  } else {
+    bubbleVoice?.trigger(action === 'wiggle' ? 'walk' : 'action');
+  }
   if (sleeping) api.wake();
   if (action === 'dance') {
     toggleDance();
