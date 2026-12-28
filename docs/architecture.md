@@ -76,4 +76,6 @@
 
 ## 9. 后续架构优化候选
 
-按收益/风险排序（均已记入 `tmp/TASKS.md`）：`renderer.ts`（约 4.1k 行，含 HUD、边缘停靠、长按充能、喂食、音乐联动）按内聚状态机继续拆模块；`main.ts`（约 1.7k 行）拆面板模型构造与命令分发；`panel.css`（约 5.5k 行）按页拆文件并在构建时拼接；`overlay/longpress.ts`（约 1.6k 行）按长按/特效模式拆分发与模块。
+按收益/风险排序（均已记入 `tmp/TASKS.md`）：`renderer.ts`（约 4.1k 行，含 HUD、边缘停靠、长按充能、喂食、音乐联动）按内聚状态机继续拆模块；`main.ts`（约 1.7k 行）拆面板模型构造与命令分发；`panel.css`（约 5.5k 行）按页拆文件并在构建时拼接；`overlay/longpress.ts`（约 1.6k 行）按长按/特效模式拆分。
+
+通用编排与表情/联动设计见 [通用效果系统设计计划](./effect-system-plan.md)（EffectPlan / 通道 / 触发规则、边界 case 与分阶段落地）。
