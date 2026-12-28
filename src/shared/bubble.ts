@@ -95,7 +95,7 @@ export function voiceClipsForTrigger(trigger: BubbleTrigger): Array<(typeof VOIC
 }
 
 export const BUILTIN_BUBBLE_LINES: Record<BubbleTrigger, readonly string[]> = {
-  click: ['别戳啦，再戳要生气了！', '群友你好呀！', '干嘛呀，群友？', '哼哼，摸鱼中~', 'kskbl? zdjd?'],
+  click: ['别戳啦，再戳要生气了！', '群友你好呀！', '干嘛呀，群友？', '哼哼，摸鱼中~', 'kskbl? zdjd?', '全民制作人们，大家好'],
   feed: ['谢谢投喂，真好吃！', '啊呜一口，好香！', '还有吗？再来点！', '没胖，真没胖'],
   action: ['看我给你表演一个！', '群友看好了！', '这波操作不错吧？'],
   longPress: ['蓄力中，别松手哦！', '准备放大招！', '再按一会儿……', '要爆啦要爆啦！', '你才是挑战者'],
