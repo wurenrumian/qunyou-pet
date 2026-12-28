@@ -127,6 +127,50 @@ const GENTLE_SWAY_FRAMES: Keyframe[] = [
   { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
 ];
 
+// --- Halo headroom clamp -------------------------------------------------------
+// The halo accessory sits near the top of the 220px stage. Vertical hop/bounce frames
+// scale about the ground pivot, which pushes the halo above the window top and clips it.
+// When the halo is worn we damp the upward half of each frame just enough to keep the
+// halo's top edge (including the headphones lift and float bob) inside the stage.
+const HALO_TOP_REST_PX = 23.16;
+const SWAY_PIVOT_Y_PX = 185;
+const HALO_FLOAT_PX = 2.5;
+const HALO_HEADPHONES_SHIFT_PX = 7.64;
+const HALO_SAFE_TOP_PX = 4;
+
+export function dampFramesForHalo(
+  frames: readonly Keyframe[],
+  headphonesOn: boolean,
+): Keyframe[] {
+  const restTop =
+    HALO_TOP_REST_PX - HALO_FLOAT_PX - (headphonesOn ? HALO_HEADPHONES_SHIFT_PX : 0);
+  const arm = SWAY_PIVOT_Y_PX - restTop;
+  const fmt = (value: number): string => Number(value.toFixed(4)).toString();
+  return frames.map((frame) => {
+    const transform = typeof frame.transform === 'string' ? frame.transform : null;
+    if (!transform) return { ...frame };
+    const match =
+      /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)(?:\s+rotate\((-?[\d.]+)deg\))?\s+scale\((-?[\d.]+),\s*(-?[\d.]+)\)/.exec(
+        transform,
+      );
+    if (!match) return { ...frame };
+    const [, tx, tyRaw, rotate, sx, syRaw] = match;
+    const ty = Number(tyRaw);
+    const sy = Number(syRaw);
+    const delta = ty - arm * (sy - 1);
+    const top = restTop + delta;
+    if (top >= HALO_SAFE_TOP_PX) return { ...frame };
+    const k = Math.max(0, Math.min(1, (HALO_SAFE_TOP_PX - restTop) / delta));
+    const nextTy = ty * k;
+    const nextSy = 1 + (sy - 1) * k;
+    const rotation = rotate === undefined ? '' : ` rotate(${rotate}deg)`;
+    return {
+      ...frame,
+      transform: `translate(${tx}px, ${fmt(nextTy)}px)${rotation} scale(${sx}, ${fmt(nextSy)})`,
+    };
+  });
+}
+
 const GENTLE_SHADOW_FRAMES: Keyframe[] = [
   { offset: 0, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-in-out' },
   { offset: 0.25, transform: 'scale(0.955, 0.985)', opacity: 0.93, easing: 'ease-in-out' },
@@ -151,6 +195,7 @@ export class RhythmBounce {
   private trackId: MusicTrackId | null = null;
   private auditTimer: number | null = null;
   private swayAnim: Animation | null = null;
+  private activeHaloDamp: 'none' | 'halo' | 'headphones' = 'none';
   private shadowAnim: Animation | null = null;
   private activeGrid: ActiveGrid | null = null;
   private disposed = false;
@@ -377,6 +422,11 @@ export class RhythmBounce {
   }
 
   private ensureAnimation(grid: ActiveGrid): boolean {
+    const haloDamp: 'none' | 'halo' | 'headphones' = this.options.pet.classList.contains('acc-on-halo')
+      ? this.options.pet.classList.contains('headphones-on')
+        ? 'headphones'
+        : 'halo'
+      : 'none';
     if (
       this.swayAnim &&
       this.shadowAnim &&
@@ -384,7 +434,8 @@ export class RhythmBounce {
       this.activeGrid.trackId === grid.trackId &&
       this.activeGrid.style === grid.style &&
       this.activeGrid.periodMs === grid.periodMs &&
-      this.activeGrid.beatOffsetMs === grid.beatOffsetMs
+      this.activeGrid.beatOffsetMs === grid.beatOffsetMs &&
+      this.activeHaloDamp === haloDamp
     ) {
       return true;
     }
@@ -397,13 +448,17 @@ export class RhythmBounce {
         easing: 'linear',
         fill: 'none',
       };
-      const sway = this.options.sway.animate(bounce ? SWAY_FRAMES : GENTLE_SWAY_FRAMES, options);
+      const baseSwayFrames = bounce ? SWAY_FRAMES : GENTLE_SWAY_FRAMES;
+      const swayFrames =
+        haloDamp === 'none' ? baseSwayFrames : dampFramesForHalo(baseSwayFrames, haloDamp === 'headphones');
+      const sway = this.options.sway.animate(swayFrames, options);
       sway.id = 'rhythm-sway';
       const shadow = this.options.shadow.animate(bounce ? SHADOW_FRAMES : GENTLE_SHADOW_FRAMES, options);
       shadow.id = 'rhythm-shadow';
       this.swayAnim = sway;
       this.shadowAnim = shadow;
       this.activeGrid = grid;
+      this.activeHaloDamp = haloDamp;
       this.applyPhase(grid, this.smoothEntry);
       this.smoothEntry = false;
       this.options.pet.classList.add('rhythm-bouncing');

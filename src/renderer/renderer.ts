@@ -62,7 +62,7 @@ import {
 } from './drag-feed';
 import { RendererMusicAudio } from './music-audio';
 import { MusicNotes } from './music-notes';
-import { RhythmBounce } from './rhythm';
+import { RhythmBounce, dampFramesForHalo } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
 import { playSqueal, stopSqueal } from './squeal-audio';
 import { playFireSound, playUpgradeChime, stopFireSound } from './synth-sfx';
@@ -1534,9 +1534,12 @@ function startHop(rounds: number): Animation {
     },
     { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
   ];
+  const hopFrames = petEl.classList.contains('acc-on-halo')
+    ? dampFramesForHalo(frames, petEl.classList.contains('headphones-on'))
+    : frames;
   const hopAnim = trackAnimation(
     hopAnimations,
-    swayEl.animate(frames, {
+    swayEl.animate(hopFrames, {
       duration: HOP_CYCLE_MS,
       iterations: rounds,
       easing: 'linear',
@@ -3421,6 +3424,7 @@ api.onCommand((command) => {
     }
     lastAccessoryKey = accessoryKey;
     accessoryController?.setManual(command.accessories);
+    rhythm?.refresh();
     const nextLevel = progressionFor(petXp, customTitle).level;
     if (levelInitialized && nextLevel > lastKnownLevel) {
       bubbleVoice?.trigger('levelUp');
