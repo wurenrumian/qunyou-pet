@@ -1547,7 +1547,7 @@ body.edge-expanding .title-bubble {
   pointer-events: auto;
 }
 
-body.hover-hud-visible .quick-music,
+body.hover-hud-visible:not(.quick-music-hover-hidden) .quick-music,
 .quick-music:focus-visible {
   opacity: 1;
   transform: translateX(-50%) translateY(0) scale(1);

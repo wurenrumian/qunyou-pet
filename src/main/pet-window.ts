@@ -68,6 +68,7 @@ export interface PetConfig {
   voiceVolume: number;
   voiceMuted: boolean;
   musicNotes: boolean;
+  musicQuickHover: boolean;
   musicHeadphones: MusicHeadphonesMode;
   accessories: AccessoryId[];
   voiceUrls: Record<string, string>;
@@ -658,6 +659,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       voiceVolume: config.voiceVolume,
       voiceMuted: config.voiceMuted,
       musicNotes: config.musicNotes,
+      musicQuickHover: config.musicQuickHover,
       musicHeadphones: config.musicHeadphones,
       accessories: [...config.accessories],
       voiceUrls: { ...config.voiceUrls },

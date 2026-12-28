@@ -33,6 +33,7 @@ import {
 import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
 import {
   MUSIC_HEADPHONES_DEFAULT,
+  MUSIC_QUICK_HOVER_DEFAULT,
   isMusicHeadphonesMode,
   type MusicHeadphonesMode,
 } from '../shared/music';
@@ -256,6 +257,7 @@ let musicAudio: RendererMusicAudio | null = null;
 let musicNotes: MusicNotes | null = null;
 let rhythm: RhythmBounce | null = null;
 let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
+let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
 let musicIsPlaying = false;
 let accessoryController: AccessoryController | null = null;
 
@@ -500,6 +502,7 @@ function syncChromeClasses(): void {
     Boolean(dragFeed?.isHovering());
   document.body.classList.toggle('pet-busy', busyChrome);
   document.body.classList.toggle('hover-hud-visible', titleBubbleShown);
+  document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
   titleBubbleEl.setAttribute('aria-hidden', String(!titleBubbleShown));
   musicNotes?.refresh();
 }
@@ -3113,6 +3116,8 @@ api.onCommand((command) => {
       voiceUrls: command.voiceUrls,
     });
     musicNotes?.setEnabled(command.musicNotes === true);
+    musicQuickHover = command.musicQuickHover !== false;
+    document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
     musicHeadphonesMode = isMusicHeadphonesMode(command.musicHeadphones)
       ? command.musicHeadphones
       : MUSIC_HEADPHONES_DEFAULT;

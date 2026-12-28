@@ -518,6 +518,8 @@ export interface PanelModel {
   voiceMuted: boolean;
   /** Floating musical notes emitted while music plays (persisted, default off). */
   musicNotes: boolean;
+  /** Whether hovering the pig reveals the quick random-music button (persisted, default on). */
+  musicQuickHover: boolean;
   /** When the pig wears its headphones: playing | always | off (persisted). */
   musicHeadphones: MusicHeadphonesMode;
   /** Manually worn accessories (persisted; auto-wear from tracks is layered on in the renderer). */
@@ -570,6 +572,7 @@ export type PanelCommand =
   | { type: 'music-loop'; loop: MusicLoopMode }
   | { type: 'music-random-track'; trackId: MusicTrackId; enabled: boolean }
   | { type: 'set-music-notes'; enabled: boolean }
+  | { type: 'set-music-quick-hover'; enabled: boolean }
   | { type: 'set-music-headphones'; mode: MusicHeadphonesMode }
   | { type: 'set-accessory'; id: AccessoryId; enabled: boolean }
   | { type: 'set-bubble-enabled'; enabled: boolean }
@@ -623,6 +626,8 @@ export type PetCommand =
       voiceMuted: boolean;
       /** Floating musical notes emitted while music plays (default off). */
       musicNotes: boolean;
+      /** Whether hovering the pig reveals the quick random-music button (default on). */
+      musicQuickHover: boolean;
       /** When the pig wears its headphones: playing | always | off. */
       musicHeadphones: MusicHeadphonesMode;
       /** Manually worn accessories (auto-wear follows the playing track in the renderer). */

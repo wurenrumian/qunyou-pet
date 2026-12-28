@@ -118,6 +118,7 @@ export const MUSIC_LOOP_MODES = ['list', 'one', 'shuffle'] as const;
 export type MusicLoopMode = (typeof MUSIC_LOOP_MODES)[number];
 export const MUSIC_LOOP_DEFAULT: MusicLoopMode = 'list';
 export const MUSIC_NOTES_DEFAULT = false;
+export const MUSIC_QUICK_HOVER_DEFAULT = true;
 export const MUSIC_HEADPHONES_MODES = ['playing', 'always', 'off'] as const;
 export type MusicHeadphonesMode = (typeof MUSIC_HEADPHONES_MODES)[number];
 export const MUSIC_HEADPHONES_DEFAULT: MusicHeadphonesMode = 'playing';
@@ -240,6 +241,10 @@ export function normalizeMusicMuted(value: unknown): boolean | null {
 }
 
 export function normalizeMusicNotes(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+export function normalizeMusicQuickHover(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 

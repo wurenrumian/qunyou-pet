@@ -367,6 +367,7 @@ const musicPlayButton = document.getElementById('musicPlay') as HTMLButtonElemen
 const musicPrevButton = document.getElementById('musicPrev') as HTMLButtonElement;
 const musicNextButton = document.getElementById('musicNext') as HTMLButtonElement;
 const musicNotesToggleButton = document.getElementById('musicNotesToggle') as HTMLButtonElement;
+const musicHoverButton = document.getElementById('musicHoverBtn') as HTMLButtonElement;
 const musicHeadphonesButton = document.getElementById('musicHeadphonesBtn') as HTMLButtonElement;
 const musicHeadphonesLabel = document.getElementById('musicHeadphonesLabel') as HTMLSpanElement;
 const musicRandomHint = document.getElementById('musicRandomHint') as HTMLSpanElement;
@@ -2068,6 +2069,14 @@ function syncState(next: PanelModel): void {
   musicNotesToggleButton.title = next.musicNotes
     ? '播放音乐时在猪身上冒出音符特效（点击关闭）'
     : '播放音乐时在猪身上冒出音符特效（默认关闭，点击开启）';
+  musicHoverButton.setAttribute('aria-pressed', String(next.musicQuickHover));
+  musicHoverButton.setAttribute(
+    'aria-label',
+    `悬停显示随机播放按钮：${next.musicQuickHover ? '开启' : '关闭'}`,
+  );
+  musicHoverButton.title = next.musicQuickHover
+    ? '悬停小猪时显示顶部随机播放音乐按钮（点击关闭）'
+    : '悬停小猪时不显示顶部随机播放音乐按钮（点击开启）';
   musicHeadphonesButton.dataset.mode = next.musicHeadphones;
   const hpLabel = MUSIC_HEADPHONES_LABELS[next.musicHeadphones];
   if (musicHeadphonesLabel.textContent !== hpLabel) musicHeadphonesLabel.textContent = hpLabel;
@@ -2667,6 +2676,10 @@ musicMuteButton.addEventListener('click', () => invokeMusic({ type: 'music-toggl
 musicNotesToggleButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-music-notes', enabled: !model.musicNotes });
+});
+musicHoverButton.addEventListener('click', () => {
+  if (!model) return;
+  invoke({ type: 'set-music-quick-hover', enabled: !model.musicQuickHover });
 });
 musicHeadphonesButton.addEventListener('click', () => {
   if (!model) return;

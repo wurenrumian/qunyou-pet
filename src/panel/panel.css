@@ -3233,16 +3233,16 @@ button:focus-visible {
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .music-notes-btn,
 .music-hp-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 28px;
-  padding: 0 9px;
+  padding: 0 6px;
   border-radius: 999px;
   border: 1px solid var(--chip-border);
   background: var(--chip-bg);

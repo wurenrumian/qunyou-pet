@@ -70,6 +70,7 @@ import {
   MUSIC_HEADPHONES_DEFAULT,
   MUSIC_LOOP_DEFAULT,
   MUSIC_NOTES_DEFAULT,
+  MUSIC_QUICK_HOVER_DEFAULT,
   MUSIC_RANDOM_POOL_DEFAULT,
   MUSIC_TRACK_DEFAULT,
   MUSIC_VOLUME_DEFAULT,
@@ -141,6 +142,7 @@ let musicVolume = MUSIC_VOLUME_DEFAULT;
 let musicMuted = false;
 let musicLoop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
 let musicNotes = MUSIC_NOTES_DEFAULT;
+let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
 let musicHeadphones: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
 let accessories: AccessoryId[] = [];
@@ -249,6 +251,7 @@ function persistAppState(): void {
     musicMuted,
     musicLoop,
     musicNotes,
+    musicQuickHover,
     musicHeadphones,
     musicRandomPool,
     accessories,
@@ -285,6 +288,7 @@ function currentPetConfig(): PetConfig {
     voiceVolume,
     voiceMuted,
     musicNotes,
+    musicQuickHover,
     musicHeadphones,
     accessories: [...accessories],
     voiceUrls,
@@ -455,6 +459,7 @@ function start(): void {
   musicMuted = savedState.musicMuted ?? false;
   musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
   musicNotes = savedState.musicNotes ?? MUSIC_NOTES_DEFAULT;
+  musicQuickHover = savedState.musicQuickHover ?? MUSIC_QUICK_HOVER_DEFAULT;
   musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
   musicRandomPool = savedState.musicRandomPool ?? [...MUSIC_RANDOM_POOL_DEFAULT];
   accessories = savedState.accessories ? [...savedState.accessories] : [];
@@ -1087,6 +1092,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     voiceVolume,
     voiceMuted,
     musicNotes,
+    musicQuickHover,
     musicHeadphones,
     accessories: [...accessories],
     items: buildPanelItems(),
@@ -1421,6 +1427,14 @@ function handlePanelCommand(
       if (typeof command.enabled !== 'boolean') return {};
       if (musicNotes === command.enabled) return {};
       musicNotes = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-music-quick-hover': {
+      if (typeof command.enabled !== 'boolean') return {};
+      if (musicQuickHover === command.enabled) return {};
+      musicQuickHover = command.enabled;
       persistAppState();
       pushPetConfig();
       return {};

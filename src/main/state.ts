@@ -77,11 +77,13 @@ import {
   MUSIC_VOLUME_DEFAULT,
   MUSIC_HEADPHONES_DEFAULT,
   MUSIC_NOTES_DEFAULT,
+  MUSIC_QUICK_HOVER_DEFAULT,
   MUSIC_RANDOM_POOL_DEFAULT,
   normalizeMusicHeadphones,
   normalizeMusicLoop,
   normalizeMusicMuted,
   normalizeMusicNotes,
+  normalizeMusicQuickHover,
   normalizeMusicRandomPool,
   normalizeMusicTrackId,
   normalizeMusicVolume,
@@ -150,6 +152,7 @@ export interface PersistedState {
   musicMuted: boolean | null;
   musicLoop: MusicLoopMode | null;
   musicNotes: boolean | null;
+  musicQuickHover: boolean | null;
   musicHeadphones: MusicHeadphonesMode | null;
   musicRandomPool: MusicTrackId[] | null;
   accessories: AccessoryId[] | null;
@@ -465,6 +468,7 @@ export function loadAppState(file: string): PersistedState {
       musicMuted: normalizeMusicMuted(raw.musicMuted),
       musicLoop: normalizeMusicLoop(raw.musicLoop),
       musicNotes: normalizeMusicNotes(raw.musicNotes),
+      musicQuickHover: normalizeMusicQuickHover(raw.musicQuickHover),
       musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
       musicRandomPool: normalizeMusicRandomPool(raw.musicRandomPool),
       accessories: normalizeAccessories(raw.accessories),
@@ -515,6 +519,7 @@ export function loadAppState(file: string): PersistedState {
       musicMuted: null,
       musicLoop: null,
       musicNotes: null,
+      musicQuickHover: null,
       musicHeadphones: null,
       musicRandomPool: null,
       accessories: null,
@@ -569,6 +574,7 @@ export function saveAppState(
     musicMuted: boolean;
     musicLoop: MusicLoopMode;
     musicNotes?: boolean;
+    musicQuickHover?: boolean;
     musicHeadphones?: MusicHeadphonesMode;
     musicRandomPool?: readonly MusicTrackId[];
     accessories?: readonly AccessoryId[];
@@ -626,6 +632,8 @@ export function saveAppState(
         musicMuted: normalizeMusicMuted(state.musicMuted) ?? false,
         musicLoop: normalizeMusicLoop(state.musicLoop) ?? MUSIC_LOOP_DEFAULT,
         musicNotes: normalizeMusicNotes(state.musicNotes) ?? MUSIC_NOTES_DEFAULT,
+        musicQuickHover:
+          normalizeMusicQuickHover(state.musicQuickHover) ?? MUSIC_QUICK_HOVER_DEFAULT,
         musicHeadphones:
           normalizeMusicHeadphones(state.musicHeadphones) ?? MUSIC_HEADPHONES_DEFAULT,
         musicRandomPool:
