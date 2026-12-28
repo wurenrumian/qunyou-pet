@@ -4609,22 +4609,46 @@ button:focus-visible {
 .bubble-mix-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   margin-left: auto;
   color: var(--ink-soft);
   font-size: 11px;
   font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
 }
 
 .bubble-mix-label input {
-  width: 13px;
-  height: 13px;
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
   margin: 0;
-  accent-color: var(--sage-fill);
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 4px;
+  background: var(--paper) center / 10px 10px no-repeat;
   cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.bubble-mix-label input:checked {
+  border-color: var(--sage-fill);
+  background-color: var(--sage-fill);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.3 5 8.9l4.6-5.4' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.bubble-mix-label input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.bubble-mix-label input:disabled {
+  cursor: default;
 }
 
 .bubble-mix-label:has(input:disabled) {
