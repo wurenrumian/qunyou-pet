@@ -26,6 +26,7 @@ import {
   type HitEllipse,
   type LongPressEffectMode,
   type LongPressMode,
+  type PanelView,
   type PetAction,
   type PetApi,
   type ResolvedChargeBurstMode,
@@ -40,6 +41,7 @@ import {
   type MusicHeadphonesMode,
   type MusicTrackId,
 } from '../shared/music';
+import { activeLyricIndex, lyricLinesForTrack } from '../shared/lyrics';
 import { progressionFor } from '../shared/progression';
 import { sonicChargeOmega } from '../shared/sonic';
 import { AccessoryController } from './accessories';
@@ -261,12 +263,17 @@ let lastKnownLevel = 1;
 let levelInitialized = false;
 
 let panelOpen = false;
+let panelView: PanelView | null = null;
 let musicAudio: RendererMusicAudio | null = null;
 let musicNotes: MusicNotes | null = null;
 let rhythm: RhythmBounce | null = null;
 let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
 let musicIsPlaying = false;
+let currentMusicTrackId: MusicTrackId | null = null;
+let lyricTimer: number | null = null;
+let lyricLineIndex = -1;
+let lyricBubbleOwned = false;
 let accessoryController: AccessoryController | null = null;
 let musicWasPlaying = false;
 
@@ -3094,7 +3101,7 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
 /** Rhythm bounce only overlays a truly idle pig; every interactive/busy state pauses it. */
 function isRhythmIdle(): boolean {
   return (
-    !panelOpen &&
+    !(panelOpen && panelView !== 'settings') &&
     !sleeping &&
     !dancing &&
     transient === null &&
@@ -3326,6 +3333,7 @@ api.onCommand((command) => {
     bubbleVoice?.previewBubble();
   } else if (command.type === 'panel') {
     panelOpen = command.open;
+    panelView = command.open ? (command.view ?? null) : null;
     if (command.open) bubbleVoice?.dismissBubble();
     updateTitleBubble();
     rhythm?.refresh();
@@ -3640,6 +3648,7 @@ window.addEventListener('pagehide', () => {
   if (dockEntranceSide !== null) cancelDockEntrance(false);
   musicNotes?.dispose();
   rhythm?.dispose();
+  clearLyricTimer();
   musicAudio?.dispose();
   stopSqueal();
   bubbleVoice?.dispose();
@@ -3653,7 +3662,7 @@ musicNotes = new MusicNotes({
   isMirrored: () => mirrored,
   isSleeping: () => sleeping,
   isBlocked: () =>
-    panelOpen ||
+    (panelOpen && panelView !== 'settings') ||
     charging ||
     dragStarted ||
     activePointerId !== null ||
@@ -3672,6 +3681,51 @@ rhythm = new RhythmBounce({
 });
 const TRACK_START_EPSILON_MS = 500;
 const HARUHIKAGE_LINE = 'なんで「春日影」やったの！？';
+const LYRIC_POLL_MS = 60;
+
+function clearLyricTimer(): void {
+  if (lyricTimer === null) return;
+  window.clearInterval(lyricTimer);
+  lyricTimer = null;
+}
+
+/** Show the lyric line matching the current audio position, holding it until the next line. */
+function tickLyrics(force: boolean): void {
+  if (!musicIsPlaying || !musicAudio) return;
+  const trackId = currentMusicTrackId;
+  if (!trackId) return;
+  const lines = lyricLinesForTrack(trackId);
+  if (!lines) return;
+  const idx = activeLyricIndex(lines, musicAudio.getPositionMs());
+  if (!force && idx === lyricLineIndex) return;
+  lyricLineIndex = idx;
+  if (idx < 0) return;
+  const line = lines[idx];
+  const nextAt = lines[idx + 1]?.atMs ?? Number.POSITIVE_INFINITY;
+  const endAt = musicTrackById(trackId).durationMs;
+  const hold = Math.max(900, Math.min(4600, Math.min(nextAt, endAt) - line.atMs - 90));
+  bubbleVoice?.showSpecialLine(line.text, hold);
+  lyricBubbleOwned = bubbleVoice?.isVisible() ?? false;
+}
+
+/** Start/stop lyric polling when playback state or the current track changes. */
+function syncLyricsPlayback(playing: boolean, trackId: MusicTrackId | null): void {
+  currentMusicTrackId = trackId;
+  const lines = lyricLinesForTrack(trackId);
+  if (playing && lines) {
+    if (lyricTimer === null) {
+      lyricLineIndex = -1;
+      lyricBubbleOwned = false;
+      tickLyrics(true);
+      lyricTimer = window.setInterval(() => tickLyrics(false), LYRIC_POLL_MS);
+    }
+    return;
+  }
+  clearLyricTimer();
+  lyricLineIndex = -1;
+  if (lyricBubbleOwned) bubbleVoice?.dismissBubble();
+  lyricBubbleOwned = false;
+}
 
 /** The pet may take an automatic intro action only while not asleep/busy (panel open is fine). */
 function canStartTrackIntro(): boolean {
@@ -3718,6 +3772,7 @@ musicAudio = new RendererMusicAudio(
     musicIsPlaying = playing;
     syncHeadphones();
     accessoryController?.setMusic(playing, trackId);
+    syncLyricsPlayback(playing, trackId);
     petEl.classList.toggle('music-playing', playing);
     quickMusicEl.classList.toggle('is-playing', playing);
     quickMusicEl.setAttribute('aria-pressed', String(playing));
@@ -3726,7 +3781,11 @@ musicAudio = new RendererMusicAudio(
     quickMusicEl.setAttribute('aria-label', label);
     if (startedPlayback && trackId) handleTrackPlaybackStarted(trackId);
   },
-  () => rhythm?.resync(),
+  () => {
+    rhythm?.resync();
+    lyricLineIndex = -1;
+    if (lyricTimer !== null) tickLyrics(true);
+  },
 );
 bubbleVoice = new BubbleVoiceController({
   onBubbleVisibilityChange: (visible) => {

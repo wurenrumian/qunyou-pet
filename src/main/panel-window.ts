@@ -70,7 +70,7 @@ export interface PanelControllerOptions {
   petWindow: BrowserWindow;
   buildModel: (view: PanelView) => PanelModel;
   onCommand: (command: PanelCommand, view: PanelView) => PanelCommandOutcome | void;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange: (open: boolean, view: PanelView | null) => void;
 }
 
 export interface PanelController {
@@ -577,10 +577,16 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     destroying = false;
   }
 
+  let petBlurHandler: (() => void) | null = null;
+
   /** Close everything for app quit. */
   function destroy(): void {
+    if (petBlurHandler) {
+      options.petWindow.removeListener('blur', petBlurHandler);
+      petBlurHandler = null;
+    }
     destroyAll();
-    options.onOpenChange(false);
+    options.onOpenChange(false, null);
   }
 
   /** Hide the menu (keep it warm) and destroy settings windows; still notifies open-change. */
@@ -597,7 +603,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     pendingSettings = false;
     resolvePending();
     for (const entry of settingsToDestroy) destroyEntry(entry);
-    if (wasOpen) options.onOpenChange(false);
+    if (wasOpen) options.onOpenChange(false, null);
   }
 
   function ensureMenuEntry(): PanelEntry {
@@ -660,6 +666,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       to.window.focus();
       to.window.webContents.send(IPC.panelModelChanged, options.buildModel('settings'));
     }
+    options.onOpenChange(true, 'settings');
     resolvePending();
   }
 
@@ -730,14 +737,26 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     panel.on('blur', () => {
       if (destroying || active !== entry) return;
       clearBlurTimer(entry);
+      const cursor = screen.getCursorScreenPoint();
+      const pet = petBounds();
+      const pointInRect = (p: { x: number; y: number }, r: Rectangle): boolean =>
+        p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+      const cursorOnPet = pointInRect(cursor, pet);
+      if (entry.view === 'settings') {
+        // Keep settings open while the user tests settings directly on the pet; close only
+        // when focus moves to another app/window.
+        entry.blurTimer = setTimeout(() => {
+          entry.blurTimer = null;
+          if (destroying || active !== entry || panel.isDestroyed()) return;
+          if (panel.isFocused()) return;
+          if (options.petWindow.isFocused() || pointInRect(screen.getCursorScreenPoint(), petBounds())) return;
+          close();
+        }, cursorOnPet ? 120 : 90);
+        return;
+      }
       // A right-click on the pet (when the ring is clamped away from it) blurs the
       // panel just before the pet's contextmenu arrives. Give that toggle IPC time
       // to close the ring instead of closing on blur and letting the IPC reopen it.
-      const cursor = screen.getCursorScreenPoint();
-      const pet = petBounds();
-      const cursorOnPet =
-        cursor.x >= pet.x && cursor.x <= pet.x + pet.width &&
-        cursor.y >= pet.y && cursor.y <= pet.y + pet.height;
       const delay = cursorOnPet ? 320 : 120;
       entry.blurTimer = setTimeout(() => {
         entry.blurTimer = null;
@@ -759,7 +778,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
         resolvePending();
         // Unexpected menu/settings window loss: drop any other panel windows cleanly.
         for (const other of [...entries.values()]) destroyEntry(other);
-        options.onOpenChange(false);
+        options.onOpenChange(false, null);
         if (wasPending) close();
       } else if (entry === settingsPreload && pendingSettings) {
         close();
@@ -779,7 +798,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     openSeq += 1;
     const menu = ensureMenuEntry();
     active = menu;
-    options.onOpenChange(true);
+    options.onOpenChange(true, 'menu');
     if (menu.ready) {
       // Preheated: update bounds + model and show immediately.
       revealMenu(menu);
@@ -871,6 +890,26 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     }
     return options.buildModel(entry.view);
   });
+
+  // Closing settings must still work after focus bounced to the pet for testing and then
+  // moved to another app: the settings window itself is already blurred by then.
+  petBlurHandler = (): void => {
+    if (destroying) return;
+    const entry = active;
+    if (!entry || entry.view !== 'settings' || entry.window.isDestroyed()) return;
+    setTimeout(() => {
+      if (destroying) return;
+      const cur = active;
+      if (!cur || cur.view !== 'settings' || cur.window.isDestroyed()) return;
+      if (cur.window.isFocused() || options.petWindow.isFocused()) return;
+      const cursor = screen.getCursorScreenPoint();
+      const inRect = (r: Rectangle): boolean =>
+        cursor.x >= r.x && cursor.x <= r.x + r.width && cursor.y >= r.y && cursor.y <= r.y + r.height;
+      if (inRect(petBounds()) || inRect(cur.window.getBounds())) return;
+      close();
+    }, 160);
+  };
+  options.petWindow.on('blur', petBlurHandler);
 
   // Create the menu lazily on first right-click and evict it after MENU_IDLE_DESTROY_MS
   // of inactivity, keeping idle memory to a single renderer process.

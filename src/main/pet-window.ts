@@ -21,6 +21,7 @@ import {
   type LongPressMode,
   type MusicAudioCommand,
   type MusicHeadphonesMode,
+  type PanelView,
   type PetAction,
   type PetCommand,
   type RandomIdleAction,
@@ -123,7 +124,7 @@ export interface PetWindowController {
   dragStart(x: number, y: number): void;
   dragMove(x: number, y: number): void;
   dragEnd(): boolean;
-  setMenuOpen(open: boolean): void;
+  setMenuOpen(open: boolean, view?: PanelView | null): void;
   setAiming(active: boolean): void;
   walkTo(target: { x: number; y: number }, facing: WalkDirection): boolean;
   requestWalk(): WalkResult;
@@ -260,6 +261,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let dragging = false;
   let dragAnchor: DragAnchor | null = null;
   let menuOpen = false;
+  let menuView: PanelView | null = null;
   let aiming = false;
   let pointerTimer: NodeJS.Timeout | null = null;
   let cachedContentBounds: Rectangle | null = null;
@@ -1243,10 +1245,12 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     return startedDock;
   }
 
-  function setMenuOpen(open: boolean): void {
-    const changed = menuOpen !== open;
+  function setMenuOpen(open: boolean, view: PanelView | null = null): void {
+    const nextView = open ? view : null;
+    const changed = menuOpen !== open || menuView !== nextView;
     menuOpen = open;
-    if (changed) sendCommand({ type: 'panel', open });
+    menuView = nextView;
+    if (changed) sendCommand({ type: 'panel', open, view: nextView });
     if (open) finishWalk();
     updatePointer();
   }

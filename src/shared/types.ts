@@ -709,7 +709,7 @@ export type PetCommand =
   | { type: 'music'; command: MusicAudioCommand }
   | { type: 'preview-voice'; clipId: VoiceClipId }
   | { type: 'preview-bubble' }
-  | { type: 'panel'; open: boolean }
+  | { type: 'panel'; open: boolean; view?: PanelView | null }
   | { type: 'window-hidden'; hidden: boolean };
 
 /** API exposed to the renderer through contextBridge as `window.pet`. */

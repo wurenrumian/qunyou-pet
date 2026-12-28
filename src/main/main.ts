@@ -133,6 +133,7 @@ const gotSingleInstanceLock = app.requestSingleInstanceLock();
 let pet: PetWindowController | null = null;
 let tray: TrayController | null = null;
 let panel: PanelController | null = null;
+let panelViewOpen: PanelView | null = null;
 let effects: EffectsController | null = null;
 let lockScreen: LockScreenController | null = null;
 let mouseClickWatcher: MouseClickWatcher | null = null;
@@ -327,7 +328,7 @@ function pushPetConfig(): void {
 
 function pushIdleBlockers(): void {
   pet?.sendIdleBlockers({
-    menuOpen: panel?.isOpen() ?? false,
+    menuOpen: panelViewOpen === 'menu',
     lockScreenActive,
   });
 }
@@ -580,8 +581,9 @@ function start(): void {
     petWindow: pet.window,
     buildModel: buildPanelModel,
     onCommand: handlePanelCommand,
-    onOpenChange: (open) => {
-      pet?.setMenuOpen(open);
+    onOpenChange: (open, view) => {
+      panelViewOpen = open ? view : null;
+      pet?.setMenuOpen(open, view);
       pushIdleBlockers();
     },
   });
