@@ -392,6 +392,107 @@ body.window-hidden *::after {
   }
 }
 
+/* ---------- Expression assets ----------
+   Visual layers for the seven expression presets. ExpressionController syncs `.expr-on-*`
+   onto #pet, #pig, .peek-pig, and .expand-svg (matching .acc-on-* so side-peek and expand
+   clones show SVG facial layers identically). Eye-replacing presets hide base eyes + blink
+   lids; blocking states (.sleeping / .heart-eyes / .lp-laser.charging) always suppress
+   expressions both in controller derivation and as a CSS safety guard. */
+.expr-layer {
+  opacity: 0;
+  transition: opacity 90ms linear;
+  pointer-events: none;
+}
+
+.expr-stroke {
+  fill: none;
+  stroke: #2d2d2b;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.expr-on-happy .expr-happy,
+.expr-on-angry .expr-angry,
+.expr-on-surprised .expr-surprised,
+.expr-on-cry .expr-cry,
+.expr-on-tearful .expr-tearful,
+.expr-on-drool .expr-drool {
+  opacity: 1;
+}
+
+/* Eye-replacing presets own the normal eye area; never override .eye-hearts or blocking states. */
+.expr-on-happy .eye-shape,
+.expr-on-happy .eyelids,
+.expr-on-surprised .eye-shape,
+.expr-on-surprised .eyelids,
+.expr-on-cry .eye-shape,
+.expr-on-cry .eyelids {
+  opacity: 0;
+}
+
+/* Safety guard: sleeping / heart-eyes / laser charging always win over expression layers. */
+.pet.sleeping .expr-layer,
+.pet.heart-eyes .expr-layer,
+.pet.lp-laser.charging .expr-layer,
+.pet.sleeping .expr-symbol,
+.pet.heart-eyes .expr-symbol,
+.pet.lp-laser.charging .expr-symbol {
+  opacity: 0;
+}
+
+.pet.sleeping .eyelids {
+  opacity: 1;
+}
+
+/* Emoji symbol overlays (💢 / ❓) use the system emoji font inside the 188px #sway box.
+   Mirrored pets move the anchor to the opposite offset so the glyph itself is never flipped. */
+.expr-symbol {
+  position: absolute;
+  left: var(--expr-x);
+  top: var(--expr-y);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  font-size: 24px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pet.mirrored .expr-symbol {
+  left: auto;
+  right: var(--expr-x);
+}
+
+.expr-symbol-angry {
+  --expr-x: 49px;
+  --expr-y: 46px;
+  font-size: 23px;
+}
+
+.expr-symbol-curious {
+  --expr-x: 87px;
+  --expr-y: 6px;
+  font-size: 26px;
+}
+
+.pet.expr-on-angry:not(.sleeping):not(.heart-eyes):not(.lp-laser) .expr-symbol-angry,
+.pet.expr-on-curious:not(.sleeping):not(.heart-eyes):not(.lp-laser) .expr-symbol-curious {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expr-layer {
+    transition: none;
+  }
+}
+
 /* ---------- Idle ---------- */
 
 @keyframes breathe {

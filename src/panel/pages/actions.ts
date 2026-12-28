@@ -2,6 +2,7 @@ import type {
   ComboAction,
   ComboEffect,
   ComboStep,
+  ComboStepExtra,
   PanelIcon,
   PanelItem,
   PanelModel,
@@ -15,17 +16,30 @@ import {
   COMBO_LABEL_MAX,
   COMBO_LIMIT,
   COMBO_STEPS_MAX,
+  COMBO_WAIT_MS_DEFAULT,
+  COMBO_WAIT_MS_MAX,
+  COMBO_WAIT_MS_MIN,
+  COMBO_WAIT_MS_STEP,
   FEED_FOOD_CHOICES,
   FEED_FOOD_DEFAULT,
   MENU_ACTION_LIMIT,
   ROUND_ACTION_IDS,
+  cloneCombos,
   comboMacroId,
-  isComboEffect,
   isFoodId,
   isMenuAction,
   isPetAction,
   isRoundAction,
 } from '../../shared/types';
+import {
+  BUBBLE_MOUNTS,
+  BUBBLE_MOUNT_IDS,
+  COMBO_SOUND_ITEMS,
+  isBubbleMountId,
+  isComboSoundId,
+  validateBubbleLine,
+} from '../../shared/bubble';
+import { EXPRESSION_IDS, EXPRESSION_META, isExpressionId } from '../../shared/expressions';
 import { iconSvg } from '../icons';
 import { bindStepper, el, setPressed } from '../core/dom';
 import { state } from '../core/model';
@@ -61,9 +75,23 @@ const ICON_REMOVE =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
 
 const COMBO_EFFECT_LABELS: Record<ComboEffect, string> = {
-  hearts: '红心粒子',
-  burst: '爆出粒子',
+  hearts: '红心',
+  burst: '爆猪',
 };
+
+const COMBO_BUBBLE_TEXT_DEFAULT = '看我表演！';
+
+function readStepExtras(step: ComboStep): ComboStepExtra[] {
+  if (step.extras && step.extras.length > 0) return step.extras.map((extra) => ({ ...extra }));
+  if (step.effect) return [{ kind: 'fx', effect: step.effect }];
+  return [];
+}
+
+function writeStepExtras(step: ComboStep, extras: ComboStepExtra[]): void {
+  delete step.effect;
+  if (extras.length > 0) step.extras = extras;
+  else delete step.extras;
+}
 
 const settingsActions = el<HTMLDivElement>('settingsActions');
 const settingsMacros = el<HTMLDivElement>('settingsMacros');
@@ -265,13 +293,6 @@ function setActionsPane(pane: ActionsPane): void {
 
 /* ---------- Combo builder ---------- */
 
-function cloneCombos(combos: readonly ComboAction[]): ComboAction[] {
-  return combos.map((combo) => ({
-    ...combo,
-    steps: combo.steps.map((step) => ({ ...step })),
-  }));
-}
-
 function makeComboId(): string {
   return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 }
@@ -291,6 +312,7 @@ function stepLabel(step: ComboStep): string {
   if (step.type === 'action') return actionLabel(step.action);
   if (step.type === 'charge') return '蓄力爆猪';
   if (step.type === 'feed') return `喂食 · ${foodChoiceLabel(step.food)}`;
+  if (step.type === 'wait') return '停顿';
   return '猪猪锁屏';
 }
 
@@ -303,6 +325,7 @@ function stepIcon(step: ComboStep): PanelIcon {
   }
   if (step.type === 'charge') return 'charge';
   if (step.type === 'feed') return 'food';
+  if (step.type === 'wait') return 'combo';
   return 'screen';
 }
 
@@ -351,7 +374,15 @@ function createComboTemplate(kind: 'celebrate' | 'disco'): void {
           label: '干饭庆祝',
           steps: [
             { id: makeStepId(), type: 'feed', food: FEED_FOOD_DEFAULT },
-            { id: makeStepId(), type: 'action', action: 'hop', effect: 'hearts' },
+            {
+              id: makeStepId(),
+              type: 'action',
+              action: 'hop',
+              extras: [
+                { kind: 'fx', effect: 'hearts' },
+                { kind: 'expression', id: 'happy' },
+              ],
+            },
           ],
         }
       : {
@@ -359,7 +390,12 @@ function createComboTemplate(kind: 'celebrate' | 'disco'): void {
           label: '旋转蹦迪',
           steps: [
             { id: makeStepId(), type: 'action', action: 'spin' },
-            { id: makeStepId(), type: 'action', action: 'dance', effect: 'burst' },
+            {
+              id: makeStepId(),
+              type: 'action',
+              action: 'dance',
+              extras: [{ kind: 'fx', effect: 'burst' }],
+            },
           ],
         };
   selectedComboId = combo.id;
@@ -385,6 +421,8 @@ function addComboStep(comboId: string, value: string): void {
     step = { id, type: 'charge' };
   } else if (value === 'lockScreen') {
     step = { id, type: 'lockScreen' };
+  } else if (value === 'wait') {
+    step = { id, type: 'wait', durationMs: COMBO_WAIT_MS_DEFAULT };
   } else if (value.startsWith('feed:')) {
     const food = value.slice('feed:'.length);
     if (food !== 'random' && !isFoodId(food)) return;
@@ -427,6 +465,10 @@ function populateComboAddSelect(): void {
   lockOption.value = 'lockScreen';
   lockOption.textContent = '猪猪锁屏';
   macroGroup.appendChild(lockOption);
+  const waitOption = document.createElement('option');
+  waitOption.value = 'wait';
+  waitOption.textContent = '停顿 1 秒';
+  macroGroup.appendChild(waitOption);
   comboAddSelect.appendChild(macroGroup);
   if (previous && [...comboAddSelect.options].some((option) => option.value === previous)) {
     comboAddSelect.value = previous;
@@ -490,6 +532,9 @@ function renderCombos(next: PanelModel): void {
     row.className = 'combo-step';
     row.dataset.index = String(index);
 
+    const mainRow = document.createElement('div');
+    mainRow.className = 'combo-step-main';
+
     const indexEl = document.createElement('span');
     indexEl.className = 'combo-step-index';
     indexEl.textContent = String(index + 1);
@@ -505,29 +550,46 @@ function renderCombos(next: PanelModel): void {
     label.textContent = stepLabel(step);
     copy.append(label);
 
-    const effectSelect = document.createElement('select');
-    effectSelect.className = 'combo-effect-select';
-    effectSelect.setAttribute('aria-label', `第 ${index + 1} 步附带粒子`);
-    const noneOption = document.createElement('option');
-    noneOption.value = '';
-    noneOption.textContent = '无粒子';
-    effectSelect.appendChild(noneOption);
-    for (const effect of COMBO_EFFECTS) {
-      const option = document.createElement('option');
-      option.value = effect;
-      option.textContent = COMBO_EFFECT_LABELS[effect];
-      effectSelect.appendChild(option);
-    }
-    effectSelect.value = step.effect ?? '';
-    effectSelect.addEventListener('change', () => {
-      const value = effectSelect.value;
-      updateCombo(combo.id, (draft) => {
-        const target = draft.steps[index];
-        if (!target) return;
-        if (isComboEffect(value)) target.effect = value;
-        else delete target.effect;
+    const mainParts: HTMLElement[] = [indexEl, iconEl, copy];
+
+    if (step.type === 'wait') {
+      const stepper = document.createElement('div');
+      stepper.className = 'stepper combo-wait-stepper';
+      stepper.setAttribute('role', 'group');
+      stepper.setAttribute('aria-label', `第 ${index + 1} 步停顿时长`);
+
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      minus.className = 'round-btn';
+      minus.textContent = '−';
+      minus.setAttribute('aria-label', `减少第 ${index + 1} 步停顿时长`);
+      minus.disabled = step.durationMs <= COMBO_WAIT_MS_MIN;
+
+      const value = document.createElement('span');
+      value.className = 'round-value';
+      value.textContent = `${(step.durationMs / 1000).toFixed(1)} 秒`;
+
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.className = 'round-btn';
+      plus.textContent = '+';
+      plus.setAttribute('aria-label', `增加第 ${index + 1} 步停顿时长`);
+      plus.disabled = step.durationMs >= COMBO_WAIT_MS_MAX;
+
+      bindStepper(minus, plus, (delta) => {
+        updateCombo(combo.id, (draft) => {
+          const target = draft.steps[index];
+          if (!target || target.type !== 'wait') return;
+          target.durationMs = Math.min(
+            COMBO_WAIT_MS_MAX,
+            Math.max(COMBO_WAIT_MS_MIN, target.durationMs + delta * COMBO_WAIT_MS_STEP),
+          );
+        });
       });
-    });
+
+      stepper.append(minus, value, plus);
+      mainParts.push(stepper);
+    }
 
     const up = document.createElement('button');
     up.type = 'button';
@@ -571,7 +633,195 @@ function renderCombos(next: PanelModel): void {
       });
     });
 
-    row.append(indexEl, iconEl, copy, effectSelect, up, down, remove);
+    mainRow.append(...mainParts, up, down, remove);
+
+    /* ---------- Compact parallel extras row ---------- */
+    const extras = readStepExtras(step);
+    const extrasRow = document.createElement('div');
+    extrasRow.className = 'combo-step-extras';
+
+    for (const effect of COMBO_EFFECTS) {
+      const active = extras.some((extra) => extra.kind === 'fx' && extra.effect === effect);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'combo-extra-chip';
+      chip.dataset.fx = effect;
+      chip.setAttribute('aria-pressed', String(active));
+      chip.setAttribute(
+        'aria-label',
+        `第 ${index + 1} 步${active ? '取消' : '附带'}${COMBO_EFFECT_LABELS[effect]}粒子`,
+      );
+      chip.textContent = COMBO_EFFECT_LABELS[effect];
+      chip.addEventListener('click', () => {
+        updateCombo(combo.id, (draft) => {
+          const target = draft.steps[index];
+          if (!target) return;
+          const nextExtras = readStepExtras(target);
+          const pos = nextExtras.findIndex((extra) => extra.kind === 'fx' && extra.effect === effect);
+          if (pos >= 0) nextExtras.splice(pos, 1);
+          else nextExtras.push({ kind: 'fx', effect });
+          writeStepExtras(target, nextExtras);
+        });
+      });
+      extrasRow.appendChild(chip);
+    }
+
+    const exprExtra = extras.find(
+      (extra): extra is Extract<ComboStepExtra, { kind: 'expression' }> =>
+        extra.kind === 'expression',
+    );
+    const exprSelect = document.createElement('select');
+    exprSelect.className = 'combo-extra-select';
+    exprSelect.dataset.extraKind = 'expression';
+    exprSelect.setAttribute('aria-label', `第 ${index + 1} 步附带表情`);
+    const noExprOpt = document.createElement('option');
+    noExprOpt.value = '';
+    noExprOpt.textContent = '无表情';
+    exprSelect.appendChild(noExprOpt);
+    for (const exprId of EXPRESSION_IDS) {
+      const opt = document.createElement('option');
+      opt.value = exprId;
+      opt.textContent = EXPRESSION_META[exprId].label;
+      exprSelect.appendChild(opt);
+    }
+    exprSelect.value = exprExtra?.id ?? '';
+    exprSelect.addEventListener('change', () => {
+      const value = exprSelect.value;
+      updateCombo(combo.id, (draft) => {
+        const target = draft.steps[index];
+        if (!target) return;
+        const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+          (extra) => extra.kind !== 'expression',
+        );
+        if (isExpressionId(value)) nextExtras.push({ kind: 'expression', id: value });
+        writeStepExtras(target, nextExtras);
+      });
+    });
+
+    const soundExtra = extras.find(
+      (extra): extra is Extract<ComboStepExtra, { kind: 'sound' }> => extra.kind === 'sound',
+    );
+    const soundSelect = document.createElement('select');
+    soundSelect.className = 'combo-extra-select';
+    soundSelect.dataset.extraKind = 'sound';
+    soundSelect.setAttribute('aria-label', `第 ${index + 1} 步附带音效`);
+    const noSoundOpt = document.createElement('option');
+    noSoundOpt.value = '';
+    noSoundOpt.textContent = '无音效';
+    soundSelect.appendChild(noSoundOpt);
+    for (const item of COMBO_SOUND_ITEMS) {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      soundSelect.appendChild(opt);
+    }
+    soundSelect.value = soundExtra?.id ?? '';
+    soundSelect.addEventListener('change', () => {
+      const value = soundSelect.value;
+      updateCombo(combo.id, (draft) => {
+        const target = draft.steps[index];
+        if (!target) return;
+        const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+          (extra) => extra.kind !== 'sound',
+        );
+        if (isComboSoundId(value)) nextExtras.push({ kind: 'sound', id: value });
+        writeStepExtras(target, nextExtras);
+      });
+    });
+
+    const bubbleExtra = extras.find(
+      (extra): extra is Extract<ComboStepExtra, { kind: 'bubble' }> => extra.kind === 'bubble',
+    );
+    const bubbleSelect = document.createElement('select');
+    bubbleSelect.className = 'combo-extra-select';
+    bubbleSelect.dataset.extraKind = 'bubble';
+    bubbleSelect.setAttribute('aria-label', `第 ${index + 1} 步附带气泡`);
+    const noBubbleOpt = document.createElement('option');
+    noBubbleOpt.value = '';
+    noBubbleOpt.textContent = '无气泡';
+    bubbleSelect.appendChild(noBubbleOpt);
+    const textBubbleOpt = document.createElement('option');
+    textBubbleOpt.value = 'text';
+    textBubbleOpt.textContent = '自定义台词';
+    bubbleSelect.appendChild(textBubbleOpt);
+    for (const mountId of BUBBLE_MOUNT_IDS) {
+      const opt = document.createElement('option');
+      opt.value = `mount:${mountId}`;
+      opt.textContent = `气泡·${BUBBLE_MOUNTS[mountId].label}`;
+      bubbleSelect.appendChild(opt);
+    }
+    bubbleSelect.value =
+      bubbleExtra?.mode === 'text'
+        ? 'text'
+        : bubbleExtra?.mode === 'mount'
+          ? `mount:${bubbleExtra.mount}`
+          : '';
+    bubbleSelect.addEventListener('change', () => {
+      const value = bubbleSelect.value;
+      updateCombo(combo.id, (draft) => {
+        const target = draft.steps[index];
+        if (!target) return;
+        const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+          (extra) => extra.kind !== 'bubble',
+        );
+        if (value === 'text') {
+          nextExtras.push({ kind: 'bubble', mode: 'text', text: COMBO_BUBBLE_TEXT_DEFAULT });
+        } else if (value.startsWith('mount:')) {
+          const mount = value.slice('mount:'.length);
+          if (isBubbleMountId(mount)) {
+            nextExtras.push({ kind: 'bubble', mode: 'mount', mount });
+          }
+        }
+        writeStepExtras(target, nextExtras);
+      });
+    });
+
+    extrasRow.append(exprSelect, soundSelect, bubbleSelect);
+
+    if (bubbleExtra?.mode === 'text') {
+      const textInput = document.createElement('input');
+      textInput.type = 'text';
+      textInput.className = 'combo-bubble-input';
+      textInput.value = bubbleExtra.text;
+      textInput.placeholder = '输入自定义台词（1–24 字）';
+      textInput.setAttribute('aria-label', `第 ${index + 1} 步自定义台词`);
+      const commitText = (): void => {
+        const trimmed = textInput.value.trim();
+        if (!trimmed) {
+          updateCombo(combo.id, (draft) => {
+            const target = draft.steps[index];
+            if (!target) return;
+            const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+          (extra) => extra.kind !== 'bubble',
+        );
+            writeStepExtras(target, nextExtras);
+          });
+          return;
+        }
+        const checked = validateBubbleLine(trimmed);
+        if (!checked.ok) {
+          textInput.value = bubbleExtra.text;
+          return;
+        }
+        if (checked.value === bubbleExtra.text) return;
+        updateCombo(combo.id, (draft) => {
+          const target = draft.steps[index];
+          if (!target) return;
+          const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+          (extra) => extra.kind !== 'bubble',
+        );
+          nextExtras.push({ kind: 'bubble', mode: 'text', text: checked.value });
+          writeStepExtras(target, nextExtras);
+        });
+      };
+      textInput.addEventListener('change', commitText);
+      textInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) textInput.blur();
+      });
+      extrasRow.appendChild(textInput);
+    }
+
+    row.append(mainRow, extrasRow);
     comboSteps.appendChild(row);
   });
 }

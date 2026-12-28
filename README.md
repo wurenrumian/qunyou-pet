@@ -128,14 +128,14 @@ npm run icons      # 从 assets/pig-side.svg 重新生成托盘与应用图标
 | `src/lockscreen/` | 猪猪锁屏覆盖层 |
 | `site/` | Svelte 5 + Vite 展示网站（GitHub Pages：<https://wurenrumian.github.io/qunyou-pet/>） |
 | `assets/` | 随包素材：`pig-side.svg`、动作 WebP/GIF、`music/`（18 首 MP3 + LRC + README）、`emoji/`（Fluent 3D PNG）、`voice/`（合成叫声）、`readme/`（README 截图） |
-| `docs/` | 专题文档：[功能说明](docs/features.md) · [架构与性能](docs/architecture.md) · [开发与规范](docs/development.md) · [通用效果系统设计计划](docs/effect-system-plan.md) |
+| `docs/` | 专题文档：[功能说明](docs/features.md) · [架构与性能](docs/architecture.md) · [开发与规范](docs/development.md) · [表情与组合扩展方案 v2](docs/effect-system-plan.md) |
 
 ## Documentation
 
 - [`docs/features.md`](docs/features.md) — 动作/组合/长按/饰品/音乐/气泡/成长与 `state.json` 字段速查
 - [`docs/architecture.md`](docs/architecture.md) — 窗口与点击穿透模型、IPC/安全边界、跨平台适配与性能基线
 - [`docs/development.md`](docs/development.md) — 开发、打包、CI/Release/Pages 流程与素材规范
-- [`docs/effect-system-plan.md`](docs/effect-system-plan.md) — 通用 EffectPlan / 通道 / 触发规则设计计划，含迁移、优先级、表情/气泡/音效/饰品联动与边界 case
+- [`docs/effect-system-plan.md`](docs/effect-system-plan.md) — 表情系统、轻量事件反应与组合 `extras` / `wait` 增量扩展设计方案（v2）
 - [`site/`](site/) — Svelte 展示站（`npm ci && npm run build`，输出 `site/dist`）
 
 ## License & assets

@@ -1807,13 +1807,107 @@ button:focus-visible {
 .combo-step {
   display: flex;
   flex: none;
-  align-items: center;
+  flex-direction: column;
   gap: 5px;
   min-width: 0;
-  padding: 6px 6px;
+  padding: 6px 7px;
   border-radius: 11px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-card);
+}
+
+.combo-step-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.combo-wait-stepper {
+  flex: none;
+}
+
+.combo-wait-stepper .round-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.combo-wait-stepper .round-value {
+  min-width: 40px;
+  font-size: 11px;
+}
+
+.combo-step-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-left: 23px;
+}
+
+.combo-extra-chip {
+  flex: none;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.combo-extra-chip:hover {
+  border-color: var(--picked-border);
+  color: var(--ink);
+}
+
+.combo-extra-chip[aria-pressed="true"] {
+  border-color: var(--picked-border);
+  background: var(--sage-soft);
+  color: var(--sage-deep);
+}
+
+.combo-extra-select {
+  flex: 1 1 78px;
+  min-width: 72px;
+  max-width: 118px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.combo-extra-select option {
+  background: var(--paper-card);
+  color: var(--ink);
+}
+
+.combo-extra-select:focus-visible,
+.combo-bubble-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.combo-bubble-input {
+  flex: 1 0 100%;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-soft);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .combo-step-index {
@@ -5599,6 +5693,118 @@ button:focus-visible {
   font-size: 10px;
   font-weight: 600;
   line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Interact: Expression reactions pane ---------- */
+
+.expr-toggle-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-card);
+}
+
+.expr-toggle-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.expr-feedback {
+  padding: 0 2px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.expr-feedback[data-tone="active"] {
+  color: var(--sage-deep);
+}
+
+.expr-feedback[data-tone="warn"] {
+  color: var(--terracotta);
+}
+
+.expr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.expr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-card);
+  color: var(--ink);
+  text-align: left;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.14s ease;
+}
+
+.expr-card:hover {
+  border-color: var(--picked-border);
+  background: var(--raised);
+}
+
+.expr-card:active {
+  transform: scale(0.985);
+}
+
+.expr-card.is-previewing {
+  border-color: var(--picked-border);
+  background: var(--raised);
+  box-shadow: 0 0 0 2px var(--picked-ring);
+}
+
+.expr-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.expr-card-head strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.expr-card-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.expr-card.is-previewing .expr-card-badge {
+  border-color: var(--picked-border);
+  color: var(--sage-deep);
+}
+
+.expr-card-summary {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

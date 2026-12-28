@@ -555,6 +555,8 @@ export interface DragFeedOptions {
   /** True while a pointer gesture/charge/flight owns the window; drag hover waits it out. */
   isBlocked: () => boolean;
   onFeed: (payload: DragFeedPayload) => void;
+  /** Called at most once per drop when dropped content cannot be fed (never on dragover/notice). */
+  onReject?: (reason: string) => void;
   /** Tell main whether a drop hover is active (pins interactivity; cleared on leave/Esc/blur/drop). */
   onHoverChange: (hovering: boolean) => void;
 }
@@ -688,6 +690,7 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
     const data = event.dataTransfer;
     if (!data) {
       showNote(MSG_EMPTY);
+      options.onReject?.('empty');
       return;
     }
     const token = ++dropToken;
@@ -699,10 +702,14 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
           if (result.notice) showNote(result.notice);
         } else {
           showNote(result.failure.message);
+          options.onReject?.(result.failure.reason);
         }
       })
       .catch(() => {
-        if (token === dropToken) showNote('这个小猪啃不动，换段文字或图片吧');
+        if (token === dropToken) {
+          showNote('这个小猪啃不动，换段文字或图片吧');
+          options.onReject?.('error');
+        }
       });
   }
 

@@ -1,6 +1,7 @@
 import type { XpSource } from './progression';
-import type { AuditionItemId, BubbleMountId, CustomBubbleLine } from './bubble';
+import type { AuditionItemId, BubbleMountId, ComboSoundId, CustomBubbleLine } from './bubble';
 import type { AccessoryId } from './accessories';
+import type { ExpressionId } from './expressions';
 import type {
   MusicAudioCommand,
   MusicAudioEvent,
@@ -19,8 +20,15 @@ export type {
   MusicState,
   MusicTrackId,
 } from './music';
-export type { AuditionItemId, BubbleMountId, CustomBubbleLine, VoiceClipId } from './bubble';
+export type {
+  AuditionItemId,
+  BubbleMountId,
+  ComboSoundId,
+  CustomBubbleLine,
+  VoiceClipId,
+} from './bubble';
 export type { AccessoryId } from './accessories';
+export type { ExpressionId } from './expressions';
 
 /** Runtime guard for members of a string-literal constant list. */
 export function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
@@ -496,22 +504,62 @@ export const COMBO_LIMIT = 12;
 export const COMBO_STEPS_MAX = 12;
 export const COMBO_LABEL_MAX = 24;
 
+/** Parallel non-blocking flourishes attached to one combo step. */
+export type ComboStepExtra =
+  | { kind: 'fx'; effect: ComboEffect }
+  | { kind: 'expression'; id: ExpressionId; durationMs?: number }
+  | { kind: 'bubble'; mode: 'mount'; mount: BubbleMountId }
+  | { kind: 'bubble'; mode: 'text'; text: string }
+  | { kind: 'sound'; id: ComboSoundId };
+
+/** Per-step extras caps shared by main-process normalization and the combo editor UI. */
+export const COMBO_STEP_EXTRAS_MAX = 5;
+export const COMBO_STEP_EXTRA_LIMITS = {
+  fx: 2,
+  expression: 1,
+  bubble: 1,
+  sound: 1,
+} as const;
+
+/** Wait-step duration bounds shared by normalization and the combo editor UI. */
+export const COMBO_WAIT_MS_MIN = 500;
+export const COMBO_WAIT_MS_MAX = 5000;
+export const COMBO_WAIT_MS_STEP = 500;
+export const COMBO_WAIT_MS_DEFAULT = 1000;
+
 export interface ComboStepBase {
   id: string;
-  /** Optional particle effect launched concurrently with this step. */
+  /** Legacy single-particle field: migrated into `extras` on read; omitted on write. */
   effect?: ComboEffect;
+  /** Optional parallel flourishes launched alongside this step. */
+  extras?: ComboStepExtra[];
 }
 
 export type ComboStep =
   | (ComboStepBase & { type: 'action'; action: PetAction })
   | (ComboStepBase & { type: 'charge' })
   | (ComboStepBase & { type: 'feed'; food: FeedFoodChoice })
-  | (ComboStepBase & { type: 'lockScreen' });
+  | (ComboStepBase & { type: 'lockScreen' })
+  | (ComboStepBase & { type: 'wait'; durationMs: number });
 
 export interface ComboAction {
   id: string;
   label: string;
   steps: ComboStep[];
+}
+
+/** Deep-clone a single combo step (including its `extras` array) so callers never share mutable refs. */
+export function cloneComboStep(step: ComboStep): ComboStep {
+  const extras = step.extras ? step.extras.map((extra) => ({ ...extra })) : undefined;
+  return extras && extras.length > 0 ? { ...step, extras } : { ...step };
+}
+
+/** Deep-clone a list of combos (including every step's `extras`). */
+export function cloneCombos(combos: readonly ComboAction[]): ComboAction[] {
+  return combos.map((combo) => ({
+    ...combo,
+    steps: combo.steps.map(cloneComboStep),
+  }));
 }
 
 /** Ring macro id for a user combo. */
@@ -654,8 +702,10 @@ export interface PanelModel {
   mediaKeysSupported: boolean;
   /** When the pig wears its headphones: playing | always | off (persisted). */
   musicHeadphones: MusicHeadphonesMode;
-  /** Manually worn accessories (persisted; auto-wear from tracks is layered on in the renderer). */
+  /** Manually worn accessories (persisted; auto-wear follows the playing track in the renderer). */
   accessories: AccessoryId[];
+  /** Auto facial expression reactions switch (persisted, default on; preview bypasses it). */
+  expressionEnabled: boolean;
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -722,6 +772,8 @@ export type PanelCommand =
   | { type: 'set-voice-toggle-mute' }
   | { type: 'preview-voice'; clipId: AuditionItemId }
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
+  | { type: 'set-expression-enabled'; enabled: boolean }
+  | { type: 'preview-expression'; expression: ExpressionId }
   | { type: 'view'; view: PanelView }
   | { type: 'quit' }
   | { type: 'close' };
@@ -825,6 +877,8 @@ export type PetCommand =
       musicHeadphones: MusicHeadphonesMode;
       /** Manually worn accessories (auto-wear follows the playing track in the renderer). */
       accessories: AccessoryId[];
+      /** Auto facial expression reactions switch (default on). */
+      expressionEnabled: boolean;
       /** Absolute file:// URLs for the bundled voice clips, keyed by clip id. */
       voiceUrls: Record<string, string>;
     }
@@ -866,6 +920,7 @@ export type PetCommand =
   | { type: 'music'; command: MusicAudioCommand }
   | { type: 'preview-voice'; clipId: AuditionItemId }
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
+  | { type: 'preview-expression'; expression: ExpressionId }
   | { type: 'panel'; open: boolean; view?: PanelView | null }
   | { type: 'window-hidden'; hidden: boolean };
 

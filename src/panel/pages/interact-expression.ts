@@ -1,0 +1,131 @@
+import {
+  EXPRESSION_IDS,
+  EXPRESSION_META,
+  EXPRESSION_PREVIEW_MS,
+  type ExpressionId,
+} from '../../shared/expressions';
+import type { PanelModel } from '../../shared/types';
+import { el, setSwitch } from '../core/dom';
+import { state } from '../core/model';
+import { invoke, invokeNow } from '../core/invoke';
+import { pulsePig } from './living';
+
+const DEFAULT_HINT = '点击下方表情可试看；关闭总开关后仍可试看';
+const SLEEPING_HINT = '小猪正在睡觉，叫醒后可试看表情';
+
+const expressionEnabledButton = el<HTMLButtonElement>('expressionEnabled');
+const expressionFeedback = el<HTMLDivElement>('expressionFeedback');
+const expressionGrid = el<HTMLDivElement>('expressionGrid');
+
+const cardButtons = new Map<ExpressionId, HTMLButtonElement>();
+let previewActiveId: ExpressionId | null = null;
+let previewHighlightTimer: number | null = null;
+
+function isPetSleeping(model: PanelModel | null): boolean {
+  if (!model) return false;
+  return model.items.some((item) => item.kind === 'sleep' && item.active === true);
+}
+
+function setFeedback(text: string, tone: 'hint' | 'active' | 'warn' = 'hint'): void {
+  expressionFeedback.textContent = text;
+  expressionFeedback.dataset.tone = tone;
+}
+
+function clearPreviewHighlight(): void {
+  if (previewHighlightTimer !== null) {
+    window.clearTimeout(previewHighlightTimer);
+    previewHighlightTimer = null;
+  }
+  if (previewActiveId) {
+    const prev = cardButtons.get(previewActiveId);
+    prev?.classList.remove('is-previewing');
+    prev?.setAttribute('aria-pressed', 'false');
+    previewActiveId = null;
+  }
+}
+
+function toggleExpressionEnabled(): void {
+  if (state.busy || !state.model) return;
+  invoke({ type: 'set-expression-enabled', enabled: !state.model.expressionEnabled });
+}
+
+function previewExpression(id: ExpressionId): void {
+  if (isPetSleeping(state.model)) {
+    clearPreviewHighlight();
+    setFeedback(SLEEPING_HINT, 'warn');
+    return;
+  }
+  const meta = EXPRESSION_META[id];
+  clearPreviewHighlight();
+  previewActiveId = id;
+  const button = cardButtons.get(id);
+  button?.classList.add('is-previewing');
+  button?.setAttribute('aria-pressed', 'true');
+  setFeedback(`正在试看「${meta.label}」…`, 'active');
+  pulsePig();
+  invokeNow({ type: 'preview-expression', expression: id });
+  previewHighlightTimer = window.setTimeout(() => {
+    previewHighlightTimer = null;
+    if (previewActiveId === id) {
+      button?.classList.remove('is-previewing');
+      button?.setAttribute('aria-pressed', 'false');
+      previewActiveId = null;
+      if (isPetSleeping(state.model)) {
+        setFeedback(SLEEPING_HINT, 'warn');
+      } else {
+        setFeedback(DEFAULT_HINT, 'hint');
+      }
+    }
+  }, EXPRESSION_PREVIEW_MS);
+}
+
+function buildExpressionCards(): void {
+  if (cardButtons.size > 0) return;
+  expressionGrid.replaceChildren();
+  for (const id of EXPRESSION_IDS) {
+    const meta = EXPRESSION_META[id];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'expr-card';
+    button.dataset.expression = id;
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-label', `试看表情「${meta.label}」：${meta.triggerSummary}`);
+    button.title = `点击试看「${meta.label}」（${meta.triggerSummary}）`;
+
+    const head = document.createElement('span');
+    head.className = 'expr-card-head';
+    const label = document.createElement('strong');
+    label.textContent = meta.label;
+    const badge = document.createElement('span');
+    badge.className = 'expr-card-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = meta.glyph;
+    head.append(label, badge);
+
+    const summary = document.createElement('span');
+    summary.className = 'expr-card-summary';
+    summary.textContent = meta.triggerSummary;
+
+    button.append(head, summary);
+    button.addEventListener('click', () => previewExpression(id));
+    cardButtons.set(id, button);
+    expressionGrid.appendChild(button);
+  }
+}
+
+export function syncInteractExpression(next: PanelModel): void {
+  buildExpressionCards();
+  setSwitch(expressionEnabledButton, next.expressionEnabled);
+  const sleeping = isPetSleeping(next);
+  if (sleeping) {
+    clearPreviewHighlight();
+    setFeedback(SLEEPING_HINT, 'warn');
+  } else if (!previewActiveId) {
+    setFeedback(DEFAULT_HINT, 'hint');
+  }
+}
+
+export function initInteractExpression(): void {
+  buildExpressionCards();
+  expressionEnabledButton.addEventListener('click', toggleExpressionEnabled);
+}

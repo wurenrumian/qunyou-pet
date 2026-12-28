@@ -32,6 +32,8 @@ import {
   RANDOM_IDLE_ENABLED_DEFAULT,
   RANDOM_IDLE_MAX_SEC_DEFAULT,
   RANDOM_IDLE_MIN_SEC_DEFAULT,
+  cloneComboStep,
+  cloneCombos,
   comboMacroId,
   edgePeekLayout,
   isBuiltinMacroId,
@@ -79,6 +81,11 @@ import {
   type XpCooldowns,
 } from '../shared/progression';
 import { isAccessoryId, normalizeAccessories, type AccessoryId } from '../shared/accessories';
+import {
+  EXPRESSION_ENABLED_DEFAULT,
+  isExpressionId,
+  type ExpressionId,
+} from '../shared/expressions';
 import {
   MUSIC_HEADPHONES_DEFAULT,
   MUSIC_LOOP_DEFAULT,
@@ -218,6 +225,10 @@ let xpDailyDate = localDateKey();
 let xpDailyGain = 0;
 let xpCooldowns: XpCooldowns = {};
 let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
+let expressionEnabled = EXPRESSION_ENABLED_DEFAULT;
+let lastPreviewExpressionAt = 0;
+let previewExpressionTimer: NodeJS.Timeout | null = null;
+let pendingPreviewExpression: ExpressionId | null = null;
 let bubbleChance = BUBBLE_CHANCE_DEFAULT;
 let bubbleCustomLines: CustomBubbleLine[] = [];
 let bubbleMixBuiltin = BUBBLE_MIX_BUILTIN_DEFAULT;
@@ -287,6 +298,7 @@ function persistAppState(sync = false): void {
     musicHeadphones,
     musicRandomPool,
     accessories,
+    expressionEnabled,
     bubbleEnabled,
     bubbleChance,
     bubbleCustomLines,
@@ -335,6 +347,7 @@ function currentPetConfig(): PetConfig {
     quickMusicMode: effectiveQuickMusicMode(),
     musicHeadphones,
     accessories: [...accessories],
+    expressionEnabled,
     voiceUrls,
   };
 }
@@ -427,6 +440,11 @@ function isHitRegion(value: unknown): value is HitEllipse {
 
 function quit(): void {
   isQuitting = true;
+  if (previewExpressionTimer) {
+    clearTimeout(previewExpressionTimer);
+    previewExpressionTimer = null;
+  }
+  pendingPreviewExpression = null;
   mouseClickWatcher?.dispose();
   keyboardPressWatcher?.dispose();
   music?.dispose();
@@ -485,10 +503,7 @@ function start(): void {
   xpDailyDate = savedState.xpDailyDate ?? localDateKey();
   xpDailyGain = savedState.xpDailyGain ?? 0;
   xpCooldowns = savedState.xpCooldowns ? { ...savedState.xpCooldowns } : {};
-  combos = (savedState.combos ?? []).map((combo) => ({
-    ...combo,
-    steps: combo.steps.map((step) => ({ ...step })),
-  }));
+  combos = cloneCombos(savedState.combos ?? []);
   const macroSlots = Math.max(0, MENU_ACTION_LIMIT - menuActions.length);
   menuMacros = (normalizeMenuMacros(savedState.menuMacros ?? [], combos) ?? []).slice(0, macroSlots);
   lockScreenCount = savedState.lockScreenCount ?? LOCK_SCREEN_COUNT_DEFAULT;
@@ -513,6 +528,7 @@ function start(): void {
   musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
   musicRandomPool = savedState.musicRandomPool ?? [...MUSIC_RANDOM_POOL_DEFAULT];
   accessories = savedState.accessories ? [...savedState.accessories] : [];
+  expressionEnabled = savedState.expressionEnabled ?? EXPRESSION_ENABLED_DEFAULT;
   bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
   bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
   bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
@@ -706,7 +722,10 @@ function registerIpcHandlers(petController: PetWindowController): void {
     if (fromPet(event.sender)) petController.cancelDock();
   });
   ipcMain.on(IPC.wake, (event) => {
-    if (fromPet(event.sender)) petController.setSleeping(false);
+    if (fromPet(event.sender)) {
+      petController.setSleeping(false);
+      panel?.refresh();
+    }
   });
   ipcMain.on(IPC.showMenu, (event) => {
     if (!fromPet(event.sender) || !panel) return;
@@ -1202,7 +1221,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     chargeBurstFoodRatio,
     chargeBurstEdgeMode,
     feedFood,
-    combos: combos.map((combo) => ({ ...combo, steps: combo.steps.map((step) => ({ ...step })) })),
+    combos: cloneCombos(combos),
     menuMacros: [...menuMacros],
     lockScreen: lockScreenActive,
     lockScreenCount,
@@ -1233,6 +1252,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     mediaKeysSupported: MEDIA_KEYS_SUPPORTED,
     musicHeadphones,
     accessories: [...accessories],
+    expressionEnabled,
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -1246,9 +1266,10 @@ function resolveMacroSteps(macroId: string): ComboStep[] | null {
   if (!macroId.startsWith('combo:')) return null;
   const combo = combos.find((entry) => comboMacroId(entry.id) === macroId);
   if (!combo || combo.steps.length === 0) return null;
-  return combo.steps.map((step) =>
-    step.type === 'feed' ? { ...step, food: pickConcreteFood(step.food) } : { ...step },
-  );
+  return combo.steps.map((step) => {
+    const cloned = cloneComboStep(step);
+    return cloned.type === 'feed' ? { ...cloned, food: pickConcreteFood(cloned.food) } : cloned;
+  });
 }
 
 function handlePanelCommand(
@@ -1261,6 +1282,7 @@ function handlePanelCommand(
       return command.keepOpen ? {} : { close: true };
     case 'sleep':
       pet?.setSleeping(!pet.isSleeping());
+      panel?.refresh();
       return command.keepOpen ? {} : { close: true };
     case 'set-autostart':
       setAutoStartEnabled(command.enabled);
@@ -1715,6 +1737,41 @@ function handlePanelCommand(
     case 'preview-bubble':
       pet?.sendPreviewBubble(command.mount, command.text);
       return {};
+    case 'set-expression-enabled': {
+      if (typeof command.enabled !== 'boolean') return {};
+      if (expressionEnabled === command.enabled) return {};
+      expressionEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'preview-expression': {
+      if (!isExpressionId(command.expression)) return {};
+      const now = Date.now();
+      const elapsed = now - lastPreviewExpressionAt;
+      if (elapsed >= 120) {
+        if (previewExpressionTimer) {
+          clearTimeout(previewExpressionTimer);
+          previewExpressionTimer = null;
+        }
+        pendingPreviewExpression = null;
+        lastPreviewExpressionAt = now;
+        pet?.sendPreviewExpression(command.expression);
+      } else {
+        pendingPreviewExpression = command.expression;
+        if (!previewExpressionTimer) {
+          previewExpressionTimer = setTimeout(() => {
+            previewExpressionTimer = null;
+            const queued = pendingPreviewExpression;
+            pendingPreviewExpression = null;
+            if (!queued) return;
+            lastPreviewExpressionAt = Date.now();
+            pet?.sendPreviewExpression(queued);
+          }, 120 - elapsed);
+        }
+      }
+      return {};
+    }
     case 'view':
       return { view: command.view };
     case 'quit':

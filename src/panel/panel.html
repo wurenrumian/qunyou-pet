@@ -384,6 +384,14 @@
                     </svg>
                     <span>我的称号</span>
                   </button>
+                  <button class="interact-tab" type="button" data-interact-pane="expression" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.2" />
+                      <path d="M9 10.2h.01M15 10.2h.01" stroke-width="2.4" />
+                      <path d="M8.8 14.3a3.8 3.8 0 0 0 6.4 0" />
+                    </svg>
+                    <span>表情反应</span>
+                  </button>
                 </div>
                 <div class="interact-content">
                   <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="长按玩法">
@@ -640,13 +648,44 @@
                   <div id="customTitleFeedback" class="title-feedback" role="status" aria-live="polite">互动即可获得成长值，每天最多 100</div>
                 </div>
 
-                <div class="title-ladder-card">
-                  <div class="title-ladder-head">
-                    <span>默认称号表</span>
-                    <span id="titleTodayText" class="title-today">今日成长值 0 / 100</span>
-                  </div>
+                  <div class="title-ladder-card">
+                    <div class="title-ladder-head">
+                      <span>默认称号表</span>
+                      <span id="titleTodayText" class="title-today">今日成长值 0 / 100</span>
+                    </div>
                       <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
                     </div>
+                  </div>
+
+                  <div id="interactExpressionPanel" class="interact-panel" role="group" aria-label="表情反应" hidden>
+                    <div class="expr-toggle-card" role="group" aria-labelledby="expressionTitle">
+                      <div class="expr-toggle-head">
+                        <span class="row-icon tone-rose" aria-hidden="true">
+                          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="8.2" />
+                            <path d="M9 10.2h.01M15 10.2h.01" stroke-width="2.4" />
+                            <path d="M8.8 14.3a3.8 3.8 0 0 0 6.4 0" />
+                          </svg>
+                        </span>
+                        <div class="row-copy">
+                          <strong id="expressionTitle">表情反应</strong>
+                          <span>互动时自动换表情；睡觉、红心、蓄力时自动让位</span>
+                        </div>
+                        <button
+                          id="expressionEnabled"
+                          class="switch"
+                          type="button"
+                          role="switch"
+                          aria-checked="true"
+                          aria-label="表情反应"
+                          title="开启后互动时自动变换表情；关闭后仍可点击下方试看"
+                        >
+                          <span class="switch-knob"></span>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="expressionFeedback" class="expr-feedback" role="status" aria-live="polite">点击下方表情可试看；关闭总开关后仍可试看</div>
+                    <div id="expressionGrid" class="expr-grid" role="group" aria-label="表情试看"></div>
                   </div>
                 </div>
               </div>

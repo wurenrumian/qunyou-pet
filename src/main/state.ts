@@ -16,6 +16,10 @@ import {
   COMBO_LABEL_MAX,
   COMBO_LIMIT,
   COMBO_STEPS_MAX,
+  COMBO_STEP_EXTRAS_MAX,
+  COMBO_STEP_EXTRA_LIMITS,
+  COMBO_WAIT_MS_MAX,
+  COMBO_WAIT_MS_MIN,
   FEED_FOOD_DEFAULT,
   FOOD_IDS,
   HEART_COUNT_DEFAULT,
@@ -62,6 +66,7 @@ import {
   type BubbleMountId,
   type ComboAction,
   type ComboStep,
+  type ComboStepExtra,
   type CustomBubbleLine,
   type EdgeDockSide,
   type FeedFoodChoice,
@@ -84,6 +89,12 @@ import {
   type XpCooldowns,
 } from '../shared/progression';
 import { normalizeAccessories, type AccessoryId } from '../shared/accessories';
+import {
+  EXPRESSION_ENABLED_DEFAULT,
+  clampExpressionDuration,
+  isExpressionId,
+  normalizeExpressionEnabled,
+} from '../shared/expressions';
 import {
   MUSIC_LOOP_DEFAULT,
   MUSIC_TRACK_DEFAULT,
@@ -113,6 +124,8 @@ import {
   VOICE_ENABLED_DEFAULT,
   VOICE_MUTED_DEFAULT,
   VOICE_VOLUME_DEFAULT,
+  isBubbleMountId,
+  isComboSoundId,
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
   normalizeBubbleEnabled,
@@ -123,6 +136,7 @@ import {
   normalizeVoiceEnabled,
   normalizeVoiceMuted,
   normalizeVoiceVolume,
+  validateBubbleLine,
 } from '../shared/bubble';
 
 export interface Point {
@@ -179,6 +193,7 @@ export interface PersistedState {
   musicHeadphones: MusicHeadphonesMode | null;
   musicRandomPool: MusicTrackId[] | null;
   accessories: AccessoryId[] | null;
+  expressionEnabled: boolean | null;
   bubbleEnabled: boolean | null;
   bubbleChance: number | null;
   bubbleCustomLines: CustomBubbleLine[] | null;
@@ -238,6 +253,67 @@ export function normalizeEdgePeekScale(value: unknown): number | null {
   return value;
 }
 
+function normalizeComboStepExtras(rawExtras: unknown, legacyEffect: unknown): ComboStepExtra[] {
+  const out: ComboStepExtra[] = [];
+  const fxSeen = new Set<string>();
+  const counts = { fx: 0, expression: 0, bubble: 0, sound: 0 };
+
+  const pushExtra = (item: unknown): void => {
+    if (out.length >= COMBO_STEP_EXTRAS_MAX) return;
+    if (typeof item !== 'object' || item === null) return;
+    const raw = item as Record<string, unknown>;
+    if (raw.kind === 'fx') {
+      if (!isComboEffect(raw.effect)) return;
+      if (fxSeen.has(raw.effect) || counts.fx >= COMBO_STEP_EXTRA_LIMITS.fx) return;
+      fxSeen.add(raw.effect);
+      counts.fx += 1;
+      out.push({ kind: 'fx', effect: raw.effect });
+      return;
+    }
+    if (raw.kind === 'expression') {
+      if (!isExpressionId(raw.id) || counts.expression >= COMBO_STEP_EXTRA_LIMITS.expression) return;
+      counts.expression += 1;
+      if (typeof raw.durationMs === 'number' && Number.isFinite(raw.durationMs)) {
+        out.push({
+          kind: 'expression',
+          id: raw.id,
+          durationMs: clampExpressionDuration(raw.durationMs, raw.durationMs),
+        });
+      } else {
+        out.push({ kind: 'expression', id: raw.id });
+      }
+      return;
+    }
+    if (raw.kind === 'bubble') {
+      if (counts.bubble >= COMBO_STEP_EXTRA_LIMITS.bubble) return;
+      if (raw.mode === 'mount' && isBubbleMountId(raw.mount)) {
+        counts.bubble += 1;
+        out.push({ kind: 'bubble', mode: 'mount', mount: raw.mount });
+      } else if (raw.mode === 'text' && typeof raw.text === 'string') {
+        const checked = validateBubbleLine(raw.text);
+        if (!checked.ok) return;
+        counts.bubble += 1;
+        out.push({ kind: 'bubble', mode: 'text', text: checked.value });
+      }
+      return;
+    }
+    if (raw.kind === 'sound') {
+      if (!isComboSoundId(raw.id) || counts.sound >= COMBO_STEP_EXTRA_LIMITS.sound) return;
+      counts.sound += 1;
+      out.push({ kind: 'sound', id: raw.id });
+    }
+  };
+
+  if (Array.isArray(rawExtras)) {
+    for (const entry of rawExtras) pushExtra(entry);
+  }
+  // Idempotent migration of legacy `step.effect` into `extras`.
+  if (isComboEffect(legacyEffect)) {
+    pushExtra({ kind: 'fx', effect: legacyEffect });
+  }
+  return out;
+}
+
 function normalizeComboStep(raw: unknown, index: number, seen: Set<string>): ComboStep | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const step = raw as Record<string, unknown>;
@@ -247,14 +323,22 @@ function normalizeComboStep(raw: unknown, index: number, seen: Set<string>): Com
       : `step-${index + 1}-${Math.random().toString(36).slice(2, 7)}`;
   if (seen.has(id)) id = `${id}-${index + 1}`;
   seen.add(id);
-  const effect = isComboEffect(step.effect) ? step.effect : undefined;
-  const withEffect = effect ? { id, effect } : { id };
+  const extras = normalizeComboStepExtras(step.extras, step.effect);
+  const base = extras.length > 0 ? { id, extras } : { id };
   if (step.type === 'charge' || step.type === 'lockScreen') {
-    return { ...withEffect, type: step.type };
+    return { ...base, type: step.type };
+  }
+  if (step.type === 'wait') {
+    if (typeof step.durationMs !== 'number' || !Number.isFinite(step.durationMs)) return null;
+    const durationMs = Math.min(
+      COMBO_WAIT_MS_MAX,
+      Math.max(COMBO_WAIT_MS_MIN, Math.round(step.durationMs)),
+    );
+    return { ...base, type: 'wait', durationMs };
   }
   if (step.type === 'feed') {
     const food = normalizeFeedFood(step.food);
-    return food ? { ...withEffect, type: 'feed', food } : null;
+    return food ? { ...base, type: 'feed', food } : null;
   }
   if (step.type === 'action') {
     // The old 鼓劲 (turn) action was replaced by 拱一下 (ram).
@@ -266,7 +350,7 @@ function normalizeComboStep(raw: unknown, index: number, seen: Set<string>): Com
       return null;
     }
     return {
-      ...withEffect,
+      ...base,
       type: 'action',
       action: migrated as (typeof PET_ACTIONS)[number],
     };
@@ -471,6 +555,7 @@ export function loadAppState(file: string): PersistedState {
       musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
       musicRandomPool,
       accessories: normalizeAccessories(raw.accessories),
+      expressionEnabled: normalizeExpressionEnabled(raw.expressionEnabled),
       bubbleEnabled: normalizeBubbleEnabled(raw.bubbleEnabled),
       bubbleChance: normalizeBubbleChance(raw.bubbleChance),
       bubbleCustomLines: Array.isArray(raw.bubbleCustomLines)
@@ -533,6 +618,7 @@ export function loadAppState(file: string): PersistedState {
       musicHeadphones: null,
       musicRandomPool: null,
       accessories: null,
+      expressionEnabled: null,
       bubbleEnabled: null,
       bubbleChance: null,
       bubbleCustomLines: null,
@@ -623,6 +709,7 @@ export function saveAppState(
     musicHeadphones?: MusicHeadphonesMode;
     musicRandomPool?: readonly MusicTrackId[];
     accessories?: readonly AccessoryId[];
+    expressionEnabled?: boolean;
     bubbleEnabled?: boolean;
     bubbleChance?: number;
     bubbleCustomLines?: readonly CustomBubbleLine[];
@@ -696,6 +783,8 @@ export function saveAppState(
         musicRandomPool:
           normalizeMusicRandomPool(state.musicRandomPool) ?? [...MUSIC_RANDOM_POOL_DEFAULT],
         accessories: normalizeAccessories(state.accessories) ?? [],
+        expressionEnabled:
+          normalizeExpressionEnabled(state.expressionEnabled) ?? EXPRESSION_ENABLED_DEFAULT,
         bubbleEnabled: normalizeBubbleEnabled(state.bubbleEnabled) ?? BUBBLE_ENABLED_DEFAULT,
         bubbleChance: normalizeBubbleChance(state.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT,
         bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),

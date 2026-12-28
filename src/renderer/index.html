@@ -210,6 +210,90 @@
                 />
               </g>
 
+              <!-- Expression face assets (visual-only; inert until a .expr-on-* class is set).
+                   Authored in the pig's 3/4 face frame: far eye (22.84 60.19), near eye (52.65 66.23),
+                   face tilt 11.4deg. Drawn after the base eyes/eyelids so sunglasses layered later still cover them. -->
+              <g class="expr-layer expr-happy" data-expr="happy" aria-hidden="true">
+                <!-- closed smiling ^ ^ eyes only -->
+                <g transform="translate(22.84 60.19) rotate(11.4) scale(0.94)">
+                  <path class="expr-stroke" d="M-4.8 1.6 Q 0 -6.6 4.8 1.6" />
+                </g>
+                <g transform="translate(52.65 66.23) rotate(11.4)">
+                  <path class="expr-stroke" d="M-4.8 1.6 Q 0 -6.6 4.8 1.6" />
+                </g>
+              </g>
+
+              <g class="expr-layer expr-angry" data-expr="angry" aria-hidden="true">
+                <!-- inverted-V eyebrows (\ /) over the normal eyes; the 💢 symbol is an HTML overlay.
+                     Slants are tuned in screen space so the face tilt doesn't flatten the near brow. -->
+                <g transform="translate(22.84 60.19) rotate(11.4)">
+                  <path class="expr-stroke" d="M-4.4 -9.4 L3.2 -6.2" />
+                </g>
+                <g transform="translate(52.65 66.23) rotate(11.4)">
+                  <path class="expr-stroke" d="M-3.2 -6 L3.8 -10.8" />
+                </g>
+              </g>
+
+              <g class="expr-layer expr-surprised" data-expr="surprised" aria-hidden="true">
+                <!-- enlarged wide-open eyes; intentionally no specular dots/highlights -->
+                <circle cx="22.84" cy="60.19" r="6" fill="#2d2d2b" />
+                <circle cx="52.65" cy="66.23" r="6.35" fill="#2d2d2b" />
+              </g>
+
+              <g class="expr-layer expr-cry" data-expr="cry" aria-hidden="true">
+                <!-- flat pure-blue waterfall columns pouring straight over the snout into a puddle at the hooves -->
+                <path
+                  d="M18.4 60.4 L27.4 60.4 L27.4 118.2 L18.4 118.2 Z"
+                  fill="#1f88f5"
+                />
+                <path
+                  d="M48.2 66.4 L57.0 66.4 L57.0 119.2 L48.2 119.2 Z"
+                  fill="#1f88f5"
+                />
+                <ellipse cx="38" cy="119.5" rx="34" ry="5.2" fill="#1f88f5" />
+                <!-- gentle flat closed weeping arcs capping the two waterfall columns -->
+                <g transform="translate(22.9 60.4) rotate(5)">
+                  <path
+                    d="M-5.6 0.6 Q 0 -3.2 5.6 0.6"
+                    fill="none"
+                    stroke="#2d2d2b"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                  />
+                </g>
+                <g transform="translate(52.6 66.4) rotate(5)">
+                  <path
+                    d="M-5.6 0.6 Q 0 -3.2 5.6 0.6"
+                    fill="none"
+                    stroke="#2d2d2b"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                  />
+                </g>
+              </g>
+
+              <g class="expr-layer expr-tearful" data-expr="tearful" aria-hidden="true">
+                <!-- soft flat pale-blue cheek tear streaks flowing quietly beneath the normal open eyes -->
+                <!-- far-eye cheek streak curving gently beside the snout -->
+                <path
+                  d="M18.4 62.6 C14.4 66.0 9.8 72.4 9.0 80.2 C8.5 84.8 10.8 89.2 14.0 90.6 C15.4 91.2 16.4 89.8 16.0 87.8 C14.7 81.8 15.0 74.6 18.8 68.8 C20.4 66.4 21.8 65.2 21.6 63.8 C21.4 62.4 19.8 61.5 18.4 62.6 Z"
+                  fill="#b8e0f9"
+                />
+                <!-- near-eye cheek streak flowing gently down the near cheek -->
+                <path
+                  d="M50.0 69.8 C49.4 71.2 50.2 74.4 50.8 79.4 C51.4 84.8 51.0 90.4 51.4 93.4 C51.8 96.4 55.6 97.6 58.0 95.8 C60.2 94.1 60.0 89.6 59.0 83.6 C58.0 77.8 56.6 72.2 54.4 69.4 C53.2 68.0 50.6 68.4 50.0 69.8 Z"
+                  fill="#b8e0f9"
+                />
+              </g>
+
+              <g class="expr-layer expr-drool" data-expr="drool" aria-hidden="true">
+                <!-- flat matte drool drop hanging from the lower snout corner; normal eyes/blink stay untouched -->
+                <path
+                  d="M37.6 84 C37.3 86 36 87.6 36 89.9 C36 92 37 93.3 38.4 93.3 C39.8 93.3 40.8 92 40.8 89.9 C40.8 87.6 39.4 86 38.8 83.8 C38.5 83.3 37.8 83.4 37.6 83.8 Z"
+                  fill="#a6dcf9"
+                />
+              </g>
+
               <!-- T-0082 wings (near/right): placed ON TOP of the pig's body so it overlaps the upper back/flank. -->
               <g class="accessory acc-wings acc-wings-front" aria-hidden="true">
                 <!-- Soft warm contact shadow cast onto the pig's back -->
@@ -694,6 +778,9 @@
               </g>
             </svg>
           </div>
+          <!-- Expression emoji symbols (hidden until .pet.expr-on-* is active on full stage). -->
+          <div class="expr-symbol expr-symbol-angry" data-expr="angry" aria-hidden="true">💢</div>
+          <div class="expr-symbol expr-symbol-curious" data-expr="curious" aria-hidden="true">❓</div>
         </div>
 
         <div id="charge-burst" class="charge-burst" aria-hidden="true"></div>

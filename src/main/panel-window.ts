@@ -47,6 +47,7 @@ import {
   normalizeDisabledBubbleMounts,
 } from '../shared/bubble';
 import { isAccessoryId } from '../shared/accessories';
+import { isExpressionId } from '../shared/expressions';
 
 const MENU_SIZE = { width: 380, height: 380 } as const;
 const SETTINGS_SIZE = { width: 600, height: 720 } as const;
@@ -358,6 +359,12 @@ function parseCommand(raw: unknown): PanelCommand | null {
       if (text === null) return null;
       return { type: 'preview-bubble', mount, text };
     }
+    case 'set-expression-enabled':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-expression-enabled', enabled: command.enabled };
+    case 'preview-expression':
+      if (!isExpressionId(command.expression)) return null;
+      return { type: 'preview-expression', expression: command.expression };
     case 'view':
       if (command.view !== 'menu' && command.view !== 'settings') return null;
       return { type: 'view', view: command.view };

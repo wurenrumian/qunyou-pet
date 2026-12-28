@@ -78,4 +78,4 @@
 
 按收益/风险排序（均已记入 `tmp/TASKS.md`）：`renderer.ts`（约 4.1k 行，含 HUD、边缘停靠、长按充能、喂食、音乐联动）按内聚状态机继续拆模块；`main.ts`（约 1.7k 行）拆面板模型构造与命令分发；`panel.css`（约 5.5k 行）按页拆文件并在构建时拼接；`overlay/longpress.ts`（约 1.6k 行）按长按/特效模式拆分。
 
-通用编排与表情/联动设计见 [通用效果系统设计计划](./effect-system-plan.md)（EffectPlan / 通道 / 触发规则、边界 case 与分阶段落地）。
+表情系统、轻量事件反应与组合增量扩展设计见 [表情、反应与组合扩展设计方案（v2）](./effect-system-plan.md)（纯派生 `ExpressionController`、`PetEventBus` + `reactions`、`ComboStep.extras` 与分阶段验收）。

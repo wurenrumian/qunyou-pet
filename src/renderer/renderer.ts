@@ -24,6 +24,7 @@ import {
   type ChargeBurstMode,
   type ComboEffect,
   type ComboStep,
+  type ComboStepExtra,
   type EdgeDockSide,
   type FeedFoodChoice,
   type FollowKeyboardStyle,
@@ -54,6 +55,10 @@ import { progressionFor } from '../shared/progression';
 import { sonicChargeOmega } from '../shared/sonic';
 import { AccessoryController } from './accessories';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
+import { ExpressionController } from './expressions';
+import { PetEventBus } from './pet-events';
+import { createExpressionReactions, type ExpressionReactions } from './reactions';
+import { EXPRESSION_PREVIEW_MS } from '../shared/expressions';
 import { RandomIdleScheduler } from './idle-random';
 import {
   createDragFeed,
@@ -299,6 +304,9 @@ let currentMusicTrackId: MusicTrackId | null = null;
 let lyricTimer: number | null = null;
 let lyricLineIndex = -1;
 let accessoryController: AccessoryController | null = null;
+let expressionController: ExpressionController | null = null;
+const petEvents = new PetEventBus();
+let expressionReactions: ExpressionReactions | null = null;
 let musicWasPlaying = false;
 let lastMusicTrackId: string | null = null;
 let lastAccessoryKey: string | null = null;
@@ -449,6 +457,9 @@ const randomIdleScheduler = new RandomIdleScheduler(isFullyIdleForRandomAction, 
   markAutoBehaviorCooldown();
   bubbleVoice?.trigger('idle');
   runTransient(action);
+  if (!(action in OVERLAY_SRC) && action !== 'heart') {
+    petEvents.emit('idleTick', {});
+  }
   scheduleIdleWalk(Math.max(AUTO_BEHAVIOR_COOLDOWN_MS, IDLE_WALK_MIN_MS + Math.random() * IDLE_WALK_JITTER_MS));
 });
 
@@ -1108,13 +1119,23 @@ function scheduleBlink(): void {
   blinkTimer = window.setTimeout(() => {
     blinkTimer = null;
     if (windowHidden || edgeDocked !== null) return;
-    if (!sleeping && transient === null && !walking && !charging && !feeding) {
+    if (
+      !sleeping &&
+      transient === null &&
+      !walking &&
+      !charging &&
+      !feeding &&
+      !expressionController?.suppressesBlink()
+    ) {
       petEl.classList.add('blinking');
       if (blinkEndTimer !== null) window.clearTimeout(blinkEndTimer);
       blinkEndTimer = window.setTimeout(() => {
         blinkEndTimer = null;
         petEl.classList.remove('blinking');
       }, BLINK_MS);
+      if (isFullyIdleForRandomAction() && !panelOpen) {
+        petEvents.emit('idleTick', {});
+      }
     }
     scheduleBlink();
   }, 2400 + Math.random() * 3600);
@@ -1834,6 +1855,7 @@ function startHeart(rounds: number): void {
     heartStyle === 'random' ? (Math.random() < 0.5 ? 'eyes' : 'around') : heartStyle;
   if (resolved === 'eyes') {
     petEl.classList.add('heart-eyes');
+    expressionController?.setBlockers({ heartEyes: true });
     return;
   }
   spawnFloatingHearts(mirrored ? 1 : -1, rounds);
@@ -1844,6 +1866,7 @@ function stopHeart(): void {
   for (const el of heartEls) el.remove();
   heartEls = [];
   petEl.classList.remove('heart-eyes');
+  expressionController?.setBlockers({ heartEyes: false });
 }
 
 /* ---------- 金太阳: golden pig + full-screen gratitude crowd overlay ---------- */
@@ -1949,6 +1972,7 @@ function cancelBurstRecoil(): void {
 function clearChargeClasses(): void {
   petEl.classList.remove('charging', 'charge-ready', ...CHARGE_MODE_CLASSES);
   swayEl.style.removeProperty('transform');
+  expressionController?.setBlockers({ laserCharging: false });
 }
 
 function applyAimFacing(side: 'left' | 'right' | null): void {
@@ -2241,6 +2265,7 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   chargeStartedAt = performance.now();
   clearChargeClasses();
   petEl.classList.add('charging', `lp-${mode}`);
+  expressionController?.setBlockers({ laserCharging: mode === 'laser' });
   petEl.style.setProperty('--charge', '0');
   const { promise: done, resolve: resolveCharge } = Promise.withResolvers<boolean>();
   chargeDone = resolveCharge;
@@ -2713,6 +2738,7 @@ function cancelFeed(completed = false): void {
     api.awardXp('feed');
     bubbleVoice?.trigger('feed', completedDragKind, { skipVoice: true });
     bubbleVoice?.playAuxSound('burp', [0.94, 1.06]);
+    petEvents.emit('feedComplete', { dragKind: completedDragKind });
   } else if (wasFeeding) {
     bubbleVoice?.stopVoice();
   }
@@ -2831,6 +2857,7 @@ function removeOverlay(): void {
   for (const cls of [...petEl.classList]) {
     if (cls.startsWith('action-')) petEl.classList.remove(cls);
   }
+  expressionController?.setBlockers({ rasterOverlay: false });
 }
 
 /** Swap the looping lying-gray pose in as the persistent dead state (fall chains here). */
@@ -2851,6 +2878,7 @@ function beginDead(): void {
     breatheEl.appendChild(img);
     petEl.classList.remove('action-fall');
     petEl.classList.add('action-dead');
+    expressionController?.setBlockers({ rasterOverlay: true });
     startOverlayShadow('dead', 1);
     previous?.remove();
   };
@@ -2944,7 +2972,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   } else if (name === 'sun') {
     startSun();
   } else if (name === 'shake' || name === 'tremble') {
-    startShake(name, roundsFor(name));
+    startShake(name, roundsOverride ?? roundsFor(name));
   } else if (name === 'tap') {
     startTap(roundsOverride ?? roundsFor(name));
   } else {
@@ -2965,6 +2993,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
       overlayEl = img;
       breatheEl.appendChild(img);
       petEl.classList.add(`action-${name}`);
+      expressionController?.setBlockers({ rasterOverlay: true });
       startOverlayShadow(name, rounds);
     };
     void img.decode().then(reveal, reveal);
@@ -3023,10 +3052,18 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
 
 /* ---------- Sleep ---------- */
 
+function wakeFromSleep(): void {
+  if (!sleeping) return;
+  api.wake();
+  applySleeping(false);
+}
+
 function applySleeping(next: boolean): void {
   if (sleeping === next) return;
   sleeping = next;
   petEl.classList.toggle('sleeping', next);
+  // Update sleeping blocker BEFORE wake side-effects so wake expressions are never swallowed.
+  expressionController?.setBlockers({ sleeping: next });
   if (next) {
     cancelActionSequence();
     pairStartedDancing = false;
@@ -3037,6 +3074,7 @@ function applySleeping(next: boolean): void {
     bubbleVoice?.trigger('sleep');
   } else {
     bubbleVoice?.trigger('wake');
+    petEvents.emit('wake', {});
   }
   scheduleIdleWalk();
   randomIdleScheduler.sync();
@@ -3077,6 +3115,27 @@ function triggerComboEffect(effect: ComboEffect): void {
     return;
   }
   api.chargeBurst({ mode: resolveBurstMode(), facing: mirrored ? 'right' : 'left' });
+}
+
+function launchComboExtras(extras: readonly ComboStepExtra[]): void {
+  for (const extra of extras) {
+    if (extra.kind === 'fx') {
+      triggerComboEffect(extra.effect);
+    } else if (extra.kind === 'expression') {
+      expressionController?.show(extra.id, {
+        source: 'combo',
+        durationMs: extra.durationMs,
+      });
+    } else if (extra.kind === 'bubble') {
+      bubbleVoice?.showComboBubble(extra);
+    } else if (extra.kind === 'sound') {
+      if (extra.id === 'burp') {
+        bubbleVoice?.playAuxSound('burp', [0.94, 1.06]);
+      } else {
+        bubbleVoice?.playClipOnly(extra.id, true);
+      }
+    }
+  }
 }
 
 /** Wraps an existing pet animation/FX runner as an awaitable action. */
@@ -3207,6 +3266,19 @@ class LockScreenAction extends BaseAction {
   }
 }
 
+class WaitAction extends BaseAction {
+  readonly kind = 'wait';
+
+  constructor(private readonly durationMs: number) {
+    super();
+  }
+
+  async execute(ctx: ActionContext): Promise<void> {
+    if (ctx.signal.aborted) throw new ActionAbortedError();
+    await waitAbortable(this.durationMs, ctx.signal);
+  }
+}
+
 function createStepAction(step: ComboStep): BaseAction {
   if (step.type === 'action') return new PetAnimAction(step.action);
   if (step.type === 'charge') return new ChargeAction();
@@ -3217,6 +3289,7 @@ function createStepAction(step: ComboStep): BaseAction {
         : step.food;
     return new FeedAction(food);
   }
+  if (step.type === 'wait') return new WaitAction(step.durationMs);
   return new LockScreenAction();
 }
 
@@ -3229,6 +3302,7 @@ function cancelActionSequence(): void {
   activeSequence = null;
   sequence?.cancel();
   clearComboEffects();
+  expressionController?.clearSource('combo');
   randomIdleScheduler.sync();
 }
 
@@ -3244,11 +3318,8 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
   const controller = new AbortController();
   sequenceAbort = controller;
   randomIdleScheduler.sync();
-  if (sleeping) {
-    api.wake();
-    applySleeping(false);
-  }
-  const sequence = new CompositeAction(steps, createStepAction, triggerComboEffect);
+  if (sleeping) wakeFromSleep();
+  const sequence = new CompositeAction(steps, createStepAction, launchComboExtras);
   activeSequence = sequence;
   try {
     await sequence.execute({ signal: controller.signal });
@@ -3304,7 +3375,7 @@ function handleActionCommand(action: PetAction): void {
   } else {
     bubbleVoice?.trigger(action === 'wiggle' ? 'walk' : 'action');
   }
-  if (sleeping) api.wake();
+  if (sleeping) wakeFromSleep();
   if (action === 'dance') {
     toggleDance();
     return;
@@ -3456,12 +3527,14 @@ api.onCommand((command) => {
     }
     lastAccessoryKey = accessoryKey;
     accessoryController?.setManual(command.accessories);
+    expressionController?.setEnabled(command.expressionEnabled !== false);
     rhythm?.refresh();
     const nextLevel = progressionFor(petXp, customTitle).level;
     if (levelInitialized && nextLevel > lastKnownLevel) {
       bubbleVoice?.trigger('levelUp');
       const chimePercent = bubbleVoice?.effectGainPercent() ?? 0;
       if (chimePercent > 0) playUpgradeChime(chimePercent);
+      petEvents.emit('levelUp', { level: nextLevel });
     }
     lastKnownLevel = nextLevel;
     levelInitialized = true;
@@ -3578,6 +3651,17 @@ api.onCommand((command) => {
     }
   } else if (command.type === 'preview-bubble') {
     bubbleVoice?.previewBubble(command.mount, command.text);
+  } else if (command.type === 'preview-expression') {
+    if (!sleeping && !charging && !feeding && !dragStarted && flightMode === null) {
+      if (activeSequence || transient !== null) {
+        cancelActionSequence();
+        clearTransient();
+      }
+      expressionController?.show(command.expression, {
+        source: 'preview',
+        durationMs: EXPRESSION_PREVIEW_MS,
+      });
+    }
   } else if (command.type === 'panel') {
     panelOpen = command.open;
     panelView = command.open ? (command.view ?? null) : null;
@@ -3590,6 +3674,8 @@ api.onCommand((command) => {
     document.body.classList.toggle('window-hidden', command.hidden);
     if (command.hidden) {
       clearBlinkTimers();
+      expressionController?.clearTransient();
+      expressionReactions?.reset();
       if (idleTimer !== null) {
         window.clearTimeout(idleTimer);
         idleTimer = null;
@@ -3611,6 +3697,23 @@ function registerClick(): void {
   api.awardXp('click');
   bubbleVoice?.trigger('click');
   scheduleIdleWalk();
+  const burst = expressionReactions?.recordClick(now);
+  if (burst?.protect) {
+    lastClickAt = 0;
+    pairStartedDancing = false;
+    // Run the lightweight SVG action FIRST so any raster/heart-eyes overlay from click 2
+    // is cleared before showing the burst expression.
+    if (burst.expression === 'angry') {
+      runTransient('shake', 1);
+      expressionController?.show('angry', { source: 'auto', durationMs: burst.durationMs });
+    } else if (burst.expression === 'cry') {
+      runTransient('tremble', 1);
+      expressionController?.show('cry', { source: 'auto', durationMs: burst.durationMs });
+    } else {
+      runTransient('bounce');
+    }
+    return;
+  }
   if (lastClickAt !== 0 && now - lastClickAt < DOUBLE_CLICK_MS) {
     lastClickAt = 0;
     const wasDancing = pairStartedDancing;
@@ -3678,7 +3781,7 @@ function onPointerDown(e: PointerEvent): void {
     scheduleIdleWalk();
     return;
   }
-  if (sleeping) api.wake();
+  if (sleeping) wakeFromSleep();
   cancelActionSequence();
   cancelFeed(); // a click during feeding cancels it cleanly, then click/hold/drag applies
   stopHoofTaps();
@@ -3731,6 +3834,7 @@ function onPointerMove(e: PointerEvent): void {
     if (dancing) applyDancing(false);
     interruptWalk();
     petEl.classList.add('dragging');
+    petEvents.emit('petDragStart', {});
     updateTitleBubble();
     dragSamples = [{ t: now, x: e.screenX, y: e.screenY }];
     // Anchor on the original pointerdown so the window tracks the cursor exactly,
@@ -3903,11 +4007,16 @@ window.addEventListener('pagehide', () => {
   musicAudio?.dispose();
   stopSqueal();
   bubbleVoice?.dispose();
+  expressionReactions?.dispose();
+  petEvents.clear();
+  expressionController?.dispose();
 });
 
 /* ---------- Boot ---------- */
 
 accessoryController = new AccessoryController(petEl);
+expressionController = new ExpressionController(petEl);
+expressionReactions = createExpressionReactions(petEvents, expressionController);
 musicNotes = new MusicNotes({
   container: fxEl,
   isMirrored: () => mirrored,
@@ -4094,6 +4203,7 @@ new Image().src = OVERLAY_SRC.dead;
 
 buildPeekPig();
 accessoryController?.refresh();
+expressionController?.refresh();
 applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE) * 100));
 renderTitleBubbleContent();
 dragFeed = createDragFeed({
@@ -4117,7 +4227,13 @@ dragFeed = createDragFeed({
     if (flightMode !== null) return;
     startDragFeed(payload);
   },
-  onHoverChange: (hovering) => api.dropHover(hovering),
+  onReject: (reason) => {
+    petEvents.emit('feedRejected', { reason });
+  },
+  onHoverChange: (hovering) => {
+    api.dropHover(hovering);
+    expressionController?.setHoverDrool(hovering);
+  },
 });
 scheduleBlink();
 scheduleIdleWalk();

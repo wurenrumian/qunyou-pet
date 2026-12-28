@@ -289,6 +289,35 @@ export class BubbleVoiceController {
     this.showBubble(text, hold, owner);
   }
 
+  /**
+   * Show an explicit combo-step bubble: respects `bubbleEnabled` and owner priority
+   * (`interaction`, so it never clobbers milestone/lyric/preview), while bypassing random
+   * chance and cooldowns so user-authored steps respond predictably.
+   */
+  showComboBubble(
+    spec: { mode: 'mount'; mount: BubbleMountId } | { mode: 'text'; text: string },
+  ): void {
+    if (this.disposed || !this.config.bubbleEnabled) return;
+    if (!this.canDisplay('interaction')) return;
+    let text: string | null;
+    if (spec.mode === 'text') {
+      const trimmed = spec.text.trim();
+      text = trimmed.length > 0 ? trimmed : null;
+    } else {
+      text = pickBubbleLine(spec.mount, {
+        customLines: this.config.bubbleCustomLines,
+        mixBuiltin: this.config.bubbleMixBuiltin,
+        disabledMounts: this.config.bubbleDisabledMounts,
+        disabledLines: this.config.bubbleDisabledLines,
+        lastLine: this.lastText,
+      });
+    }
+    if (!text) return;
+    this.lastText = text;
+    this.lastBubbleAt = performance.now();
+    this.showBubble(text, undefined, 'interaction');
+  }
+
   /** Settings preview: always shows a fresh line for the mount (or a specific text), even if disabled. */
   previewBubble(mount?: BubbleMountId, text?: string): void {
     if (this.disposed) return;

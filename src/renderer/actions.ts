@@ -1,4 +1,4 @@
-import type { ComboEffect, ComboStep } from '../shared/types';
+import type { ComboStep, ComboStepExtra } from '../shared/types';
 
 /** Signal context passed to every action execution. */
 export interface ActionContext {
@@ -13,7 +13,7 @@ export class ActionAbortedError extends Error {
   }
 }
 
-/** Base class for every runtime reaction (pet animations, charge, feed, lock screen, combos). */
+/** Base class for every runtime reaction (pet animations, charge, feed, lock screen, wait, combos). */
 export abstract class BaseAction {
   abstract readonly kind: string;
   abstract execute(ctx: ActionContext): Promise<void>;
@@ -23,9 +23,9 @@ export abstract class BaseAction {
 }
 
 export type ActionFactory = (step: ComboStep) => BaseAction;
-export type EffectLauncher = (effect: ComboEffect, step: ComboStep) => void;
+export type ExtrasLauncher = (extras: readonly ComboStepExtra[], step: ComboStep) => void;
 
-/** Runs steps in order; each step may launch a particle effect concurrently. */
+/** Runs steps in order; each step may launch parallel non-blocking flourishes (`extras`). */
 export class CompositeAction extends BaseAction {
   readonly kind = 'combo';
   private current: BaseAction | null = null;
@@ -33,7 +33,7 @@ export class CompositeAction extends BaseAction {
   constructor(
     private readonly steps: readonly ComboStep[],
     private readonly createStep: ActionFactory,
-    private readonly launchEffect: EffectLauncher,
+    private readonly launchExtras: ExtrasLauncher,
   ) {
     super();
   }
@@ -48,8 +48,15 @@ export class CompositeAction extends BaseAction {
       const action = this.createStep(step);
       this.current = action;
       try {
-        if (step.effect) this.launchEffect(step.effect, step);
-        await action.execute(ctx);
+        const runPromise = action.execute(ctx);
+        const extras: readonly ComboStepExtra[] =
+          step.extras && step.extras.length > 0
+            ? step.extras
+            : step.effect
+              ? [{ kind: 'fx', effect: step.effect }]
+              : [];
+        if (extras.length > 0) this.launchExtras(extras, step);
+        await runPromise;
       } finally {
         if (this.current === action) this.current = null;
         action.cancel();

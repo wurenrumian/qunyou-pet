@@ -43,9 +43,18 @@ import {
 import { bindStepper, el, setSegmented, setSwitch } from '../core/dom';
 import { state } from '../core/model';
 import { invoke } from '../core/invoke';
+import { initInteractExpression, syncInteractExpression } from './interact-expression';
 
-type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title';
-const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle', 'title'];
+type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title' | 'expression';
+const INTERACT_PANES: readonly InteractPane[] = [
+  'burst',
+  'lock',
+  'heart',
+  'feed',
+  'idle',
+  'title',
+  'expression',
+];
 
 type TuningMode = Exclude<LongPressMode, 'burst'>;
 
@@ -96,7 +105,8 @@ document.querySelectorAll<HTMLButtonElement>('.interact-tab[data-interact-pane]'
     pane === 'heart' ||
     pane === 'feed' ||
     pane === 'idle' ||
-    pane === 'title'
+    pane === 'title' ||
+    pane === 'expression'
   ) {
     interactPaneButtons[pane] = button;
   }
@@ -108,6 +118,7 @@ const interactPanes: Record<InteractPane, HTMLElement> = {
   feed: el<HTMLElement>('interactFeedPanel'),
   idle: el<HTMLElement>('interactIdlePanel'),
   title: el<HTMLElement>('interactTitlePanel'),
+  expression: el<HTMLElement>('interactExpressionPanel'),
 };
 const titleHero = el<HTMLDivElement>('titleHero');
 const titleLevelBadge = el<HTMLSpanElement>('titleLevelBadge');
@@ -682,6 +693,7 @@ export function syncInteract(next: PanelModel): void {
   burstFoodPlus.disabled = next.chargeBurstFoodRatio >= CHARGE_BURST_FOOD_RATIO_MAX;
   setSegmented(burstEdgeButtons, next.chargeBurstEdgeMode);
   syncTitlePanel(next);
+  syncInteractExpression(next);
 }
 
 export function initInteract(): void {
@@ -722,6 +734,7 @@ export function initInteract(): void {
   titleSaveButton.addEventListener('click', saveCustomTitle);
   titleResetButton.addEventListener('click', restoreDefaultTitle);
   feedSweetPotatoButton.addEventListener('click', feedSelectedFood);
+  initInteractExpression();
   for (const pane of INTERACT_PANES) {
     interactPaneButtons[pane]?.addEventListener('click', () => setInteractPane(pane));
   }

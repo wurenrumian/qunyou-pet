@@ -18,6 +18,7 @@ import {
   type ComboStep,
   type CustomBubbleLine,
   type EdgeDockSide,
+  type ExpressionId,
   type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
@@ -84,6 +85,7 @@ export interface PetConfig {
   quickMusicMode: QuickMusicMode;
   musicHeadphones: MusicHeadphonesMode;
   accessories: AccessoryId[];
+  expressionEnabled: boolean;
   voiceUrls: Record<string, string>;
 }
 
@@ -127,6 +129,7 @@ export interface PetWindowController {
   sendMusic(command: MusicAudioCommand): void;
   sendPreviewVoice(clipId: AuditionItemId): void;
   sendPreviewBubble(mount?: BubbleMountId, text?: string): void;
+  sendPreviewExpression(expression: ExpressionId): void;
   setScale(percent: number): void;
   setPeekScale(percent: number): void;
   expand(): void;
@@ -670,6 +673,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'preview-bubble', mount, text });
   }
 
+  function sendPreviewExpression(expression: ExpressionId): void {
+    if (win.isDestroyed()) return;
+    sendCommand({ type: 'preview-expression', expression });
+  }
+
   function sendConfig(config: PetConfig): void {
     sendCommand({
       type: 'config',
@@ -706,6 +714,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       quickMusicMode: config.quickMusicMode,
       musicHeadphones: config.musicHeadphones,
       accessories: [...config.accessories],
+      expressionEnabled: config.expressionEnabled,
       voiceUrls: { ...config.voiceUrls },
     });
   }
@@ -1382,6 +1391,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendMusic,
     sendPreviewVoice,
     sendPreviewBubble,
+    sendPreviewExpression,
     setScale,
     setPeekScale,
     expand,
