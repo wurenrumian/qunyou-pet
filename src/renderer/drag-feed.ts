@@ -21,8 +21,6 @@ const THUMB_MAX = 112;
 const HEAD = { cx: 76, cy: 112, rx: 50, ry: 48 } as const;
 const STAGE_SIZE = 220;
 
-export type DragFeedPipeline = 'text' | 'image';
-
 export type DragFeedPayload =
   | { kind: 'text'; text: string; truncated: boolean; originalLength: number }
   | { kind: 'image'; dataUrl: string; width: number; height: number; name?: string };

@@ -1,10 +1,13 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
-  CHARGE_BURST_EDGE_MODES,
   CHARGE_BURST_FOOD_RATIO_MAX,
   FOOD_IDS,
   IPC,
-  LONG_PRESS_MODES,
+  isChargeBurstEdgeMode,
+  isFoodId,
+  isLongPressEffectMode,
+  isLongPressMode,
+  isResolvedChargeBurstMode,
   type ChargeBurstEdgeMode,
   type FoodId,
   type LongPressEffectMode,
@@ -116,8 +119,7 @@ function parseAimPayload(value: unknown): EffectsAimPayload | null {
   if (typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   if (
-    typeof raw.mode !== 'string' ||
-    !(LONG_PRESS_MODES as readonly string[]).includes(raw.mode) ||
+    !isLongPressMode(raw.mode) ||
     !finite(raw.charge) ||
     (raw.facing !== 'left' && raw.facing !== 'right') ||
     !finite(raw.unit) ||
@@ -130,7 +132,7 @@ function parseAimPayload(value: unknown): EffectsAimPayload | null {
   const viewport = parseViewport(raw);
   if (!origin || !target || !viewport) return null;
   return {
-    mode: raw.mode as LongPressMode,
+    mode: raw.mode,
     charge: Math.min(1, Math.max(0, raw.charge)),
     facing: raw.facing,
     origin,
@@ -145,9 +147,7 @@ function parseExecutePayload(value: unknown): EffectsExecutePayload | null {
   if (typeof value !== 'object' || value === null) return null;
   const raw = value as Record<string, unknown>;
   if (
-    typeof raw.mode !== 'string' ||
-    raw.mode === 'burst' ||
-    !(LONG_PRESS_MODES as readonly string[]).includes(raw.mode) ||
+    !isLongPressEffectMode(raw.mode) ||
     !finite(raw.charge) ||
     (raw.facing !== 'left' && raw.facing !== 'right') ||
     !finite(raw.unit) ||
@@ -167,7 +167,7 @@ function parseExecutePayload(value: unknown): EffectsExecutePayload | null {
   const viewport = parseViewport(raw);
   if (!origin || !target || !viewport) return null;
   return {
-    mode: raw.mode as LongPressEffectMode,
+    mode: raw.mode,
     charge: Math.min(1, Math.max(0, raw.charge)),
     facing: raw.facing,
     origin,
@@ -213,15 +213,11 @@ function parsePayload(value: unknown): EffectsBurstPayload | null {
     value as Record<string, unknown>;
   if (typeof origin !== 'object' || origin === null) return null;
   const point = origin as Record<string, unknown>;
-  if (mode !== 'all' && mode !== 'forward' && mode !== 'fountain') return null;
+  if (!isResolvedChargeBurstMode(mode)) return null;
   if (facing !== 'left' && facing !== 'right') return null;
-  if (typeof edgeMode !== 'string' || !(CHARGE_BURST_EDGE_MODES as readonly string[]).includes(edgeMode)) {
-    return null;
-  }
+  if (!isChargeBurstEdgeMode(edgeMode)) return null;
   if (!Array.isArray(foods)) return null;
-  const picked = new Set(
-    foods.filter((id): id is FoodId => typeof id === 'string' && (FOOD_IDS as readonly string[]).includes(id)),
-  );
+  const picked = new Set(foods.filter(isFoodId));
   if (
     typeof foodRatio !== 'number' ||
     !Number.isInteger(foodRatio) ||

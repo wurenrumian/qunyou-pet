@@ -193,12 +193,6 @@ export function isXpSource(value: unknown): value is XpSource {
 
 export type XpCooldowns = Partial<Record<XpSource, number>>;
 
-export interface XpProgressState {
-  dailyDate: string;
-  dailyGain: number;
-  cooldowns: XpCooldowns;
-}
-
 /** Local calendar date key (YYYY-MM-DD); the daily cap resets when this changes. */
 export function localDateKey(now: number | Date = Date.now()): string {
   const date = now instanceof Date ? now : new Date(now);

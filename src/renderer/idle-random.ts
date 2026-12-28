@@ -6,6 +6,7 @@ import {
   RANDOM_IDLE_MIN_SEC_DEFAULT,
   RANDOM_IDLE_SEC_MAX,
   RANDOM_IDLE_SEC_MIN,
+  isRandomIdleAction,
   type RandomIdleAction,
 } from '../shared/types';
 
@@ -31,14 +32,7 @@ function clampSeconds(value: unknown, fallback: number): number {
 /** Defensive normalization of the config pushed from main. */
 export function normalizeRandomIdleConfig(raw: Partial<RandomIdleConfig>): RandomIdleConfig {
   const enabled = typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_RANDOM_IDLE_CONFIG.enabled;
-  const picked = new Set(
-    Array.isArray(raw.actions)
-      ? raw.actions.filter(
-          (action): action is RandomIdleAction =>
-            typeof action === 'string' && (RANDOM_IDLE_ACTIONS as readonly string[]).includes(action),
-        )
-      : [],
-  );
+  const picked = new Set(Array.isArray(raw.actions) ? raw.actions.filter(isRandomIdleAction) : []);
   const actions = RANDOM_IDLE_ACTIONS.filter((action) => picked.has(action));
   let minSec = clampSeconds(raw.minSec, DEFAULT_RANDOM_IDLE_CONFIG.minSec);
   let maxSec = clampSeconds(raw.maxSec, DEFAULT_RANDOM_IDLE_CONFIG.maxSec);

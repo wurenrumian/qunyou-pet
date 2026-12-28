@@ -13,35 +13,42 @@ import type {
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
-  CHARGE_BURST_EDGE_MODES,
   CHARGE_BURST_FOOD_RATIO_MAX,
   CHARGE_BURST_FOOD_RATIO_MIN,
   CHARGE_BURST_FOOD_RATIO_STEP,
-  CHARGE_BURST_MODES,
   COMBO_EFFECTS,
   COMBO_LABEL_MAX,
   COMBO_LIMIT,
   COMBO_STEPS_MAX,
+  EDGE_PEEK_SCALE_MAX,
+  EDGE_PEEK_SCALE_MIN,
   FEED_FOOD_CHOICES,
   FOOD_IDS,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
-  HEART_STYLES,
-  LONG_PRESS_MODES,
   LONG_PRESS_MODE_DEFAULT,
   LONG_PRESS_TUNING_RANGES,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
   MENU_ACTION_LIMIT,
-  MENU_SELECTABLE_ACTIONS,
-  PET_ACTIONS,
   PET_BASE_SIZE,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
   RANDOM_IDLE_ACTIONS,
   RANDOM_IDLE_SEC_MAX,
   RANDOM_IDLE_SEC_MIN,
   RANDOM_IDLE_SEC_STEP,
   ROUND_ACTION_IDS,
   comboMacroId,
+  isChargeBurstEdgeMode,
+  isChargeBurstMode,
+  isComboEffect,
+  isFoodId,
+  isHeartStyle,
+  isLongPressMode,
+  isMenuAction,
+  isPetAction,
+  isRoundAction,
   petWindowPixels,
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
@@ -49,7 +56,6 @@ import {
   type FoodId,
   type HeartStyle,
   type LongPressMode,
-  type MenuAction,
   type PetAction,
   type RandomIdleAction,
   type RoundAction,
@@ -254,8 +260,8 @@ const heartCountValue = document.getElementById('heartCountValue') as HTMLSpanEl
 const heartStyleButtons = new Map<HeartStyle, HTMLButtonElement>();
 document.querySelectorAll<HTMLButtonElement>('.seg-btn[data-heart-style]').forEach((button) => {
   const style = button.dataset.heartStyle;
-  if (style && (HEART_STYLES as readonly string[]).includes(style)) {
-    heartStyleButtons.set(style as HeartStyle, button);
+  if (isHeartStyle(style)) {
+    heartStyleButtons.set(style, button);
   }
 });
 const randomIdleEnabledButton = document.getElementById('randomIdleEnabled') as HTMLButtonElement;
@@ -479,38 +485,6 @@ const TITLE_ERROR_TEXT: Record<CustomTitleError, string> = {
   control: '不能包含控制字符或零宽字符',
   'too-long': `称号最多 ${TITLE_MAX_LENGTH} 个字符`,
 };
-
-function isMenuAction(value: unknown): value is MenuAction {
-  return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
-}
-
-function isRoundAction(value: unknown): value is RoundAction {
-  return typeof value === 'string' && (ROUND_ACTION_IDS as readonly string[]).includes(value);
-}
-
-function isChargeBurstMode(value: unknown): value is ChargeBurstMode {
-  return typeof value === 'string' && (CHARGE_BURST_MODES as readonly string[]).includes(value);
-}
-
-function isLongPressMode(value: unknown): value is LongPressMode {
-  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
-}
-
-function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeMode {
-  return typeof value === 'string' && (CHARGE_BURST_EDGE_MODES as readonly string[]).includes(value);
-}
-
-function isPetAction(value: unknown): value is PetAction {
-  return typeof value === 'string' && (PET_ACTIONS as readonly string[]).includes(value);
-}
-
-function isFoodId(value: unknown): value is FoodId {
-  return typeof value === 'string' && (FOOD_IDS as readonly string[]).includes(value);
-}
-
-function isComboEffect(value: unknown): value is ComboEffect {
-  return typeof value === 'string' && (COMBO_EFFECTS as readonly string[]).includes(value);
-}
 
 function pulsePig(): void {
   if (!penPig) return;
@@ -760,7 +734,7 @@ function flushPetScale(): void {
 function schedulePetScale(scale: number): void {
   pendingScale = scale;
   petScaleValue.textContent = `${scale}%`;
-  setRangeFill(petScaleSlider, ((scale - 60) / 60) * 100);
+  setRangeFill(petScaleSlider, ((scale - PET_SCALE_MIN) / (PET_SCALE_MAX - PET_SCALE_MIN)) * 100);
   if (scaleTimer === null) scaleTimer = window.setTimeout(flushPetScale, 50);
 }
 
@@ -780,7 +754,10 @@ function flushPeekScale(): void {
 function schedulePeekScale(scale: number): void {
   pendingPeekScale = scale;
   edgePeekScaleValue.textContent = `${scale}%`;
-  setRangeFill(edgePeekScaleSlider, ((scale - 60) / 60) * 100);
+  setRangeFill(
+    edgePeekScaleSlider,
+    ((scale - EDGE_PEEK_SCALE_MIN) / (EDGE_PEEK_SCALE_MAX - EDGE_PEEK_SCALE_MIN)) * 100,
+  );
   if (peekScaleTimer === null) peekScaleTimer = window.setTimeout(flushPeekScale, 50);
 }
 
@@ -2096,12 +2073,20 @@ function syncState(next: PanelModel): void {
   if (pendingScale === null && scaleTimer === null) {
     petScaleSlider.value = String(next.petScale);
     petScaleValue.textContent = `${next.petScale}%`;
-    setRangeFill(petScaleSlider, ((next.petScale - 60) / 60) * 100);
+    setRangeFill(
+      petScaleSlider,
+      ((next.petScale - PET_SCALE_MIN) / (PET_SCALE_MAX - PET_SCALE_MIN)) * 100,
+    );
   }
   if (pendingPeekScale === null && peekScaleTimer === null) {
     edgePeekScaleSlider.value = String(next.edgePeekScale);
     edgePeekScaleValue.textContent = `${next.edgePeekScale}%`;
-    setRangeFill(edgePeekScaleSlider, ((next.edgePeekScale - 60) / 60) * 100);
+    setRangeFill(
+      edgePeekScaleSlider,
+      ((next.edgePeekScale - EDGE_PEEK_SCALE_MIN) /
+        (EDGE_PEEK_SCALE_MAX - EDGE_PEEK_SCALE_MIN)) *
+        100,
+    );
   }
   for (const [style, button] of heartStyleButtons) {
     button.setAttribute('aria-pressed', String(next.heartStyle === style));

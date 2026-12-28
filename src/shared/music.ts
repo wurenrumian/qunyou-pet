@@ -228,7 +228,6 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
   },
 ];
 
-export const MUSIC_RHYTHM_TRACK_ID: MusicTrackId = 'bangyou-de-jiu';
 export const MUSIC_TRACK_DEFAULT: MusicTrackId = 'yun-genshin';
 
 export const MUSIC_VOLUME_MIN = 0;
@@ -337,16 +336,6 @@ export function isMusicTrackId(value: unknown): value is MusicTrackId {
 
 export function isMusicLoopMode(value: unknown): value is MusicLoopMode {
   return typeof value === 'string' && (MUSIC_LOOP_MODES as readonly string[]).includes(value);
-}
-
-export function isMusicStatus(value: unknown): value is MusicStatus {
-  return (
-    value === 'idle' ||
-    value === 'loading' ||
-    value === 'playing' ||
-    value === 'paused' ||
-    value === 'error'
-  );
 }
 
 export function normalizeMusicTrackId(value: unknown): MusicTrackId | null {

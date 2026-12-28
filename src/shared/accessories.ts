@@ -2,8 +2,8 @@
  * T-0082 accessories: small decorative vector layers worn by the pig.
  *
  * Manual selection lives in state.json (canonical order, deduped). Auto-wear is derived from
- * the currently playing built-in track; the track ids are string constants on purpose so this
- * module stays independent of shared/music.ts while both branches are developed separately.
+ * the currently playing built-in track; track ids stay plain strings so this module does not
+ * depend on shared/music.ts.
  */
 export const ACCESSORY_IDS = ['halo', 'wings', 'sunglasses', 'scarf', 'guitar'] as const;
 export type AccessoryId = (typeof ACCESSORY_IDS)[number];

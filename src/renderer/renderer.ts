@@ -14,6 +14,7 @@ import {
   PET_BASE_SIZE,
   PET_SCALE_DEFAULT,
   edgePeekLayout,
+  isLongPressMode,
   petWindowPixels,
   type ActionRounds,
   type ChargeBurstMode,
@@ -1898,10 +1899,6 @@ function buildChargeFrames(direction: number): Keyframe[] {
     phaseS += 2 * Math.PI * freq * 1.12 * dtSec;
   }
   return frames;
-}
-
-function isLongPressMode(value: unknown): value is LongPressMode {
-  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
 }
 
 function cancelBurstRecoil(): void {

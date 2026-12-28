@@ -105,13 +105,6 @@ export const TWILIGHT_MINUTES = 45;
 /** Standard refraction at the horizon (sunrise/sunset definition). */
 const SUNRISE_ZENITH_DEG = 90.833;
 
-export const SKY_KIND_LABELS: Record<SkyKind, string> = {
-  dawn: '黎明',
-  day: '白天',
-  dusk: '黄昏',
-  night: '夜晚',
-};
-
 const MOON_PHASES: readonly { key: MoonPhaseKey; label: string }[] = [
   { key: 'new', label: '新月' },
   { key: 'waxing-crescent', label: '娥眉月' },
@@ -443,23 +436,6 @@ function solarDayForYmd(
   };
 }
 
-/** Sunrise / sunset / solar noon for the local calendar day containing `date`. */
-export function computeSolarDay(
-  date: Date,
-  latitude: number,
-  longitude: number,
-  timeZone?: string,
-): SolarDay {
-  const zone = resolveZone(timeZone);
-  const parts = localDateParts(date, zone);
-  return solarDayForYmd(
-    { year: parts.year, month: parts.month, day: parts.day },
-    Math.max(-90, Math.min(90, latitude)),
-    longitude,
-    zone,
-  );
-}
-
 /** Offline synodic moon age, illumination, waxing state and named phase. */
 export function computeMoonInfo(date: Date): MoonInfo {
   const ageDays = mod(julianDate(date) - NEW_MOON_EPOCH_JD, SYNODIC_MONTH_DAYS);
@@ -495,13 +471,6 @@ export function moonPhasePath(cx: number, cy: number, radius: number, phase: num
     `M ${top} A ${radius.toFixed(2)} ${radius.toFixed(2)} 0 0 ${outerSweep} ${bottom} ` +
     `A ${rx.toFixed(2)} ${radius.toFixed(2)} 0 0 ${innerSweep} ${top} Z`
   );
-}
-
-/** "HH:mm" local wall-clock label for an instant in the zone, or null. */
-export function formatLocalClock(date: Date | null, timeZone?: string): string | null {
-  if (!date) return null;
-  const parts = localDateParts(date, timeZone);
-  return `${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
 }
 
 function classifySky(nowMs: number, day: SolarDay, altitude: number, twilightMs: number): SkyKind {

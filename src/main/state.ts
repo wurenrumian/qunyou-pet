@@ -5,13 +5,10 @@ import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
   CHARGE_BURST_EDGE_DEFAULT,
-  CHARGE_BURST_EDGE_MODES,
   CHARGE_BURST_FOOD_RATIO_DEFAULT,
   CHARGE_BURST_FOOD_RATIO_MAX,
   CHARGE_BURST_FOOD_RATIO_MIN,
   CHARGE_BURST_FOODS_DEFAULT,
-  CHARGE_BURST_MODES,
-  COMBO_EFFECTS,
   EDGE_PEEK_SCALE_DEFAULT,
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
@@ -22,8 +19,6 @@ import {
   HEART_COUNT_DEFAULT,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
-  HEART_STYLES,
-  LONG_PRESS_MODES,
   LONG_PRESS_MODE_DEFAULT,
   LONG_PRESS_TUNING_DEFAULTS,
   LOCK_SCREEN_COUNT_DEFAULT,
@@ -31,6 +26,17 @@ import {
   LOCK_SCREEN_COUNT_MIN,
   MENU_ACTION_LIMIT,
   MENU_SELECTABLE_ACTIONS,
+  isBuiltinMacroId,
+  isChargeBurstEdgeMode,
+  isChargeBurstMode,
+  isComboEffect,
+  isFeedFoodChoice,
+  isFoodId,
+  isHeartStyle,
+  isLongPressMode,
+  isMenuAction,
+  isRandomIdleAction,
+  isRoundAction,
   normalizeLongPressTuning,
   PET_ACTIONS,
   PET_SCALE_DEFAULT,
@@ -49,7 +55,6 @@ import {
   type ChargeBurstEdgeMode,
   type ChargeBurstMode,
   type ComboAction,
-  type ComboEffect,
   type ComboStep,
   type EdgeDockSide,
   type FeedFoodChoice,
@@ -59,7 +64,6 @@ import {
   type LongPressTuning,
   type MenuAction,
   type RandomIdleAction,
-  type RoundAction,
 } from '../shared/types';
 import {
   localDateKey,
@@ -165,36 +169,14 @@ export interface PersistedState {
   voiceMuted: boolean | null;
 }
 
-function isMenuAction(value: unknown): value is MenuAction {
-  return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
-}
-
-function isRoundAction(value: unknown): value is RoundAction {
-  return typeof value === 'string' && (ROUND_ACTION_IDS as readonly string[]).includes(value);
-}
-
-function isChargeBurstMode(value: unknown): value is ChargeBurstMode {
-  return typeof value === 'string' && (CHARGE_BURST_MODES as readonly string[]).includes(value);
-}
-
 export function normalizeLongPressMode(value: unknown): LongPressMode | null {
-  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value)
-    ? (value as LongPressMode)
-    : null;
-}
-
-function isLongPressMode(value: unknown): value is LongPressMode {
-  return normalizeLongPressMode(value) !== null;
-}
-
-function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeMode {
-  return typeof value === 'string' && (CHARGE_BURST_EDGE_MODES as readonly string[]).includes(value);
+  return isLongPressMode(value) ? value : null;
 }
 
 /** Keep valid, unique food ids in canonical order; an explicit [] means "no food". */
 export function normalizeChargeBurstFoods(value: unknown): FoodId[] | null {
   if (!Array.isArray(value)) return null;
-  const picked = new Set(value.filter((id): id is FoodId => typeof id === 'string' && (FOOD_IDS as readonly string[]).includes(id)));
+  const picked = new Set(value.filter(isFoodId));
   return FOOD_IDS.filter((food) => picked.has(food));
 }
 
@@ -215,10 +197,7 @@ export function normalizeChargeBurstEdgeMode(value: unknown): ChargeBurstEdgeMod
 }
 
 export function normalizeFeedFood(value: unknown): FeedFoodChoice | null {
-  if (value === 'random') return 'random';
-  return typeof value === 'string' && (FOOD_IDS as readonly string[]).includes(value)
-    ? (value as FoodId)
-    : null;
+  return isFeedFoodChoice(value) ? value : null;
 }
 
 export function normalizeEdgeDocked(value: unknown): EdgeDockSide | null {
@@ -235,10 +214,6 @@ export function normalizeEdgePeekScale(value: unknown): number | null {
     return null;
   }
   return value;
-}
-
-function isComboEffect(value: unknown): value is ComboEffect {
-  return typeof value === 'string' && (COMBO_EFFECTS as readonly string[]).includes(value);
 }
 
 function normalizeComboStep(raw: unknown, index: number, seen: Set<string>): ComboStep | null {
@@ -316,7 +291,7 @@ export function normalizeMenuMacros(
   for (const value of raw) {
     if (typeof value !== 'string' || seen.has(value) || macros.length >= MENU_ACTION_LIMIT) continue;
     const valid =
-      (['charge', 'feed', 'lockScreen'] as readonly string[]).includes(value) ||
+      isBuiltinMacroId(value) ||
       (value.startsWith('combo:') && comboIds.has(value.slice('combo:'.length)));
     if (!valid) continue;
     seen.add(value);
@@ -335,10 +310,7 @@ export function normalizeRandomIdleActions(value: unknown): RandomIdleAction[] |
   const picked = new Set(
     value
       .map((id) => (id === 'turn' ? 'ram' : id))
-      .filter(
-        (id): id is RandomIdleAction =>
-          typeof id === 'string' && (RANDOM_IDLE_ACTIONS as readonly string[]).includes(id),
-      ),
+      .filter(isRandomIdleAction),
   );
   const ordered = RANDOM_IDLE_ACTIONS.filter((action) => picked.has(action));
   return ordered.length ? ordered : null;
@@ -380,9 +352,7 @@ export function normalizePetScale(value: unknown): number | null {
 }
 
 export function normalizeHeartStyle(value: unknown): HeartStyle | null {
-  return typeof value === 'string' && (HEART_STYLES as readonly string[]).includes(value)
-    ? (value as HeartStyle)
-    : null;
+  return isHeartStyle(value) ? value : null;
 }
 
 export function normalizeHeartCount(value: unknown): number | null {

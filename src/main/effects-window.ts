@@ -1,18 +1,17 @@
 import { BrowserWindow, screen, type Display, type Rectangle } from 'electron';
 import {
-  CHARGE_BURST_EDGE_MODES,
   CHARGE_BURST_FOOD_RATIO_MAX,
   FOOD_IDS,
   IPC,
-  LONG_PRESS_MODES,
+  isChargeBurstEdgeMode,
+  isLongPressEffectMode,
+  isLongPressMode,
+  isResolvedChargeBurstMode,
   type ChargeBurstEdgeMode,
   type ChargeBurstRequest,
   type FoodId,
   type LongPressAimRequest,
-  type LongPressEffectMode,
   type LongPressExecuteRequest,
-  type LongPressMode,
-  type ResolvedChargeBurstMode,
   type WalkDirection,
 } from '../shared/types';
 import type {
@@ -95,18 +94,6 @@ interface OverlayEntry {
   effectUntil: number;
 }
 
-function isResolvedMode(value: unknown): value is ResolvedChargeBurstMode {
-  return value === 'all' || value === 'forward' || value === 'fountain';
-}
-
-function isLongPressMode(value: unknown): value is LongPressMode {
-  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
-}
-
-function isLongPressEffectMode(value: unknown): value is LongPressEffectMode {
-  return isLongPressMode(value) && value !== 'burst';
-}
-
 function isFinitePoint(value: unknown): value is { x: number; y: number } {
   if (typeof value !== 'object' || value === null) return false;
   const point = value as Record<string, unknown>;
@@ -122,7 +109,7 @@ function isValidRequest(request: ChargeBurstRequest): boolean {
   return (
     typeof request === 'object' &&
     request !== null &&
-    isResolvedMode(request.mode) &&
+    isResolvedChargeBurstMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right')
   );
 }
@@ -162,7 +149,7 @@ function normalizeFoodRatio(ratio: number): number {
 }
 
 function normalizeEdgeMode(edgeMode: ChargeBurstEdgeMode): ChargeBurstEdgeMode {
-  return (CHARGE_BURST_EDGE_MODES as readonly string[]).includes(edgeMode) ? edgeMode : 'bounce';
+  return isChargeBurstEdgeMode(edgeMode) ? edgeMode : 'bounce';
 }
 
 function normalizeCharge(charge: number): number {

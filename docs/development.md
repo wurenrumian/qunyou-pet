@@ -23,6 +23,7 @@ npm run dist:linux   # Linux x64 AppImage/deb（需 Linux 环境）
 
 - **持续集成**（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)）：推送或 PR 到 `main` 时，在 `ubuntu-latest`、`windows-latest`、`macos-latest` 三端执行 `npm ci && npm run build`。
 - **自动发版**（[`.github/workflows/release.yml`](../.github/workflows/release.yml)）：推送 `v*` 标签（或手动触发 `workflow_dispatch` 指定 tag）时，三端分别打包安装包/便携版/dmg/zip/AppImage/deb，汇总生成 `SHA256SUMS.txt` 并创建或更新对应 GitHub Release。
+- **展示站部署**（[`.github/workflows/pages.yml`](../.github/workflows/pages.yml)）：推送到 `main` 且改动涉及 `site/**`（或手动触发）时，用 Node 22 构建 [`site/`](../site/README.md) 并部署到 <https://wurenrumian.github.io/qunyou-pet/>。
 
 发版检查清单：
 1. 更新 `package.json`（及 `package-lock.json`）版本号。
@@ -46,6 +47,10 @@ npm run dist:linux   # Linux x64 AppImage/deb（需 Linux 环境）
 - 内置音乐位于 `assets/music/`，新增或更换须同步更新 `src/shared/music.ts` 与 [`assets/music/README.md`](../assets/music/README.md)（仅下载音频流转码，写明来源与裁剪参数）。
 - 合成小猪叫声位于 `assets/voice/`，说明见 [`assets/voice/README.md`](../assets/voice/README.md)。
 
+### 3.3 随包 Emoji
+
+- 关键特效使用的少量 Microsoft Fluent Emoji 3D 图标位于 `assets/emoji/`（`fire` / `candle` / `hand_splayed` / `loudly_crying`，MIT），来源与许可见 [`assets/emoji/README.md`](../assets/emoji/README.md)；其余 emoji 随系统字体，不打包 Apple Color Emoji。
+
 ## 4. 调试与验证提示
 
 - 使用独立 `--user-data-dir` 启动测试实例，避免污染日常使用的 `state.json`。
@@ -56,4 +61,4 @@ npm run dist:linux   # Linux x64 AppImage/deb（需 Linux 环境）
 
 - **v2.0.0（2026-12-28）**：新增饰品系统（光环/小翅膀/墨镜/围巾/吉他）、喷火与猪叫长按玩法、金太阳「太阳」动作、18 首曲库（含《春日影》、Max Verstappen 起播彩蛋、《皇后大道东》伴奏时间戳歌词）、Fluent Emoji 3D 随包素材、三档碎屏冲撞、设置页试玩/喂食不关闭与 GitHub 检查更新、天然音乐律动与 T-0081 蹦跳卡帧根治、Svelte 展示站上线。
 - **v1.0.0（2026-12-27）**：完成性能与占用大幅优化（待机 CPU −72.6%、WS −38.9%、Private −31.3%）、右键圆环屏幕边缘钳位、macOS/Linux 跨平台适配与 GitHub Actions CI/Release 自动发版。
-- **核心功能迭代（2026-12-26 ~ 2026-12-27）**：基础透明置顶桌宠 → 动作归一化与平涂矢量重绘 → 环形菜单与「群友的猪圈」设置 → 动作组合编排与侧边停靠探头 → 昼夜月相与浅深主题 → 7 种长按玩法（含真猪飞行/冲撞）→ 成长值/称号铭牌 → 拖拽投喂 → 随机待机 → 气泡文字与自合成叫声 → 9 首音乐库、节拍律动、音符哼唱与耳机模式 → `ram` 拱一下取代 `turn` 鼓劲、`tap` 保持程序化前顶。
+- **核心功能迭代（2026-12-26 ~ 2026-12-27）**：基础透明置顶桌宠 → 动作归一化与平涂矢量重绘 → 环形菜单与「群友的猪圈」设置 → 动作组合编排与侧边停靠探头 → 昼夜月相与浅深主题 → 长按多模式（含真猪飞行/冲撞）→ 成长值/称号铭牌 → 拖拽投喂 → 随机待机 → 气泡文字与自合成叫声 → 音乐库、节拍律动、音符哼唱与耳机模式 → `ram` 拱一下取代 `turn` 鼓劲、`tap` 保持程序化前顶。

@@ -13,7 +13,6 @@ import {
   FOOD_IDS,
   HEART_COUNT_DEFAULT,
   IPC,
-  LONG_PRESS_MODES,
   LONG_PRESS_MODE_DEFAULT,
   LONG_PRESS_TUNING_DEFAULTS,
   normalizeLongPressTuningValue,
@@ -28,10 +27,13 @@ import {
   RANDOM_IDLE_ENABLED_DEFAULT,
   RANDOM_IDLE_MAX_SEC_DEFAULT,
   RANDOM_IDLE_MIN_SEC_DEFAULT,
-  ROUND_ACTION_IDS,
   comboMacroId,
   edgePeekLayout,
   isBuiltinMacroId,
+  isLongPressMode,
+  isMenuAction,
+  isResolvedChargeBurstMode,
+  isRoundAction,
   petWindowPixels,
   type ActionRounds,
   type ChargeBurstEdgeMode,
@@ -54,7 +56,6 @@ import {
   type PanelModel,
   type PanelView,
   type RandomIdleAction,
-  type RoundAction,
 } from '../shared/types';
 import {
   XP_DAILY_CAP,
@@ -197,14 +198,6 @@ let voiceEnabled = VOICE_ENABLED_DEFAULT;
 let voiceVolume = VOICE_VOLUME_DEFAULT;
 let voiceMuted = VOICE_MUTED_DEFAULT;
 let voiceUrls: Record<string, string> = {};
-
-function isMenuAction(value: unknown): value is MenuAction {
-  return typeof value === 'string' && (MENU_SELECTABLE_ACTIONS as readonly string[]).includes(value);
-}
-
-function isRoundAction(value: unknown): value is RoundAction {
-  return typeof value === 'string' && (ROUND_ACTION_IDS as readonly string[]).includes(value);
-}
 
 function persistAppState(sync = false): void {
   if (!stateFile) return;
@@ -845,7 +838,7 @@ function isChargeBurstRequest(value: unknown): value is ChargeBurstRequest {
   if (typeof value !== 'object' || value === null) return false;
   const request = value as Record<string, unknown>;
   return (
-    (request.mode === 'all' || request.mode === 'forward' || request.mode === 'fountain') &&
+    isResolvedChargeBurstMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right')
   );
 }
@@ -856,15 +849,11 @@ function isScreenPoint(value: unknown): value is { x: number; y: number } {
   return isFiniteNumber(point.x) && isFiniteNumber(point.y);
 }
 
-function isLongPressModeValue(value: unknown): value is LongPressMode {
-  return typeof value === 'string' && (LONG_PRESS_MODES as readonly string[]).includes(value);
-}
-
 function isLongPressAimRequest(value: unknown): value is LongPressAimRequest {
   if (typeof value !== 'object' || value === null) return false;
   const request = value as Record<string, unknown>;
   return (
-    isLongPressModeValue(request.mode) &&
+    isLongPressMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right') &&
     isFiniteNumber(request.charge) &&
     isScreenPoint(request.target)
@@ -875,7 +864,7 @@ function isLongPressExecuteRequest(value: unknown): value is LongPressExecuteReq
   if (typeof value !== 'object' || value === null) return false;
   const request = value as Record<string, unknown>;
   return (
-    isLongPressModeValue(request.mode) &&
+    isLongPressMode(request.mode) &&
     request.mode !== 'burst' &&
     (request.facing === 'left' || request.facing === 'right') &&
     isFiniteNumber(request.charge) &&

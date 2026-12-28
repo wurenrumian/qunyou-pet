@@ -78,14 +78,8 @@ export const VOICE_CLIPS = [
 
 export type VoiceClipId = (typeof VOICE_CLIPS)[number]['id'];
 
-export const VOICE_CLIP_IDS: readonly VoiceClipId[] = VOICE_CLIPS.map((clip) => clip.id);
-
 export function isVoiceClipId(value: unknown): value is VoiceClipId {
   return typeof value === 'string' && VOICE_CLIPS.some((clip) => clip.id === value);
-}
-
-export function voiceClipById(id: VoiceClipId): VoiceClip {
-  return VOICE_CLIPS.find((clip) => clip.id === id) ?? VOICE_CLIPS[0];
 }
 
 export function voiceClipsForTrigger(trigger: BubbleTrigger): Array<(typeof VOICE_CLIPS)[number]> {
@@ -113,26 +107,6 @@ export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]>
   text: ['这段话我嚼碎啦，真香！', '文字配点心，味道不错~', '咕噜吞下去，长知识了！'],
   image: ['这张图好有嚼劲！', '啊呜吃掉一张好图！', '画风很下饭，再来一张~'],
 };
-
-export interface BubbleVoiceSettings {
-  bubbleEnabled: boolean;
-  bubbleChance: number;
-  bubbleCustomLines: string[];
-  voiceEnabled: boolean;
-  voiceVolume: number;
-  voiceMuted: boolean;
-}
-
-export function defaultBubbleVoiceSettings(): BubbleVoiceSettings {
-  return {
-    bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
-    bubbleChance: BUBBLE_CHANCE_DEFAULT,
-    bubbleCustomLines: [],
-    voiceEnabled: VOICE_ENABLED_DEFAULT,
-    voiceVolume: VOICE_VOLUME_DEFAULT,
-    voiceMuted: VOICE_MUTED_DEFAULT,
-  };
-}
 
 export function normalizeBubbleEnabled(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;

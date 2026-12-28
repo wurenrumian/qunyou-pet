@@ -2,46 +2,35 @@ import { BrowserWindow, ipcMain, screen, type Rectangle } from 'electron';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
-  CHARGE_BURST_EDGE_MODES,
   CHARGE_BURST_FOOD_RATIO_MAX,
   CHARGE_BURST_FOOD_RATIO_MIN,
-  CHARGE_BURST_MODES,
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
-  FEED_FOOD_CHOICES,
-  FOOD_IDS,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
-  HEART_STYLES,
   IPC,
-  LONG_PRESS_MODES,
-  LONG_PRESS_TUNING_KEYS,
+  isChargeBurstMode,
+  isChargeBurstEdgeMode,
+  isFeedFoodChoice,
+  isFoodId,
+  isHeartStyle,
+  isLongPressMode,
+  isLongPressTuningKey,
+  isMenuAction,
+  isPetAction,
+  isRandomIdleAction,
+  isRoundAction,
   normalizeLongPressTuningValue,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
-  MENU_SELECTABLE_ACTIONS,
-  PET_ACTIONS,
   PET_SCALE_MAX,
   PET_SCALE_MIN,
-  RANDOM_IDLE_ACTIONS,
   RANDOM_IDLE_SEC_MAX,
   RANDOM_IDLE_SEC_MIN,
-  ROUND_ACTION_IDS,
-  type ChargeBurstEdgeMode,
-  type ChargeBurstMode,
   type ComboAction,
-  type FeedFoodChoice,
-  type FoodId,
-  type HeartStyle,
-  type LongPressMode,
-  type LongPressTuningKey,
-  type MenuAction,
   type PanelCommand,
   type PanelModel,
   type PanelView,
-  type PetAction,
-  type RandomIdleAction,
-  type RoundAction,
 } from '../shared/types';
 import { isMusicHeadphonesMode, isMusicLoopMode, isMusicTrackId } from '../shared/music';
 import type { MusicState } from '../shared/music';
@@ -102,31 +91,16 @@ function parseCommand(raw: unknown): PanelCommand | null {
   const keepOpen = command.keepOpen === true;
   switch (command.type) {
     case 'action':
-      if (
-        typeof command.action !== 'string' ||
-        !(PET_ACTIONS as readonly string[]).includes(command.action)
-      ) {
-        return null;
-      }
-      return { type: 'action', action: command.action as PetAction, keepOpen };
+      if (!isPetAction(command.action)) return null;
+      return { type: 'action', action: command.action, keepOpen };
     case 'sleep':
       return { type: 'sleep', keepOpen };
     case 'set-autostart':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-autostart', enabled: command.enabled };
     case 'set-menu-action':
-      if (
-        typeof command.action !== 'string' ||
-        !(MENU_SELECTABLE_ACTIONS as readonly string[]).includes(command.action) ||
-        typeof command.enabled !== 'boolean'
-      ) {
-        return null;
-      }
-      return {
-        type: 'set-menu-action',
-        action: command.action as MenuAction,
-        enabled: command.enabled,
-      };
+      if (!isMenuAction(command.action) || typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-menu-action', action: command.action, enabled: command.enabled };
     case 'set-auto-walk':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-auto-walk', enabled: command.enabled };
@@ -137,18 +111,8 @@ function parseCommand(raw: unknown): PanelCommand | null {
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-random-idle-enabled', enabled: command.enabled };
     case 'set-random-idle-action':
-      if (
-        typeof command.action !== 'string' ||
-        !(RANDOM_IDLE_ACTIONS as readonly string[]).includes(command.action) ||
-        typeof command.enabled !== 'boolean'
-      ) {
-        return null;
-      }
-      return {
-        type: 'set-random-idle-action',
-        action: command.action as RandomIdleAction,
-        enabled: command.enabled,
-      };
+      if (!isRandomIdleAction(command.action) || typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-random-idle-action', action: command.action, enabled: command.enabled };
     case 'set-random-idle-interval':
       if (
         (command.bound !== 'min' && command.bound !== 'max') ||
@@ -184,13 +148,8 @@ function parseCommand(raw: unknown): PanelCommand | null {
       }
       return { type: 'set-edge-peek-scale', scale: command.scale };
     case 'set-heart-style':
-      if (
-        typeof command.style !== 'string' ||
-        !(HEART_STYLES as readonly string[]).includes(command.style)
-      ) {
-        return null;
-      }
-      return { type: 'set-heart-style', style: command.style as HeartStyle };
+      if (!isHeartStyle(command.style)) return null;
+      return { type: 'set-heart-style', style: command.style };
     case 'set-heart-count':
       if (
         typeof command.count !== 'number' ||
@@ -203,8 +162,7 @@ function parseCommand(raw: unknown): PanelCommand | null {
       return { type: 'set-heart-count', count: command.count };
     case 'set-action-round':
       if (
-        typeof command.action !== 'string' ||
-        !(ROUND_ACTION_IDS as readonly string[]).includes(command.action) ||
+        !isRoundAction(command.action) ||
         typeof command.rounds !== 'number' ||
         !Number.isInteger(command.rounds) ||
         command.rounds < ACTION_ROUND_MIN ||
@@ -212,53 +170,24 @@ function parseCommand(raw: unknown): PanelCommand | null {
       ) {
         return null;
       }
-      return {
-        type: 'set-action-round',
-        action: command.action as RoundAction,
-        rounds: command.rounds,
-      };
+      return { type: 'set-action-round', action: command.action, rounds: command.rounds };
     case 'reset-action-rounds':
       return { type: 'reset-action-rounds' };
     case 'set-long-press-mode':
-      if (
-        typeof command.mode !== 'string' ||
-        !(LONG_PRESS_MODES as readonly string[]).includes(command.mode)
-      ) {
-        return null;
-      }
-      return { type: 'set-long-press-mode', mode: command.mode as LongPressMode };
+      if (!isLongPressMode(command.mode)) return null;
+      return { type: 'set-long-press-mode', mode: command.mode };
     case 'set-long-press-tuning': {
-      if (
-        typeof command.key !== 'string' ||
-        !(LONG_PRESS_TUNING_KEYS as readonly string[]).includes(command.key)
-      ) {
-        return null;
-      }
+      if (!isLongPressTuningKey(command.key)) return null;
       const value = normalizeLongPressTuningValue(command.key, command.value);
       if (value === null) return null;
-      return { type: 'set-long-press-tuning', key: command.key as LongPressTuningKey, value };
+      return { type: 'set-long-press-tuning', key: command.key, value };
     }
     case 'set-charge-burst-mode':
-      if (
-        typeof command.mode !== 'string' ||
-        !(CHARGE_BURST_MODES as readonly string[]).includes(command.mode)
-      ) {
-        return null;
-      }
-      return { type: 'set-charge-burst-mode', mode: command.mode as ChargeBurstMode };
+      if (!isChargeBurstMode(command.mode)) return null;
+      return { type: 'set-charge-burst-mode', mode: command.mode };
     case 'set-charge-burst-food':
-      if (
-        typeof command.food !== 'string' ||
-        !(FOOD_IDS as readonly string[]).includes(command.food) ||
-        typeof command.enabled !== 'boolean'
-      ) {
-        return null;
-      }
-      return {
-        type: 'set-charge-burst-food',
-        food: command.food as FoodId,
-        enabled: command.enabled,
-      };
+      if (!isFoodId(command.food) || typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-charge-burst-food', food: command.food, enabled: command.enabled };
     case 'set-charge-burst-food-ratio':
       if (
         typeof command.ratio !== 'number' ||
@@ -270,13 +199,8 @@ function parseCommand(raw: unknown): PanelCommand | null {
       }
       return { type: 'set-charge-burst-food-ratio', ratio: command.ratio };
     case 'set-feed-food':
-      if (
-        typeof command.food !== 'string' ||
-        !(FEED_FOOD_CHOICES as readonly string[]).includes(command.food)
-      ) {
-        return null;
-      }
-      return { type: 'set-feed-food', food: command.food as FeedFoodChoice };
+      if (!isFeedFoodChoice(command.food)) return null;
+      return { type: 'set-feed-food', food: command.food };
     case 'set-menu-macro':
       if (typeof command.macroId !== 'string' || typeof command.enabled !== 'boolean') return null;
       return { type: 'set-menu-macro', macroId: command.macroId, enabled: command.enabled };
@@ -287,16 +211,8 @@ function parseCommand(raw: unknown): PanelCommand | null {
       if (typeof command.macroId !== 'string') return null;
       return { type: 'macro', macroId: command.macroId, keepOpen };
     case 'set-charge-burst-edge-mode':
-      if (
-        typeof command.edgeMode !== 'string' ||
-        !(CHARGE_BURST_EDGE_MODES as readonly string[]).includes(command.edgeMode)
-      ) {
-        return null;
-      }
-      return {
-        type: 'set-charge-burst-edge-mode',
-        edgeMode: command.edgeMode as ChargeBurstEdgeMode,
-      };
+      if (!isChargeBurstEdgeMode(command.edgeMode)) return null;
+      return { type: 'set-charge-burst-edge-mode', edgeMode: command.edgeMode };
     case 'set-lock-screen':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-lock-screen', enabled: command.enabled };
@@ -315,13 +231,8 @@ function parseCommand(raw: unknown): PanelCommand | null {
       if (typeof command.title !== 'string' || command.title.length > 128) return null;
       return { type: 'set-custom-title', title: command.title };
     case 'feed':
-      if (
-        typeof command.food !== 'string' ||
-        !(FEED_FOOD_CHOICES as readonly string[]).includes(command.food)
-      ) {
-        return null;
-      }
-      return { type: 'feed', food: command.food as FeedFoodChoice };
+      if (!isFeedFoodChoice(command.food)) return null;
+      return { type: 'feed', food: command.food };
     case 'music-toggle':
       return { type: 'music-toggle' };
     case 'music-play':

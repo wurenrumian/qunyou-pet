@@ -22,6 +22,11 @@ export type {
 export type { BubbleTrigger, VoiceClipId } from './bubble';
 export type { AccessoryId } from './accessories';
 
+/** Runtime guard for members of a string-literal constant list. */
+export function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && (list as readonly string[]).includes(value);
+}
+
 /** IPC channel names shared by main, preload and renderer. */
 export const IPC = {
   setHitRegion: 'pet:set-hit-region',
@@ -93,7 +98,6 @@ export const EDGE_PEEK_PIG_BASE = 188;
 export const EDGE_PEEK_TOP_BASE = -12;
 export const EDGE_PEEK_SCALE_MIN = 60;
 export const EDGE_PEEK_SCALE_MAX = 120;
-export const EDGE_PEEK_SCALE_STEP = 5;
 export const EDGE_PEEK_SCALE_DEFAULT = 100;
 export type EdgeDockSide = 'left' | 'right';
 
@@ -155,6 +159,10 @@ export const RANDOM_IDLE_ACTIONS = [
 ] as const;
 export type RandomIdleAction = (typeof RANDOM_IDLE_ACTIONS)[number];
 
+export function isRandomIdleAction(value: unknown): value is RandomIdleAction {
+  return isOneOf(RANDOM_IDLE_ACTIONS, value);
+}
+
 /** Random idle-action defaults keep the original "roll every 32–54s" experience. */
 export const RANDOM_IDLE_ENABLED_DEFAULT = true;
 export const RANDOM_IDLE_ACTIONS_DEFAULT: readonly RandomIdleAction[] = ['roll'];
@@ -167,6 +175,11 @@ export const RANDOM_IDLE_SEC_STEP = 1;
 /** Red-heart action styles: hearts replace the eyes, float around the body, or random per run. */
 export const HEART_STYLES = ['eyes', 'around', 'random'] as const;
 export type HeartStyle = (typeof HEART_STYLES)[number];
+
+export function isHeartStyle(value: unknown): value is HeartStyle {
+  return isOneOf(HEART_STYLES, value);
+}
+
 export const HEART_COUNT_MIN = 4;
 export const HEART_COUNT_MAX = 24;
 export const HEART_COUNT_DEFAULT = 12;
@@ -195,6 +208,10 @@ export const PET_ACTIONS = [
 
 export type PetAction = (typeof PET_ACTIONS)[number];
 
+export function isPetAction(value: unknown): value is PetAction {
+  return isOneOf(PET_ACTIONS, value);
+}
+
 /** Actions that can be placed on the radial action ring (all except the click bounce). */
 export const MENU_SELECTABLE_ACTIONS = [
   'dance',
@@ -218,6 +235,10 @@ export const MENU_SELECTABLE_ACTIONS = [
 ] as const;
 
 export type MenuAction = (typeof MENU_SELECTABLE_ACTIONS)[number];
+
+export function isMenuAction(value: unknown): value is MenuAction {
+  return isOneOf(MENU_SELECTABLE_ACTIONS, value);
+}
 
 /** Default ring: sleeps + these five actions + settings = 7 buttons. */
 export const DEFAULT_MENU_ACTIONS: readonly MenuAction[] = ['dance', 'ram', 'roll', 'spin', 'wiggle'];
@@ -246,6 +267,10 @@ export const ROUND_ACTION_IDS = [
 export type RoundAction = (typeof ROUND_ACTION_IDS)[number];
 export type ActionRounds = Partial<Record<RoundAction, number>>;
 
+export function isRoundAction(value: unknown): value is RoundAction {
+  return isOneOf(ROUND_ACTION_IDS, value);
+}
+
 export const ACTION_ROUND_MIN = 1;
 export const ACTION_ROUND_MAX = 6;
 
@@ -253,6 +278,14 @@ export const ACTION_ROUND_MAX = 6;
 export const CHARGE_BURST_MODES = ['random', 'all', 'forward', 'fountain'] as const;
 export type ChargeBurstMode = (typeof CHARGE_BURST_MODES)[number];
 export type ResolvedChargeBurstMode = Exclude<ChargeBurstMode, 'random'>;
+
+export function isChargeBurstMode(value: unknown): value is ChargeBurstMode {
+  return isOneOf(CHARGE_BURST_MODES, value);
+}
+
+export function isResolvedChargeBurstMode(value: unknown): value is ResolvedChargeBurstMode {
+  return isChargeBurstMode(value) && value !== 'random';
+}
 
 export interface ChargeBurstRequest {
   mode: ResolvedChargeBurstMode;
@@ -275,6 +308,14 @@ export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
 export const LONG_PRESS_MODE_DEFAULT: LongPressMode = 'burst';
 
+export function isLongPressMode(value: unknown): value is LongPressMode {
+  return isOneOf(LONG_PRESS_MODES, value);
+}
+
+export function isLongPressEffectMode(value: unknown): value is LongPressEffectMode {
+  return isLongPressMode(value) && value !== 'burst';
+}
+
 /** Tunable effect parameters per non-burst long-press mode, persisted in state.json. */
 export const LONG_PRESS_TUNING_KEYS = [
   'sonicDurationMs',
@@ -290,6 +331,10 @@ export const LONG_PRESS_TUNING_KEYS = [
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
+
+export function isLongPressTuningKey(value: unknown): value is LongPressTuningKey {
+  return isOneOf(LONG_PRESS_TUNING_KEYS, value);
+}
 
 export interface LongPressTuningRange {
   min: number;
@@ -325,11 +370,9 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
 
 /** Snap a tuning value to its step and reject values outside the range. */
 export function normalizeLongPressTuningValue(key: unknown, value: unknown): number | null {
-  if (typeof key !== 'string' || !(LONG_PRESS_TUNING_KEYS as readonly string[]).includes(key)) {
-    return null;
-  }
+  if (!isLongPressTuningKey(key)) return null;
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  const range = LONG_PRESS_TUNING_RANGES[key as LongPressTuningKey];
+  const range = LONG_PRESS_TUNING_RANGES[key];
   const stepped = Math.round(value / range.step) * range.step;
   if (stepped < range.min || stepped > range.max) return null;
   return stepped;
@@ -373,9 +416,18 @@ export const FOOD_IDS = [
   'watermelon',
 ] as const;
 export type FoodId = (typeof FOOD_IDS)[number];
+
+export function isFoodId(value: unknown): value is FoodId {
+  return isOneOf(FOOD_IDS, value);
+}
+
 /** Persisted feed preference: either a specific food or random pick per feed. */
 export type FeedFoodChoice = FoodId | 'random';
 export const FEED_FOOD_CHOICES: readonly FeedFoodChoice[] = ['random', ...FOOD_IDS];
+
+export function isFeedFoodChoice(value: unknown): value is FeedFoodChoice {
+  return isOneOf(FEED_FOOD_CHOICES, value);
+}
 
 /** Charge burst mixed-in food settings. */
 export const CHARGE_BURST_FOODS_DEFAULT: readonly FoodId[] = FOOD_IDS;
@@ -390,6 +442,10 @@ export const CHARGE_BURST_EDGE_MODES = ['fall', 'bounce'] as const;
 export type ChargeBurstEdgeMode = (typeof CHARGE_BURST_EDGE_MODES)[number];
 export const CHARGE_BURST_EDGE_DEFAULT: ChargeBurstEdgeMode = 'bounce';
 
+export function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeMode {
+  return isOneOf(CHARGE_BURST_EDGE_MODES, value);
+}
+
 /** Built-in reaction macros that can be placed on the radial ring or used in combos. */
 export const BUILTIN_MACRO_IDS = ['charge', 'feed', 'lockScreen'] as const;
 export type BuiltinMacroId = (typeof BUILTIN_MACRO_IDS)[number];
@@ -397,6 +453,10 @@ export type BuiltinMacroId = (typeof BUILTIN_MACRO_IDS)[number];
 /** Particle effects that can run alongside any combo step. */
 export const COMBO_EFFECTS = ['hearts', 'burst'] as const;
 export type ComboEffect = (typeof COMBO_EFFECTS)[number];
+
+export function isComboEffect(value: unknown): value is ComboEffect {
+  return isOneOf(COMBO_EFFECTS, value);
+}
 
 export const COMBO_LIMIT = 12;
 export const COMBO_STEPS_MAX = 12;
@@ -426,7 +486,7 @@ export function comboMacroId(comboId: string): string {
 }
 
 export function isBuiltinMacroId(value: unknown): value is BuiltinMacroId {
-  return typeof value === 'string' && (BUILTIN_MACRO_IDS as readonly string[]).includes(value);
+  return isOneOf(BUILTIN_MACRO_IDS, value);
 }
 
 /** Runtime pig-lock overlay population bounds and default. */
