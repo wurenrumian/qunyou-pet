@@ -182,7 +182,7 @@ const actionsPanes: Record<ActionsPane, HTMLElement> = {
   combos: document.getElementById('actionsCombosPanel') as HTMLElement,
 };
 const interactPaneButtons: Partial<Record<InteractPane, HTMLButtonElement>> = {};
-document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-interact-pane]').forEach((button) => {
+document.querySelectorAll<HTMLButtonElement>('.interact-tab[data-interact-pane]').forEach((button) => {
   const pane = button.dataset.interactPane;
   if (
     pane === 'burst' ||
@@ -2672,6 +2672,7 @@ function buildMusicPlaylist(): void {
     row.type = 'button';
     row.className = 'music-track';
     row.dataset.trackId = track.id;
+    row.title = `${track.title} · ${track.artist}`;
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', 'false');
 
@@ -2690,6 +2691,7 @@ function buildMusicPlaylist(): void {
       const badge = document.createElement('span');
       badge.className = 'music-rhythm-badge';
       badge.textContent = '踩点律动';
+      badge.title = '踩点律动';
       titleRow.appendChild(badge);
     }
     const artist = document.createElement('span');

@@ -206,7 +206,15 @@
 
             <section id="pageLiving" class="settings-page living-page" hidden aria-label="起居">
               <div class="living-group">
-                <div class="living-group-head"><span>外观</span></div>
+                <div class="living-group-head">
+                  <span>外观</span>
+                  <div class="head-switch">
+                    <span class="head-switch-label">左右镜像</span>
+                    <button id="mirror" class="switch switch-sm" type="button" role="switch" aria-checked="false" aria-label="左右镜像" title="小猪和所有动图一起左右翻转">
+                      <span class="switch-knob"></span>
+                    </button>
+                  </div>
+                </div>
                 <div class="setting-row">
                   <span class="row-icon tone-rose" aria-hidden="true">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -238,52 +246,55 @@
                     <span id="edgePeekScaleValue" class="size-value">100%</span>
                   </div>
                 </div>
-                <div class="setting-row">
-                  <span class="row-icon tone-gold" aria-hidden="true">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4 8h15M15 4l4 4-4 4" />
-                      <path d="M20 16H5M9 12l-4 4 4 4" />
-                    </svg>
-                  </span>
-                  <div class="row-copy">
-                    <strong>左右镜像</strong>
-                  </div>
-                  <button id="mirror" class="switch" type="button" role="switch" aria-checked="false" aria-label="左右镜像" title="小猪和所有动图一起左右翻转">
-                    <span class="switch-knob"></span>
-                  </button>
-                </div>
               </div>
               <div class="living-group">
                 <div class="living-group-head"><span>行为</span></div>
-                <div class="setting-row">
-                  <span class="row-icon tone-sky" aria-hidden="true">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="8" cy="6.2" r="2" />
-                      <path d="M6 11.2c1.8 1.6 2.7 3.4 3 5.4" />
-                      <circle cx="16" cy="17.8" r="2" />
-                      <path d="M18 12.8c-1.8-1.6-2.7-3.4-3-5.4" />
-                    </svg>
-                  </span>
-                  <div class="row-copy">
-                    <strong>自己到处走</strong>
+                <div class="living-tile-grid">
+                  <div class="setting-row">
+                    <span class="row-icon tone-sky" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="8" cy="6.2" r="2" />
+                        <path d="M6 11.2c1.8 1.6 2.7 3.4 3 5.4" />
+                        <circle cx="16" cy="17.8" r="2" />
+                        <path d="M18 12.8c-1.8-1.6-2.7-3.4-3-5.4" />
+                      </svg>
+                    </span>
+                    <div class="row-copy">
+                      <strong>自己到处走</strong>
+                    </div>
+                    <button id="autoWalk" class="switch" type="button" role="switch" aria-checked="true" aria-label="自己到处走" title="发呆时偶尔在桌面上散个步">
+                      <span class="switch-knob"></span>
+                    </button>
                   </div>
-                  <button id="autoWalk" class="switch" type="button" role="switch" aria-checked="true" aria-label="自己到处走" title="发呆时偶尔在桌面上散个步">
-                    <span class="switch-knob"></span>
-                  </button>
-                </div>
-                <div class="setting-row">
-                  <span class="row-icon tone-terracotta" aria-hidden="true">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M9.4 9.2 19.2 13.4l-4.1 1.4-1.4 4.1z" />
-                      <path d="M4.4 4.4l2 2M9.2 3v2.4M3 9.2h2.4" />
-                    </svg>
-                  </span>
-                  <div class="row-copy">
-                    <strong>跟随鼠标点击</strong>
+                  <div class="setting-row">
+                    <span class="row-icon tone-terracotta" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9.4 9.2 19.2 13.4l-4.1 1.4-1.4 4.1z" />
+                        <path d="M4.4 4.4l2 2M9.2 3v2.4M3 9.2h2.4" />
+                      </svg>
+                    </span>
+                    <div class="row-copy">
+                      <strong>跟随鼠标点击</strong>
+                    </div>
+                    <button id="followClick" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随鼠标点击" title="鼠标点击时小猪跟着做点击动作（停靠时不触发）">
+                      <span class="switch-knob"></span>
+                    </button>
                   </div>
-                  <button id="followClick" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随鼠标点击" title="鼠标点击时小猪跟着做点击动作（停靠时不触发）">
-                    <span class="switch-knob"></span>
-                  </button>
+                  <div class="setting-row">
+                    <span class="row-icon tone-sage" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4.5 11.5 12 5l7.5 6.5" />
+                        <path d="M6.8 10.7V19h10.4v-8.3" />
+                        <path d="M10.6 19v-4.3h2.8V19" />
+                      </svg>
+                    </span>
+                    <div class="row-copy">
+                      <strong>开机自启</strong>
+                    </div>
+                    <button id="autoStart" class="switch" type="button" role="switch" aria-checked="false" aria-label="开机自启" title="登录 Windows 后，群友自己回到桌面">
+                      <span class="switch-knob"></span>
+                    </button>
+                  </div>
                 </div>
                 <div class="setting-row">
                   <span class="row-icon tone-rose" aria-hidden="true">
@@ -302,21 +313,6 @@
                     </div>
                   </div>
                   <button id="followKeyboard" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随键盘敲击" title="敲键盘时小猪用前蹄跟着点地（停靠或设置面板打开时不触发）">
-                    <span class="switch-knob"></span>
-                  </button>
-                </div>
-                <div class="setting-row">
-                  <span class="row-icon tone-sage" aria-hidden="true">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4.5 11.5 12 5l7.5 6.5" />
-                      <path d="M6.8 10.7V19h10.4v-8.3" />
-                      <path d="M10.6 19v-4.3h2.8V19" />
-                    </svg>
-                  </span>
-                  <div class="row-copy">
-                    <strong>开机自启</strong>
-                  </div>
-                  <button id="autoStart" class="switch" type="button" role="switch" aria-checked="false" aria-label="开机自启" title="登录 Windows 后，群友自己回到桌面">
                     <span class="switch-knob"></span>
                   </button>
                 </div>
@@ -345,16 +341,52 @@
             </section>
 
             <section id="pageInteract" class="settings-page interact-page" hidden aria-label="互动玩法">
-              <div class="page-subnav" role="group" aria-label="互动设置">
-                <button class="subnav-btn" type="button" data-interact-pane="burst" aria-pressed="true">长按玩法</button>
-                <button class="subnav-btn" type="button" data-interact-pane="lock" aria-pressed="false">猪猪锁屏</button>
-                <button class="subnav-btn" type="button" data-interact-pane="heart" aria-pressed="false">红心反馈</button>
-                <button class="subnav-btn" type="button" data-interact-pane="feed" aria-pressed="false">投喂零食</button>
-                <button class="subnav-btn" type="button" data-interact-pane="idle" aria-pressed="false">随机待机</button>
-                <button class="subnav-btn" type="button" data-interact-pane="title" aria-pressed="false">我的称号</button>
-              </div>
-
-              <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="长按玩法">
+              <div class="interact-layout">
+                <div class="interact-nav" role="group" aria-label="互动设置">
+                  <button class="interact-tab" type="button" data-interact-pane="burst" aria-pressed="true">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3.5v3.2M12 17.3v3.2M3.5 12h3.2M17.3 12h3.2M6 6l2.2 2.2M15.8 15.8 18 18M18 6l-2.2 2.2M8.2 15.8 6 18" />
+                      <circle cx="12" cy="12" r="2.6" />
+                    </svg>
+                    <span>长按玩法</span>
+                  </button>
+                  <button class="interact-tab" type="button" data-interact-pane="lock" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3.5" y="4.5" width="17" height="11.5" rx="2.2" />
+                      <path d="M8.5 19.5h7M12 16v3.5" />
+                    </svg>
+                    <span>猪猪锁屏</span>
+                  </button>
+                  <button class="interact-tab" type="button" data-interact-pane="heart" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20.2S4.8 15.9 4.8 10.7A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 7.2 3.2c0 5.2-7.2 9.5-7.2 9.5Z" />
+                    </svg>
+                    <span>红心反馈</span>
+                  </button>
+                  <button class="interact-tab" type="button" data-interact-pane="feed" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4.8 11h14.4l-1.6 6a3 3 0 0 1-2.9 2.2H9.3a3 3 0 0 1-2.9-2.2Z" />
+                      <path d="M8.2 11c0-2.6 1.8-4.6 3.8-4.6s3.8 2 3.8 4.6" />
+                    </svg>
+                    <span>投喂零食</span>
+                  </button>
+                  <button class="interact-tab" type="button" data-interact-pane="idle" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" />
+                      <circle cx="12" cy="12" r="3.4" />
+                    </svg>
+                    <span>随机待机</span>
+                  </button>
+                  <button class="interact-tab" type="button" data-interact-pane="title" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="9" r="4.5" />
+                      <path d="m8.8 13-1.3 6 4.5-2.4 4.5 2.4-1.3-6" />
+                    </svg>
+                    <span>我的称号</span>
+                  </button>
+                </div>
+                <div class="interact-content">
+                  <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="长按玩法">
                 <div id="longPressCard" class="longpress-card" role="group" aria-labelledby="longPressHeading">
                   <div class="longpress-row">
                     <span id="longPressHeading" class="longpress-label">长按行为</span>
@@ -611,7 +643,9 @@
                     <span>默认称号表</span>
                     <span id="titleTodayText" class="title-today">今日成长值 0 / 100</span>
                   </div>
-                  <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
+                      <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
