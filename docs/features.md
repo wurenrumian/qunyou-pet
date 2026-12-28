@@ -139,7 +139,7 @@
 | 分组 | 字段 | 默认值 / 说明 |
 | --- | --- | --- |
 | 位置与停靠 | `x`, `y`, `edgeDocked` | 主屏右下角 / `null`（`'left' \| 'right' \| null`） |
-| 外观与基础行为 | `petScale`, `edgePeekScale`, `mirror`, `autoWalk`, `followClick` | `100` / `100` / `false` / `true` / `true` |
+| 外观与基础行为 | `petScale`, `edgePeekScale`, `mirror`, `autoWalk`, `followClick`, `followKeyboard` | `100` / `100` / `false` / `true` / `true` / `true` |
 | 圆环与动作 | `menuActions`, `menuMacros`, `actionRounds`, `combos` | 默认 5 动作 / `[]` / `{}` / `[]`；旧 `angry`/`turn` 自动迁移为 `ram` |
 | 互动与红心 | `heartStyle`, `heartCount`, `feedFood` | `'eyes'` / `12` / `'sweet-potato'` |
 | 长按玩法 | `longPressMode`, `longPressTuning`, `chargeBurstMode`, `chargeBurstFoods`, `chargeBurstFoodRatio`, `chargeBurstEdgeMode` | `'burst'` / 默认表 / `'random'` / 6 全选 / `15` / `'bounce'` |
@@ -155,3 +155,4 @@
 - **饰品**（`src/shared/accessories.ts`）：`halo` 光环、`wings` 小翅膀、`sunglasses` 墨镜、`scarf` 围巾、`guitar` 吉他，默认全关，在「起居」页开关并持久化到 `accessories`；手动佩戴与曲目自动佩戴取并集，暂停/切歌只撤掉自动部分。
 - **随包 Emoji**：`assets/emoji/{fire,candle,hand_splayed,loudly_crying}.png` 为 Microsoft Fluent Emoji 3D（MIT，见 [`assets/emoji/README.md`](../assets/emoji/README.md)）；喷火、金太阳等关键特效固定使用随包图标，其余 emoji 使用系统字体。
 - **设置页辅助**：起居页提供 GitHub 仓库链接、⭐ Star 与「检查更新」（GitHub Latest Release，手动触发）；设置页打开时可直接点击/长按/拖拽宠物试玩，仅当焦点移到其他窗口时收起，期间音乐律动与音符照常运行。
+- **跟随鼠标 / 键盘**：`followClick` 默认开，全局鼠标点击时小猪做一次 `tap`；`followKeyboard` 默认开，全局键盘按键时两只前蹄交替点地（约 90 ms 间隔，`front-hoof-a` / `front-hoof-b` 绕蹄根抬起→落地，220 ms 回落）。停靠、睡眠、拖拽、行走、面板打开、其他动作期间不触发；两项全局监听从「起居」页分别开关，仅 Windows 生效。

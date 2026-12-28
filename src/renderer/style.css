@@ -220,6 +220,12 @@ body.window-hidden *::after {
   overflow: visible;
 }
 
+/* Front hooves pivot at the hip so keyboard-follow taps stay attached to the body. */
+.front-hoof {
+  transform-box: fill-box;
+  transform-origin: 50% 6%;
+}
+
 .overlay {
   object-fit: contain;
 }

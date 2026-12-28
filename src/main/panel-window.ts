@@ -107,6 +107,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-follow-click':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-follow-click', enabled: command.enabled };
+    case 'set-follow-keyboard':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-follow-keyboard', enabled: command.enabled };
     case 'set-random-idle-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-random-idle-enabled', enabled: command.enabled };

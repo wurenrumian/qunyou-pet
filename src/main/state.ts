@@ -125,6 +125,7 @@ export interface PersistedState {
   menuActions: MenuAction[] | null;
   autoWalk: boolean | null;
   followClick: boolean | null;
+  followKeyboard: boolean | null;
   mirror: boolean | null;
   petScale: number | null;
   heartStyle: HeartStyle | null;
@@ -411,6 +412,7 @@ export function loadAppState(file: string): PersistedState {
       menuActions: normalizeMenuActions(raw.menuActions),
       autoWalk: typeof raw.autoWalk === 'boolean' ? raw.autoWalk : null,
       followClick: typeof raw.followClick === 'boolean' ? raw.followClick : null,
+      followKeyboard: typeof raw.followKeyboard === 'boolean' ? raw.followKeyboard : null,
       mirror: typeof raw.mirror === 'boolean' ? raw.mirror : null,
       petScale: normalizePetScale(raw.petScale),
       heartStyle: normalizeHeartStyle(raw.heartStyle),
@@ -462,6 +464,7 @@ export function loadAppState(file: string): PersistedState {
       menuActions: null,
       autoWalk: null,
       followClick: null,
+      followKeyboard: null,
       mirror: null,
       petScale: null,
       heartStyle: null,
@@ -545,6 +548,7 @@ export function saveAppState(
     menuActions: readonly MenuAction[];
     autoWalk: boolean;
     followClick: boolean;
+    followKeyboard?: boolean;
     mirror: boolean;
     petScale: number;
     heartStyle: HeartStyle;
@@ -599,6 +603,7 @@ export function saveAppState(
         menuActions: normalizeMenuActions(state.menuActions) ?? [],
         autoWalk: state.autoWalk,
         followClick: state.followClick,
+        followKeyboard: state.followKeyboard ?? true,
         mirror: state.mirror,
         petScale: normalizePetScale(state.petScale) ?? PET_SCALE_DEFAULT,
         heartStyle: normalizeHeartStyle(state.heartStyle) ?? 'eyes',

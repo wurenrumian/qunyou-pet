@@ -549,6 +549,7 @@ export interface PanelModel {
   autoStart: boolean;
   autoWalk: boolean;
   followClick: boolean;
+  followKeyboard: boolean;
   mirror: boolean;
   petScale: number;
   heartStyle: HeartStyle;
@@ -619,6 +620,7 @@ export type PanelCommand =
   | { type: 'set-menu-action'; action: MenuAction; enabled: boolean }
   | { type: 'set-auto-walk'; enabled: boolean }
   | { type: 'set-follow-click'; enabled: boolean }
+  | { type: 'set-follow-keyboard'; enabled: boolean }
   | { type: 'set-random-idle-enabled'; enabled: boolean }
   | { type: 'set-random-idle-action'; action: RandomIdleAction; enabled: boolean }
   | { type: 'set-random-idle-interval'; bound: 'min' | 'max'; seconds: number }
@@ -742,6 +744,7 @@ export type PetCommand =
   | { type: 'hover'; active: boolean }
   | { type: 'action'; action: PetAction }
   | { type: 'follow-click' }
+  | { type: 'follow-keyboard' }
   | { type: 'feed'; food: FeedFoodChoice }
   | { type: 'run-steps'; steps: ComboStep[] }
   | {

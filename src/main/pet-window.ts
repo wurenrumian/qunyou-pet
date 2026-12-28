@@ -109,6 +109,7 @@ export interface PetWindowController {
   setSleeping(sleeping: boolean): void;
   sendAction(action: PetAction): void;
   sendFollowClick(): void;
+  sendFollowKeyboard(): void;
   sendFeed(food: FoodId): void;
   sendSteps(steps: ComboStep[]): void;
   sendConfig(config: PetConfig): void;
@@ -614,6 +615,24 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const bounds = win.getContentBounds();
     if (hitTest(bounds, cursor) || quickMusicHitTest(bounds, cursor)) return;
     sendCommand({ type: 'follow-click' });
+  }
+
+  function sendFollowKeyboard(): void {
+    if (
+      win.isDestroyed() ||
+      !win.isVisible() ||
+      docked !== null ||
+      docking !== null ||
+      sleeping ||
+      dragging ||
+      menuOpen ||
+      aiming ||
+      flying ||
+      walk !== null
+    ) {
+      return;
+    }
+    sendCommand({ type: 'follow-keyboard' });
   }
 
   function sendFeed(food: FoodId): void {
@@ -1336,6 +1355,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     setSleeping,
     sendAction,
     sendFollowClick,
+    sendFollowKeyboard,
     sendFeed,
     sendSteps,
     sendConfig,

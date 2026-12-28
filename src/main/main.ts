@@ -99,6 +99,7 @@ import {
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
 import { createEffectsController, resolveAimTarget, type EffectsController } from './effects-window';
 import { createLockScreenController, type LockScreenController } from './lockscreen-window';
+import { createKeyboardPressWatcher, type KeyboardPressWatcher } from './keyboard-press-watcher';
 import { createMouseClickWatcher, type MouseClickWatcher } from './mouse-click-watcher';
 import { createMusicController, type MusicController } from './music';
 import { createPanelController, type PanelController } from './panel-window';
@@ -138,6 +139,7 @@ let panelViewOpen: PanelView | null = null;
 let effects: EffectsController | null = null;
 let lockScreen: LockScreenController | null = null;
 let mouseClickWatcher: MouseClickWatcher | null = null;
+let keyboardPressWatcher: KeyboardPressWatcher | null = null;
 let music: MusicController | null = null;
 let musicTrack: MusicTrackId = MUSIC_TRACK_DEFAULT;
 let musicVolume = MUSIC_VOLUME_DEFAULT;
@@ -155,6 +157,7 @@ let currentPosition = { x: 0, y: 0 };
 let menuActions: MenuAction[] = [...DEFAULT_MENU_ACTIONS];
 let autoWalk = true;
 let followClick = true;
+let followKeyboard = true;
 let mirror = false;
 let petScale = PET_SCALE_DEFAULT;
 let heartStyle: HeartStyle = 'eyes';
@@ -214,6 +217,7 @@ function persistAppState(sync = false): void {
     menuActions,
     autoWalk,
     followClick,
+    followKeyboard,
     mirror,
     petScale,
     heartStyle,
@@ -345,6 +349,7 @@ if (!gotSingleInstanceLock) {
     isQuitting = true;
     persistAppState(true);
     mouseClickWatcher?.dispose();
+    keyboardPressWatcher?.dispose();
     music?.dispose();
     effects?.close();
     lockScreen?.close();
@@ -379,6 +384,7 @@ function isHitRegion(value: unknown): value is HitEllipse {
 function quit(): void {
   isQuitting = true;
   mouseClickWatcher?.dispose();
+  keyboardPressWatcher?.dispose();
   music?.dispose();
   effects?.close();
   lockScreen?.close();
@@ -412,6 +418,7 @@ function start(): void {
   menuActions = savedState.menuActions ? [...savedState.menuActions] : [...DEFAULT_MENU_ACTIONS];
   autoWalk = savedState.autoWalk ?? true;
   followClick = savedState.followClick ?? true;
+  followKeyboard = savedState.followKeyboard ?? true;
   mirror = savedState.mirror ?? false;
   petScale = savedState.petScale ?? PET_SCALE_DEFAULT;
   heartStyle = savedState.heartStyle ?? 'eyes';
@@ -542,6 +549,16 @@ function start(): void {
     },
   });
   mouseClickWatcher.setEnabled(followClick);
+  keyboardPressWatcher = createKeyboardPressWatcher({
+    cacheDir: path.join(app.getPath('userData'), 'cache'),
+    onKeyPress: () => {
+      if (!followKeyboard || edgeDocked !== null || lockScreenActive || (panel?.isOpen() ?? false)) {
+        return;
+      }
+      pet?.sendFollowKeyboard();
+    },
+  });
+  keyboardPressWatcher.setEnabled(followKeyboard);
 
   music = createMusicController({
     assetsDir,
@@ -1125,6 +1142,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     autoStart: isAutoStartEnabled(),
     autoWalk,
     followClick,
+    followKeyboard,
     mirror,
     petScale,
     heartStyle,
@@ -1218,6 +1236,11 @@ function handlePanelCommand(
     case 'set-follow-click':
       followClick = command.enabled;
       mouseClickWatcher?.setEnabled(followClick);
+      persistAppState();
+      return {};
+    case 'set-follow-keyboard':
+      followKeyboard = command.enabled;
+      keyboardPressWatcher?.setEnabled(followKeyboard);
       persistAppState();
       return {};
     case 'set-random-idle-enabled':

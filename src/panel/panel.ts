@@ -214,6 +214,7 @@ const titleLadder = document.getElementById('titleLadder') as HTMLDivElement;
 const autoStartButton = document.getElementById('autoStart') as HTMLButtonElement;
 const autoWalkButton = document.getElementById('autoWalk') as HTMLButtonElement;
 const followClickButton = document.getElementById('followClick') as HTMLButtonElement;
+const followKeyboardButton = document.getElementById('followKeyboard') as HTMLButtonElement;
 const mirrorButton = document.getElementById('mirror') as HTMLButtonElement;
 const petScaleSlider = document.getElementById('petScale') as HTMLInputElement;
 const petScaleValue = document.getElementById('petScaleValue') as HTMLSpanElement;
@@ -2043,6 +2044,7 @@ function syncState(next: PanelModel): void {
   autoStartButton.setAttribute('aria-checked', String(next.autoStart));
   autoWalkButton.setAttribute('aria-checked', String(next.autoWalk));
   followClickButton.setAttribute('aria-checked', String(next.followClick));
+  followKeyboardButton.setAttribute('aria-checked', String(next.followKeyboard));
   mirrorButton.setAttribute('aria-checked', String(next.mirror));
   musicNotesToggleButton.setAttribute('aria-pressed', String(next.musicNotes));
   musicNotesToggleButton.setAttribute(
@@ -2549,6 +2551,10 @@ autoWalkButton.addEventListener('click', () => {
 followClickButton.addEventListener('click', () => {
   if (!model) return;
   invoke({ type: 'set-follow-click', enabled: !model.followClick });
+});
+followKeyboardButton.addEventListener('click', () => {
+  if (!model) return;
+  invoke({ type: 'set-follow-keyboard', enabled: !model.followKeyboard });
 });
 mirrorButton.addEventListener('click', () => {
   if (!model) return;

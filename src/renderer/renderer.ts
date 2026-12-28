@@ -215,6 +215,8 @@ const titleBubbleNameEl = byId<HTMLSpanElement>('titleBubbleName');
 const titleBubbleFillEl = byId<HTMLSpanElement>('titleBubbleFill');
 const titleBubbleXpEl = byId<HTMLSpanElement>('titleBubbleXp');
 const quickMusicEl = byId<HTMLButtonElement>('quickMusic');
+const hoofAEl = document.querySelector<SVGPathElement>('#pig .front-hoof-a');
+const hoofBEl = document.querySelector<SVGPathElement>('#pig .front-hoof-b');
 const expandPigEl = document.createElement('div');
 expandPigEl.className = 'expand-pig';
 
@@ -323,6 +325,10 @@ let sonicHandoffTimer: number | null = null;
 let lastDoubleClickAction: PetAction | null = null;
 let lastFollowClickAt = 0;
 const FOLLOW_CLICK_COOLDOWN_MS = 105;
+let lastHoofTapAt = 0;
+const FOLLOW_KEYBOARD_COOLDOWN_MS = 90;
+let nextHoofTap = 0;
+const hoofTapAnimations = new Map<Element, Animation>();
 let chargeSeed = 0;
 let chargeLastTs = 0;
 let pointerScreen = { x: 0, y: 0 };
@@ -2831,6 +2837,7 @@ function clearTransient(): void {
   rhythm?.suspend();
   actionToken += 1; // invalidates an overlay frame still decoding
   clearTransientTimer();
+  stopHoofTaps();
   stopShake();
   stopHop();
   stopHeart();
@@ -3244,8 +3251,8 @@ function handleActionCommand(action: PetAction): void {
   scheduleIdleWalk();
 }
 
-function runFollowTap(): void {
-  if (
+function canReactPassively(): boolean {
+  return !(
     sleeping ||
     dancing ||
     charging ||
@@ -3259,14 +3266,48 @@ function runFollowTap(): void {
     sequenceAbort !== null ||
     walking ||
     panelOpen
-  ) {
-    return;
-  }
+  );
+}
+
+function stopHoofTaps(): void {
+  for (const animation of hoofTapAnimations.values()) animation.cancel();
+  hoofTapAnimations.clear();
+}
+
+function tapFrontHoof(): void {
+  const hoof = nextHoofTap % 2 === 0 ? hoofAEl : hoofBEl;
+  nextHoofTap += 1;
+  if (!hoof) return;
+  hoofTapAnimations.get(hoof)?.cancel();
+  const frames: Keyframe[] = [
+    { offset: 0, transform: 'translateY(0) rotate(0deg)' },
+    { offset: 0.3, transform: 'translateY(-4.2px) rotate(11deg)' },
+    { offset: 0.55, transform: 'translateY(1px) rotate(-2.5deg) scaleY(0.97)' },
+    { offset: 0.74, transform: 'translateY(-0.7px) rotate(1.2deg)' },
+    { offset: 1, transform: 'translateY(0) rotate(0deg)' },
+  ];
+  const animation = hoof.animate(frames, { duration: 220, easing: 'ease-out', fill: 'none' });
+  hoofTapAnimations.set(hoof, animation);
+  animation.addEventListener('finish', () => {
+    if (hoofTapAnimations.get(hoof) === animation) hoofTapAnimations.delete(hoof);
+  });
+}
+
+function runFollowTap(): void {
+  if (!canReactPassively()) return;
   if (transient !== null && transient !== 'tap') return;
   const now = performance.now();
   if (now - lastFollowClickAt < FOLLOW_CLICK_COOLDOWN_MS) return;
   lastFollowClickAt = now;
   runTransient('tap', 1);
+}
+
+function runFollowKeyboard(): void {
+  if (!canReactPassively() || transient !== null) return;
+  const now = performance.now();
+  if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
+  lastHoofTapAt = now;
+  tapFrontHoof();
 }
 
 api.onCommand((command) => {
@@ -3365,6 +3406,8 @@ api.onCommand((command) => {
     handleActionCommand(command.action);
   } else if (command.type === 'follow-click') {
     runFollowTap();
+  } else if (command.type === 'follow-keyboard') {
+    runFollowKeyboard();
   } else if (command.type === 'feed') {
     handleFeedCommand(command.food);
   } else if (command.type === 'run-steps') {
@@ -3538,6 +3581,7 @@ function onPointerDown(e: PointerEvent): void {
   if (sleeping) api.wake();
   cancelActionSequence();
   cancelFeed(); // a click during feeding cancels it cleanly, then click/hold/drag applies
+  stopHoofTaps();
   activePointerId = e.pointerId;
   randomIdleScheduler.sync();
   dragStarted = false;
