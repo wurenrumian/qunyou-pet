@@ -24,7 +24,7 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
   sunglasses: {
     id: 'sunglasses',
     label: '墨镜',
-    hint: '酷黑墨镜 · 播放《赌神》时自动戴上',
+    hint: '酷黑墨镜 · 播放《赌神》或金太阳时自动戴上',
     glyph: '◑',
   },
   scarf: { id: 'scarf', label: '围巾', hint: '脖子上的暖色针织围巾', glyph: '≋' },
@@ -73,6 +73,7 @@ export function resolveActiveAccessories(
   manual: readonly AccessoryId[],
   musicPlaying: boolean,
   trackId: string | null,
+  sunActive = false,
 ): AccessoryId[] {
   const picked = new Set<AccessoryId>();
   for (const id of manual) {
@@ -82,5 +83,6 @@ export function resolveActiveAccessories(
     const auto = autoAccessoryForTrack(trackId);
     if (auto) picked.add(auto);
   }
+  if (sunActive) picked.add('sunglasses');
   return ACCESSORY_IDS.filter((id) => picked.has(id));
 }

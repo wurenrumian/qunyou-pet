@@ -24,6 +24,7 @@ export class AccessoryController {
   private manual: AccessoryId[] = [];
   private musicPlaying = false;
   private trackId: string | null = null;
+  private sunActive = false;
   private activeIds: AccessoryId[] = [];
 
   constructor(private readonly pet: HTMLElement) {
@@ -55,13 +56,21 @@ export class AccessoryController {
     this.apply();
   }
 
+  /** Golden-sun action auto-equips sunglasses; ending it drops them unless manually worn or 《赌神》 plays. */
+  setSun(active: boolean): void {
+    const nextActive = active === true;
+    if (this.sunActive === nextActive) return;
+    this.sunActive = nextActive;
+    this.apply();
+  }
+
   /** Re-sync classes after SVG clones are rebuilt (peek pig / expand ghost). */
   refresh(): void {
     this.apply();
   }
 
   private apply(): void {
-    const active = resolveActiveAccessories(this.manual, this.musicPlaying, this.trackId);
+    const active = resolveActiveAccessories(this.manual, this.musicPlaying, this.trackId, this.sunActive);
     this.activeIds = active;
     const activeSet = new Set(active);
     const targets: Element[] = [this.pet];

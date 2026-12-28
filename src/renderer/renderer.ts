@@ -1852,6 +1852,7 @@ function startSun(): void {
   stopSun();
   sunActive = true;
   petEl.classList.add('sun-gold');
+  accessoryController?.setSun(true);
   const sway = trackAnimation(
     sunAnimations,
     swayEl.animate(
@@ -1887,6 +1888,7 @@ function stopSun(): void {
   sunActive = false;
   cancelAnimations(sunAnimations);
   petEl.classList.remove('sun-gold');
+  accessoryController?.setSun(false);
   api.sunEnd();
 }
 
