@@ -67,3 +67,13 @@
 
 - `src/shared/sky.ts` 内置离线 NOAA/Meeus 日出日落、晨昏、太阳高度与月相八分相计算（含 50+ 常见 IANA 时区城市坐标表，未知时区回退标准经线 + 30°N），低频定时器跨边界自动刷新。
 - 设置面板浅/深两套配色变量实时跟随系统 `prefers-color-scheme`，无刷新热切换。
+
+## 8. 面板模块化与解耦现状（2026-12-28）
+
+- 面板壳 `src/panel/panel.ts`（约 190 行）只做模型分发、视图切换、Tab 与全局 Esc；共享 DOM/调用/模型/天空/主题在 `src/panel/core/`；每页一个控制器在 `src/panel/pages/`，各自导出 `init*/sync*/prepare*`。
+- 气泡页按职责拆为 5 个模块：`bubble.ts`（页面控制、概率开关、顶部新增表单、内置/自定义视图切换）、`bubble-lines.ts`（自定义台词列表、行内编辑、场景徽章弹层、挂载点更新）、`bubble-builtin.ts`（内置词典渲染与启停）、`bubble-voice.ts`（叫声/音效开关、音量、试听台）、`bubble-feedback.ts`（统一状态提示）。模块只依赖 core 的 `state`/`invoke`/`dom`，通过页内导出函数组合，不交叉引用页面控制器。
+- 依赖边界约定：`shared/` 不依赖 Electron 与 DOM；`main/` 只编排窗口/状态/IPC，不 import `panel/`/`renderer/`；`panel/` 与 `renderer/` 是独立渲染进程，只经 `preload/` 的受限 API 通信；CSS 仍为静态单文件 `panel/panel.css`。
+
+## 9. 后续架构优化候选
+
+按收益/风险排序（均已记入 `tmp/TASKS.md`）：`renderer.ts`（约 4.1k 行，含 HUD、边缘停靠、长按充能、喂食、音乐联动）按内聚状态机继续拆模块；`main.ts`（约 1.7k 行）拆面板模型构造与命令分发；`panel.css`（约 5.5k 行）按页拆文件并在构建时拼接；`overlay/longpress.ts`（约 1.6k 行）按长按/特效模式拆分发与模块。

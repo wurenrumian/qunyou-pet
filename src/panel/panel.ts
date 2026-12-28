@@ -7,13 +7,13 @@ import { startSkyUpdates } from './core/sky';
 import { startThemeSync } from './core/theme';
 import { initActions, renderActions, syncActions } from './pages/actions';
 import {
-  closeBubbleMountMenu,
   handleBubbleEscape,
   initBubble,
   prepareBubbleContent,
   resyncBubblePane,
   syncBubble,
 } from './pages/bubble';
+import { closeBubbleMountMenu } from './pages/bubble-lines';
 import { initInteract, resyncInteractPane, syncInteract } from './pages/interact';
 import { initLiving, syncLiving, syncStatusChip } from './pages/living';
 import { applyMusic, initMusic, prepareMusicContent, syncMusic } from './pages/music';
