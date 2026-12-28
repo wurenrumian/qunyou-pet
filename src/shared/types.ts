@@ -59,6 +59,9 @@ export const IPC = {
   panelMusic: 'panel:music',
   panelOpenExternal: 'panel:open-external',
   panelCheckUpdate: 'panel:check-update',
+  panelDownloadUpdate: 'panel:download-update',
+  panelInstallUpdate: 'panel:install-update',
+  panelUpdateProgress: 'panel:update-progress',
   musicEvent: 'pet:music-event',
   musicRandom: 'pet:music-random',
   chargeBurst: 'pet:charge-burst',
@@ -723,11 +726,37 @@ export type PanelCommand =
   | { type: 'quit' }
   | { type: 'close' };
 
+export interface UpdateAssetInfo {
+  name: string;
+  size: number;
+}
+
 export interface UpdateCheckResult {
   ok: boolean;
   current: string;
   latest: string | null;
   url: string | null;
+  error?: string;
+  asset?: UpdateAssetInfo | null;
+}
+
+export interface UpdateDownloadProgress {
+  received: number;
+  total: number;
+}
+
+export interface UpdateDownloadResult {
+  ok: boolean;
+  latest?: string;
+  fileName?: string;
+  size?: number;
+  error?: string;
+  fallbackUrl?: string | null;
+}
+
+export interface UpdateInstallResult {
+  ok: boolean;
+  action?: 'launched' | 'opened' | 'revealed';
   error?: string;
 }
 
@@ -742,6 +771,12 @@ export interface PanelApi {
   openExternal(url: string): Promise<boolean>;
   /** Query GitHub Releases for the latest version and compare against the app version. */
   checkUpdate(): Promise<UpdateCheckResult>;
+  /** Progress notifications while downloadUpdate() is streaming the installer. */
+  onUpdateProgress(listener: (progress: UpdateDownloadProgress) => void): () => void;
+  /** Download the latest release installer matching this platform into the downloads folder. */
+  downloadUpdate(): Promise<UpdateDownloadResult>;
+  /** Launch/install the previously downloaded update (Windows installer restarts the app). */
+  installUpdate(): Promise<UpdateInstallResult>;
 }
 
 export type PetCommand =

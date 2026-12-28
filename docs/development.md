@@ -55,10 +55,12 @@ npm run dist:linux   # Linux x64 AppImage/deb（需 Linux 环境）
 
 - 使用独立 `--user-data-dir` 启动测试实例，避免污染日常使用的 `state.json`。
 - 设置环境变量 `QUNYOU_TRAY_DEBUG=1` 时，`src/main/tray.ts` 会将实时托盘模板挂到 `globalThis.__qunyouTrayTemplate`，便于无鼠标自动化校验菜单项。
+- 校验应用内更新时可用 `QUNYOU_UPDATE_API_URL` 指向本地 mock 的 Release JSON（默认请求 GitHub Latest Release）；下载目录取系统 Downloads。
 - 实窗改动验证重点：控制台 0 错误、圆环与设置面板 600×720 浅/深主题无滚动溢出、停靠/展开无闪烁、动作到期回落与无残留 WAAPI 动画。
 
 ## 5. 里程碑概览
 
+- **v2.1.1（2026-12-28）**：应用内更新：设置→起居「检查更新」发现新版本后自动匹配当前平台/架构的 Release 安装包（Windows setup、macOS dmg/zip、Linux AppImage/deb/rpm），应用内流式下载并显示进度、按 `SHA256SUMS.txt` 校验；下载完成后点击「安装」启动安装程序（Windows 静默升级并自动重启，macOS 打开 dmg，Linux 打开/定位安装包）；无对应安装包时回退打开下载页。
 - **v2.1.0（2026-12-28）**：设置页重排（互动左侧标签、音乐进度并入播放行、起居紧凑卡片、组合并入动作页）、气泡挂载点注册表/内置台词按场景与逐条停用/自定义多场景、喂食默认随机池、WebAudio 叫声预解码与合成音效、跟随键盘跺脚两档样式、顶部快捷音乐支持全局媒体键、圆环鼠标离开自动关闭、光环蹦跳防裁剪、连跳/节拍衔接与《邦友的酒》节奏修复、设置面板拆分 `core/`+`pages/`、Linux `.rpm` 打包目标与展示站文案/版式升级。
 - **v2.0.0（2026-12-28）**：新增饰品系统（光环/小翅膀/墨镜/围巾/吉他）、喷火与猪叫长按玩法、金太阳「太阳」动作、18 首曲库（含《春日影》、Max Verstappen 起播彩蛋、《皇后大道东》伴奏时间戳歌词）、Fluent Emoji 3D 随包素材、三档碎屏冲撞、设置页试玩/喂食不关闭与 GitHub 检查更新、天然音乐律动与 T-0081 蹦跳卡帧根治、Svelte 展示站上线。
 - **v1.0.0（2026-12-27）**：完成性能与占用大幅优化（待机 CPU −72.6%、WS −38.9%、Private −31.3%）、右键圆环屏幕边缘钳位、macOS/Linux 跨平台适配与 GitHub Actions CI/Release 自动发版。

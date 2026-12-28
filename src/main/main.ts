@@ -2,6 +2,7 @@ import { app, ipcMain, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkForUpdate, downloadUpdate, installDownloadedUpdate } from './update';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
@@ -742,35 +743,9 @@ function registerIpcHandlers(petController: PetWindowController): void {
       return false;
     }
   });
-  ipcMain.handle(IPC.panelCheckUpdate, async () => {
-    const current = app.getVersion();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch('https://api.github.com/repos/wurenrumian/qunyou-pet/releases/latest', {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          'User-Agent': 'qunyou-pet',
-        },
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        return { ok: false, current, latest: null, url: null, error: `HTTP ${response.status}` };
-      }
-      const data = (await response.json()) as { tag_name?: unknown; html_url?: unknown };
-      const tag =
-        typeof data.tag_name === 'string' ? data.tag_name.trim().replace(/^v/i, '') : null;
-      const url =
-        typeof data.html_url === 'string'
-          ? data.html_url
-          : 'https://github.com/wurenrumian/qunyou-pet/releases/latest';
-      return { ok: true, current, latest: tag, url };
-    } catch {
-      return { ok: false, current, latest: null, url: null, error: '网络不可用' };
-    } finally {
-      clearTimeout(timer);
-    }
-  });
+  ipcMain.handle(IPC.panelCheckUpdate, () => checkForUpdate(app.getVersion()));
+  ipcMain.handle(IPC.panelDownloadUpdate, (event) => downloadUpdate(event.sender));
+  ipcMain.handle(IPC.panelInstallUpdate, () => installDownloadedUpdate());
   ipcMain.on(IPC.chargeBurstPrewarm, (event) => {
     if (!fromPet(event.sender)) return;
     const bounds = petController.window.getBounds();

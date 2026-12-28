@@ -5,6 +5,9 @@ import {
   type PanelApi,
   type PanelModel,
   type UpdateCheckResult,
+  type UpdateDownloadProgress,
+  type UpdateDownloadResult,
+  type UpdateInstallResult,
 } from '../shared/types';
 
 const api: PanelApi = {
@@ -23,6 +26,15 @@ const api: PanelApi = {
   viewReady: () => ipcRenderer.send(IPC.panelViewReady),
   openExternal: (url: string) => ipcRenderer.invoke(IPC.panelOpenExternal, url) as Promise<boolean>,
   checkUpdate: () => ipcRenderer.invoke(IPC.panelCheckUpdate) as Promise<UpdateCheckResult>,
+  onUpdateProgress: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, progress: UpdateDownloadProgress) =>
+      listener(progress);
+    ipcRenderer.on(IPC.panelUpdateProgress, wrapped);
+    return () => ipcRenderer.removeListener(IPC.panelUpdateProgress, wrapped);
+  },
+  downloadUpdate: () =>
+    ipcRenderer.invoke(IPC.panelDownloadUpdate) as Promise<UpdateDownloadResult>,
+  installUpdate: () => ipcRenderer.invoke(IPC.panelInstallUpdate) as Promise<UpdateInstallResult>,
 };
 
 contextBridge.exposeInMainWorld('panel', api);

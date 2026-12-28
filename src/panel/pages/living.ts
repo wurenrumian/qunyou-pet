@@ -200,8 +200,12 @@ function initAccessoryPicker(): void {
 
 const REPO_URL = 'https://github.com/wurenrumian/qunyou-pet';
 let updateCheckBusy = false;
+let updateDownloading = false;
+let updateInstalling = false;
 let updateResetTimer: number | null = null;
 let updateReleaseUrl: string | null = null;
+let pendingUpdate: { latest: string; hasAsset: boolean } | null = null;
+let downloadedUpdate: { latest: string; fileName: string } | null = null;
 
 function parseVersionParts(version: string): number[] {
   return version
@@ -230,14 +234,156 @@ function setCheckUpdateButton(label: string, title: string): void {
   checkUpdateButton.title = title;
 }
 
+function clearUpdateResetTimer(): void {
+  if (updateResetTimer !== null) {
+    window.clearTimeout(updateResetTimer);
+    updateResetTimer = null;
+  }
+}
+
+function showDefaultUpdateButton(): void {
+  checkUpdateButton.classList.remove('is-update');
+  setCheckUpdateButton('检查更新', '从 GitHub Releases 检查最新版本');
+}
+
+function showPendingUpdateButton(): void {
+  if (!pendingUpdate) return;
+  checkUpdateButton.classList.add('is-update');
+  if (pendingUpdate.hasAsset) {
+    setCheckUpdateButton(
+      `下载 v${pendingUpdate.latest}`,
+      `发现新版本 v${pendingUpdate.latest}，点击下载安装包`,
+    );
+  } else {
+    setCheckUpdateButton(
+      `发现 v${pendingUpdate.latest}`,
+      '当前系统暂无自动安装包，点击打开下载页',
+    );
+  }
+}
+
+function showDownloadedUpdateButton(): void {
+  if (!downloadedUpdate) return;
+  checkUpdateButton.classList.add('is-update');
+  setCheckUpdateButton(
+    `安装 v${downloadedUpdate.latest}`,
+    `安装包已下载${downloadedUpdate.fileName ? `（${downloadedUpdate.fileName}）` : ''}，点击启动安装程序`,
+  );
+}
+
 function resetCheckUpdateButton(delay: number): void {
-  if (updateResetTimer !== null) window.clearTimeout(updateResetTimer);
+  clearUpdateResetTimer();
   updateResetTimer = window.setTimeout(() => {
     updateResetTimer = null;
-    if (updateCheckBusy) return;
+    if (updateCheckBusy || updateDownloading || updateInstalling) return;
+    if (downloadedUpdate) {
+      showDownloadedUpdateButton();
+      return;
+    }
+    if (pendingUpdate) {
+      showPendingUpdateButton();
+      return;
+    }
     updateReleaseUrl = null;
-    setCheckUpdateButton('检查更新', '从 GitHub Releases 检查最新版本');
+    showDefaultUpdateButton();
   }, delay);
+}
+
+async function startUpdateDownload(): Promise<void> {
+  if (!pendingUpdate || updateDownloading || updateInstalling) return;
+  const latest = pendingUpdate.latest;
+  clearUpdateResetTimer();
+  updateDownloading = true;
+  checkUpdateButton.disabled = true;
+  setCheckUpdateButton('准备下载…', `正在下载 v${latest} 安装包`);
+  try {
+    const result = await api.downloadUpdate();
+    if (result.ok) {
+      const version = result.latest ?? latest;
+      downloadedUpdate = { latest: version, fileName: result.fileName ?? '' };
+      pendingUpdate = null;
+      showDownloadedUpdateButton();
+    } else if (result.fallbackUrl) {
+      pendingUpdate = { latest, hasAsset: false };
+      updateReleaseUrl = result.fallbackUrl;
+      showPendingUpdateButton();
+    } else {
+      setCheckUpdateButton('下载失败', `下载更新失败：${result.error ?? '网络不可用'}`);
+      resetCheckUpdateButton(2800);
+    }
+  } catch {
+    setCheckUpdateButton('下载失败', '下载更新失败：网络不可用');
+    resetCheckUpdateButton(2800);
+  } finally {
+    updateDownloading = false;
+    checkUpdateButton.disabled = false;
+  }
+}
+
+async function startUpdateInstall(): Promise<void> {
+  if (!downloadedUpdate || updateInstalling || updateDownloading) return;
+  const latest = downloadedUpdate.latest;
+  clearUpdateResetTimer();
+  updateInstalling = true;
+  checkUpdateButton.disabled = true;
+  setCheckUpdateButton('正在启动…', `正在启动 v${latest} 安装程序`);
+  try {
+    const result = await api.installUpdate();
+    if (result.ok) {
+      if (result.action === 'launched') {
+        setCheckUpdateButton('正在安装…', `正在安装 v${latest}，应用将自动重启`);
+      } else if (result.action === 'revealed') {
+        setCheckUpdateButton('已定位安装包', `已在文件管理器中显示 v${latest} 安装包`);
+        resetCheckUpdateButton(2200);
+      } else {
+        setCheckUpdateButton('已打开安装包', `已启动 v${latest} 安装程序`);
+        resetCheckUpdateButton(2200);
+      }
+    } else {
+      setCheckUpdateButton('安装失败', `启动安装程序失败：${result.error ?? '未知错误'}`);
+      resetCheckUpdateButton(2400);
+    }
+  } catch {
+    setCheckUpdateButton('安装失败', '启动安装程序失败');
+    resetCheckUpdateButton(2400);
+  } finally {
+    updateInstalling = false;
+    checkUpdateButton.disabled = false;
+  }
+}
+
+async function startUpdateCheck(): Promise<void> {
+  clearUpdateResetTimer();
+  updateCheckBusy = true;
+  checkUpdateButton.disabled = true;
+  setCheckUpdateButton('检查中…', '正在检查 GitHub Releases 最新版本');
+  try {
+    const result = await api.checkUpdate();
+    if (!result.ok) {
+      setCheckUpdateButton('检查失败', `检查更新失败：${result.error ?? '网络不可用'}`);
+      resetCheckUpdateButton(2400);
+    } else if (result.latest && compareVersions(result.latest, result.current) > 0) {
+      updateReleaseUrl = result.url ?? `${REPO_URL}/releases/latest`;
+      pendingUpdate = { latest: result.latest, hasAsset: Boolean(result.asset) };
+      showPendingUpdateButton();
+      checkUpdateButton.title = pendingUpdate.hasAsset
+        ? `发现新版本 v${result.latest}（当前 v${result.current}），点击下载安装包`
+        : `发现新版本 v${result.latest}（当前 v${result.current}），当前系统暂无自动安装包，点击打开下载页`;
+    } else {
+      pendingUpdate = null;
+      setCheckUpdateButton(
+        `已是最新 v${result.latest ?? result.current}`,
+        '当前已是最新版本',
+      );
+      resetCheckUpdateButton(2600);
+    }
+  } catch {
+    setCheckUpdateButton('检查失败', '检查更新失败：网络不可用');
+    resetCheckUpdateButton(2400);
+  } finally {
+    updateCheckBusy = false;
+    checkUpdateButton.disabled = false;
+  }
 }
 
 export function initLiving(): void {
@@ -288,46 +434,41 @@ export function initLiving(): void {
     void api.openExternal(REPO_URL);
   });
   checkUpdateButton.addEventListener('click', async () => {
-    if (updateCheckBusy) return;
-    if (updateReleaseUrl) {
-      const url = updateReleaseUrl;
-      updateReleaseUrl = null;
-      void api.openExternal(url);
-      resetCheckUpdateButton(1200);
+    if (updateCheckBusy || updateDownloading || updateInstalling) return;
+    if (downloadedUpdate) {
+      await startUpdateInstall();
       return;
     }
-    if (updateResetTimer !== null) {
-      window.clearTimeout(updateResetTimer);
-      updateResetTimer = null;
-    }
-    updateCheckBusy = true;
-    checkUpdateButton.disabled = true;
-    setCheckUpdateButton('检查中…', '正在检查 GitHub Releases 最新版本');
-    try {
-      const result = await api.checkUpdate();
-      if (!result.ok) {
-        setCheckUpdateButton('检查失败', `检查更新失败：${result.error ?? '网络不可用'}`);
-        resetCheckUpdateButton(2400);
-      } else if (result.latest && compareVersions(result.latest, result.current) > 0) {
-        updateReleaseUrl = result.url ?? `${REPO_URL}/releases/latest`;
-        setCheckUpdateButton(
-          `发现 v${result.latest}`,
-          `发现新版本 v${result.latest}（当前 v${result.current}），点击打开下载页`,
-        );
+    if (pendingUpdate) {
+      if (pendingUpdate.hasAsset) {
+        await startUpdateDownload();
       } else {
-        setCheckUpdateButton(
-          `已是最新 v${result.latest ?? result.current}`,
-          '当前已是最新版本',
-        );
-        resetCheckUpdateButton(2600);
+        const url = updateReleaseUrl ?? `${REPO_URL}/releases/latest`;
+        clearUpdateResetTimer();
+        pendingUpdate = null;
+        updateReleaseUrl = null;
+        void api.openExternal(url);
+        showDefaultUpdateButton();
       }
-    } catch {
-      setCheckUpdateButton('检查失败', '检查更新失败：网络不可用');
-      resetCheckUpdateButton(2400);
-    } finally {
-      updateCheckBusy = false;
-      checkUpdateButton.disabled = false;
+      return;
     }
+    await startUpdateCheck();
+  });
+  api.onUpdateProgress((progress) => {
+    if (!updateDownloading) return;
+    const percent =
+      progress.total > 0
+        ? Math.max(0, Math.min(100, Math.round((progress.received / progress.total) * 100)))
+        : null;
+    const toMb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    const detail =
+      progress.total > 0
+        ? `${toMb(progress.received)} / ${toMb(progress.total)}`
+        : toMb(progress.received);
+    setCheckUpdateButton(
+      percent === null ? '下载中…' : `下载 ${percent}%`,
+      `正在下载安装包：${detail}`,
+    );
   });
   initAccessoryPicker();
 }
