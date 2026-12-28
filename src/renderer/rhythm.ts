@@ -28,38 +28,34 @@ const SYNC_MAX_STEP_MS = 10;
 /** When resuming from an action, start immediately if already this close to a neutral beat point. */
 const RESUME_SNAP_EPSILON_MS = 55;
 
-// "邦友的酒" Q-bounce: starts & ends cleanly at neutral rest (0, 0, scale 1) so the loop wraps
-// with zero beat-boundary twitch and resumes seamlessly after hop/actions.
+// "邦友的酒" Q-bounce: one fall → squash → spring → apex per beat. Phase 0/1 is descending
+// ground contact (neutral pose) so the loop wraps without an extra stand-up + re-squash dip, and
+// resume-after-action still waits for the same neutral beat crossing.
 const SWAY_FRAMES: Keyframe[] = [
   {
     offset: 0,
     transform: 'translate(0px, 0px) scale(1, 1)',
-    easing: 'cubic-bezier(0.22, 0.72, 0.38, 1)',
+    easing: 'cubic-bezier(0.3, 0.3, 0.6, 1)',
   },
   {
-    offset: 0.08,
-    transform: 'translate(0px, 1.5px) scale(1.085, 0.895)',
-    easing: 'cubic-bezier(0.18, 0.72, 0.36, 1)',
+    offset: 0.1,
+    transform: 'translate(0px, 1.6px) scale(1.09, 0.89)',
+    easing: 'cubic-bezier(0.2, 0.72, 0.36, 1)',
   },
   {
-    offset: 0.2,
-    transform: 'translate(0px, -4.5px) scale(0.965, 1.06)',
+    offset: 0.26,
+    transform: 'translate(0px, -6px) scale(0.97, 1.055)',
     easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
   },
   {
-    offset: 0.46,
+    offset: 0.5,
     transform: 'translate(0px, -13px) scale(0.94, 1.075)',
     easing: 'cubic-bezier(0.42, 0, 0.68, 0.62)',
   },
   {
-    offset: 0.76,
-    transform: 'translate(0px, 0.5px) scale(1.03, 0.965)',
-    easing: 'ease-out',
-  },
-  {
-    offset: 0.88,
-    transform: 'translate(0px, 1.4px) scale(1.07, 0.91)',
-    easing: 'cubic-bezier(0.25, 0.6, 0.35, 1)',
+    offset: 0.78,
+    transform: 'translate(0px, -3.5px) scale(0.98, 1.045)',
+    easing: 'cubic-bezier(0.33, 0.25, 0.67, 0.75)',
   },
   { offset: 1, transform: 'translate(0px, 0px) scale(1, 1)' },
 ];
@@ -70,37 +66,31 @@ const SHADOW_FRAMES: Keyframe[] = [
     offset: 0,
     transform: 'translate(0px, 0px) scale(1, 1)',
     opacity: 1,
-    easing: 'cubic-bezier(0.22, 0.72, 0.38, 1)',
+    easing: 'cubic-bezier(0.3, 0.3, 0.6, 1)',
   },
   {
-    offset: 0.08,
+    offset: 0.1,
     transform: 'translate(0px, 0px) scale(1.13, 1.02)',
     opacity: 1,
-    easing: 'cubic-bezier(0.18, 0.72, 0.36, 1)',
+    easing: 'cubic-bezier(0.2, 0.72, 0.36, 1)',
   },
   {
-    offset: 0.2,
-    transform: 'translate(0px, 0px) scale(0.94, 0.99)',
-    opacity: 0.9,
+    offset: 0.26,
+    transform: 'translate(0px, 0px) scale(0.92, 0.99)',
+    opacity: 0.88,
     easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
   },
   {
-    offset: 0.46,
+    offset: 0.5,
     transform: 'translate(0px, 0px) scale(0.78, 0.94)',
     opacity: 0.62,
     easing: 'cubic-bezier(0.42, 0, 0.68, 0.62)',
   },
   {
-    offset: 0.76,
-    transform: 'translate(0px, 0px) scale(1.02, 1)',
-    opacity: 0.96,
-    easing: 'ease-out',
-  },
-  {
-    offset: 0.88,
-    transform: 'translate(0px, 0px) scale(1.11, 1.015)',
-    opacity: 1,
-    easing: 'cubic-bezier(0.25, 0.6, 0.35, 1)',
+    offset: 0.78,
+    transform: 'translate(0px, 0px) scale(0.95, 0.99)',
+    opacity: 0.88,
+    easing: 'cubic-bezier(0.33, 0.25, 0.67, 0.75)',
   },
   { offset: 1, transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
 ];
