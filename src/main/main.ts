@@ -41,6 +41,7 @@ import {
   type ChargeBurstRequest,
   type ComboAction,
   type ComboStep,
+  type CustomBubbleLine,
   type EdgeDockSide,
   type FeedFoodChoice,
   type FoodId,
@@ -87,13 +88,17 @@ import {
 import {
   BUBBLE_CHANCE_DEFAULT,
   BUBBLE_ENABLED_DEFAULT,
+  BUBBLE_MIX_BUILTIN_DEFAULT,
+  SFX_ENABLED_DEFAULT,
   VOICE_CLIPS,
   VOICE_ENABLED_DEFAULT,
   VOICE_MUTED_DEFAULT,
   VOICE_VOLUME_DEFAULT,
-  isVoiceClipId,
+  isAuditionItemId,
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
+  normalizeBubbleMixBuiltin,
+  normalizeSfxEnabled,
   normalizeVoiceVolume,
 } from '../shared/bubble';
 import { isAutoStartEnabled, setAutoStartEnabled } from './autostart';
@@ -196,8 +201,10 @@ let xpDailyGain = 0;
 let xpCooldowns: XpCooldowns = {};
 let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
 let bubbleChance = BUBBLE_CHANCE_DEFAULT;
-let bubbleCustomLines: string[] = [];
+let bubbleCustomLines: CustomBubbleLine[] = [];
+let bubbleMixBuiltin = BUBBLE_MIX_BUILTIN_DEFAULT;
 let voiceEnabled = VOICE_ENABLED_DEFAULT;
+let sfxEnabled = SFX_ENABLED_DEFAULT;
 let voiceVolume = VOICE_VOLUME_DEFAULT;
 let voiceMuted = VOICE_MUTED_DEFAULT;
 let voiceUrls: Record<string, string> = {};
@@ -256,7 +263,9 @@ function persistAppState(sync = false): void {
     bubbleEnabled,
     bubbleChance,
     bubbleCustomLines,
+    bubbleMixBuiltin,
     voiceEnabled,
+    sfxEnabled,
     voiceVolume,
     voiceMuted,
   }, sync);
@@ -283,8 +292,10 @@ function currentPetConfig(): PetConfig {
     customTitle,
     bubbleEnabled,
     bubbleChance,
-    bubbleCustomLines: [...bubbleCustomLines],
+    bubbleCustomLines: bubbleCustomLines.map((line) => ({ ...line })),
+    bubbleMixBuiltin,
     voiceEnabled,
+    sfxEnabled,
     voiceVolume,
     voiceMuted,
     musicNotes,
@@ -470,7 +481,9 @@ function start(): void {
   bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
   bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
   bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
+  bubbleMixBuiltin = savedState.bubbleMixBuiltin ?? BUBBLE_MIX_BUILTIN_DEFAULT;
   voiceEnabled = savedState.voiceEnabled ?? VOICE_ENABLED_DEFAULT;
+  sfxEnabled = savedState.sfxEnabled ?? SFX_ENABLED_DEFAULT;
   voiceVolume = savedState.voiceVolume ?? VOICE_VOLUME_DEFAULT;
   voiceMuted = savedState.voiceMuted ?? VOICE_MUTED_DEFAULT;
   const petPixels = petWindowPixels(petScale);
@@ -1171,8 +1184,10 @@ function buildPanelModel(view: PanelView): PanelModel {
     edgeDocked,
     bubbleEnabled,
     bubbleChance,
-    bubbleCustomLines: [...bubbleCustomLines],
+    bubbleCustomLines: bubbleCustomLines.map((line) => ({ ...line })),
+    bubbleMixBuiltin,
     voiceEnabled,
+    sfxEnabled,
     voiceVolume,
     voiceMuted,
     musicNotes,
@@ -1578,10 +1593,28 @@ function handlePanelCommand(
       pushPetConfig();
       return {};
     }
+    case 'set-bubble-mix-builtin': {
+      if (typeof command.enabled !== 'boolean') return {};
+      const next = normalizeBubbleMixBuiltin(command.enabled);
+      if (next === null || next === bubbleMixBuiltin) return {};
+      bubbleMixBuiltin = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
     case 'set-voice-enabled': {
       if (typeof command.enabled !== 'boolean') return {};
       if (voiceEnabled === command.enabled) return {};
       voiceEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-sfx-enabled': {
+      if (typeof command.enabled !== 'boolean') return {};
+      const next = normalizeSfxEnabled(command.enabled);
+      if (next === null || next === sfxEnabled) return {};
+      sfxEnabled = next;
       persistAppState();
       pushPetConfig();
       return {};
@@ -1601,11 +1634,11 @@ function handlePanelCommand(
       return {};
     }
     case 'preview-voice':
-      if (!isVoiceClipId(command.clipId)) return {};
+      if (!isAuditionItemId(command.clipId)) return {};
       pet?.sendPreviewVoice(command.clipId);
       return {};
     case 'preview-bubble':
-      pet?.sendPreviewBubble();
+      pet?.sendPreviewBubble(command.mount, command.text);
       return {};
     case 'view':
       return { view: command.view };

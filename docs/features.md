@@ -105,12 +105,14 @@
 - **自定义称号**：按 Unicode 码点计 1–12 字符（trim 后拒绝空白、控制、零宽/格式字符），渲染全程使用 `textContent`。
 - **悬停铭牌**：待机空闲悬停猪身时在**窗口底部**（`bottom: 2px`）显示 `Lv.X · 称号` 与进度条；110 ms 悬停防误闪（与顶部快捷音乐按钮联动），忙碌态与停靠态自动隐藏。
 
-## 6. 气泡文字与小猪叫声
+## 6. 气泡文字与小猪声音
 
 定义位于 `src/shared/bubble.ts`，渲染控制器为 `src/renderer/bubble-voice.ts`：
 
-- **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级、睡觉与太阳必显。支持自定义 1–24 字 × 12 条（替换点击/投喂/动作/长按/拖拽/跑动的内置台词；升级/睡觉/翻身/太阳保留专属台词），去重轮换、最多 3 行、打开菜单/设置自动收起。
-- **小猪叫声**：**默认关闭**（`voiceEnabled: false`），音量 `0–100`（默认 75）。内置 8 段常规触发音效 + 1 段吃完小嗝彩蛋（`burp.mp3`），全部由本地脚本从零合成（见 [`assets/voice/README.md`](../assets/voice/README.md)）。含触发冷却、轻微音高随机化与播放时 BGM 自动闪避。
+- **挂载点注册表**：`BUBBLE_MOUNTS` 统一声明 10 个气泡挂载点（`click` 点击、`feed` 投喂、`action` 动作、`longPress` 长按、`drag` 拖拽、`walk` 跑动、`roll` 翻身、`levelUp` 升级、`sleep` 睡觉、`sun` 太阳），带 `alwaysShow` / `allowCustom` / 内置台词集合；`feed` 下含拖拽喂食 `text` / `image` 子变体；`roll` 保持固定专句。
+- **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级、睡觉与太阳必显。自定义台词 1–24 字、上限 **24** 条，可选场景标签（缺省 = 全部场景；旧版 `string[]` 自动迁移），按池加权混用内置梗（专属场景 75% 自定义 / 通用 60%，关闭「混用内置梗」即纯自定义），防紧邻重复，最多 3 行，打开菜单/设置自动收起。
+- **气泡归属**：每次显示记录来源并按优先级 `preview > milestone（升级/睡觉/太阳） > lyric / easterEgg（歌词、春日影） > interaction` 防抢断；停歌/切歌只关闭 `owner === 'lyric'` 的气泡。
+- **小猪声音**：双开关 + 统一音量/静音（`0–100`，默认 75，统一曲线 `volumeToGain(v) = (v/100)^1.7`）：**日常叫声** `voiceEnabled` 默认关（8 段本地合成触发叫声，见 [`assets/voice/README.md`](../assets/voice/README.md)）、**特效音效** `sfxEnabled` 默认开（长按连续猪叫合成声、投喂吃完小嗝 `burp.mp3`）。含触发冷却、轻微音高随机化、里程碑播放保护（升级叫声不被普通触发 450 ms 后硬打断）与播放时 BGM 自动闪避。
 
 ## 7. 音乐播放、耳机与音符哼唱
 
@@ -148,7 +150,7 @@
 | 成长称号 | `petXp`, `customTitle`, `xpDailyDate`, `xpDailyGain`, `xpCooldowns` | `0` / `''` / 当日 / `0` / `{}` |
 | 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicQuickHover`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `true` / `'playing'` / 全部 18 首 |
 | 饰品 | `accessories` | `[]`（可选 `halo` / `wings` / `sunglasses` / `scarf` / `guitar`） |
-| 气泡与叫声 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `voiceEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `false` / `75` / `false` |
+| 气泡与声音 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `bubbleMixBuiltin`, `voiceEnabled`, `sfxEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `true` / `false` / `true` / `75` / `false` |
 
 ## 10. 饰品、随包 Emoji 与设置辅助
 

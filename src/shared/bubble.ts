@@ -1,58 +1,167 @@
-/** Speech bubbles and built-in classic voice clips shared by main, renderer and panel. */
+/** Speech bubbles, bubble mount registry, classic voice clips and shared audio helpers. */
 
-export const BUBBLE_TRIGGERS = [
-  'click',
-  'feed',
-  'action',
-  'longPress',
-  'levelUp',
-  'sleep',
-  'drag',
-  'walk',
-  'roll',
-  'sun',
-] as const;
-export type BubbleTrigger = (typeof BUBBLE_TRIGGERS)[number];
+export type BubbleMountId =
+  | 'click'
+  | 'feed'
+  | 'action'
+  | 'longPress'
+  | 'drag'
+  | 'walk'
+  | 'roll'
+  | 'levelUp'
+  | 'sleep'
+  | 'sun';
 
-export const BUBBLE_TRIGGER_LABELS: Record<BubbleTrigger, string> = {
-  click: '点击',
-  feed: '投喂',
-  action: '动作',
-  longPress: '长按',
-  levelUp: '升级',
-  sleep: '睡觉',
-  drag: '拖拽',
-  walk: '跑动',
-  roll: '翻身',
-  sun: '太阳',
+export interface BubbleMountSpec {
+  id: BubbleMountId;
+  label: string;
+  /** Milestone mounts always show a bubble when bubbles are enabled, regardless of chance. */
+  alwaysShow: boolean;
+  /** Whether custom lines may target this mount (and inherit "all scenes" lines). */
+  allowCustom: boolean;
+  builtinLines: readonly string[];
+  /** Sub-variant builtin sets (e.g. feed:text / feed:image for drag-fed text or images). */
+  variants?: Readonly<Record<string, readonly string[]>>;
+}
+
+export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]> = {
+  text: ['这段话我嚼碎啦，真香！', '文字配点心，味道不错~', '咕噜吞下去，长知识了！'],
+  image: ['这张图好有嚼劲！', '啊呜吃掉一张好图！', '画风很下饭，再来一张~'],
 };
 
-/** Custom lines replace built-in small-talk triggers; milestone lines stay specific. */
-export const CUSTOM_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = [
-  'click',
-  'feed',
-  'action',
-  'longPress',
-  'drag',
-  'walk',
-];
+/** Single declarative registry: every bubble mount point and its built-in line collection. */
+export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
+  click: {
+    id: 'click',
+    label: '点击',
+    alwaysShow: false,
+    allowCustom: true,
+    builtinLines: [
+      '别戳啦，再戳要生气了！',
+      '群友你好呀！',
+      '干嘛呀，群友？',
+      '哼哼，摸鱼中~',
+      'kskbl? zdjd?',
+      '全民制作人们，大家好',
+      '我证明了ABC猜想，只是这里地方太小，写不下',
+      '你和AI比起来，不也是猪吗',
+    ],
+  },
+  feed: {
+    id: 'feed',
+    label: '投喂',
+    alwaysShow: false,
+    allowCustom: true,
+    builtinLines: ['谢谢投喂，真好吃！', '啊呜一口，好香！', '还有吗？再来点！', '没胖，真没胖'],
+    variants: DRAG_FEED_BUBBLE_LINES,
+  },
+  action: {
+    id: 'action',
+    label: '动作',
+    alwaysShow: false,
+    allowCustom: true,
+    builtinLines: ['看我给你表演一个！', '群友看好了！', '这波操作不错吧？'],
+  },
+  longPress: {
+    id: 'longPress',
+    label: '长按',
+    alwaysShow: false,
+    allowCustom: true,
+    builtinLines: ['蓄力中，别松手哦！', '准备放大招！', '再按一会儿……', '要爆啦要爆啦！', '你才是挑战者'],
+  },
+  drag: {
+    id: 'drag',
+    label: '拖拽',
+    alwaysShow: false,
+    allowCustom: true,
+    builtinLines: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
+  },
+  walk: {
+    id: 'walk',
+    label: '跑动',
+    alwaysShow: false,
+    allowCustom: true,
+    builtinLines: ["Let's GO"],
+  },
+  roll: {
+    id: 'roll',
+    label: '翻身',
+    alwaysShow: false,
+    allowCustom: false,
+    builtinLines: ['我从山中来'],
+  },
+  levelUp: {
+    id: 'levelUp',
+    label: '升级',
+    alwaysShow: true,
+    allowCustom: true,
+    builtinLines: ['升级啦！我又变强了！', '称号换了，看到没？'],
+  },
+  sleep: {
+    id: 'sleep',
+    label: '睡觉',
+    alwaysShow: true,
+    allowCustom: true,
+    builtinLines: ['好困呀，晚安……', '先睡一会儿，别吵我。', '梦中也要摸鱼……'],
+  },
+  sun: {
+    id: 'sun',
+    label: '太阳',
+    alwaysShow: true,
+    allowCustom: true,
+    builtinLines: ['太阳升起来啦！'],
+  },
+};
 
-export const BUBBLE_LINES_MAX = 12;
+export const BUBBLE_MOUNT_IDS = Object.keys(BUBBLE_MOUNTS) as BubbleMountId[];
+
+export function isBubbleMountId(value: unknown): value is BubbleMountId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(BUBBLE_MOUNTS, value);
+}
+
+/** Mounts that accept custom lines (scenes + milestones; excludes the fixed roll line). */
+export const CUSTOM_BUBBLE_TRIGGERS: readonly BubbleMountId[] = BUBBLE_MOUNT_IDS.filter(
+  (id) => BUBBLE_MOUNTS[id].allowCustom,
+);
+
+/** Milestone mounts that always show a bubble when bubbles are enabled, regardless of chance. */
+export const ALWAYS_BUBBLE_TRIGGERS: readonly BubbleMountId[] = BUBBLE_MOUNT_IDS.filter(
+  (id) => BUBBLE_MOUNTS[id].alwaysShow,
+);
+
+/** Built-in lines shown in the settings dictionary (base lines plus drag-feed variants). */
+export const BUILTIN_BUBBLE_LINE_COUNT = BUBBLE_MOUNT_IDS.reduce((sum, id) => {
+  const spec = BUBBLE_MOUNTS[id];
+  const variants = spec.variants ? Object.values(spec.variants) : [];
+  return sum + spec.builtinLines.length + variants.reduce((n, lines) => n + lines.length, 0);
+}, 0);
+
+export const BUBBLE_LINES_MAX = 24;
 export const BUBBLE_LINE_MAX_LENGTH = 24;
 export const BUBBLE_ENABLED_DEFAULT = true;
+export const BUBBLE_MIX_BUILTIN_DEFAULT = true;
 export const BUBBLE_CHANCE_MIN = 10;
 export const BUBBLE_CHANCE_MAX = 100;
 export const BUBBLE_CHANCE_STEP = 5;
 export const BUBBLE_CHANCE_DEFAULT = 35;
 
-/** Milestone triggers always show a bubble when bubbles are enabled, regardless of chance. */
-export const ALWAYS_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = ['levelUp', 'sleep', 'sun'];
+/** Weighted mixing: share of custom lines when mixing built-in lines stays enabled. */
+export const MIX_CUSTOM_PROB_SPECIFIC = 0.75;
+export const MIX_CUSTOM_PROB_GENERAL = 0.6;
 
 export const VOICE_ENABLED_DEFAULT = false;
+export const SFX_ENABLED_DEFAULT = true;
 export const VOICE_MUTED_DEFAULT = false;
 export const VOICE_VOLUME_MIN = 0;
 export const VOICE_VOLUME_MAX = 100;
 export const VOICE_VOLUME_DEFAULT = 75;
+
+/** Soft power curve shared by voice clips and synthesized sound effects: (v/100)^1.7. */
+export function volumeToGain(percent: number): number {
+  const safe = Number.isFinite(percent) ? percent : 0;
+  const clamped = Math.min(VOICE_VOLUME_MAX, Math.max(VOICE_VOLUME_MIN, safe));
+  return Math.pow(clamped / 100, 1.7);
+}
 
 export interface VoiceClip {
   id: string;
@@ -61,7 +170,7 @@ export interface VoiceClip {
   /** Onomatopoeia shown under the label in settings. */
   text: string;
   file: string;
-  triggers: readonly BubbleTrigger[];
+  triggers: readonly BubbleMountId[];
 }
 
 /** Bundled synthesized pig sounds (no spoken TTS lines; see assets/voice/README.md). */
@@ -77,38 +186,59 @@ export const VOICE_CLIPS = [
 ] as const satisfies readonly VoiceClip[];
 
 export type VoiceClipId = (typeof VOICE_CLIPS)[number]['id'];
+export type VoiceClipKind = 'voice' | 'sfx';
+export type AuditionItemId = VoiceClipId | 'burp' | 'long-squeal';
+
+export interface AuditionItem {
+  id: AuditionItemId;
+  kind: VoiceClipKind;
+  label: string;
+  text: string;
+  triggers: readonly BubbleMountId[];
+}
+
+/** 2×5 settings audition grid: 8 ambient voice clips + 2 sound effects. */
+export const AUDITION_ITEMS: readonly AuditionItem[] = [
+  ...VOICE_CLIPS.map(
+    (clip): AuditionItem => ({
+      id: clip.id,
+      kind: 'voice',
+      label: clip.label,
+      text: clip.text,
+      triggers: clip.triggers,
+    }),
+  ),
+  { id: 'burp', kind: 'sfx', label: '吃完小嗝', text: '呃——嗝~', triggers: ['feed'] },
+  { id: 'long-squeal', kind: 'sfx', label: '连续猪叫', text: '长按连叫特效', triggers: ['longPress'] },
+];
 
 export function isVoiceClipId(value: unknown): value is VoiceClipId {
   return typeof value === 'string' && VOICE_CLIPS.some((clip) => clip.id === value);
 }
 
-export function voiceClipsForTrigger(trigger: BubbleTrigger): Array<(typeof VOICE_CLIPS)[number]> {
+export function isAuditionItemId(value: unknown): value is AuditionItemId {
+  return typeof value === 'string' && AUDITION_ITEMS.some((item) => item.id === value);
+}
+
+export function voiceClipsForTrigger(mount: BubbleMountId): Array<(typeof VOICE_CLIPS)[number]> {
   const out: Array<(typeof VOICE_CLIPS)[number]> = [];
   for (const clip of VOICE_CLIPS) {
-    if (clip.triggers.some((value) => value === trigger)) out.push(clip);
+    if (clip.triggers.some((value) => value === mount)) out.push(clip);
   }
   return out;
 }
 
-export const BUILTIN_BUBBLE_LINES: Record<BubbleTrigger, readonly string[]> = {
-  click: ['别戳啦，再戳要生气了！', '群友你好呀！', '干嘛呀，群友？', '哼哼，摸鱼中~', 'kskbl? zdjd?', '全民制作人们，大家好', '我证明了ABC猜想，只是这里地方太小，写不下', '你和AI比起来，不也是猪吗'],
-  feed: ['谢谢投喂，真好吃！', '啊呜一口，好香！', '还有吗？再来点！', '没胖，真没胖'],
-  action: ['看我给你表演一个！', '群友看好了！', '这波操作不错吧？'],
-  longPress: ['蓄力中，别松手哦！', '准备放大招！', '再按一会儿……', '要爆啦要爆啦！', '你才是挑战者'],
-  levelUp: ['升级啦！我又变强了！', '称号换了，看到没？'],
-  sleep: ['好困呀，晚安……', '先睡一会儿，别吵我。', '梦中也要摸鱼……'],
-  drag: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
-  walk: ["Let's GO"],
-  roll: ['我从山中来'],
-  sun: ['太阳升起来啦！'],
-};
-
-export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]> = {
-  text: ['这段话我嚼碎啦，真香！', '文字配点心，味道不错~', '咕噜吞下去，长知识了！'],
-  image: ['这张图好有嚼劲！', '啊呜吃掉一张好图！', '画风很下饭，再来一张~'],
-};
+/** Custom speech line: text plus optional mount tags (empty/missing = every customisable scene). */
+export interface CustomBubbleLine {
+  text: string;
+  mounts?: BubbleMountId[];
+}
 
 export function normalizeBubbleEnabled(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+export function normalizeBubbleMixBuiltin(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 
@@ -119,19 +249,23 @@ export function normalizeBubbleChance(value: unknown): number | null {
   return stepped;
 }
 
-/** Decide whether a trigger should pop a speech bubble given the configured 10..100% chance. */
+/** Decide whether a mount should pop a speech bubble given the configured 10..100% chance. */
 export function shouldShowBubble(
-  trigger: BubbleTrigger,
+  mount: BubbleMountId,
   chance: number,
   rng: () => number = Math.random,
 ): boolean {
-  if (ALWAYS_BUBBLE_TRIGGERS.includes(trigger)) return true;
+  if (BUBBLE_MOUNTS[mount].alwaysShow) return true;
   const safeChance = normalizeBubbleChance(chance) ?? BUBBLE_CHANCE_DEFAULT;
   if (safeChance >= 100) return true;
   return rng() * 100 < safeChance;
 }
 
 export function normalizeVoiceEnabled(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+export function normalizeSfxEnabled(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 
@@ -171,17 +305,44 @@ export function validateBubbleLine(raw: unknown): BubbleLineResult {
   return { ok: true, value: trimmed };
 }
 
-/** Normalize persisted custom lines: drop bad entries, dedupe, cap at 12. */
-export function normalizeBubbleCustomLines(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const out: string[] = [];
+/** Keep only customisable mount ids, deduped in input order; empty means "all scenes". */
+export function normalizeBubbleLineMounts(raw: unknown): BubbleMountId[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: BubbleMountId[] = [];
   for (const entry of raw) {
-    const result = validateBubbleLine(entry);
-    if (!result.ok || out.includes(result.value)) continue;
-    out.push(result.value);
+    if (!isBubbleMountId(entry) || !BUBBLE_MOUNTS[entry].allowCustom) continue;
+    if (!out.includes(entry)) out.push(entry);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/**
+ * Normalize persisted custom lines: accepts legacy `string[]` and `{ text, mounts }[]`,
+ * drops bad entries, dedupes by text, caps at 24.
+ */
+export function normalizeBubbleCustomLines(raw: unknown): CustomBubbleLine[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CustomBubbleLine[] = [];
+  for (const entry of raw) {
+    const source: unknown =
+      typeof entry === 'string' ? { text: entry } : entry;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) continue;
+    const record = source as { text?: unknown; mounts?: unknown };
+    const result = validateBubbleLine(record.text);
+    if (!result.ok) continue;
+    if (out.some((line) => line.text === result.value)) continue;
+    const mounts = normalizeBubbleLineMounts(record.mounts);
+    out.push(mounts ? { text: result.value, mounts } : { text: result.value });
     if (out.length >= BUBBLE_LINES_MAX) break;
   }
   return out;
+}
+
+/** Whether a custom line is a candidate for the given mount. */
+export function customBubbleLineApplies(line: CustomBubbleLine, mount: BubbleMountId): boolean {
+  if (!BUBBLE_MOUNTS[mount].allowCustom) return false;
+  if (!line.mounts || line.mounts.length === 0) return true;
+  return line.mounts.includes(mount);
 }
 
 function pickNonRepeating<T>(items: readonly T[], last: T | null, rng: () => number): T | null {
@@ -195,33 +356,67 @@ function pickNonRepeating<T>(items: readonly T[], last: T | null, rng: () => num
   return pool[index];
 }
 
+/** Built-in pool for a mount, optionally a sub-variant (feed:text / feed:image). */
+export function builtinBubbleLines(
+  mount: BubbleMountId,
+  dragFeedKind?: 'text' | 'image',
+): readonly string[] {
+  const spec = BUBBLE_MOUNTS[mount] as BubbleMountSpec;
+  if (mount === 'feed' && dragFeedKind) {
+    return spec.variants?.[dragFeedKind] ?? spec.builtinLines;
+  }
+  return spec.builtinLines;
+}
+
+export interface PickBubbleLineOptions {
+  customLines?: readonly CustomBubbleLine[];
+  /** When false, custom lines replace built-ins; when true, pools mix by weight. */
+  mixBuiltin?: boolean;
+  lastLine?: string | null;
+  dragFeedKind?: 'text' | 'image';
+  rng?: () => number;
+}
+
 /**
- * Pick a bubble line for a trigger. Custom lines replace the generic small-talk triggers
- * (click/feed/action/longPress/drag/walk) but keep level-up/sleep milestone lines. Never
+ * Pick a bubble line for a mount. Custom lines tagged to this mount take priority over
+ * all-scene lines. With mixing enabled the custom pool wins 75% (mount-specific) or 60%
+ * (all-scene) of the time; otherwise only the applicable custom pool is used. Never
  * repeats the previous line when another candidate exists.
  */
 export function pickBubbleLine(
-  trigger: BubbleTrigger,
-  customLines: readonly string[],
-  lastLine: string | null,
-  rng: () => number = Math.random,
-  dragFeedKind?: 'text' | 'image',
+  mount: BubbleMountId,
+  options: PickBubbleLineOptions = {},
 ): string {
-  const useCustom = customLines.length > 0 && CUSTOM_BUBBLE_TRIGGERS.includes(trigger);
-  const candidates = useCustom
-    ? customLines
-    : trigger === 'feed' && dragFeedKind
-      ? DRAG_FEED_BUBBLE_LINES[dragFeedKind]
-      : BUILTIN_BUBBLE_LINES[trigger];
-  return pickNonRepeating(candidates, lastLine, rng) ?? BUILTIN_BUBBLE_LINES[trigger][0];
+  const rng = options.rng ?? Math.random;
+  const lastLine = options.lastLine ?? null;
+  const mixBuiltin = options.mixBuiltin ?? BUBBLE_MIX_BUILTIN_DEFAULT;
+  const builtin = builtinBubbleLines(mount, options.dragFeedKind);
+  const spec = BUBBLE_MOUNTS[mount];
+  const lines = spec.allowCustom ? (options.customLines ?? []) : [];
+  const specific = lines.filter(
+    (line) => line.mounts && line.mounts.length > 0 && line.mounts.includes(mount),
+  );
+  const general = lines.filter((line) => !line.mounts || line.mounts.length === 0);
+  const customPool = (specific.length > 0 ? specific : general).map((line) => line.text);
+  let pool: readonly string[] = builtin;
+  if (customPool.length > 0) {
+    if (!mixBuiltin) {
+      pool = customPool;
+    } else {
+      const probability =
+        specific.length > 0 ? MIX_CUSTOM_PROB_SPECIFIC : MIX_CUSTOM_PROB_GENERAL;
+      pool = rng() < probability ? customPool : builtin;
+    }
+  }
+  return pickNonRepeating(pool, lastLine, rng) ?? builtin[0] ?? '';
 }
 
-/** Pick a voice clip for a trigger, avoiding immediate repeats when there is a choice. */
+/** Pick a voice clip for a mount, avoiding immediate repeats when there is a choice. */
 export function pickVoiceClipId(
-  trigger: BubbleTrigger,
+  mount: BubbleMountId,
   lastClipId: VoiceClipId | null,
   rng: () => number = Math.random,
 ): VoiceClipId | null {
-  const candidates = voiceClipsForTrigger(trigger).map((clip) => clip.id);
+  const candidates = voiceClipsForTrigger(mount).map((clip) => clip.id);
   return pickNonRepeating(candidates, lastClipId, rng);
 }

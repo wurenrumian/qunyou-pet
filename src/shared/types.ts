@@ -1,5 +1,5 @@
 import type { XpSource } from './progression';
-import type { VoiceClipId } from './bubble';
+import type { AuditionItemId, BubbleMountId, CustomBubbleLine } from './bubble';
 import type { AccessoryId } from './accessories';
 import type {
   MusicAudioCommand,
@@ -19,7 +19,7 @@ export type {
   MusicState,
   MusicTrackId,
 } from './music';
-export type { BubbleTrigger, VoiceClipId } from './bubble';
+export type { AuditionItemId, BubbleMountId, CustomBubbleLine, VoiceClipId } from './bubble';
 export type { AccessoryId } from './accessories';
 
 /** Runtime guard for members of a string-literal constant list. */
@@ -593,11 +593,16 @@ export interface PanelModel {
   menuParked?: boolean;
   /** Pet centre in menu-window local CSS px (differs from 190,190 when clamped at a screen edge). */
   menuPetCenter?: { x: number; y: number };
-  /** Speech-bubble and classic-voice settings (persisted). */
+  /** Speech-bubble and sound settings (persisted). */
   bubbleEnabled: boolean;
   bubbleChance: number;
-  bubbleCustomLines: string[];
+  bubbleCustomLines: CustomBubbleLine[];
+  /** Mix custom lines with built-in lines (weighted pools) when true; pure custom when false. */
+  bubbleMixBuiltin: boolean;
+  /** Ambient voice clips (日常叫声, default off). */
   voiceEnabled: boolean;
+  /** Sound effects such as the 猪叫 long-press stream and post-meal burp (default on). */
+  sfxEnabled: boolean;
   voiceVolume: number;
   voiceMuted: boolean;
   /** Floating musical notes emitted while music plays (persisted, default off). */
@@ -662,12 +667,14 @@ export type PanelCommand =
   | { type: 'set-accessory'; id: AccessoryId; enabled: boolean }
   | { type: 'set-bubble-enabled'; enabled: boolean }
   | { type: 'set-bubble-chance'; chance: number }
-  | { type: 'set-bubble-custom-lines'; lines: string[] }
+  | { type: 'set-bubble-custom-lines'; lines: CustomBubbleLine[] }
+  | { type: 'set-bubble-mix-builtin'; enabled: boolean }
   | { type: 'set-voice-enabled'; enabled: boolean }
+  | { type: 'set-sfx-enabled'; enabled: boolean }
   | { type: 'set-voice-volume'; volume: number }
   | { type: 'set-voice-toggle-mute' }
-  | { type: 'preview-voice'; clipId: VoiceClipId }
-  | { type: 'preview-bubble' }
+  | { type: 'preview-voice'; clipId: AuditionItemId }
+  | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
   | { type: 'view'; view: PanelView }
   | { type: 'quit' }
   | { type: 'close' };
@@ -720,8 +727,10 @@ export type PetCommand =
       customTitle: string;
       bubbleEnabled: boolean;
       bubbleChance: number;
-      bubbleCustomLines: string[];
+      bubbleCustomLines: CustomBubbleLine[];
+      bubbleMixBuiltin: boolean;
       voiceEnabled: boolean;
+      sfxEnabled: boolean;
       voiceVolume: number;
       voiceMuted: boolean;
       /** Floating musical notes emitted while music plays (default off). */
@@ -771,8 +780,8 @@ export type PetCommand =
       phase?: 'fly' | 'return';
     }
   | { type: 'music'; command: MusicAudioCommand }
-  | { type: 'preview-voice'; clipId: VoiceClipId }
-  | { type: 'preview-bubble' }
+  | { type: 'preview-voice'; clipId: AuditionItemId }
+  | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
   | { type: 'panel'; open: boolean; view?: PanelView | null }
   | { type: 'window-hidden'; hidden: boolean };
 

@@ -81,20 +81,26 @@ import {
   type MusicTrackId,
 } from '../shared/music';
 import {
+  AUDITION_ITEMS,
   BUBBLE_CHANCE_DEFAULT,
   BUBBLE_CHANCE_MAX,
   BUBBLE_CHANCE_MIN,
   BUBBLE_CHANCE_STEP,
   BUBBLE_LINES_MAX,
   BUBBLE_LINE_MAX_LENGTH,
-  BUBBLE_TRIGGER_LABELS,
-  VOICE_CLIPS,
+  BUBBLE_MOUNTS,
+  BUBBLE_MOUNT_IDS,
+  BUILTIN_BUBBLE_LINE_COUNT,
+  CUSTOM_BUBBLE_TRIGGERS,
   VOICE_VOLUME_MAX,
   VOICE_VOLUME_MIN,
   normalizeBubbleChance,
   normalizeVoiceVolume,
   validateBubbleLine,
-  type VoiceClipId,
+  type AuditionItem,
+  type BubbleMountId,
+  type BubbleMountSpec,
+  type CustomBubbleLine,
 } from '../shared/bubble';
 import { computeSkyState, moonPhasePath, type SkyState } from '../shared/sky';
 import {
@@ -285,6 +291,7 @@ const foodPicker = document.getElementById('foodPicker') as HTMLDivElement;
 const feedBtnLabel = document.getElementById('feedBtnLabel') as HTMLSpanElement;
 const feedSweetPotatoButton = document.getElementById('feedSweetPotato') as HTMLButtonElement;
 let bubblePane: BubblePane = 'text';
+let bubbleBuiltinView = false;
 let bubbleLinesSignature = '';
 let bubbleVolumeDragging = false;
 let bubbleChanceDragging = false;
@@ -339,7 +346,6 @@ const pageMusic = document.getElementById('pageMusic') as HTMLElement;
 const tabMusic = document.getElementById('tabMusic') as HTMLButtonElement;
 const pageBubble = document.getElementById('pageBubble') as HTMLElement;
 const tabBubble = document.getElementById('tabBubble') as HTMLButtonElement;
-const bubbleStatusChip = document.getElementById('bubbleStatus') as HTMLSpanElement;
 const bubblePaneButtons: Partial<Record<BubblePane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.subnav-btn[data-bubble-pane]').forEach((button) => {
   const pane = button.dataset.bubblePane;
@@ -354,14 +360,18 @@ const bubbleEnabledDesc = document.getElementById('bubbleEnabledDesc') as HTMLSp
 const bubbleChanceRow = document.getElementById('bubbleChanceRow') as HTMLDivElement;
 const bubbleChanceSlider = document.getElementById('bubbleChance') as HTMLInputElement;
 const bubbleChanceValue = document.getElementById('bubbleChanceValue') as HTMLSpanElement;
+const bubbleMountSelect = document.getElementById('bubbleMountSelect') as HTMLSelectElement;
 const bubbleInput = document.getElementById('bubbleInput') as HTMLInputElement;
 const bubbleInputCounter = document.getElementById('bubbleInputCounter') as HTMLSpanElement;
 const bubbleAddButton = document.getElementById('bubbleAdd') as HTMLButtonElement;
 const bubblePreviewButton = document.getElementById('bubblePreview') as HTMLButtonElement;
 const bubbleFeedback = document.getElementById('bubbleFeedback') as HTMLDivElement;
 const bubbleLinesEl = document.getElementById('bubbleLines') as HTMLDivElement;
+const bubbleLinesCount = document.getElementById('bubbleLinesCount') as HTMLSpanElement;
+const bubbleMixCheckbox = document.getElementById('bubbleMixBuiltin') as HTMLInputElement;
+const bubbleBuiltinToggle = document.getElementById('bubbleBuiltinToggle') as HTMLButtonElement;
 const voiceEnabledButton = document.getElementById('voiceEnabled') as HTMLButtonElement;
-const voiceStatus = document.getElementById('voiceStatus') as HTMLSpanElement;
+const sfxEnabledButton = document.getElementById('sfxEnabled') as HTMLButtonElement;
 const voiceVolumeRow = document.getElementById('voiceVolumeRow') as HTMLDivElement;
 const voiceMuteButton = document.getElementById('voiceMute') as HTMLButtonElement;
 const voiceVolumeSlider = document.getElementById('voiceVolume') as HTMLInputElement;
@@ -1412,6 +1422,87 @@ function setBubblePane(pane: BubblePane): void {
   }
 }
 
+function isCustomBubbleMount(value: string): value is BubbleMountId {
+  return CUSTOM_BUBBLE_TRIGGERS.includes(value as BubbleMountId);
+}
+
+function selectedBubbleMount(): BubbleMountId | undefined {
+  const value = bubbleMountSelect.value;
+  return isCustomBubbleMount(value) ? value : undefined;
+}
+
+function buildBubbleMountSelect(): void {
+  const groups: Array<[string, BubbleMountId[]]> = [
+    ['场景', CUSTOM_BUBBLE_TRIGGERS.filter((id) => !BUBBLE_MOUNTS[id].alwaysShow)],
+    ['里程碑', CUSTOM_BUBBLE_TRIGGERS.filter((id) => BUBBLE_MOUNTS[id].alwaysShow)],
+  ];
+  const frag = document.createDocumentFragment();
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = '全部场景';
+  frag.appendChild(all);
+  for (const [label, ids] of groups) {
+    if (ids.length === 0) continue;
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = label;
+    for (const id of ids) {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = BUBBLE_MOUNTS[id].label;
+      optgroup.appendChild(option);
+    }
+    frag.appendChild(optgroup);
+  }
+  bubbleMountSelect.replaceChildren(frag);
+}
+
+function previewBubbleLine(text?: string): void {
+  const mount = selectedBubbleMount();
+  if (text) invokeNow({ type: 'preview-bubble', text });
+  else if (mount) invokeNow({ type: 'preview-bubble', mount });
+  else invokeNow({ type: 'preview-bubble' });
+}
+
+function buildLineMountSelect(line: CustomBubbleLine, index: number): HTMLSelectElement {
+  const select = document.createElement('select');
+  select.className = 'bubble-line-mount';
+  const currentMount = line.mounts?.[0];
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = '全部场景';
+  select.appendChild(all);
+  for (const id of CUSTOM_BUBBLE_TRIGGERS) {
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = BUBBLE_MOUNTS[id].label;
+    select.appendChild(option);
+  }
+  select.value = currentMount ?? '';
+  select.title = currentMount ? `仅使用于「${BUBBLE_MOUNTS[currentMount].label}」` : '全部场景可用';
+  select.setAttribute('aria-label', `台词「${line.text}」的适用场景`);
+  select.addEventListener('change', () => changeBubbleLineMount(index, select.value));
+  return select;
+}
+
+function changeBubbleLineMount(index: number, value: string): void {
+  if (busy || !model) return;
+  const mount = isCustomBubbleMount(value) ? value : undefined;
+  const lines = model.bubbleCustomLines.map((line, i) => {
+    if (i !== index) return line;
+    return mount ? { text: line.text, mounts: [mount] } : { text: line.text };
+  });
+  invoke({ type: 'set-bubble-custom-lines', lines }, (next) => {
+    if (!next) {
+      setBubbleFeedback('保存失败，请重试', 'error');
+      return;
+    }
+    setBubbleFeedback(
+      mount ? `仅使用于「${BUBBLE_MOUNTS[mount].label}」` : '已设为全部场景',
+      'ok',
+    );
+  });
+}
+
 function updateBubbleInputState(): void {
   const text = bubbleInput.value.trim();
   const chars = Array.from(text).length;
@@ -1438,7 +1529,7 @@ function addBubbleLine(): void {
     );
     return;
   }
-  if (model.bubbleCustomLines.includes(result.value)) {
+  if (model.bubbleCustomLines.some((line) => line.text === result.value)) {
     setBubbleFeedback('这条台词已经有了', 'error');
     return;
   }
@@ -1446,7 +1537,11 @@ function addBubbleLine(): void {
     setBubbleFeedback(`最多添加 ${BUBBLE_LINES_MAX} 条台词`, 'error');
     return;
   }
-  const nextLines = [...model.bubbleCustomLines, result.value];
+  const mount = selectedBubbleMount();
+  const newLine: CustomBubbleLine = mount
+    ? { text: result.value, mounts: [mount] }
+    : { text: result.value };
+  const nextLines = [...model.bubbleCustomLines, newLine];
   invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
     if (!next) {
       setBubbleFeedback('保存失败，请重试', 'error');
@@ -1455,7 +1550,12 @@ function addBubbleLine(): void {
     bubbleInput.value = '';
     bubbleInputCounter.textContent = `0 / ${BUBBLE_LINE_MAX_LENGTH}`;
     bubbleInputCounter.classList.remove('is-over');
-    setBubbleFeedback(`已添加「${result.value}」`, 'ok');
+    setBubbleFeedback(
+      mount
+        ? `已添加到「${BUBBLE_MOUNTS[mount].label}」`
+        : `已添加「${result.value}」`,
+      'ok',
+    );
     updateBubbleInputState();
   });
 }
@@ -1473,20 +1573,127 @@ function removeBubbleLine(index: number): void {
   });
 }
 
+function toggleBubbleBuiltinView(): void {
+  bubbleBuiltinView = !bubbleBuiltinView;
+  if (model) {
+    bubbleLinesSignature = '';
+    syncBubblePanel(model);
+  }
+}
+
+function buildBuiltinLineButton(text: string, mount: BubbleMountId): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'bubble-builtin-line';
+  button.textContent = text;
+  button.title = `试说：${text}`;
+  button.addEventListener('click', () => invokeNow({ type: 'preview-bubble', mount, text }));
+  return button;
+}
+
+function renderBuiltinDictionary(): void {
+  for (const id of BUBBLE_MOUNT_IDS) {
+    const spec: BubbleMountSpec = BUBBLE_MOUNTS[id];
+    const group = document.createElement('div');
+    group.className = 'bubble-builtin-group';
+    const head = document.createElement('div');
+    head.className = 'bubble-builtin-head';
+    const name = document.createElement('strong');
+    name.textContent = spec.label;
+    const meta = document.createElement('span');
+    meta.textContent = spec.alwaysShow
+      ? '里程碑 · 必显'
+      : spec.allowCustom
+        ? '可自定义'
+        : '固定台词';
+    head.append(name, meta);
+    group.appendChild(head);
+    const list = document.createElement('div');
+    list.className = 'bubble-builtin-list';
+    for (const line of spec.builtinLines) list.appendChild(buildBuiltinLineButton(line, id));
+    group.appendChild(list);
+    if (spec.variants) {
+      for (const [kind, lines] of Object.entries(spec.variants)) {
+        const variant = document.createElement('div');
+        variant.className = 'bubble-builtin-variant';
+        const variantLabel = document.createElement('span');
+        variantLabel.className = 'bubble-builtin-variant-label';
+        variantLabel.textContent =
+          kind === 'text'
+            ? '拖拽喂食·文字'
+            : kind === 'image'
+              ? '拖拽喂食·图片'
+              : `拖拽喂食·${kind}`;
+        variant.appendChild(variantLabel);
+        const variantList = document.createElement('div');
+        variantList.className = 'bubble-builtin-list';
+        for (const line of lines) variantList.appendChild(buildBuiltinLineButton(line, id));
+        variant.appendChild(variantList);
+        group.appendChild(variant);
+      }
+    }
+    bubbleLinesEl.appendChild(group);
+  }
+}
+
+function renderBubbleLines(next: PanelModel): void {
+  bubbleLinesEl.replaceChildren();
+  if (bubbleBuiltinView) {
+    renderBuiltinDictionary();
+    return;
+  }
+  if (next.bubbleCustomLines.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'bubble-empty';
+    empty.textContent = '还没有自定义台词，互动时使用内置梗';
+    bubbleLinesEl.appendChild(empty);
+    return;
+  }
+  next.bubbleCustomLines.forEach((line, index) => {
+    const row = document.createElement('div');
+    row.className = 'bubble-line';
+    row.setAttribute('role', 'listitem');
+    const text = document.createElement('button');
+    text.type = 'button';
+    text.className = 'bubble-line-text';
+    text.textContent = line.text;
+    text.title = `点击试说：${line.text}`;
+    text.addEventListener('click', () => invokeNow({ type: 'preview-bubble', text: line.text }));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'bubble-line-remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `删除台词：${line.text}`);
+    remove.title = '删除台词';
+    remove.addEventListener('click', () => removeBubbleLine(index));
+    row.append(buildLineMountSelect(line, index), text, remove);
+    bubbleLinesEl.appendChild(row);
+  });
+}
+
+function auditionItemTag(item: AuditionItem): string {
+  if (item.id === 'burp') return '投喂彩蛋';
+  if (item.id === 'long-squeal') return '长按特效';
+  return item.triggers.map((t) => BUBBLE_MOUNTS[t].label).join('·');
+}
+
 function buildVoiceClips(): void {
   voiceClipsEl.replaceChildren();
-  for (const clip of VOICE_CLIPS) {
-    const triggerText = clip.triggers.map((t) => BUBBLE_TRIGGER_LABELS[t]).join('·');
+  for (const item of AUDITION_ITEMS) {
+    const tagText = auditionItemTag(item);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'voice-clip';
-    button.dataset.clipId = clip.id;
-    button.title = `试听：${clip.text}（${triggerText}时触发）`;
-    button.setAttribute('aria-label', `试听叫声：${clip.label}（${triggerText}）— ${clip.text}`);
-    button.innerHTML = `<span class="voice-clip-play" aria-hidden="true">${ICON_PLAY}</span><span class="voice-clip-copy"><span class="voice-clip-top"><strong></strong><span class="voice-clip-tag"></span></span><span></span></span>`;
-    (button.querySelector('strong') as HTMLElement).textContent = clip.label;
-    (button.querySelector('.voice-clip-tag') as HTMLElement).textContent = triggerText;
-    (button.querySelector('.voice-clip-copy > span:last-child') as HTMLElement).textContent = clip.text;
+    button.dataset.clipId = item.id;
+    button.dataset.kind = item.kind;
+    button.title = `试听：${item.text}（${tagText}）`;
+    button.setAttribute('aria-label', `试听${item.kind === 'sfx' ? '特效音效' : '叫声'}：${item.label}（${tagText}）— ${item.text}`);
+    button.innerHTML =
+      '<span class="voice-clip-dot" aria-hidden="true"></span><span class="voice-clip-copy"><span class="voice-clip-top"><strong></strong><span class="voice-clip-tag"></span></span><span></span></span>';
+    (button.querySelector('strong') as HTMLElement).textContent = item.label;
+    (button.querySelector('.voice-clip-tag') as HTMLElement).textContent = tagText;
+    (button.querySelector('.voice-clip-copy > span:last-child') as HTMLElement).textContent =
+      item.text;
     button.addEventListener('click', () => {
       for (const el of voiceClipsEl.querySelectorAll('.voice-clip.is-playing')) {
         el.classList.remove('is-playing');
@@ -1497,7 +1704,7 @@ function buildVoiceClips(): void {
         voicePreviewTimer = null;
         button.classList.remove('is-playing');
       }, 780);
-      invokeNow({ type: 'preview-voice', clipId: clip.id as VoiceClipId });
+      invokeNow({ type: 'preview-voice', clipId: item.id });
     });
     voiceClipsEl.appendChild(button);
   }
@@ -1533,7 +1740,7 @@ function bubbleChanceFill(chance: number): number {
 
 function bubbleChanceDesc(enabled: boolean, chance: number): string {
   if (!enabled) return '已关闭（仍可预览）';
-  return chance >= 100 ? '每次互动显示' : `互动约 ${chance}% 触发（升级/睡觉必显）`;
+  return chance >= 100 ? '每次互动显示' : `互动约 ${chance}% 触发`;
 }
 
 function scheduleBubbleChance(value: number): void {
@@ -1570,6 +1777,7 @@ function syncBubblePanel(next: PanelModel): void {
   bubbleEnabledButton.title = next.bubbleEnabled ? '互动时显示气泡文字' : '已关闭气泡文字';
   const chance = normalizeBubbleChance(next.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT;
   bubbleEnabledDesc.textContent = bubbleChanceDesc(next.bubbleEnabled, chance);
+  bubbleEnabledDesc.title = '升级 / 睡觉 / 太阳等里程碑始终显示';
   bubbleChanceRow.dataset.disabled = String(!next.bubbleEnabled);
   bubbleChanceSlider.disabled = !next.bubbleEnabled;
   if (!bubbleChanceDragging && pendingBubbleChance === null && bubbleChanceTimer === null) {
@@ -1577,21 +1785,20 @@ function syncBubblePanel(next: PanelModel): void {
     bubbleChanceValue.textContent = `${chance}%`;
     setRangeFill(bubbleChanceSlider, bubbleChanceFill(chance));
   }
-  voiceEnabledButton.setAttribute('aria-checked', String(next.voiceEnabled));
-  voiceEnabledButton.title = next.voiceEnabled ? '互动时播放小猪叫声' : '已关闭小猪叫声';
-  const voiceLabel = next.voiceMuted
-    ? '已静音'
-    : next.voiceEnabled
-      ? '互动时播放'
-      : '已关闭（仍可试听）';
-  if (voiceStatus.textContent !== voiceLabel) voiceStatus.textContent = voiceLabel;
 
+  voiceEnabledButton.setAttribute('aria-checked', String(next.voiceEnabled));
+  voiceEnabledButton.title = next.voiceEnabled ? '互动时播放日常叫声' : '已关闭日常叫声';
+  sfxEnabledButton.setAttribute('aria-checked', String(next.sfxEnabled));
+  sfxEnabledButton.title = next.sfxEnabled
+    ? '长按猪叫与投喂小嗝等特效音效已开启'
+    : '已关闭特效音效';
   voiceMuteButton.setAttribute('aria-pressed', String(next.voiceMuted));
   const muteLabel = next.voiceMuted ? '取消静音' : '静音';
   voiceMuteButton.setAttribute('aria-label', muteLabel);
   voiceMuteButton.title = muteLabel;
+  const anyAudio = next.voiceEnabled || next.sfxEnabled;
   voiceVolumeRow.dataset.muted = String(next.voiceMuted);
-  voiceVolumeRow.dataset.disabled = String(!next.voiceEnabled);
+  voiceVolumeRow.dataset.disabled = String(!anyAudio);
   if (!bubbleVolumeDragging && pendingVoiceVolume === null && voiceVolumeTimer === null) {
     const volume = normalizeVoiceVolume(next.voiceVolume) ?? 75;
     voiceVolumeSlider.value = String(volume);
@@ -1599,48 +1806,18 @@ function syncBubblePanel(next: PanelModel): void {
     setRangeFill(voiceVolumeSlider, volume);
   }
 
-  bubbleStatusChip.textContent =
-    !next.bubbleEnabled && !next.voiceEnabled
-      ? '已关闭'
-      : !next.bubbleEnabled
-        ? '仅叫声'
-        : !next.voiceEnabled
-          ? '仅气泡'
-          : next.voiceMuted
-            ? '叫声静音'
-            : '气泡与叫声';
-  bubbleStatusChip.dataset.status =
-    next.bubbleEnabled && next.voiceEnabled && !next.voiceMuted ? 'playing' : 'idle';
-
-  const signature = next.bubbleCustomLines.join('\u0001');
+  bubbleLinesCount.textContent = `${next.bubbleCustomLines.length}/${BUBBLE_LINES_MAX}`;
+  bubbleMixCheckbox.checked = next.bubbleMixBuiltin;
+  bubbleMixCheckbox.disabled = bubbleBuiltinView;
+  bubbleBuiltinToggle.textContent = bubbleBuiltinView
+    ? '返回我的台词 ▸'
+    : `查看内置台词 (${BUILTIN_BUBBLE_LINE_COUNT}) ▸`;
+  bubbleBuiltinToggle.setAttribute('aria-pressed', String(bubbleBuiltinView));
+  bubbleLinesEl.setAttribute('aria-label', bubbleBuiltinView ? '内置台词词典' : '自定义台词');
+  const signature = `${bubbleBuiltinView ? 'b' : 'c'}|${JSON.stringify(next.bubbleCustomLines)}`;
   if (signature !== bubbleLinesSignature) {
     bubbleLinesSignature = signature;
-    bubbleLinesEl.replaceChildren();
-    if (next.bubbleCustomLines.length === 0) {
-      const empty = document.createElement('span');
-      empty.className = 'bubble-empty';
-      empty.textContent = '使用内置台词';
-      bubbleLinesEl.appendChild(empty);
-    } else {
-      next.bubbleCustomLines.forEach((line, index) => {
-        const row = document.createElement('span');
-        row.className = 'bubble-line';
-        row.setAttribute('role', 'listitem');
-        const text = document.createElement('span');
-        text.className = 'bubble-line-text';
-        text.textContent = line;
-        text.title = line;
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'bubble-line-remove';
-        remove.textContent = '×';
-        remove.setAttribute('aria-label', `删除台词：${line}`);
-        remove.title = '删除台词';
-        remove.addEventListener('click', () => removeBubbleLine(index));
-        row.append(text, remove);
-        bubbleLinesEl.appendChild(row);
-      });
-    }
+    renderBubbleLines(next);
   }
   updateBubbleInputState();
 }
@@ -2436,6 +2613,7 @@ let settingsInitialized = false;
 function ensureSettingsInitialized(): void {
   if (settingsInitialized) return;
   settingsInitialized = true;
+  buildBubbleMountSelect();
   buildVoiceClips();
   buildMusicPlaylist();
   applyMusic(defaultMusicState());
@@ -2728,13 +2906,31 @@ voiceEnabledButton.addEventListener('click', () => {
   if (!model || busy) return;
   invoke({ type: 'set-voice-enabled', enabled: !model.voiceEnabled });
 });
+sfxEnabledButton.addEventListener('click', () => {
+  if (!model || busy) return;
+  invoke({ type: 'set-sfx-enabled', enabled: !model.sfxEnabled });
+});
 voiceMuteButton.addEventListener('click', () => {
   if (!model || busy) return;
   invoke({ type: 'set-voice-toggle-mute' });
 });
+bubbleMixCheckbox.addEventListener('change', () => {
+  if (!model || busy) {
+    bubbleMixCheckbox.checked = model?.bubbleMixBuiltin ?? true;
+    return;
+  }
+  invoke({ type: 'set-bubble-mix-builtin', enabled: bubbleMixCheckbox.checked }, (next) => {
+    if (!next) bubbleMixCheckbox.checked = model?.bubbleMixBuiltin ?? true;
+  });
+});
+bubbleBuiltinToggle.addEventListener('click', toggleBubbleBuiltinView);
 bubbleInput.addEventListener('input', () => {
   updateBubbleInputState();
-  setBubbleFeedback(model?.bubbleCustomLines.length ? `已选 ${model.bubbleCustomLines.length} 条自定义台词` : '未添加时使用内置台词', '');
+  const count = model?.bubbleCustomLines.length ?? 0;
+  setBubbleFeedback(
+    count >= BUBBLE_LINES_MAX ? `已满 ${BUBBLE_LINES_MAX} 条` : `已添加 ${count}/${BUBBLE_LINES_MAX} 条`,
+    '',
+  );
 });
 bubbleInput.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || event.isComposing) return;
@@ -2742,9 +2938,7 @@ bubbleInput.addEventListener('keydown', (event) => {
   addBubbleLine();
 });
 bubbleAddButton.addEventListener('click', addBubbleLine);
-bubblePreviewButton.addEventListener('click', () => {
-  invokeNow({ type: 'preview-bubble' });
-});
+bubblePreviewButton.addEventListener('click', () => previewBubbleLine());
 for (const pane of ['text', 'voice'] as const) {
   bubblePaneButtons[pane]?.addEventListener('click', () => setBubblePane(pane));
 }

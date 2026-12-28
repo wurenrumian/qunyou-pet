@@ -37,7 +37,8 @@ import type { MusicState } from '../shared/music';
 import {
   VOICE_VOLUME_MAX,
   VOICE_VOLUME_MIN,
-  isVoiceClipId,
+  isAuditionItemId,
+  isBubbleMountId,
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
 } from '../shared/bubble';
@@ -299,12 +300,25 @@ function parseCommand(raw: unknown): PanelCommand | null {
     }
     case 'set-bubble-custom-lines': {
       if (!Array.isArray(command.lines) || command.lines.length > 64) return null;
-      if (!command.lines.every((line) => typeof line === 'string')) return null;
+      const valid = command.lines.every((line) => {
+        if (typeof line === 'string') return true;
+        if (!line || typeof line !== 'object') return false;
+        const record = line as { text?: unknown; mounts?: unknown };
+        if (typeof record.text !== 'string') return false;
+        return record.mounts === undefined || Array.isArray(record.mounts);
+      });
+      if (!valid) return null;
       return { type: 'set-bubble-custom-lines', lines: normalizeBubbleCustomLines(command.lines) };
     }
+    case 'set-bubble-mix-builtin':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-bubble-mix-builtin', enabled: command.enabled };
     case 'set-voice-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-voice-enabled', enabled: command.enabled };
+    case 'set-sfx-enabled':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-sfx-enabled', enabled: command.enabled };
     case 'set-voice-volume':
       if (
         typeof command.volume !== 'number' ||
@@ -318,10 +332,16 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-voice-toggle-mute':
       return { type: 'set-voice-toggle-mute' };
     case 'preview-voice':
-      if (!isVoiceClipId(command.clipId)) return null;
+      if (!isAuditionItemId(command.clipId)) return null;
       return { type: 'preview-voice', clipId: command.clipId };
-    case 'preview-bubble':
-      return { type: 'preview-bubble' };
+    case 'preview-bubble': {
+      const mount = command.mount === undefined ? undefined : isBubbleMountId(command.mount) ? command.mount : null;
+      if (mount === null) return null;
+      const text =
+        command.text === undefined ? undefined : typeof command.text === 'string' ? command.text : null;
+      if (text === null) return null;
+      return { type: 'preview-bubble', mount, text };
+    }
     case 'view':
       if (command.view !== 'menu' && command.view !== 'settings') return null;
       return { type: 'view', view: command.view };

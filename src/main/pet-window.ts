@@ -12,8 +12,11 @@ import {
   petWindowPixels,
   type AccessoryId,
   type ActionRounds,
+  type AuditionItemId,
+  type BubbleMountId,
   type ChargeBurstMode,
   type ComboStep,
+  type CustomBubbleLine,
   type EdgeDockSide,
   type FoodId,
   type HeartStyle,
@@ -25,7 +28,6 @@ import {
   type PetAction,
   type PetCommand,
   type RandomIdleAction,
-  type VoiceClipId,
   type WalkDirection,
   type WalkResult,
 } from '../shared/types';
@@ -66,8 +68,10 @@ export interface PetConfig {
   customTitle: string;
   bubbleEnabled: boolean;
   bubbleChance: number;
-  bubbleCustomLines: string[];
+  bubbleCustomLines: CustomBubbleLine[];
+  bubbleMixBuiltin: boolean;
   voiceEnabled: boolean;
+  sfxEnabled: boolean;
   voiceVolume: number;
   voiceMuted: boolean;
   musicNotes: boolean;
@@ -115,8 +119,8 @@ export interface PetWindowController {
   sendConfig(config: PetConfig): void;
   sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean }): void;
   sendMusic(command: MusicAudioCommand): void;
-  sendPreviewVoice(clipId: VoiceClipId): void;
-  sendPreviewBubble(): void;
+  sendPreviewVoice(clipId: AuditionItemId): void;
+  sendPreviewBubble(mount?: BubbleMountId, text?: string): void;
   setScale(percent: number): void;
   setPeekScale(percent: number): void;
   expand(): void;
@@ -647,14 +651,14 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'music', command });
   }
 
-  function sendPreviewVoice(clipId: VoiceClipId): void {
+  function sendPreviewVoice(clipId: AuditionItemId): void {
     if (win.isDestroyed()) return;
     sendCommand({ type: 'preview-voice', clipId });
   }
 
-  function sendPreviewBubble(): void {
+  function sendPreviewBubble(mount?: BubbleMountId, text?: string): void {
     if (win.isDestroyed()) return;
-    sendCommand({ type: 'preview-bubble' });
+    sendCommand({ type: 'preview-bubble', mount, text });
   }
 
   function sendConfig(config: PetConfig): void {
@@ -679,8 +683,10 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       customTitle: config.customTitle,
       bubbleEnabled: config.bubbleEnabled,
       bubbleChance: config.bubbleChance,
-      bubbleCustomLines: [...config.bubbleCustomLines],
+      bubbleCustomLines: config.bubbleCustomLines.map((line) => ({ ...line })),
+      bubbleMixBuiltin: config.bubbleMixBuiltin,
       voiceEnabled: config.voiceEnabled,
+      sfxEnabled: config.sfxEnabled,
       voiceVolume: config.voiceVolume,
       voiceMuted: config.voiceMuted,
       musicNotes: config.musicNotes,

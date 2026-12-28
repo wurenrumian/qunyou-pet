@@ -56,6 +56,7 @@ import {
   type ChargeBurstMode,
   type ComboAction,
   type ComboStep,
+  type CustomBubbleLine,
   type EdgeDockSide,
   type FeedFoodChoice,
   type FoodId,
@@ -99,12 +100,16 @@ import {
 import {
   BUBBLE_CHANCE_DEFAULT,
   BUBBLE_ENABLED_DEFAULT,
+  BUBBLE_MIX_BUILTIN_DEFAULT,
+  SFX_ENABLED_DEFAULT,
   VOICE_ENABLED_DEFAULT,
   VOICE_MUTED_DEFAULT,
   VOICE_VOLUME_DEFAULT,
   normalizeBubbleChance,
   normalizeBubbleCustomLines,
   normalizeBubbleEnabled,
+  normalizeBubbleMixBuiltin,
+  normalizeSfxEnabled,
   normalizeVoiceEnabled,
   normalizeVoiceMuted,
   normalizeVoiceVolume,
@@ -164,8 +169,10 @@ export interface PersistedState {
   accessories: AccessoryId[] | null;
   bubbleEnabled: boolean | null;
   bubbleChance: number | null;
-  bubbleCustomLines: string[] | null;
+  bubbleCustomLines: CustomBubbleLine[] | null;
+  bubbleMixBuiltin: boolean | null;
   voiceEnabled: boolean | null;
+  sfxEnabled: boolean | null;
   voiceVolume: number | null;
   voiceMuted: boolean | null;
 }
@@ -453,7 +460,9 @@ export function loadAppState(file: string): PersistedState {
       bubbleCustomLines: Array.isArray(raw.bubbleCustomLines)
         ? normalizeBubbleCustomLines(raw.bubbleCustomLines)
         : null,
+      bubbleMixBuiltin: normalizeBubbleMixBuiltin(raw.bubbleMixBuiltin),
       voiceEnabled: normalizeVoiceEnabled(raw.voiceEnabled),
+      sfxEnabled: normalizeSfxEnabled(raw.sfxEnabled),
       voiceVolume: normalizeVoiceVolume(raw.voiceVolume),
       voiceMuted: normalizeVoiceMuted(raw.voiceMuted),
     };
@@ -503,7 +512,9 @@ export function loadAppState(file: string): PersistedState {
       bubbleEnabled: null,
       bubbleChance: null,
       bubbleCustomLines: null,
+      bubbleMixBuiltin: null,
       voiceEnabled: null,
+      sfxEnabled: null,
       voiceVolume: null,
       voiceMuted: null,
     };
@@ -586,8 +597,10 @@ export function saveAppState(
     accessories?: readonly AccessoryId[];
     bubbleEnabled?: boolean;
     bubbleChance?: number;
-    bubbleCustomLines?: readonly string[];
+    bubbleCustomLines?: readonly CustomBubbleLine[];
+    bubbleMixBuiltin?: boolean;
     voiceEnabled?: boolean;
+    sfxEnabled?: boolean;
     voiceVolume?: number;
     voiceMuted?: boolean;
   },
@@ -650,7 +663,9 @@ export function saveAppState(
         bubbleEnabled: normalizeBubbleEnabled(state.bubbleEnabled) ?? BUBBLE_ENABLED_DEFAULT,
         bubbleChance: normalizeBubbleChance(state.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT,
         bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),
+        bubbleMixBuiltin: normalizeBubbleMixBuiltin(state.bubbleMixBuiltin) ?? BUBBLE_MIX_BUILTIN_DEFAULT,
         voiceEnabled: normalizeVoiceEnabled(state.voiceEnabled) ?? VOICE_ENABLED_DEFAULT,
+        sfxEnabled: normalizeSfxEnabled(state.sfxEnabled) ?? SFX_ENABLED_DEFAULT,
         voiceVolume: normalizeVoiceVolume(state.voiceVolume) ?? VOICE_VOLUME_DEFAULT,
         voiceMuted: normalizeVoiceMuted(state.voiceMuted) ?? VOICE_MUTED_DEFAULT,
       },

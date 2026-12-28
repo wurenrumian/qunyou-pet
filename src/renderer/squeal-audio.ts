@@ -4,6 +4,8 @@
  * pitched at a band-pass formant, scheduled to finish with the visual wave stream.
  */
 
+import { volumeToGain } from '../shared/bubble';
+
 let ctx: AudioContext | null = null;
 let activeMaster: GainNode | null = null;
 let activeSources: OscillatorNode[] = [];
@@ -59,11 +61,12 @@ export function stopSqueal(): void {
 
 /**
  * Play a continuous pig squeal stream lasting `durationMs`.
- * `gain` is 0..1 (caller applies voiceEnabled/voiceMuted/voiceVolume); 0 is a no-op.
+ * `volumePercent` is the 0..100 settings volume (caller applies sfxEnabled/voiceMuted);
+ * it shares the voice clips' `volumeToGain` curve. 0 is a no-op.
  */
-export function playSqueal(durationMs: number, gain: number): void {
+export function playSqueal(durationMs: number, volumePercent: number): void {
   releaseNodes();
-  const level = Math.min(1, Math.max(0, gain));
+  const level = volumeToGain(volumePercent);
   if (level <= 0) return;
   const context = getContext();
   if (!context) return;

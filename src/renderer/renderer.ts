@@ -276,7 +276,6 @@ let musicIsPlaying = false;
 let currentMusicTrackId: MusicTrackId | null = null;
 let lyricTimer: number | null = null;
 let lyricLineIndex = -1;
-let lyricBubbleOwned = false;
 let accessoryController: AccessoryController | null = null;
 let musicWasPlaying = false;
 
@@ -2377,8 +2376,8 @@ function releaseCharge(): void {
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
   if (mode === 'squeal') {
-    const gain = bubbleVoice?.effectGain() ?? 0;
-    if (gain > 0) playSqueal(squealDurationMs, gain);
+    const percent = bubbleVoice?.effectGainPercent() ?? 0;
+    if (percent > 0) playSqueal(squealDurationMs, percent);
   }
   if (mode === 'blessing') runTransient('tap');
   else if (mode === 'laser') playLaserRecoil(mirrored ? 1 : -1);
@@ -3345,12 +3344,14 @@ api.onCommand((command) => {
       bubbleEnabled: command.bubbleEnabled,
       bubbleChance: command.bubbleChance,
       bubbleCustomLines: command.bubbleCustomLines,
+      bubbleMixBuiltin: command.bubbleMixBuiltin,
       voiceEnabled: command.voiceEnabled,
+      sfxEnabled: command.sfxEnabled,
       voiceVolume: command.voiceVolume,
       voiceMuted: command.voiceMuted,
       voiceUrls: command.voiceUrls,
     });
-    if (command.voiceMuted) stopSqueal();
+    if (command.voiceMuted || !command.sfxEnabled) stopSqueal();
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
@@ -3475,9 +3476,13 @@ api.onCommand((command) => {
   } else if (command.type === 'music') {
     musicAudio?.handleCommand(command.command);
   } else if (command.type === 'preview-voice') {
-    bubbleVoice?.previewVoice(command.clipId);
+    if (command.clipId === 'long-squeal') {
+      playSqueal(squealDurationMs, bubbleVoice?.previewVolumePercent() ?? 0);
+    } else {
+      bubbleVoice?.previewVoice(command.clipId);
+    }
   } else if (command.type === 'preview-bubble') {
-    bubbleVoice?.previewBubble();
+    bubbleVoice?.previewBubble(command.mount, command.text);
   } else if (command.type === 'panel') {
     panelOpen = command.open;
     panelView = command.open ? (command.view ?? null) : null;
@@ -3853,8 +3858,7 @@ function tickLyrics(force: boolean): void {
   const nextAt = lines[idx + 1]?.atMs ?? Number.POSITIVE_INFINITY;
   const endAt = musicTrackById(trackId).durationMs;
   const hold = Math.max(900, Math.min(4600, Math.min(nextAt, endAt) - line.atMs - 90));
-  bubbleVoice?.showSpecialLine(line.text, hold);
-  lyricBubbleOwned = bubbleVoice?.isVisible() ?? false;
+  bubbleVoice?.showSpecialLine(line.text, hold, 'lyric');
 }
 
 /** Start/stop lyric polling when playback state or the current track changes. */
@@ -3864,7 +3868,6 @@ function syncLyricsPlayback(playing: boolean, trackId: MusicTrackId | null): voi
   if (playing && lines) {
     if (lyricTimer === null) {
       lyricLineIndex = -1;
-      lyricBubbleOwned = false;
       tickLyrics(true);
       lyricTimer = window.setInterval(() => tickLyrics(false), LYRIC_POLL_MS);
     }
@@ -3872,8 +3875,7 @@ function syncLyricsPlayback(playing: boolean, trackId: MusicTrackId | null): voi
   }
   clearLyricTimer();
   lyricLineIndex = -1;
-  if (lyricBubbleOwned) bubbleVoice?.dismissBubble();
-  lyricBubbleOwned = false;
+  bubbleVoice?.dismissBubble('lyric');
 }
 
 /** The pet may take an automatic intro action only while not asleep/busy (panel open is fine). */
@@ -3903,7 +3905,7 @@ function canStartTrackIntro(): boolean {
 function handleTrackPlaybackStarted(trackId: MusicTrackId): void {
   const positionMs = musicAudio?.getPositionMs() ?? 0;
   if (positionMs > TRACK_START_EPSILON_MS) return;
-  if (trackId === 'haruhikage') bubbleVoice?.showSpecialLine(HARUHIKAGE_LINE);
+  if (trackId === 'haruhikage') bubbleVoice?.showSpecialLine(HARUHIKAGE_LINE, undefined, 'easterEgg');
   const intro = musicTrackById(trackId).behavior?.introRounds;
   if (!intro || intro.action !== 'ram' || !Number.isFinite(intro.rounds)) return;
   if (!canStartTrackIntro()) return;
