@@ -21,6 +21,10 @@ interface ActiveGrid {
 /** Periodic drift audit (audio clock vs document timeline) while the compositor animation runs. */
 const SYNC_CHECK_INTERVAL_MS = 650;
 const SYNC_TOLERANCE_MS = 35;
+/** Drift beyond this is treated as a real discontinuity (seek/stall) and re-anchored immediately. */
+const SYNC_HARD_RESYNC_MS = 180;
+/** Moderate drift is corrected in small startTime nudges per audit tick so no pose ever snaps. */
+const SYNC_MAX_STEP_MS = 10;
 /** When resuming from an action, start immediately if already this close to a neutral beat point. */
 const RESUME_SNAP_EPSILON_MS = 55;
 
@@ -480,7 +484,22 @@ export class RhythmBounce {
     const period = grid.periodMs;
     let delta = target - (current % period);
     delta = (((delta + period / 2) % period) + period) % period - period / 2;
-    if (Math.abs(delta) > SYNC_TOLERANCE_MS) this.applyPhase(grid, false);
+    if (Math.abs(delta) <= SYNC_TOLERANCE_MS) return;
+    if (Math.abs(delta) > SYNC_HARD_RESYNC_MS) {
+      this.applyPhase(grid, false);
+      return;
+    }
+    // Advance both animations by at most SYNC_MAX_STEP_MS per tick toward the audio phase.
+    // A hard re-anchor here rewinds the pose mid-bounce and shows up as one flattened frame.
+    const step = Math.max(-SYNC_MAX_STEP_MS, Math.min(SYNC_MAX_STEP_MS, delta));
+    try {
+      for (const anim of [this.swayAnim, this.shadowAnim]) {
+        const startTime = anim.startTime;
+        if (typeof startTime === 'number') anim.startTime = startTime - step;
+      }
+    } catch {
+      // Animations cancelled while nudging.
+    }
   }
 
   private stopAnimation(): void {
