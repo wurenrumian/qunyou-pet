@@ -648,8 +648,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       viewBox: `0 0 ${width} ${height}`,
     });
     const g = svgNode('g', { transform: `translate(${target.x.toFixed(1)} ${target.y.toFixed(1)})` });
-    const reach = Math.max(150, Math.min(540, Math.max(width, height) * 0.245)) * (0.72 + 0.46 * charge);
-    const rays = 11 + Math.round(charge * 3);
+    const tier = charge < 0.34 ? 0 : charge < 0.72 ? 1 : 2;
+    const reach = Math.max(150, Math.min(540, Math.max(width, height) * 0.245)) * [0.74, 1, 1.3][tier];
+    const rays = [8, 11, 15][tier];
 
     const addPolyline = (points: string, lightWidth: number, opacity = 1): void => {
       g.append(
@@ -715,23 +716,35 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       }
     }
 
-    // Subtle translucent fracture facets between rays (depth without hiding the desktop).
-    g.append(
-      svgNode('path', {
-        d: `M 0 0 L ${rayNodes[0][1].x.toFixed(1)} ${rayNodes[0][1].y.toFixed(1)} L ${rayNodes[1][2].x.toFixed(1)} ${rayNodes[1][2].y.toFixed(1)} L ${rayNodes[2][1].x.toFixed(1)} ${rayNodes[2][1].y.toFixed(1)} Z`,
-        fill: 'rgba(232, 245, 255, 0.07)',
-      }),
-      svgNode('path', {
-        d: `M 0 0 L ${rayNodes[5][2].x.toFixed(1)} ${rayNodes[5][2].y.toFixed(1)} L ${rayNodes[6][1].x.toFixed(1)} ${rayNodes[6][1].y.toFixed(1)} L ${rayNodes[7][2].x.toFixed(1)} ${rayNodes[7][2].y.toFixed(1)} Z`,
-        fill: 'rgba(222, 240, 255, 0.06)',
-      }),
-    );
+    // Subtle translucent fracture facets between rays (depth without hiding the desktop); heavier tiers add more.
+    if (tier >= 1) {
+      g.append(
+        svgNode('path', {
+          d: `M 0 0 L ${rayNodes[0][1].x.toFixed(1)} ${rayNodes[0][1].y.toFixed(1)} L ${rayNodes[1][2].x.toFixed(1)} ${rayNodes[1][2].y.toFixed(1)} L ${rayNodes[2][1].x.toFixed(1)} ${rayNodes[2][1].y.toFixed(1)} Z`,
+          fill: 'rgba(232, 245, 255, 0.07)',
+        }),
+        svgNode('path', {
+          d: `M 0 0 L ${rayNodes[5][2].x.toFixed(1)} ${rayNodes[5][2].y.toFixed(1)} L ${rayNodes[6][1].x.toFixed(1)} ${rayNodes[6][1].y.toFixed(1)} L ${rayNodes[7][2].x.toFixed(1)} ${rayNodes[7][2].y.toFixed(1)} Z`,
+          fill: 'rgba(222, 240, 255, 0.06)',
+        }),
+      );
+    }
+    if (tier >= 2) {
+      g.append(
+        svgNode('path', {
+          d: `M 0 0 L ${rayNodes[2][2].x.toFixed(1)} ${rayNodes[2][2].y.toFixed(1)} L ${rayNodes[3][3].x.toFixed(1)} ${rayNodes[3][3].y.toFixed(1)} L ${rayNodes[4][2].x.toFixed(1)} ${rayNodes[4][2].y.toFixed(1)} Z`,
+          fill: 'rgba(238, 248, 255, 0.07)',
+        }),
+      );
+    }
 
-    // Three irregular cobweb fracture rings connecting adjacent rays.
-    for (const ringStep of [1, 2, 3]) {
+    // Irregular cobweb fracture rings: light tier keeps 2, medium 3, full charge adds an outer ring.
+    const ringSteps = tier === 0 ? [1, 2] : tier === 1 ? [1, 2, 3] : [1, 2, 3, 4];
+    for (const ringStep of ringSteps) {
       for (let i = 0; i < rayNodes.length; i += 1) {
         if (ringStep === 2 && i % 3 === 1) continue;
         if (ringStep === 3 && i % 2 === 1) continue;
+        if (ringStep === 4 && i % 3 !== 0) continue;
         const a = rayNodes[i][ringStep];
         const b = rayNodes[(i + 1) % rayNodes.length][ringStep];
         if (!a || !b) continue;
@@ -776,6 +789,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   ): void {
     const layer = createLayer('ram-impact');
     const stayMs = clamp(durationMs, 500, 6000);
+    const tier = charge < 0.34 ? 0 : charge < 0.72 ? 1 : 2;
 
     // Subtle localized impact flash (crisp cool-white glass glint, not an opaque orange haze).
     const flash = document.createElement('div');
@@ -797,6 +811,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     core.className = 'lp-ram-core';
     core.style.left = `${target.x.toFixed(1)}px`;
     core.style.top = `${target.y.toFixed(1)}px`;
+    core.style.width = core.style.height = `${[120, 150, 195][tier]}px`;
     layer.appendChild(core);
     waitAnim(
       core,
@@ -815,27 +830,29 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       edgeFlash,
       [
         { opacity: 0 },
-        { opacity: 0.55, offset: 0.18 },
+        { opacity: [0.34, 0.55, 0.8][tier], offset: 0.18 },
         { opacity: 0 },
       ],
       { duration: 300, easing: 'ease-out', fill: 'forwards' },
     );
 
-    // Crisp shockwave rings expanding from the impact point.
-    for (let i = 0; i < 3; i += 1) {
+    // Crisp shockwave rings expanding from the impact point (2 / 3 / 4 by charge tier).
+    const ringCount = [2, 3, 4][tier];
+    for (let i = 0; i < ringCount; i += 1) {
       const ring = document.createElement('div');
       ring.className = 'lp-ram-ring';
       ring.style.left = `${target.x.toFixed(1)}px`;
       ring.style.top = `${target.y.toFixed(1)}px`;
+      ring.style.borderWidth = `${[2, 2.5, 3][tier]}px`;
       layer.appendChild(ring);
-      const reach = (190 + 105 * charge) * (1 + i * 0.4);
+      const reach = (170 + 95 * charge) * (1 + i * 0.42) * [0.78, 1, 1.25][tier];
       waitAnim(
         ring,
         [
-          { transform: 'translate(-50%, -50%) scale(0.12)', opacity: 0.9 - i * 0.12 },
+          { transform: 'translate(-50%, -50%) scale(0.12)', opacity: 0.92 - i * 0.1 },
           { transform: `translate(-50%, -50%) scale(${(reach / 100).toFixed(2)})`, opacity: 0 },
         ],
-        { duration: 340 + i * 95, delay: i * 36, easing: 'cubic-bezier(0.12, 0.78, 0.24, 1)', fill: 'forwards' },
+        { duration: 320 + i * 90, delay: i * 34, easing: 'cubic-bezier(0.12, 0.78, 0.24, 1)', fill: 'forwards' },
       );
     }
 
@@ -853,27 +870,28 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       { duration: 135, easing: 'cubic-bezier(0.14, 0.82, 0.24, 1)', fill: 'backwards' },
     );
     const jitter: Keyframe[] = [{ transform: 'translate(0px, 0px)' }];
-    const jitterFrames = 12;
+    const jitterFrames = [8, 12, 15][tier];
+    const jitterBase = [9, 15, 24][tier];
     for (let i = 1; i <= jitterFrames; i += 1) {
       const decay = 1 - i / (jitterFrames + 1);
-      const amp = (14 + 6 * charge) * decay;
+      const amp = jitterBase * decay;
       jitter.push({
         transform: `translate(${rand(-amp, amp).toFixed(1)}px, ${rand(-amp, amp).toFixed(1)}px)`,
         offset: i / (jitterFrames + 1),
       });
     }
     jitter.push({ transform: 'translate(0px, 0px)' });
-    shake.animate(jitter, { duration: 360, easing: 'linear', fill: 'none' });
+    shake.animate(jitter, { duration: [280, 360, 450][tier], easing: 'linear', fill: 'none' });
 
-    // Crisp white/ice sparks + varied translucent glass splinters.
-    spawnSparks(layer, target.x, target.y, 16, ['#ffffff', '#e4f1ff', '#ffe6c7'], 45, 195, 2.5, 6.5, 500);
+    // Crisp white/ice sparks + varied translucent glass splinters (more and wider at higher tiers).
+    spawnSparks(layer, target.x, target.y, [9, 15, 24][tier], ['#ffffff', '#e4f1ff', '#ffe6c7'], 45, [150, 195, 260][tier], 2.5, 6.5, 500);
 
     const shardClips = [
       'polygon(50% 0, 100% 72%, 12% 100%)',
       'polygon(8% 18%, 96% 0, 78% 100%, 0 76%)',
       'polygon(30% 0, 100% 42%, 62% 100%)'
     ];
-    const shardCount = 15;
+    const shardCount = [7, 13, 20][tier];
     for (let i = 0; i < shardCount; i += 1) {
       const shard = document.createElement('div');
       shard.className = 'lp-ram-shard';
@@ -885,7 +903,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       shard.style.clipPath = shardClips[i % shardClips.length];
       layer.appendChild(shard);
       const angle = rand(0, Math.PI * 2);
-      const distance = rand(55, 215) * (0.8 + 0.35 * charge);
+      const distance = rand(55, 215) * [0.78, 1, 1.28][tier];
       const spin = rand(-520, 520);
       waitAnim(
         shard,
