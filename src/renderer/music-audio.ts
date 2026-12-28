@@ -32,6 +32,7 @@ export class RendererMusicAudio {
   constructor(
     private readonly api: PetApi,
     private readonly onPlayback: PlaybackListener,
+    private readonly onSeeked?: () => void,
   ) {
     const el = document.getElementById('music-audio');
     if (!(el instanceof HTMLAudioElement)) throw new Error('missing #music-audio');
@@ -93,6 +94,7 @@ export class RendererMusicAudio {
     });
     this.audio.addEventListener('seeked', () => {
       if (!this.currentTrackId || this.disposed) return;
+      this.onSeeked?.();
       this.emit('seeked');
     });
     this.audio.addEventListener('durationchange', () => {

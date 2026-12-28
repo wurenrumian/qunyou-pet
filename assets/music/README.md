@@ -1,6 +1,6 @@
 # 内置音乐来源与处理
 
-本目录收录 9 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
+本目录收录 18 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
 
 | 文件 | 标题 / 作者 | 时长 | 来源 |
 |---|---|---|---|
@@ -13,8 +13,17 @@
 | `hengshan-wanping.mp3` | 衡山路宛平路 / ChiliChill | 3:54.10 | Bilibili [BV1kzLf6yEBz](https://www.bilibili.com/video/BV1kzLf6yEBz)（【Hi-Res无损】ChiliChill乐团《衡山路宛平路》，UP 主：上岸音乐馆；词曲/原唱：ChiliChill，官方 MV：[BV1AM4m117HK](https://www.bilibili.com/video/BV1AM4m117HK)） |
 | `peterparker69-music.mp3` | music / Peterparker69、Jeter | 2:17.00 | Bilibili [BV1DHkCBLE6B](https://www.bilibili.com/video/BV1DHkCBLE6B)（《yo,》全专中文字幕，UP 主：DJ_Renfro；会员章节 `music` 0:00–2:17；专辑《yo,》2025-07-31，词曲/制作：Peterparker69 & Jeter） |
 | `queen-road-east-instrumental.mp3` | 皇后大道东（伴奏） / 罗大佑 | 3:55.30 | Bilibili [BV1QZj66CEpg](https://www.bilibili.com/video/BV1QZj66CEpg)（《皇后大道》宝丽金唱片无损伴奏，UP 主：酱洒；原曲：罗大佑《皇后大道东》） |
+| `happy-landlord.mp3` | 欢乐斗地主 / 腾讯游戏 | 0:32.57 | YouTube [iBnpgmfkitY](https://www.youtube.com/watch?v=iBnpgmfkitY)（《欢乐斗地主背景音乐》，UP 主：Stormond；四首经典 BGM 合辑，取第 1 首经典主 BGM） |
+| `max-verstappen-33.mp3` | 33 Max Verstappen / Carte Blanq, Nils Van Zandt, Maxx Power | 2:35.20 | YouTube [jG2AciJ3zHY](https://www.youtube.com/watch?v=jG2AciJ3zHY)（Spinnin' Records 官方音频，2023） |
+| `you-got-to-move.mp3` | You Got to Move / Mississippi Fred McDowell | 3:18.85 | YouTube [mtlVSedpIRU](https://www.youtube.com/watch?v=mtlVSedpIRU)（《Mississippi Fred McDowell - You gotta move》，UP 主：Marco's Music Corner；B 站常称「农场主の小曲/种植园の小曲」蓝调原曲） |
+| `freebird-solo.mp3` | Freebird (Solo) / Lynyrd Skynyrd | 4:17.30 | Bilibili [BV18e41137dA](https://www.bilibili.com/video/BV18e41137dA)（【4K·HDR·Hi-Res】Free Bird - Lynyrd Skynyrd，UP 主：猫哥_CATBRO；原曲收录于 1973 专辑） |
+| `umi-yuri-kaiteitan.mp3` | 海百合海底谭 / n-buna feat. 初音ミク | 3:54.18 | Bilibili [BV1zW411P7Yh](https://www.bilibili.com/video/BV1zW411P7Yh)（【初音ミク】海百合海底谭【ナブナ/n-buna】，UP 主：KitanoNani；原曲：n-buna「ウミユリ海底譚」） |
+| `god-of-gamblers.mp3` | 赌神 / 卢冠廷 | 1:26.12 | Bilibili [BV1zP4y1z77L](https://www.bilibili.com/video/BV1zP4y1z77L)（赌神出场 bgm：《赌神》- 卢冠廷，UP 主：光影音乐汇；电影《赌神》主题音乐） |
+| `animal-deadmau5-remix.mp3` | Animal (deadmau5 Remix) / Martin Garrix · deadmau5 | 4:46.04 | YouTube [O-XUhMMkX2I](https://www.youtube.com/watch?v=O-XUhMMkX2I)（Animals Deadmau5 Old Mcdonalds Edit - Martin Garrix HQ；同内容高播放原上传 [kenar8s7oRE](https://www.youtube.com/watch?v=kenar8s7oRE)） |
+| `ymca.mp3` | YMCA / Village People | 4:42.63 | YouTube [Q7c9gopd69k](https://www.youtube.com/watch?v=Q7c9gopd69k)（Village People - Y.M.C.A High-Quality Audio，UP 主：NPDT Process） |
+| `haruhikage.mp3` | 春日影 / MyGO!!!!!（原曲 CRYCHIC） | 4:13.94 | Bilibili [BV1JHLUz4EUy](https://www.bilibili.com/video/BV1JHLUz4EUy)（【Official Music Video】春日影(MyGO!!!!! ver.) / MyGO!!!!!【原创歌曲】，UP 主：MyGO_AveMujica，BanG Dream! Project 官方账号） |
 
-## 处理记录（2026-12-27）
+## 处理记录（2026-12-27 原 9 首；2026-12-28 追加 9 首）
 
 - 全部曲目仅下载**音频流**（`yt-dlp -f 30280/30232/30216`，m4a AAC），不下载/不保存视频；再用 ffmpeg 转码为 MP3 192 kbps（`libmp3lame`）写入 title/artist 标签；源视频与源音频未入库、未修改。
 - `yun-genshin.mp3`：原流 62.08s，开头 9.56s、结尾约 4.7s 为静音，裁取 9.56s–57.34s 并加 40ms 淡入 / 180ms 淡出。
@@ -28,8 +37,28 @@
 - `queen-road-east-instrumental.mp3`：原流 241.14s（AAC ≈128 kbps @44.1k），开头 1.7s、结尾约 4s 为静音/底噪，裁取 1.70s–237.0s 并加 40ms 淡入 / 350ms 淡出（成片 235.30s；仅下载音频流，不含视频）。
 - 如需再生成：下载源流后运行 `ffmpeg -i <m4a> -codec:a libmp3lame -b:a 192k ...`；裁切/淡入淡出参数如上。
 
+### 2026-12-28 追加 9 首
+
+- 同样仅下载音频流（YouTube `-f bestaudio/best` 取 Opus/WebM @48k；Bilibili `-f 30280/30232/30216` 取最高 AAC），ffmpeg 统一转 MP3 192 kbps（`libmp3lame`，保留源采样率 48k / 44.1k），写入 title/artist 标签；源文件与 cookie 未入库、未提交。
+- `happy-landlord.mp3`：源 YouTube `iBnpgmfkitY`（Opus ≈136 kbps @48k，127.88s，标题写明「四首欢乐斗地主的背景音乐」）。按「斗地主经典 BGM」只保留第 1 首经典主 BGM：裁取原流 0.38s–32.95s（去掉开头 0.40s 静音及后 3 首 BGM），加 40ms 淡入 / 300ms 淡出（成片 32.57s）。
+- `max-verstappen-33.mp3`：源 YouTube `jG2AciJ3zHY` 官方音频（Opus ≈127 kbps @48k，170.61s）。按歌词结构（Intro: Hey / Hey, oh / Hey, oh / Hey → Chorus: Tu-tu-du-du, Max Verstappen）用 10ms 能量/频带检测与全曲频谱通量定位：引子在 0–15.1s（「Hey」段 0–7.5s、7.75–8.75s 气口、9.1–15.0s 衰减段），**15.15s 拍点与人声同时进入「Tu-tu-du-du」Chorus**；裁取 15.10s–170.30s（成片 155.20s），加 40ms 淡入 / 350ms 淡出，使曲目从 tu-tu-du-du 人声 hook 直接开始。
+- `you-got-to-move.mp3`：源 YouTube `mtlVSedpIRU`（Mississippi Fred McDowell 原版录音，Opus ≈112 kbps @48k，201.72s）。开头 1.34s、结尾 1.56s 为静音，裁取 1.30s–200.15s（成片 198.85s），加 50ms 淡入 / 350ms 淡出。
+- `freebird-solo.mp3`：源 Bilibili `BV18e41137dA`（AAC ≈192 kbps @48k，545.07s；选 Hi-Res 投稿而非 YouTube，后者下载被 403）。只保留吉他 solo：末句人声约 278s 收尾，280.0s 处停顿后全乐队 solo 以明显起音进入（10ms 能量跳变 280.07s，与公认 4:40 起点一致），自然尾音在 537.42s 后进入静音；裁取 **280.00s–537.30s（4:40.0–8:57.3，成片 257.30s / 4:17.30）**，加 50ms 淡入 / 400ms 淡出。
+- `umi-yuri-kaiteitan.mp3`：源 Bilibili `BV1zW411P7Yh`（AAC ≈186 kbps @44.1k，238.79s）。开头 2.15s、结尾 2.51s 为静音，裁取 2.12s–236.30s（成片 234.18s），加 50ms 淡入 / 350ms 淡出。
+- `god-of-gamblers.mp3`：源 Bilibili `BV1zP4y1z77L`（《赌神》电影主题音乐完整版，AAC ≈104 kbps @48k，86.81s，原上传最高音质）。开头 0.10s 数字静音、结尾 0.66s 静音，裁取 0.08s–86.20s（成片 86.12s），加 40ms 淡入 / 350ms 淡出。
+- `animal-deadmau5-remix.mp3`：**选曲依据**：deadmau5 并未正式发行 Martin Garrix《Animals》的商业 remix，流传最广的是他用「Old MacDonald Had a Farm」嘲讽式恶搞混剪的「Animals (deadmau5 Old McDonald Edit)」（Ultra 2014 事件衍生，YouTube 同内容最高播放为 `kenar8s7oRE` 约 83.8 万，该视频音频下载被 403，故采用同内容同名转载 `O-XUhMMkX2I`，Opus ≈131 kbps @48k，286.26s）。裁掉首尾静音，取 0.06s–286.10s（成片 286.04s），加 40ms 淡入 / 400ms 淡出。
+- `ymca.mp3`：源 YouTube `Q7c9gopd69k`（高音质音频，Opus ≈130 kbps @48k，288.40s）。开头 0.12s 与结尾 5.87s 静音，裁取 0.12s–282.75s（成片 282.63s），加 40ms 淡入 / 400ms 淡出。
+- `haruhikage.mp3`：源 Bilibili `BV1JHLUz4EUy`（MyGO!!!!! 官方 MV，AAC ≈200 kbps @48k，259.05s；MyGO!!!!! ver.，原曲 CRYCHIC）。开头 0.26s 淡入与结尾 4.57s 静音，裁取 0.26s–254.20s（成片 253.94s），加 40ms 淡入 / 350ms 淡出。
+
+### 节拍测量（2026-12-28，`rhythm` 字段）
+
+- 方法：对入库 MP3 用 ffmpeg 解码 mono 22.05 kHz PCM → 40–6000 Hz 幅度谱对数谱通量 onset envelope → 自相关取 55–200 BPM 候选 → 在注释标注的稳定段做细网格（0.02 BPM）梳状搜索，同时求第一拍相位；偏移定义相对 MP3 起点，取 0–beatMs。`bangyou-de-jiu` 沿用 2026-12-27 低音段实测 129.95 BPM / 461.7ms / 86ms。
+- 稳态曲：`yun-genshin` 114.90 / 522.19 / 18；`never-gonna-give-you-up` 113.46 / 528.82 / 363；`see-you-again` 80.00 / 750.00 / 190；`kuxing-dongnanshan-2x` 100.28 / 598.32 / 125；`hengshan-wanping` 98.00 / 612.24 / 30；`peterparker69-music` 70.00 / 857.14 / 4；`queen-road-east-instrumental` 121.06 / 495.62 / 192；`happy-landlord` 129.98 / 461.61 / 366；`max-verstappen-33` 128.00 / 468.75 / 82；`you-got-to-move` 73.84 / 812.57 / 235；`umi-yuri-kaiteitan` 120.00 / 500.00 / 35；`god-of-gamblers` 72.78 / 824.40 / 644；`animal-deadmau5-remix` 128.00 / 468.75 / 46；`haruhikage` 194.00 / 309.28 / 84；`ymca` 127.60 / 470.22 / 90（实奏律动后半段在 125.4–127.6 之间漂移）。
+- 自由/速度变化曲（取代表段）：`chopin-nocturne-op9-no2` 为自由速度夜曲，取 50–170s 左手伴奏流估计 101.34 / 592.07 / 136；`freebird-solo` 为自由速度摇滚 solo，各段 148.8–152.2 BPM，取 100–190s 稳定全乐队段 151.94 / 394.89 / 379。两者仅用于柔和自然摇动，不追求整曲逐拍精确。
+
 ## 版权与移除
 
 - 仅作个人桌面宠物功能中的非商业播放演示；请勿转售、付费分发、用于商业产品/服务或再打包公开发布。
 - 肖邦《降E大调夜曲 Op.9 No.2》作品本身已进入公有领域；本文件收录的是上述录音/视频的音轨，录音版权仍归其权利人。
 - 若你是权利人并希望更正署名或移除对应文件，请通过仓库 Issue 联系。
+- 2026-12-28 新增的 9 首同样仅作个人桌面宠物功能中的非商业播放演示，不授予任何商业使用许可；版权归各原作者、演奏者、发行方与权利人所有。

@@ -182,6 +182,14 @@ export class BubbleVoiceController {
     this.playByKey(key, false, pitchRange);
   }
 
+  /** Show a specific line (e.g. track-triggered easter egg); respects the bubble switch. */
+  showSpecialLine(text: string): void {
+    if (this.disposed || !this.config.bubbleEnabled || !text) return;
+    this.lastText = text;
+    this.lastBubbleAt = performance.now();
+    this.showBubble(text);
+  }
+
   /** Settings preview: always shows a fresh click-style line, even if disabled. */
   previewBubble(): void {
     if (this.disposed) return;

@@ -36,7 +36,9 @@ import {
   MUSIC_HEADPHONES_DEFAULT,
   MUSIC_QUICK_HOVER_DEFAULT,
   isMusicHeadphonesMode,
+  musicTrackById,
   type MusicHeadphonesMode,
+  type MusicTrackId,
 } from '../shared/music';
 import { progressionFor } from '../shared/progression';
 import { sonicChargeOmega } from '../shared/sonic';
@@ -266,6 +268,7 @@ let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
 let musicIsPlaying = false;
 let accessoryController: AccessoryController | null = null;
+let musicWasPlaying = false;
 
 function syncHeadphones(): void {
   const show =
@@ -335,9 +338,9 @@ function roundsFor(action: string): number {
   return Math.min(ACTION_ROUND_MAX, Math.max(ACTION_ROUND_MIN, Math.round(raw)));
 }
 
-function actionDuration(name: TransientAction): number {
+function actionDuration(name: TransientAction, roundsOverride?: number): number {
   if (name === 'dead') return 0;
-  const rounds = roundsFor(name);
+  const rounds = roundsOverride ?? roundsFor(name);
   if (name === 'toss') return TOSS_CYCLE_MS * rounds - TOSS_TAIL_TRIM_MS;
   return ACTION_MS[name] * rounds;
 }
@@ -1126,6 +1129,7 @@ async function attemptIdleWalk(): Promise<void> {
       return;
     }
     walking = true;
+    rhythm?.suspend();
     petEl.classList.add('walking', result.direction === 'left' ? 'walk-left' : 'walk-right');
     randomIdleScheduler.sync();
     return; // main sends walk-end when the walk finishes
@@ -1151,6 +1155,7 @@ function interruptWalk(): void {
 function applyDancing(next: boolean): void {
   if (next && edgeExpandSide !== null) finishEdgeExpand(false);
   dancing = next;
+  if (next) rhythm?.suspend();
   petEl.classList.toggle('dancing', next);
   api.setDancing(next);
   if (next) {
@@ -2728,6 +2733,7 @@ function clearSpinState(): void {
 }
 
 function clearTransient(): void {
+  rhythm?.suspend();
   actionToken += 1; // invalidates an overlay frame still decoding
   clearTransientTimer();
   stopShake();
@@ -2755,6 +2761,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   if (dancing) applyDancing(false);
   interruptWalk();
   transient = name;
+  rhythm?.suspend();
   randomIdleScheduler.sync();
   updateTitleBubble();
   if (name === 'roll') bubbleVoice?.trigger('roll');
@@ -2806,7 +2813,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     void img.decode().then(reveal, reveal);
   }
 
-  const delay = actionDuration(name);
+  const delay = actionDuration(name, roundsOverride);
   if (delay <= 0) {
     // Persistent pose (dead): let sequence steps wait briefly before moving on.
     window.setTimeout(() => {
@@ -3162,6 +3169,7 @@ api.onCommand((command) => {
   } else if (command.type === 'walk-start') {
     stopWalking();
     walking = true;
+    rhythm?.suspend();
     petEl.classList.add('walking', command.direction === 'left' ? 'walk-left' : 'walk-right');
     bubbleVoice?.trigger('walk');
     updateTitleBubble();
@@ -3239,7 +3247,9 @@ api.onCommand((command) => {
       menuOpen: command.menuOpen === true,
       lockScreenActive: command.lockScreenActive === true,
     };
+    if (idleBlockers.menuOpen || idleBlockers.lockScreenActive) rhythm?.suspend();
     randomIdleScheduler.sync();
+    rhythm?.refresh();
   } else if (command.type === 'action') {
     handleActionCommand(command.action);
   } else if (command.type === 'follow-click') {
@@ -3454,6 +3464,7 @@ function onPointerMove(e: PointerEvent): void {
     const dy = e.screenY - pointerDownAt.y;
     if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
     dragStarted = true;
+    rhythm?.suspend();
     suppressClick = false;
     bubbleVoice?.trigger('drag');
     randomIdleScheduler.sync();
@@ -3659,19 +3670,64 @@ rhythm = new RhythmBounce({
   getAudioTimeMs: () => musicAudio?.getPositionMs() ?? 0,
   isIdle: isRhythmIdle,
 });
-musicAudio = new RendererMusicAudio(api, (playing, trackId) => {
-  rhythm?.setAudio(playing, trackId);
-  musicNotes?.setAudio(playing, trackId);
-  musicIsPlaying = playing;
-  syncHeadphones();
-  accessoryController?.setMusic(playing, trackId);
-  petEl.classList.toggle('music-playing', playing);
-  quickMusicEl.classList.toggle('is-playing', playing);
-  quickMusicEl.setAttribute('aria-pressed', String(playing));
-  const label = playing ? '暂停音乐' : '随机播放一首音乐';
-  quickMusicEl.title = label;
-  quickMusicEl.setAttribute('aria-label', label);
-});
+const TRACK_START_EPSILON_MS = 500;
+const HARUHIKAGE_LINE = 'なんで「春日影」やったの！？';
+
+/** The pet may take an automatic intro action only while not asleep/busy (panel open is fine). */
+function canStartTrackIntro(): boolean {
+  return (
+    !sleeping &&
+    !dancing &&
+    transient === null &&
+    !charging &&
+    !feeding &&
+    !dragStarted &&
+    activePointerId === null &&
+    chargeHoldTimer === null &&
+    burstAnimations.length === 0 &&
+    !walking &&
+    edgeDocked === null &&
+    edgeExpandSide === null &&
+    dockEntranceSide === null &&
+    sequenceAbort === null &&
+    flightMode === null &&
+    !idleBlockers.lockScreenActive &&
+    !dragFeed?.isHovering()
+  );
+}
+
+/** Real playback just started from the very beginning of a track: run its one-shot intro hooks. */
+function handleTrackPlaybackStarted(trackId: MusicTrackId): void {
+  const positionMs = musicAudio?.getPositionMs() ?? 0;
+  if (positionMs > TRACK_START_EPSILON_MS) return;
+  if (trackId === 'haruhikage') bubbleVoice?.showSpecialLine(HARUHIKAGE_LINE);
+  const intro = musicTrackById(trackId).behavior?.introRounds;
+  if (!intro || intro.action !== 'ram' || !Number.isFinite(intro.rounds)) return;
+  if (!canStartTrackIntro()) return;
+  const rounds = Math.max(1, Math.round(intro.rounds));
+  runTransient('ram', rounds);
+}
+
+musicAudio = new RendererMusicAudio(
+  api,
+  (playing, trackId) => {
+    const startedPlayback = playing && !musicWasPlaying;
+    musicWasPlaying = playing;
+    rhythm?.setAudio(playing, trackId);
+    musicNotes?.setAudio(playing, trackId);
+    musicIsPlaying = playing;
+    syncHeadphones();
+    accessoryController?.setMusic(playing, trackId);
+    petEl.classList.toggle('music-playing', playing);
+    quickMusicEl.classList.toggle('is-playing', playing);
+    quickMusicEl.setAttribute('aria-pressed', String(playing));
+    const label = playing ? '暂停音乐' : '随机播放一首音乐';
+    quickMusicEl.title = label;
+    quickMusicEl.setAttribute('aria-label', label);
+    if (startedPlayback && trackId) handleTrackPlaybackStarted(trackId);
+  },
+  () => rhythm?.resync(),
+);
 bubbleVoice = new BubbleVoiceController({
   onBubbleVisibilityChange: (visible) => {
     document.body.classList.toggle('speech-visible', visible);

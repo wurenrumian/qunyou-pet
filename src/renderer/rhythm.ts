@@ -1,8 +1,4 @@
-import {
-  MUSIC_RHYTHM_TRACK_ID,
-  musicTrackById,
-  type MusicTrackId,
-} from '../shared/music';
+import { musicTrackById, type MusicRhythmSpec, type MusicTrackId } from '../shared/music';
 
 export interface RhythmBounceOptions {
   pet: HTMLElement;
@@ -14,11 +10,21 @@ export interface RhythmBounceOptions {
   isIdle: () => boolean;
 }
 
-const rhythmTrack = musicTrackById(MUSIC_RHYTHM_TRACK_ID);
-const BEAT_MS = rhythmTrack.rhythm?.beatMs ?? 461.7;
-const BEAT_OFFSET_MS = rhythmTrack.rhythm?.beatOffsetMs ?? 86;
+interface ActiveGrid {
+  trackId: MusicTrackId;
+  style: 'bounce' | 'gentle';
+  periodMs: number;
+  beatMs: number;
+  beatOffsetMs: number;
+}
 
-// One Q-bounce per measured kick: impact squash on the beat, spring up, land, settle.
+/** Periodic drift audit (audio clock vs document timeline) while the compositor animation runs. */
+const SYNC_CHECK_INTERVAL_MS = 650;
+const SYNC_TOLERANCE_MS = 35;
+/** While an action/drag/charge keeps the pet busy, sleep the watchdog instead of ticking every frame. */
+const BUSY_POLL_MS = 60;
+
+// "邦友的酒" Q-bounce: impact squash on the beat, spring up, land, settle.
 const SWAY_FRAMES: Keyframe[] = [
   {
     offset: 0,
@@ -83,19 +89,59 @@ const SHADOW_FRAMES: Keyframe[] = [
   { offset: 1, transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
 ];
 
+// Gentle natural sway for every other track: one soft side-to-side lean over two beats with a
+// small lift on each beat (rotate +-2.2deg, lift 1.4px, volume scale ~1.2%), never frantic.
+const GENTLE_SWAY_FRAMES: Keyframe[] = [
+  {
+    offset: 0,
+    transform: 'translate(0px, -1.4px) rotate(2.2deg) scale(0.994, 1.012)',
+    easing: 'ease-in-out',
+  },
+  {
+    offset: 0.25,
+    transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
+    easing: 'ease-in-out',
+  },
+  {
+    offset: 0.5,
+    transform: 'translate(0px, -1.4px) rotate(-2.2deg) scale(0.994, 1.012)',
+    easing: 'ease-in-out',
+  },
+  {
+    offset: 0.75,
+    transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
+    easing: 'ease-in-out',
+  },
+  { offset: 1, transform: 'translate(0px, -1.4px) rotate(2.2deg) scale(0.994, 1.012)' },
+];
+
+const GENTLE_SHADOW_FRAMES: Keyframe[] = [
+  { offset: 0, transform: 'scale(0.955, 0.985)', opacity: 0.93, easing: 'ease-in-out' },
+  { offset: 0.25, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-in-out' },
+  { offset: 0.5, transform: 'scale(0.955, 0.985)', opacity: 0.93, easing: 'ease-in-out' },
+  { offset: 0.75, transform: 'scale(1, 1)', opacity: 1, easing: 'ease-in-out' },
+  { offset: 1, transform: 'scale(0.955, 0.985)', opacity: 0.93 },
+];
+
 /**
- * "邦友的酒" rhythm bounce. Runs two infinite WAAPI tracks (pig body + ground shadow) whose
- * local time is re-locked to audio.currentTime every animation frame, so the bounce follows the
- * real beat grid with no accumulated drift. Canceled immediately when audio is not actually
- * playing or the pet is busy; recreated at the current beat phase once idle again.
- * Respects prefers-reduced-motion (same intent as the panel's reduced-motion rule: no bounce).
+ * Beat-locked sway/bounce for the built-in library.
+ *
+ * Key to smoothness: the WAAPI animations run purely on the compositor and are phase-locked ONCE
+ * via `animation.startTime` (no per-frame `currentTime` writes — those force a style/commit every
+ * frame on the main thread and used to compete with `hop` when both lived on `#sway`). A cheap rAF
+ * watchdog only checks idle/visibility state and stops the animations synchronously before any
+ * action poses `#sway`; a ~0.65s drift audit re-aligns `startTime` if the audio clock drifts or
+ * seeks. Cancelling removes both animations cleanly so no WAAPI is left behind.
  */
 export class RhythmBounce {
   private audioPlaying = false;
   private trackId: MusicTrackId | null = null;
   private raf: number | null = null;
+  private idlePoll: number | null = null;
   private swayAnim: Animation | null = null;
   private shadowAnim: Animation | null = null;
+  private activeGrid: ActiveGrid | null = null;
+  private lastSyncCheckAt = 0;
   private disposed = false;
   private windowHidden = false;
   private reducedMotion = false;
@@ -111,8 +157,10 @@ export class RhythmBounce {
   /** Update from the <audio> element's real state (playing only after the 'playing' event). */
   setAudio(playing: boolean, trackId: MusicTrackId | null): void {
     if (this.audioPlaying === playing && this.trackId === trackId) return;
+    const trackChanged = this.trackId !== trackId;
     this.audioPlaying = playing;
     this.trackId = trackId;
+    if (!playing || trackId === null || trackChanged) this.stopAnimation();
     this.refresh();
   }
 
@@ -120,23 +168,45 @@ export class RhythmBounce {
   setWindowHidden(hidden: boolean): void {
     if (this.windowHidden === hidden) return;
     this.windowHidden = hidden;
+    if (hidden) this.stopAnimation();
     this.refresh();
   }
 
+  /** Re-evaluate playback/visibility/idle state immediately (panel, seek, config, etc.). */
   refresh(): void {
     if (this.disposed) {
       this.stopEverything();
       return;
     }
-    if (this.shouldTrack()) {
-      if (this.raf === null) this.raf = window.requestAnimationFrame(this.tick);
+    if (!this.shouldTrack()) {
+      this.clearWatch();
+      this.stopAnimation();
       return;
     }
-    if (this.raf !== null) {
-      window.cancelAnimationFrame(this.raf);
-      this.raf = null;
+    if (this.options.isIdle()) {
+      if (this.idlePoll !== null) {
+        window.clearTimeout(this.idlePoll);
+        this.idlePoll = null;
+      }
+      if (this.raf === null) this.raf = window.requestAnimationFrame(this.tick);
+    } else if (this.raf === null && this.idlePoll === null) {
+      this.scheduleBusyPoll();
     }
-    this.stopAnimation();
+  }
+
+  /**
+   * Synchronously drop the sway animations before an action/drag/charge poses `#sway`, so two
+   * transform animations never share the element during the hand-off frame.
+   */
+  suspend(): void {
+    if (this.swayAnim || this.shadowAnim) this.stopAnimation();
+  }
+
+  /** Immediately re-lock the phase after a seek or fresh start. */
+  resync(): void {
+    if (!this.audioPlaying || this.trackId === null) return;
+    if (!this.options.isIdle()) return;
+    if (this.swayAnim && this.shadowAnim && this.activeGrid) this.applyPhase(this.activeGrid);
   }
 
   dispose(): void {
@@ -151,21 +221,38 @@ export class RhythmBounce {
 
   private onReducedMotionChange = (event: MediaQueryListEvent): void => {
     this.reducedMotion = event.matches;
+    if (this.reducedMotion) this.stopAnimation();
     this.refresh();
   };
 
   private onVisibilityChange = (): void => {
+    if (document.hidden) this.stopAnimation();
     this.refresh();
   };
+
+  private grid(): ActiveGrid | null {
+    if (this.trackId === null) return null;
+    const track = musicTrackById(this.trackId);
+    const rhythm: MusicRhythmSpec | null = track.rhythm;
+    if (!rhythm || !Number.isFinite(rhythm.beatMs) || rhythm.beatMs <= 0) return null;
+    const style: 'bounce' | 'gentle' = rhythm.sway === 'bounce' ? 'bounce' : 'gentle';
+    return {
+      trackId: this.trackId,
+      style,
+      beatMs: rhythm.beatMs,
+      beatOffsetMs: rhythm.beatOffsetMs,
+      periodMs: style === 'bounce' ? rhythm.beatMs : rhythm.beatMs * 2,
+    };
+  }
 
   private shouldTrack(): boolean {
     return (
       !this.disposed &&
       this.audioPlaying &&
-      this.trackId === MUSIC_RHYTHM_TRACK_ID &&
       !this.reducedMotion &&
       !this.windowHidden &&
-      !document.hidden
+      !document.hidden &&
+      this.grid() !== null
     );
   }
 
@@ -175,44 +262,125 @@ export class RhythmBounce {
       this.stopAnimation();
       return;
     }
-    if (this.options.isIdle()) this.ensureAnimation();
-    else this.stopAnimation();
-    if (this.swayAnim && this.shadowAnim) {
-      const phaseMs = (((this.options.getAudioTimeMs() - BEAT_OFFSET_MS) % BEAT_MS) + BEAT_MS) % BEAT_MS;
-      this.swayAnim.currentTime = phaseMs;
-      this.shadowAnim.currentTime = phaseMs;
+    if (!this.options.isIdle()) {
+      this.stopAnimation();
+      this.scheduleBusyPoll();
+      return;
+    }
+    const grid = this.grid();
+    if (!grid) {
+      this.stopAnimation();
+      this.raf = window.requestAnimationFrame(this.tick);
+      return;
+    }
+    if (this.ensureAnimation(grid)) {
+      const now = performance.now();
+      if (now - this.lastSyncCheckAt >= SYNC_CHECK_INTERVAL_MS) {
+        this.lastSyncCheckAt = now;
+        this.syncIfDrifted(grid);
+      }
     }
     this.raf = window.requestAnimationFrame(this.tick);
   };
 
-  private ensureAnimation(): void {
-    if (this.swayAnim && this.shadowAnim) return;
-    this.stopAnimation();
-    try {
-      const sway = this.options.sway.animate(SWAY_FRAMES, {
-        duration: BEAT_MS,
-        iterations: Infinity,
-        easing: 'linear',
-        fill: 'none',
-      });
-      sway.id = 'rhythm-sway';
-      const shadow = this.options.shadow.animate(SHADOW_FRAMES, {
-        duration: BEAT_MS,
-        iterations: Infinity,
-        easing: 'linear',
-        fill: 'none',
-      });
-      shadow.id = 'rhythm-shadow';
-      this.swayAnim = sway;
-      this.shadowAnim = shadow;
-      this.options.pet.classList.add('rhythm-bouncing');
-    } catch {
-      this.swayAnim = null;
-      this.shadowAnim = null;
+  private scheduleBusyPoll(): void {
+    if (this.idlePoll !== null || this.disposed) return;
+    this.idlePoll = window.setTimeout(() => {
+      this.idlePoll = null;
+      if (!this.shouldTrack()) {
+        this.stopAnimation();
+        return;
+      }
+      if (!this.options.isIdle()) {
+        this.scheduleBusyPoll();
+        return;
+      }
+      if (this.raf === null) this.raf = window.requestAnimationFrame(this.tick);
+    }, BUSY_POLL_MS);
+  }
+
+  private clearWatch(): void {
+    if (this.raf !== null) {
+      window.cancelAnimationFrame(this.raf);
+      this.raf = null;
+    }
+    if (this.idlePoll !== null) {
+      window.clearTimeout(this.idlePoll);
+      this.idlePoll = null;
     }
   }
 
+  private phaseMs(grid: ActiveGrid): number {
+    const raw = this.options.getAudioTimeMs() - grid.beatOffsetMs;
+    return ((raw % grid.periodMs) + grid.periodMs) % grid.periodMs;
+  }
+
+  /** Anchor both compositor animations so their local time matches the audio beat phase. */
+  private applyPhase(grid: ActiveGrid): void {
+    const phase = this.phaseMs(grid);
+    const timelineNow = document.timeline.currentTime;
+    const anchor = (typeof timelineNow === 'number' ? timelineNow : performance.now()) - phase;
+    try {
+      if (this.swayAnim) this.swayAnim.startTime = anchor;
+      if (this.shadowAnim) this.shadowAnim.startTime = anchor;
+    } catch {
+      // Animation already cancelled.
+    }
+  }
+
+  private ensureAnimation(grid: ActiveGrid): boolean {
+    if (
+      this.swayAnim &&
+      this.shadowAnim &&
+      this.activeGrid &&
+      this.activeGrid.trackId === grid.trackId &&
+      this.activeGrid.style === grid.style &&
+      this.activeGrid.periodMs === grid.periodMs &&
+      this.activeGrid.beatOffsetMs === grid.beatOffsetMs
+    ) {
+      return true;
+    }
+    this.stopAnimation();
+    try {
+      const bounce = grid.style === 'bounce';
+      const options: KeyframeAnimationOptions = {
+        duration: grid.periodMs,
+        iterations: Infinity,
+        easing: 'linear',
+        fill: 'none',
+      };
+      const sway = this.options.sway.animate(bounce ? SWAY_FRAMES : GENTLE_SWAY_FRAMES, options);
+      sway.id = 'rhythm-sway';
+      const shadow = this.options.shadow.animate(bounce ? SHADOW_FRAMES : GENTLE_SHADOW_FRAMES, options);
+      shadow.id = 'rhythm-shadow';
+      this.swayAnim = sway;
+      this.shadowAnim = shadow;
+      this.activeGrid = grid;
+      this.applyPhase(grid);
+      this.lastSyncCheckAt = performance.now();
+      this.options.pet.classList.add('rhythm-bouncing');
+      return true;
+    } catch {
+      this.swayAnim = null;
+      this.shadowAnim = null;
+      this.activeGrid = null;
+      return false;
+    }
+  }
+
+  private syncIfDrifted(grid: ActiveGrid): void {
+    if (!this.swayAnim || !this.shadowAnim) return;
+    const current = Number(this.swayAnim.currentTime);
+    if (!Number.isFinite(current)) return;
+    const target = this.phaseMs(grid);
+    const period = grid.periodMs;
+    let delta = target - (current % period);
+    delta = ((delta + period / 2) % period + period) % period - period / 2;
+    if (Math.abs(delta) > SYNC_TOLERANCE_MS) this.applyPhase(grid);
+  }
+
   private stopAnimation(): void {
+    if (!this.swayAnim && !this.shadowAnim) return;
     if (this.swayAnim) {
       try {
         this.swayAnim.cancel();
@@ -229,14 +397,12 @@ export class RhythmBounce {
       }
       this.shadowAnim = null;
     }
+    this.activeGrid = null;
     this.options.pet.classList.remove('rhythm-bouncing');
   }
 
   private stopEverything(): void {
-    if (this.raf !== null) {
-      window.cancelAnimationFrame(this.raf);
-      this.raf = null;
-    }
+    this.clearWatch();
     this.stopAnimation();
   }
 }

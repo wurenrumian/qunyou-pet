@@ -9,7 +9,19 @@ export type MusicTrackId =
   | 'kuxing-dongnanshan-2x'
   | 'hengshan-wanping'
   | 'peterparker69-music'
-  | 'queen-road-east-instrumental';
+  | 'queen-road-east-instrumental'
+  | 'happy-landlord'
+  | 'max-verstappen-33'
+  | 'you-got-to-move'
+  | 'freebird-solo'
+  | 'umi-yuri-kaiteitan'
+  | 'god-of-gamblers'
+  | 'animal-deadmau5-remix'
+  | 'ymca'
+  | 'haruhikage';
+
+/** 'bounce' = strong Q-bounce (邦友的酒); omitted = gentle natural sway. */
+export type MusicRhythmStyle = 'bounce' | 'gentle';
 
 export interface MusicRhythmSpec {
   bpm: number;
@@ -17,6 +29,16 @@ export interface MusicRhythmSpec {
   beatMs: number;
   /** Time of the first kick/beat in the file, in milliseconds from track start. */
   beatOffsetMs: number;
+  /** Sway character; defaults to 'gentle'. */
+  sway?: MusicRhythmStyle;
+}
+
+/** Per-track behavior metadata (accessory rendering lives in the accessories layer). */
+export interface MusicTrackBehavior {
+  /** Accessory auto-worn while this track plays. */
+  accessory?: 'sunglasses' | 'guitar';
+  /** Action played once when real playback starts from the beginning of the track. */
+  introRounds?: { action: 'ram'; rounds: number };
 }
 
 export interface MusicTrack {
@@ -26,9 +48,15 @@ export interface MusicTrack {
   file: string;
   durationMs: number;
   rhythm: MusicRhythmSpec | null;
+  behavior?: MusicTrackBehavior;
 }
 
-/** Titles and artists follow assets/music/README.md. */
+/**
+ * Titles and artists follow assets/music/README.md.
+ * Rhythm grids were measured from each shipped MP3: ffmpeg-decoded mono 22.05 kHz PCM, spectral-flux
+ * onset envelope (40-6000 Hz), autocorrelation tempo candidates (55-200 BPM) and a comb search over
+ * the listed stable section for exact beat period + first-beat phase; see assets/music/README.md.
+ */
 export const MUSIC_TRACKS: readonly MusicTrack[] = [
   {
     id: 'yun-genshin',
@@ -36,7 +64,8 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: '鹿喑、多多poi',
     file: 'yun-genshin.mp3',
     durationMs: 47780,
-    rhythm: null,
+    // 10-45s stable section: 114.90 BPM / 522.19 ms / first beat 18.1 ms.
+    rhythm: { bpm: 114.9, beatMs: 522.2, beatOffsetMs: 18 },
   },
   {
     id: 'bangyou-de-jiu',
@@ -47,7 +76,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     // Measured from the shipped MP3 (decoded to 22.05 kHz mono, low-band <160 Hz onset comb over
     // 0-130s): steady beat period 461.7ms (129.95 BPM), first kick grid offset 86ms. The early
     // 129.2 BPM estimate drifts ~0.9s by the end of the track, so the measured grid is used.
-    rhythm: { bpm: 129.95, beatMs: 461.7, beatOffsetMs: 86 },
+    rhythm: { bpm: 129.95, beatMs: 461.7, beatOffsetMs: 86, sway: 'bounce' },
   },
   {
     id: 'chopin-nocturne-op9-no2',
@@ -55,7 +84,8 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: '肖邦 · Rousseau',
     file: 'chopin-nocturne-op9-no2.mp3',
     durationMs: 267840,
-    rhythm: null,
+    // Free rubato; representative 50-170s left-hand flow: 101.34 BPM / 592.07 ms / 135.6 ms.
+    rhythm: { bpm: 101.3, beatMs: 592.1, beatOffsetMs: 136 },
   },
   {
     id: 'never-gonna-give-you-up',
@@ -63,7 +93,8 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: 'Rick Astley',
     file: 'never-gonna-give-you-up.mp3',
     durationMs: 211020,
-    rhythm: null,
+    // 15-125s: 113.46 BPM / 528.82 ms / 363.0 ms (100-200s repeats 113.48 BPM, +27 ms phase drift).
+    rhythm: { bpm: 113.46, beatMs: 528.8, beatOffsetMs: 363 },
   },
   {
     id: 'see-you-again',
@@ -71,7 +102,8 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: 'Wiz Khalifa、Charlie Puth',
     file: 'see-you-again.mp3',
     durationMs: 225800,
-    rhythm: null,
+    // Half-time feel, 15-210s: 80.0 BPM / 750.0 ms / ~190 ms (halves 198.8/184.0 ms).
+    rhythm: { bpm: 80, beatMs: 750, beatOffsetMs: 190 },
   },
   {
     id: 'kuxing-dongnanshan-2x',
@@ -79,7 +111,8 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: '殷正洋',
     file: 'kuxing-dongnanshan-2x.mp3',
     durationMs: 105841,
-    rhythm: null,
+    // 5-100s: 100.28 BPM / 598.32 ms / 124.5 ms.
+    rhythm: { bpm: 100.28, beatMs: 598.3, beatOffsetMs: 125 },
   },
   {
     id: 'hengshan-wanping',
@@ -87,7 +120,8 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: 'ChiliChill',
     file: 'hengshan-wanping.mp3',
     durationMs: 234100,
-    rhythm: null,
+    // 15-125s: 98.00 BPM / 612.24 ms / 29.7 ms (100-200s same 97.98 BPM, phase within ~33 ms).
+    rhythm: { bpm: 98, beatMs: 612.2, beatOffsetMs: 30 },
   },
   {
     id: 'peterparker69-music',
@@ -95,7 +129,8 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: 'Peterparker69、Jeter',
     file: 'peterparker69-music.mp3',
     durationMs: 137002,
-    rhythm: null,
+    // 10-130s: 70.00 BPM / 857.14 ms / 3.7 ms (double-time 140.01 BPM candidate also present).
+    rhythm: { bpm: 70, beatMs: 857.1, beatOffsetMs: 4 },
   },
   {
     id: 'queen-road-east-instrumental',
@@ -103,7 +138,93 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     artist: '罗大佑',
     file: 'queen-road-east-instrumental.mp3',
     durationMs: 235300,
-    rhythm: null,
+    // 15-220s: 121.06 BPM / 495.62 ms / ~192 ms.
+    rhythm: { bpm: 121.06, beatMs: 495.6, beatOffsetMs: 192 },
+  },
+  {
+    id: 'happy-landlord',
+    title: '欢乐斗地主',
+    artist: '腾讯游戏',
+    file: 'happy-landlord.mp3',
+    durationMs: 32570,
+    // Classic 欢乐斗地主 BGM, 1-31s: 129.98 BPM / 461.61 ms / 365.9 ms.
+    rhythm: { bpm: 129.98, beatMs: 461.6, beatOffsetMs: 366 },
+  },
+  {
+    id: 'max-verstappen-33',
+    title: '33 Max Verstappen',
+    artist: 'Carte Blanq, Nils Van Zandt, Maxx Power',
+    file: 'max-verstappen-33.mp3',
+    durationMs: 155200,
+    // 10-150s: steady 128.00 BPM / 468.75 ms / first beat 81.6 ms.
+    rhythm: { bpm: 128, beatMs: 468.75, beatOffsetMs: 82 },
+    behavior: { introRounds: { action: 'ram', rounds: 4 } },
+  },
+  {
+    id: 'you-got-to-move',
+    title: 'You Got to Move',
+    artist: 'Mississippi Fred McDowell',
+    file: 'you-got-to-move.mp3',
+    durationMs: 198850,
+    // Loose blues feel; 15-135s: 73.84 BPM / 812.57 ms / 235.2 ms.
+    rhythm: { bpm: 73.84, beatMs: 812.6, beatOffsetMs: 235 },
+  },
+  {
+    id: 'freebird-solo',
+    title: 'Freebird (Solo)',
+    artist: 'Lynyrd Skynyrd',
+    file: 'freebird-solo.mp3',
+    durationMs: 257300,
+    // Free-tempo solo; representative full-band 100-190s: 151.94 BPM / 394.89 ms / 379.0 ms
+    // (local estimates drift 148.8-152.2 BPM across the solo).
+    rhythm: { bpm: 151.9, beatMs: 394.9, beatOffsetMs: 379 },
+    behavior: { accessory: 'guitar' },
+  },
+  {
+    id: 'umi-yuri-kaiteitan',
+    title: '海百合海底谭',
+    artist: 'n-buna feat. 初音ミク',
+    file: 'umi-yuri-kaiteitan.mp3',
+    durationMs: 234180,
+    // 10-120s: 120.00 BPM / 500.00 ms / 35.4 ms.
+    rhythm: { bpm: 120, beatMs: 500, beatOffsetMs: 35 },
+  },
+  {
+    id: 'god-of-gamblers',
+    title: '赌神',
+    artist: '卢冠廷',
+    file: 'god-of-gamblers.mp3',
+    durationMs: 86120,
+    // 5-83s: 72.78 BPM / 824.40 ms / 644.3 ms (double-time 145.86 BPM candidate weaker).
+    rhythm: { bpm: 72.78, beatMs: 824.4, beatOffsetMs: 644 },
+    behavior: { accessory: 'sunglasses' },
+  },
+  {
+    id: 'animal-deadmau5-remix',
+    title: 'Animal (deadmau5 Remix)',
+    artist: 'Martin Garrix · deadmau5',
+    file: 'animal-deadmau5-remix.mp3',
+    durationMs: 286040,
+    // 10-270s: 128.00 BPM / 468.75 ms / ~46 ms (47.7/44.0 ms across halves).
+    rhythm: { bpm: 128, beatMs: 468.75, beatOffsetMs: 46 },
+  },
+  {
+    id: 'ymca',
+    title: 'YMCA',
+    artist: 'Village People',
+    file: 'ymca.mp3',
+    durationMs: 282630,
+    // Live-band tempo drifts; representative 20-110s: 127.60 BPM / 470.22 ms / 90.1 ms.
+    rhythm: { bpm: 127.6, beatMs: 470.2, beatOffsetMs: 90 },
+  },
+  {
+    id: 'haruhikage',
+    title: '春日影',
+    artist: 'MyGO!!!!!（原曲 CRYCHIC）',
+    file: 'haruhikage.mp3',
+    durationMs: 253940,
+    // 10-210s: 194.00 BPM / 309.28 ms / ~84 ms (half-time feel 97.00 BPM also fits).
+    rhythm: { bpm: 194, beatMs: 309.28, beatOffsetMs: 84 },
   },
 ];
 
