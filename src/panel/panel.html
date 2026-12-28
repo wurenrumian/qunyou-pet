@@ -682,11 +682,10 @@
                   </button>
                   <button id="musicHoverBtn" class="music-notes-btn music-hover-btn" type="button" aria-pressed="true" aria-label="悬停显示随机播放按钮：开启" title="悬停小猪时显示顶部随机播放音乐按钮（点击切换）">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 4.5a7.5 7.5 0 0 1 0 15a7.5 7.5 0 0 1 0-15Z" opacity="0.35" />
-                      <path d="M9.5 12h.01M14.5 12h.01" stroke-width="2.4" />
-                      <path d="M9.6 15.2c.7.7 1.5 1 2.4 1s1.7-.3 2.4-1" />
+                      <path d="M5 4.5 18.5 10l-6 1.6L10 18Z" />
+                      <path d="M13.5 14.5 17 19" />
                     </svg>
-                    <span>悬停</span>
+                    <span>悬停按钮</span>
                   </button>
                   <button id="musicHeadphonesBtn" class="music-hp-btn" type="button" data-mode="playing" aria-label="耳机：播放时佩戴" title="耳机佩戴方式（播放时 / 常戴 / 关闭）">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -720,6 +719,21 @@
                     </svg>
                   </button>
                 </div>
+                <div class="music-volume-row">
+                  <button id="musicMute" class="music-mute-btn" type="button" aria-label="静音" title="静音" aria-pressed="false">
+                    <svg class="icon mute-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4.5 9.5h3l4-3.2v11.4l-4-3.2h-3z" />
+                      <path d="M14.8 9.2a4 4 0 0 1 0 5.6" />
+                      <path d="M17.2 6.8a7.2 7.2 0 0 1 0 10.4" />
+                    </svg>
+                    <svg class="icon mute-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4.5 9.5h3l4-3.2v11.4l-4-3.2h-3z" />
+                      <path d="m15 9.6 4.8 4.8M19.8 9.6 15 14.4" />
+                    </svg>
+                  </button>
+                  <input id="musicVolume" class="music-range music-volume-range" type="range" min="0" max="100" step="1" value="70" aria-label="音量" />
+                  <span id="musicVolumeValue" class="music-volume-value">70%</span>
+                </div>
                 <button id="musicLoop" class="music-loop-btn" type="button" data-loop="list" aria-label="循环模式：列表循环" title="点击切换循环模式（当前：列表循环）">
                   <svg class="icon loop-icon" data-loop-icon="list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M4.5 11.5V10A2.5 2.5 0 0 1 7 7.5h10.5" />
@@ -743,21 +757,6 @@
                   </svg>
                   <span id="musicLoopLabel">列表循环</span>
                 </button>
-              </div>
-              <div class="music-volume-row">
-                <button id="musicMute" class="music-mute-btn" type="button" aria-label="静音" title="静音" aria-pressed="false">
-                  <svg class="icon mute-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4.5 9.5h3l4-3.2v11.4l-4-3.2h-3z" />
-                    <path d="M14.8 9.2a4 4 0 0 1 0 5.6" />
-                    <path d="M17.2 6.8a7.2 7.2 0 0 1 0 10.4" />
-                  </svg>
-                  <svg class="icon mute-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4.5 9.5h3l4-3.2v11.4l-4-3.2h-3z" />
-                    <path d="m15 9.6 4.8 4.8M19.8 9.6 15 14.4" />
-                  </svg>
-                </button>
-                <input id="musicVolume" class="music-range music-volume-range" type="range" min="0" max="100" step="1" value="70" aria-label="音量" />
-                <span id="musicVolumeValue" class="music-volume-value">70%</span>
               </div>
               <div class="music-playlist-head">
                 <span>播放列表</span>
