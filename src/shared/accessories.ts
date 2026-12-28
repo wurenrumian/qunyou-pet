@@ -31,7 +31,7 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
   guitar: {
     id: 'guitar',
     label: '吉他',
-    hint: '抱在身前的木吉他 · 播放 Freebird 时自动背上',
+    hint: '抱在身前的电吉他 · 播放 Freebird 时自动背上',
     glyph: '♪',
   },
 };

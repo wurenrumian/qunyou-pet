@@ -34,7 +34,7 @@
         <li>Linux</li>
         <li>纯本地 · 无账号</li>
       </ul>
-      <p class="hero-note">v1.0.0 已发布；更多新特性正在 main 分支持续更新。</p>
+      <p class="hero-note">v2.0.0 已发布 · Windows / macOS / Linux 同页下载。</p>
     </div>
 
     <div class="hero-stage">

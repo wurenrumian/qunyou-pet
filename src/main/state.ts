@@ -79,6 +79,7 @@ import {
   MUSIC_NOTES_DEFAULT,
   MUSIC_QUICK_HOVER_DEFAULT,
   MUSIC_RANDOM_POOL_DEFAULT,
+  isLegacyDefaultMusicRandomPool,
   normalizeMusicHeadphones,
   normalizeMusicLoop,
   normalizeMusicMuted,
@@ -432,6 +433,9 @@ export function loadAppState(file: string): PersistedState {
         ? { x: Math.round(raw.x), y: Math.round(raw.y) }
         : null;
     const idleInterval = normalizeRandomIdleInterval(raw.randomIdleMinSec, raw.randomIdleMaxSec);
+    const rawRandomPool = normalizeMusicRandomPool(raw.musicRandomPool);
+    const musicRandomPool =
+      rawRandomPool && !isLegacyDefaultMusicRandomPool(rawRandomPool) ? rawRandomPool : null;
     return {
       position,
       menuActions: normalizeMenuActions(raw.menuActions),
@@ -470,7 +474,7 @@ export function loadAppState(file: string): PersistedState {
       musicNotes: normalizeMusicNotes(raw.musicNotes),
       musicQuickHover: normalizeMusicQuickHover(raw.musicQuickHover),
       musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
-      musicRandomPool: normalizeMusicRandomPool(raw.musicRandomPool),
+      musicRandomPool,
       accessories: normalizeAccessories(raw.accessories),
       bubbleEnabled: normalizeBubbleEnabled(raw.bubbleEnabled),
       bubbleChance: normalizeBubbleChance(raw.bubbleChance),

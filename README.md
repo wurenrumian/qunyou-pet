@@ -41,7 +41,7 @@
 | 动作与圆环 | 音乐与 18 首曲库 |
 | --- | --- |
 | ![动作页](assets/readme/settings-actions.png) | ![音乐页](assets/readme/settings-music.png) |
-| **起居 / 饰品 / GitHub 与更新** | **全套饰品** |
+| **起居 / 饰品 / GitHub 与更新** | **饰品穿搭（天使 / 摇滚 / 暖冬）** |
 | ![起居页](assets/readme/settings-living.png) | ![饰品](assets/readme/accessories.png) |
 
 <p align="center">

@@ -33,7 +33,7 @@
           </a>
         </div>
         <p class="download-meta">
-          <span class="version-pill">已发布 v1.0.0</span>
+          <span class="version-pill">已发布 v2.0.0</span>
           <span>最新版本与更新日志以 Releases 页面为准</span>
         </p>
       </div>
@@ -77,8 +77,8 @@
         <Icon name="sparkle" size={16} />
       </span>
       <p>
-        <strong>版本说明：</strong>v1.0.0 是当前已发布版本。本页介绍的部分内容（如喷火、猪叫、饰品与 18 首曲库）属于最新版本特性，正在
-        main 分支持续更新，将随后续版本发布；实际下载内容与更新日志请以
+        <strong>版本说明：</strong>v2.0.0 已发布，本页介绍的动作与长按玩法、饰品、金太阳、18 首曲库（含《春日影》与时间戳歌词）均已包含在安装包中；
+        各平台安装包、校验和与完整更新日志请以
         <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">GitHub Releases</a>
         为准。
       </p>

@@ -1416,12 +1416,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const from = mouthStart(payload);
     const dir = aimDirection(from, payload);
     const angleDeg = (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
-    const targetDist = Math.hypot(payload.target.x - from.x, payload.target.y - from.y);
     const exit = rayExit(from, dir, payload.width, payload.height);
-    const reach = Math.max(
-      150 * unit,
-      Math.min(Math.max(targetDist, 320 * unit), (430 + 130 * charge) * unit, exit + 30),
-    );
+    // QoP Sonic Wave: blast all the way to the screen edge in the aimed direction, regardless of target distance.
+    const reach = Math.max(exit * 1.08 + 70, 720 * unit * (0.94 + 0.12 * charge));
 
     const svg = svgNode('svg', {
       class: 'lp-squeal-svg',
@@ -1440,8 +1437,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       y2: 0,
     });
     coneGrad.append(
-      svgNode('stop', { offset: '0%', 'stop-color': '#ffd98a', 'stop-opacity': 0.34 }),
-      svgNode('stop', { offset: '45%', 'stop-color': '#ff9cc4', 'stop-opacity': 0.2 }),
+      svgNode('stop', { offset: '0%', 'stop-color': '#fff0b8', 'stop-opacity': 0.56 }),
+      svgNode('stop', { offset: '35%', 'stop-color': '#ffadcf', 'stop-opacity': 0.34 }),
       svgNode('stop', { offset: '100%', 'stop-color': '#ff8fb8', 'stop-opacity': 0 }),
     );
     defs.append(coneGrad);
@@ -1451,7 +1448,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     svg.append(defs, g);
     layer.append(svg);
 
-    const coneHalf = 0.5;
     const coneHalf = 0.14 + 0.04 * charge;
     const coneTan = Math.tan(coneHalf);
     const coneRadius = reach;
@@ -1488,19 +1484,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       hi: SVGEllipseElement;
     }
     const waves: Wave[] = [];
-    const underWidth = (7.5 + 3.2 * charge) * unit;
-    const mainWidth = underWidth * 0.56;
-    const hiWidth = mainWidth * 0.42;
-    const waveArc = (cx: number, radius: number, half: number): string => {
-      const x1 = cx + radius * Math.cos(-half);
-      const y1 = radius * Math.sin(-half);
-      const x2 = cx + radius * Math.cos(half);
-      const y2 = radius * Math.sin(half);
-      return (
-        `M ${x1.toFixed(1)} ${y1.toFixed(1)} ` +
-        `A ${radius.toFixed(1)} ${radius.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`
-      );
-    };
+    const underWidth = (10 + 4 * charge) * unit;
+    const mainWidth = underWidth * 0.58;
+    const hiWidth = mainWidth * 0.44;
+    // QoP Sonic Wave: flattened elliptical rings (perspective tilt) travelling down the beam.
     const spawnWave = (at: number): void => {
       const group = svgNode('g', { class: 'lp-squeal-wave', opacity: 0 });
       const under = svgNode('ellipse', { class: 'lp-squeal-wave-under', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': underWidth.toFixed(2) });
@@ -1508,7 +1495,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       const hi = svgNode('ellipse', { class: 'lp-squeal-wave-hi', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': hiWidth.toFixed(2) });
       group.append(under, main, hi);
       g.append(group);
-      waves.push({ group, born: at, life: 0.66, under, main, hi });
+      waves.push({ group, born: at, life: 1.02, under, main, hi });
     };
     const spawnPuff = (): void => {
       const el = document.createElement('div');
@@ -1534,7 +1521,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       );
     };
 
-    const spacing = 0.28; // ~3.6 waves per second
+    // Emission accelerates over the cast (sparser at the mouth, dense near the far end).
+    const spacingStart = 0.23;
+    const spacingEnd = 0.06;
     let nextSpawn = 0;
     let doneSpawning = false;
     const startTs = performance.now();
@@ -1552,7 +1541,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           }
           spawnWave(nextSpawn);
           spawnPuff();
-          nextSpawn += spacing;
+          const k = clamp(nextSpawn / Math.max(0.001, total), 0, 1);
+          nextSpawn += spacingStart + (spacingEnd - spacingStart) * k;
         }
         for (let i = waves.length - 1; i >= 0; i -= 1) {
           const wave = waves[i];
@@ -1563,14 +1553,25 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             continue;
           }
           if (p < 0) continue;
-          const center = reach * (0.06 + 0.56 * (p * (2 - p)));
-          const radius = (18 + 118 * p) * unit * power;
-          const half = 0.46 + 0.1 * p;
-          const d = waveArc(center, radius, half);
-          wave.under.setAttribute('d', d);
-          wave.main.setAttribute('d', d);
-          wave.hi.setAttribute('d', d);
-          const opacity = Math.min(1, p / 0.12) * Math.pow(1 - p, 0.85);
+          // Fast launch, then strong deceleration so rings pile up densely near the far end.
+          const center = reach * (0.03 + 0.86 * (1 - Math.pow(1 - p, 2.8)));
+          // Vertical radius matches the cone's half-width; horizontal radius is squashed to read as a 3D hoop.
+          const ry = Math.max(10 * unit, (center + baseOffset) * coneTan);
+          const rx = Math.max(5 * unit, ry * 0.48);
+          const widthScale = 0.74 + 0.42 * p;
+          wave.under.setAttribute('cx', center.toFixed(1));
+          wave.under.setAttribute('rx', rx.toFixed(1));
+          wave.under.setAttribute('ry', ry.toFixed(1));
+          wave.under.setAttribute('stroke-width', (underWidth * widthScale).toFixed(2));
+          wave.main.setAttribute('cx', center.toFixed(1));
+          wave.main.setAttribute('rx', rx.toFixed(1));
+          wave.main.setAttribute('ry', ry.toFixed(1));
+          wave.main.setAttribute('stroke-width', (mainWidth * widthScale).toFixed(2));
+          wave.hi.setAttribute('cx', center.toFixed(1));
+          wave.hi.setAttribute('rx', rx.toFixed(1));
+          wave.hi.setAttribute('ry', ry.toFixed(1));
+          wave.hi.setAttribute('stroke-width', (hiWidth * widthScale).toFixed(2));
+          const opacity = Math.min(1, p / 0.1) * Math.pow(1 - p, 0.55);
           wave.group.setAttribute('opacity', opacity.toFixed(3));
         }
         return true;

@@ -248,7 +248,19 @@ export const MUSIC_HEADPHONES_LABELS: Record<MusicHeadphonesMode, string> = {
   always: '常戴',
   off: '关闭',
 };
-export const MUSIC_RANDOM_POOL_DEFAULT: readonly MusicTrackId[] = MUSIC_TRACKS.map((track) => track.id);
+export const MUSIC_RANDOM_POOL_DEFAULT: readonly MusicTrackId[] = [
+  'yun-genshin',
+  'chopin-nocturne-op9-no2',
+  'bangyou-de-jiu',
+  'kuxing-dongnanshan-2x',
+];
+
+/** Older saves persisted the full library as the initial random pool; treat it as untouched so it migrates. */
+export function isLegacyDefaultMusicRandomPool(pool: readonly MusicTrackId[]): boolean {
+  if (pool.length !== 9 && pool.length !== MUSIC_TRACKS.length) return false;
+  const prefix = MUSIC_TRACKS.slice(0, pool.length).map((track) => track.id);
+  return pool.every((id, index) => id === prefix[index]);
+}
 export const MUSIC_LOOP_LABELS: Record<MusicLoopMode, string> = {
   list: '列表循环',
   one: '单曲循环',

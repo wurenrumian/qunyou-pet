@@ -64,6 +64,7 @@ import {
   MUSIC_ERROR_TEXT,
   MUSIC_HEADPHONES_LABELS,
   MUSIC_LOOP_LABELS,
+  MUSIC_RANDOM_POOL_DEFAULT,
   MUSIC_STATUS_LABELS,
   MUSIC_TRACKS,
   defaultMusicState,
@@ -2383,7 +2384,7 @@ function applyMusic(next: MusicState): void {
 
   const pool = Array.isArray(next.randomPool) && next.randomPool.length > 0
     ? next.randomPool
-    : MUSIC_TRACKS.map((track) => track.id);
+    : [...MUSIC_RANDOM_POOL_DEFAULT];
   const poolHint = `小按钮随机范围 ${pool.length}/${MUSIC_TRACKS.length}`;
   if (musicRandomHint.textContent !== poolHint) musicRandomHint.textContent = poolHint;
 
