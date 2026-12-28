@@ -1,4 +1,4 @@
-import { app, shell, type WebContents } from 'electron';
+import { app, net, shell, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -83,12 +83,11 @@ async function fetchLatestRelease(): Promise<LatestRelease> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(
+    const response = await net.fetch(
       process.env.QUNYOU_UPDATE_API_URL?.trim() || DEFAULT_RELEASES_API_URL,
       {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'qunyou-pet',
         },
         signal: controller.signal,
       },
@@ -176,10 +175,7 @@ async function fetchChecksum(release: LatestRelease, assetName: string): Promise
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(sumAsset.url, {
-      headers: { 'User-Agent': 'qunyou-pet' },
-      signal: controller.signal,
-    });
+    const response = await net.fetch(sumAsset.url, { signal: controller.signal });
     if (!response.ok) return null;
     const text = await response.text();
     for (const line of text.split(/\r?\n/)) {
@@ -208,10 +204,7 @@ async function downloadFile(
   tempPath: string,
   sender: WebContents,
 ): Promise<number> {
-  const response = await fetch(asset.url, {
-    headers: { 'User-Agent': 'qunyou-pet' },
-    redirect: 'follow',
-  });
+  const response = await net.fetch(asset.url, { redirect: 'follow' });
   if (!response.ok || !response.body) {
     throw new Error(`下载失败（HTTP ${response.status}）`);
   }
@@ -316,7 +309,7 @@ export async function installDownloadedUpdate(): Promise<UpdateInstallResult> {
   try {
     if (process.platform === 'win32') {
       if (!/\.exe$/i.test(pending.fileName)) return { ok: false, error: '安装包格式不支持' };
-      const child = spawn(pending.filePath, ['/S', '--updated'], {
+      const child = spawn(pending.filePath, ['/S', '--updated', '--force-run'], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,
