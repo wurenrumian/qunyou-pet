@@ -3755,7 +3755,8 @@ button:focus-visible {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 3px;
+  padding: 0;
+  scrollbar-gutter: stable both-edges;
 }
 
 .music-track-item {
