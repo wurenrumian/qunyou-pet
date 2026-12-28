@@ -10,11 +10,10 @@
 ## 2. `assets/` 下的表情包/动图素材
 
 - `assets/voice/` 下的小猪叫声为本项目用合成脚本从零生成的原创音效（非第三方录音、非语音合成输出），随项目按 PolyForm Noncommercial License 1.0.0 使用（见 [`assets/voice/README.md`](./assets/voice/README.md)）。
-- 除第 3 条列出的 Noto Emoji 文件外，`assets/` 下的猪主题 GIF/WebP 素材（如 `roll-pig.gif`、`revive-pig.webp`、`fall-pig.webp`、`wiggle-pig.webp`、`side-pig.webp`、`dead-pig.webp`、`dance-pig.webp`、`ram-pig.webp`、`toss-pig.webp`；原 `angry-pig.webp`、`hang-pig.webp`/`duo-pig.webp`、`turn-pig.webp` 已按主人要求删除）以及 `assets/pending-stickers/` 里的候选原件与转码源（含 `desk-ram-pig.gif`、`desk-toss-hang.gif` 桌面原件拷贝）、`assets/music/` 下的内置示例曲目（来源与裁剪记录见 [`assets/music/README.md`](./assets/music/README.md)）：
-
-- 版权归各自原作者/权利人所有；本项目仅收录用于**个人、非商业**的本地桌面宠物演示与学习。
-- **不授予任何商业使用许可**；请勿转售、付费分发、用于商业产品/广告/服务，或将其作为素材包再次公开发布/商用。
-- 本项目对上述素材不主张所有权；如你是权利人并希望更正署名或移除，请通过仓库 Issue 联系，我们会尽快处理。
+- 除第 3 条列出的 Noto Emoji 文件外，`assets/` 下的猪主题 GIF/WebP 素材（`roll-pig.gif`、`revive-pig.webp`、`fall-pig.webp`、`wiggle-pig.webp`、`side-pig.webp`、`dead-pig.webp`、`dance-pig.webp`、`ram-pig.webp`、`toss-pig.webp`；原 `angry-pig.webp`、`hang-pig.webp`、`duo-pig.webp`、`turn-pig.webp` 已移除）以及 `assets/pending-stickers/` 里的候选原件与转码源（含 `desk-ram-pig.gif`、`desk-toss-hang.gif` 桌面原件拷贝）、`assets/music/` 下的内置示例曲目（来源与裁剪记录见 [`assets/music/README.md`](./assets/music/README.md)）：
+  - 版权归各自原作者/权利人所有；本项目仅收录用于**个人、非商业**的本地桌面宠物演示与学习。
+  - **不授予任何商业使用许可**；请勿转售、付费分发、用于商业产品/广告/服务，或将其作为素材包再次公开发布/商用。
+  - 本项目对上述素材不主张所有权；如你是权利人并希望更正署名或移除，请通过仓库 Issue 联系，我们会尽快处理。
 
 ## 3. Noto Emoji（例外保留 Apache-2.0）
 
@@ -25,5 +24,5 @@
 
 ## 4. 其他
 
-- README 列出的 `[PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)` 仅作实现思路参考（其自身为 MIT），未复制其代码与素材。
+- README 列出的 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) 仅作实现思路参考（其自身为 MIT），未复制其代码与素材。
 - 本说明不构成法律意见；如用于商业发行，请替换全部第三方表情包素材并自行取得相应授权。

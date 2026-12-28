@@ -1,14 +1,13 @@
-# 候选猪素材（主人从微信收藏表情包里挑选的 8 个 GIF）
+# 候选猪素材原件归档（只读参考）
 
-> 状态：**仅整理入库，尚未接入应用**。等后续 agent 按 `tmp/TASKS.md` 的 T-0003 / T-0004 做调整优化与接入。
-> 本目录原文件视为只读原件，调整产物请另存到 `assets/` 根下并用清晰命名。
+> 状态：**只读归档目录，已排除出安装包**（`package.json` 的 `!assets/pending-stickers/**`）。
+> 当前实际接入与已移除资产状态以 [`PROCESSED.md`](./PROCESSED.md) 顶部的「当前资产状态」表为准；请勿直接修改本目录原件。
 
 ## 来源
 
-- 2026-12-26，主人从微信收藏表情包导出候选（`D:\tmp\wechat-gif-preview`，wx-cli-again v0.7.0 解密导出 wxgf → ffmpeg 转 GIF/WebP）中亲自挑选，把 8 个 GIF 放在系统桌面（`OneDrive\Desktop`），本目录 `gif/` 即原样拷贝。
-- `source-webp/` 是同一批 wxgf 的**高帧率/更高分辨率转码源**（fps=15、最长边 420、带 alpha 通道的动画 WebP；背景仍为不透明白/灰），供调整时重采样使用，命名与 `gif/` 一一对应。
-- 画廊/候选编号 `Wxxx` 与 `Wxxx_<md5前8位>` 来自导出清单；完整 md5 见下表。
-- 版权归素材原作者所有；仅本地桌宠使用，随仓库保留出处记录。
+- `gif/` 共存放 **11** 个原件：8 个微信收藏导出候选（`W042/W113/W160/W172/W186/W196/W198/W261`）+ 桌面原件 `蹦迪猪.gif`、`desk-ram-pig.gif`、`desk-toss-hang.gif`。
+- `source-webp/` 是 8 个 `Wxxx` 同源 wxgf 的**高帧率/更高分辨率转码源**（fps=15、最长边 420、不透明白/灰底），供需要重采样时参考，命名与 `gif/` 一一对应。
+- 画廊/候选编号 `Wxxx` 与 `Wxxx_<md5前8位>` 来自导出清单；完整版权说明见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
 
 ## 清单与建议调整
 
@@ -27,8 +26,8 @@
 
 > 画面描述基于抽帧总览（`W042 f0/f10/f20/f29` 等），调整前请逐帧核对；帧时长以文件内为准（GIF 转码会因去重略少 1–3 帧）。
 
-## 后续任务
+## 处理结果与打包规则
 
-- **T-0003**：逐张调整（透明化、裁切/画布、镜像方向、帧率/循环）。
-- **T-0004**：与主人确认各 GIF 对应的动作状态后接入状态机/右键菜单，并把产物从 `assets/pending-stickers/` 移到 `assets/` 再更新 `package.json` 的打包排除项与 README。
-- 当前 `package.json` 的 `build.files` 已用 `!assets/pending-stickers/**` 把本目录排除在安装包之外，接入前不会增加安装包体积。
+- 全部候选已完成归一化处理与校验，产物与移除记录见 [`PROCESSED.md`](./PROCESSED.md)。
+- 截至 `v1.0.0`，仍在 `assets/` 中打包的动作素材：`revive-pig.webp`、`fall-pig.webp`、`wiggle-pig.webp`、`side-pig.webp`、`dead-pig.webp`、`dance-pig.webp`、`ram-pig.webp`、`toss-pig.webp`（以及历史直拷的 `roll-pig.gif`）。`W042`（hang）、`W196`（duo）、`W198`（turn）产物已从 `assets/` 移除，仅保留本目录原件参考。
+- `package.json` 的 `build.files` 已通过 `!assets/pending-stickers/**` 将本目录排除在安装包之外。

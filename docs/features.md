@@ -1,0 +1,144 @@
+# 功能与规则说明
+
+本文档收录「群友 (qunyou-pet)」各玩法模块的具体参数、交互规则、公式与持久化字段，作为 [`README.md`](../README.md) 的参考附册。
+
+## 1. 动作清单与默认圆环
+
+### 1.1 默认圆环（7 项）
+
+- 固定项：`睡觉 / 起床`、`设置`（动作库另含 `退出` 入口，用户可自由配置）。
+- 默认勾选动作（`DEFAULT_MENU_ACTIONS`）：**蹦迪1**（`dance`）、**拱一下**（`ram`）、**翻身**（`roll`）、**旋转**（`spin`）、**奔跑**（`wiggle`）。
+- 合计上限：**10 项**（小猪动作 + 内置宏 + 自定义组合共享配额，`menuActions.length >= 1`）。
+
+### 1.2 全量小猪动作（`PET_ACTIONS`，18 项）
+
+| ID | 名称 | 类型 / 素材 | 基准时长 | 轮数 (1–6) | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `bounce` | Q 弹 | 程序化 CSS | 640 ms | — | 左键单击触发；不进入圆环选择器 |
+| `dance` | 蹦迪1 | 程序化 CSS | 6500 ms | 是 | 左右跳 + 摇摆 + `hue-rotate` 彩虹循环，再双击或点圆环可停 |
+| `dance2` | 蹦迪2 | `assets/dance-pig.webp` | 2600 ms | 是 | 10 帧 × 20 ms 极快彩虹循环（13 轮），结束后回待机 |
+| `roll` | 翻身 | `assets/roll-pig.gif` | 3300 ms | 是 | 原 `可爱猪翻身.gif`（512×512，CSS 缩至 188px 框） |
+| `spin` | 旋转 | 程序化 CSS | 780 ms（停 800） | 是 | 绕猪自身中心（`50.4% 53.1%`）顺时针纯旋转 360°，中段缩 0.9 防裁切 |
+| `spinReverse` | 反向旋转 | 程序化 CSS | 780 ms（停 800） | 是 | 同中心逆时针纯旋转 360° |
+| `hop` | 蹦跳 | 程序化 WAAPI | 900 ms | 是 | 下蹲压缩 → 起跳拉伸 → 腾空 → 落地压扁 → 回弹，影子同步 |
+| `heart` | 红心 | 程序化 SVG/DOM | 2000 ms | 是 | 见「红心反馈」；可设眼冒红心 / 周身飘心 / 随机与 4–24 颗 |
+| `shake` | 定向抖 | 程序化 WAAPI | 900 ms | 是 | 沿面朝方向 `(0.82, 0.57)` 前后高频抖动（镜像同步翻转） |
+| `tap` | 点击 | 程序化 WAAPI | 400 ms | 是 | 前顶 10.5 px + 前倾 3.2° + 回弹；跟随鼠标点击、贴㊗️、双击随机池复用 |
+| `ram` | 拱一下 | `assets/ram-pig.webp` | 300 ms | 是 | 15 帧 × 20 ms 左猪切片，首尾帧像素一致；取代原「鼓劲」 |
+| `toss` | 顶飞 | `assets/toss-pig.webp` | 1400 ms（−100 停） | 是 | 29 帧双猪顶飞，每轮停在回帧前 100 ms 的站定帧避免闪回双猪 |
+| `tremble` | 蓄力抖 | 程序化 WAAPI | 1100 ms | 是 | 伪随机 2D 抖动，80% 处蓄到峰值后回落 |
+| `wiggle` | 奔跑 | `assets/wiggle-pig.webp` | 1250 ms | 是 | 10 帧 0.666s 交替抬腿小跑，肤色已调亮对齐待机 `#ffd2b1` |
+| `side` | 畏缩 | `assets/side-pig.webp` | 510 ms | 是 | 9 帧 0.60s 缩身蠕动→抬头站起（已镜像朝左） |
+| `revive` | 复活 | `assets/revive-pig.webp` | 1080 ms | 是 | 18 帧 1.20s 灰猪仰躺→翻身坐起→变粉站立 |
+| `fall` | 倒地 | `assets/fall-pig.webp` | 700 ms | 是 | 12 帧 0.80s 粉猪歪倒灰猪，到点自动衔接持续态 `dead` |
+| `dead` | 阵亡 | `assets/dead-pig.webp` | 持续态 | 否 | 2 帧循环灰猪仰躺，点击/睡觉/任意其他动作可解除 |
+
+> `bounce` 不在 `MENU_SELECTABLE_ACTIONS`（共 17 项）。`dead` 为持续态，不在 `ROUND_ACTION_IDS`（共 16 项）。
+> 旧版本已删除的动作：`angry`（生气）、`turn`（鼓劲）、`hang`（吊着）、`duo`（双猪）。读入旧 `state.json` 时 `angry`/`turn` 自动迁移为 `ram`。
+
+### 1.3 内置宏与组合编排
+
+- **3 个内置宏**（`BUILTIN_MACRO_IDS`）：`charge`（蓄力爆猪）、`feed`（投喂，复用 `feedFood`）、`lockScreen`（猪猪锁屏开关）。
+- **自定义组合**（`combos`）：最多 **12 个**，每个最多 **12 步**，名称最多 24 字。步骤支持小猪动作、蓄力、投喂（具体食物或随机）、锁屏开关，并可附带并发粒子效果 `hearts`（红心）或 `burst`（爆出粒子）。
+- **执行与中断**：由 `src/renderer/actions.ts` 的 `BaseAction` / `CompositeAction` 驱动，主进程 `resolveMacroSteps` 解析后经 `run-steps` 下发；点击、拖拽、新动作或菜单都会立即中止当前序列并清理状态。
+
+## 2. 长按 7 种玩法
+
+按住猪身 **≥260 ms** 进入长按态（此前移动超过 5 px 仍判定为拖动窗口）。除 `burst` 外，按住移动时会在全屏特效 overlay 绘制渐变虚线 + 燕尾瞄准箭头（指针离猪过近时不自动伸长）；移出猪身时主进程调用 `setAiming(true)` 保持交互避免丢失指针捕获。
+
+| 模式 ID | 名称 | 蓄力表现 | 松手效果 |
+| --- | --- | --- | --- |
+| `burst` | 蓄力爆猪 | `#breathe` 随 `--charge` 脚底锚定放大至 `1.16×` + 柔边暖光晕 + 高频抖动（1450 ms 满蓄自动触发，无进度条、无箭头） | 预热 overlay 即刻爆出 32–44 只 24–84 px 小猪 + 按比例混入的 36–68 px 食物；四模式 `random/all/forward/fountain`，边界 `fall/bounce` |
+| `sonic` | 旋转冲撞 | 绕自身中心加速旋转（角速度曲线见 `src/shared/sonic.ts`）+ 青色光环 | **真猪窗口本体**飞出（初速随蓄力与瞄准距离耦合，上限 3200 px/s），叠加重力与四边反弹，结束后平滑滑回原位（不改 `state.json` 位置） |
+| `laser` | 镭射眼 | 双眼红光随 `--charge` 增亮 | 双道激光汇聚止于目标点，配灼烧光斑、双扩散冲击环与火星 |
+| `ram` | 碎屏冲撞 | 震动蓄力 | **真猪窗口本体**高速冲刺至落点并弹回抖动（应用内震屏），overlay 绘制 5 圈冲击环、裂纹、碎片、火星与闪白，随后滑回原位 |
+| `blessing` | 贴㊗️ | 抖动蓄力 | 小猪播放 `tap` 动作，无框大号 ㊗️ emoji（canvas 墨迹精确居中）沿抛物线投掷并贴住落点后淡出 |
+| `herd` | 猪群洪水 | 震动蓄力 | 4 列错位纵队（约 0.30U 同屏宽度）成波涌过，蹄后实时生成尘烟 |
+| `walk` | 走过去 | 无光环、无抖动，仅瞄准 | 真猪窗口用散步 waddle 动画直线走到指针落点并保存位置（距猪 ≤26 px 不兜底远走） |
+
+### 2.1 可调参数（`longPressTuning`）
+
+| 键名 | 范围（步进） | 默认值 |
+| --- | --- | --- |
+| `sonicDurationMs` | 800–4000（200） | 2400 |
+| `sonicMaxBounces` | 2–16（1） | 8 |
+| `sonicGravity` | 0–2400（100） | 600 |
+| `laserDurationMs` | 300–1600（100） | 700 |
+| `ramCrackMs` | 600–3000（200） | 1800 |
+| `blessingHoldMs` | 400–4000（200） | 2200 |
+| `herdDurationMs` | 1200–4000（200） | 2600 |
+| `herdCount` | 16–60（2） | 42 |
+
+爆猪混入食物支持 `sweet-potato` / `big-sweet-potato` / `corn` / `carrot` / `apple` / `watermelon` 6 种多选（允许全不选 `[]`），比例 `0–100%` 步进 `5%`（默认 `15%`，按 `round(pigs × ratio / 100)` 取整），边框默认 `bounce`。
+
+## 3. 拖拽投喂
+
+将外部选中的文字、网页内容或图片文件拖到小猪**头部区域**松手投喂（代码：`src/renderer/drag-feed.ts`）：
+
+- **命中与反馈**：未镜像时头部在左侧，镜像后自动换至右侧；侧边停靠探头整窗视为头部（投喂时自动展开）。悬停时张嘴高亮并显示「松手喂给小猪」药丸提示，期间暂停自动行走与空闲随机动作。
+- **提取优先级**：本地图片文件（PNG / JPEG / GIF / WebP / BMP / AVIF，≤4 MiB、单边 ≤2048 px、总像素 ≤2048²）> `text/html` 内联 `data:image/...;base64` > `text/plain` > `text/html` 抽取纯文本（剥离 script/style，无文本回退 `<img alt>`）。文字按纯文本渲染，上限 200 字。
+- **安全与导航保护**：主进程禁用 `navigateOnDragDrop` 并拦截 `will-navigate` / 新窗口；渲染层对所有 `dragover`/`drop` 调用 `preventDefault()`。拖拽悬停期间经 `IPC.dropHover` 临时解除透明穿透，离开/松手/Esc/失焦立即恢复。
+- **进食动画**：按内容哈希稳定映射到 6 种原有食物之一，复用完整进食动画与碎屑轨迹（约 2.94 s），触发文字或图片专属台词；中途任意交互均会立刻取消并清理。
+
+## 4. 侧边停靠探头
+
+- 拖到屏幕左/右边缘 **≤24 px** 松手后，距边松手先平滑滑窗贴边，再保持全尺寸透明窗播放 300 ms 镜像入场动画（`peek-enter`），落位后同帧原子切换为静态探头（0 次 `setBounds` 跳变，消除闪烁）。
+- 探头保持正常猪身比例（100% 时 188 px），仅通过边缘裁切盒（默认基准 104×164）露出头部与前半身；支持在「起居」页调节「停靠探头大小」60–120%（相对当前 `petScale`）。
+- 按住、点击或右键探头时播 300 ms 展开过渡并恢复完整窗口与命中区；展开途中移动会立即让位给拖拽。
+
+## 5. 成长值、等级与称号
+
+核心纯逻辑位于 `src/shared/progression.ts`：
+
+- **XP 曲线**：`Lv.L → L+1` 需 `10 + 2(L - 1)` 成长值；累计 `xpForLevel(L) = (L - 1)(L + 8)`（`petXp` 上限 `1,000,000`）。
+- **9 档默认称号**：1–4 小猪仔 / 5–9 小猪历 / 10–19 实习猪 / 20–34 打工猪 / 35–49 老猪历 / 50–64 退休猪 / 65–79 猪管家 / 80–94 圈主 / 95+ 猪神。
+- **收益与冷却**（各来源独立冷却，每日上限 **100** 成长值，按本地日历日 `YYYY-MM-DD` 重置）：
+  - 点击：`+2`（3 s）
+  - 动作 / 组合动作 / 试播：`+3`（5 s）
+  - 喂食完整吃完：`+8`（10 s）
+  - 长按互动结算：`+6`（12 s）
+- **自定义称号**：按 Unicode 码点计 1–12 字符（trim 后拒绝空白、控制、零宽/格式字符），渲染全程使用 `textContent`。
+- **悬停铭牌**：待机空闲悬停猪身时在**窗口底部**（`bottom: 2px`）显示 `Lv.X · 称号` 与进度条；110 ms 悬停防误闪（与顶部快捷音乐按钮联动），忙碌态与停靠态自动隐藏。
+
+## 6. 气泡文字与小猪叫声
+
+定义位于 `src/shared/bubble.ts`，渲染控制器为 `src/renderer/bubble-voice.ts`：
+
+- **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级与睡觉必显。支持自定义 1–24 字 × 12 条（替换点击/投喂/动作/长按/拖拽的内置小聊台词，升级与睡觉保留专属台词），去重轮换、最多 3 行、打开菜单/设置自动收起。
+- **小猪叫声**：**默认关闭**（`voiceEnabled: false`），音量 `0–100`（默认 75）。内置 8 段常规触发音效 + 1 段吃完小嗝彩蛋（`burp.mp3`），全部由本地脚本从零合成（见 [`assets/voice/README.md`](../assets/voice/README.md)）。含触发冷却、轻微音高随机化与播放时 BGM 自动闪避。
+
+## 7. 音乐播放、耳机与音符哼唱
+
+定义位于 `src/shared/music.ts`，主进程控制器 `src/main/music.ts`：
+
+- **9 首内置曲目**：云原神、邦友的酒、降E大调夜曲 Op.9 No.2、Never Gonna Give You Up、See You Again、苦行东南山（2倍速版）、衡山路宛平路、music、皇后大道东（伴奏）。来源与裁切见 [`assets/music/README.md`](../assets/music/README.md)。
+- **播放架构**：主进程维护状态源，常驻宠物渲染层的单个 `<audio>` 实际播放；关闭设置面板或隐藏到托盘不中断播放，启动时不自动播放。
+- **《邦友的酒》节奏弹跳**：`src/renderer/rhythm.ts` 按实测 **129.95 BPM / 461.7 ms 拍周期 / 86 ms 首拍偏移** 以双 WAAPI 锁相驱动 `#sway` 与 `#shadow`，仅在播放中、待机空闲、面板关闭且窗口可见时运行；`prefers-reduced-motion` 下关闭。
+- **快捷随机按钮与随机池**：宠物窗顶部 30 px 圆形音符按钮（闲置淡出、悬停/播放可见），单击从 `musicRandomPool`（至少保留 1 首，默认全部 9 首）随机切歌播放，再点暂停。
+- **音符哼唱特效**（`musicNotes`，默认关）：`src/renderer/music-notes.ts` 含 5 款 48×48 无描边矢量音符（6 组暖调配色），从猪口随镜像哼出；《邦友的酒》按 2 拍锁相发射。
+- **耳机佩戴模式**（`musicHeadphones`，默认 `playing`）：在 `playing`（播放时）/ `always`（常戴）/ `off`（关闭）间切换，纯分层 SVG 无 `<defs>` ID，防克隆冲突。
+
+## 8. 随机待机动作
+
+`src/renderer/idle-random.ts` 单定时器调度，默认开启、动作池 `['roll']`、间隔 **32–54 s**。可在设置→互动「随机待机」子页配置：
+
+- 13 个空闲安全动作（`RANDOM_IDLE_ACTIONS`）：翻身、蹦跳、点击、拱一下、顶飞、定向抖、蓄力抖、旋转、反向旋转、奔跑、蹦迪2、红心、畏缩。
+- 间隔范围：**2–600 s**（步进 1 s，反序自动交换）。
+- 仅在完全空闲且距上次自动散步/待机动作 ≥10 s 时触发；菜单/锁屏/睡眠/拖拽/长按/喂食/停靠/外部拖拽悬停期间自动暂停，不改用户 `actionRounds`。
+
+## 9. `state.json` 持久化字段速查
+
+存储于 `app.getPath('userData')/state.json`（Windows 通常为 `%APPDATA%\QunyouPet\state.json`）。所有字段均在 `src/main/state.ts` 独立校验与容错回退，内容未变化时跳过磁盘写入。
+
+| 分组 | 字段 | 默认值 / 说明 |
+| --- | --- | --- |
+| 位置与停靠 | `x`, `y`, `edgeDocked` | 主屏右下角 / `null`（`'left' \| 'right' \| null`） |
+| 外观与基础行为 | `petScale`, `edgePeekScale`, `mirror`, `autoWalk`, `followClick` | `100` / `100` / `false` / `true` / `true` |
+| 圆环与动作 | `menuActions`, `menuMacros`, `actionRounds`, `combos` | 默认 5 动作 / `[]` / `{}` / `[]`；旧 `angry`/`turn` 自动迁移为 `ram` |
+| 互动与红心 | `heartStyle`, `heartCount`, `feedFood` | `'eyes'` / `12` / `'sweet-potato'` |
+| 长按玩法 | `longPressMode`, `longPressTuning`, `chargeBurstMode`, `chargeBurstFoods`, `chargeBurstFoodRatio`, `chargeBurstEdgeMode` | `'burst'` / 默认表 / `'random'` / 6 全选 / `15` / `'bounce'` |
+| 锁屏 | `lockScreenCount` | `5`（开关本身为运行时态，不持久化） |
+| 随机待机 | `randomIdleEnabled`, `randomIdleActions`, `randomIdleMinSec`, `randomIdleMaxSec` | `true` / `['roll']` / `32` / `54` |
+| 成长称号 | `petXp`, `customTitle`, `xpDailyDate`, `xpDailyGain`, `xpCooldowns` | `0` / `''` / 当日 / `0` / `{}` |
+| 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `'playing'` / 全部 9 首 |
+| 气泡与叫声 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `voiceEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `false` / `75` / `false` |

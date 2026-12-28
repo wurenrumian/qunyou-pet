@@ -1,0 +1,58 @@
+# 开发、打包与素材规范
+
+## 1. 环境要求与常用命令
+
+- **Node.js**：20+（CI 与 Release 使用 Node 22）
+- **npm**：随 Node 安装
+
+```bash
+npm install          # 安装依赖
+npm run build        # tsc --noEmit 类型检查 + scripts/build.mjs (esbuild minify)
+npm run dev          # 构建后启动 Electron
+npm start            # 直接启动 dist/（需先执行 npm run build）
+npm run icons        # 基于 assets/pig-side.svg 重新生成 assets/tray.png、build/icon.{png,ico}
+npm run dist         # Windows 默认打包（NSIS + portable）
+npm run dist:win     # Windows x64
+npm run dist:mac     # macOS arm64 + x64（需 macOS 环境）
+npm run dist:linux   # Linux x64 AppImage/deb（需 Linux 环境）
+```
+
+> `scripts/build.mjs` 会先清空 `dist/`，再并行打包 5 个 Node/preload 入口与 4 个浏览器入口并复制 HTML/CSS。`electron-builder` 打包时通过 `!assets/pending-stickers/**` 排除只读原件目录。
+
+## 2. CI 与发版流程
+
+- **持续集成**（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)）：推送或 PR 到 `main` 时，在 `ubuntu-latest`、`windows-latest`、`macos-latest` 三端执行 `npm ci && npm run build`。
+- **自动发版**（[`.github/workflows/release.yml`](../.github/workflows/release.yml)）：推送 `v*` 标签（或手动触发 `workflow_dispatch` 指定 tag）时，三端分别打包安装包/便携版/dmg/zip/AppImage/deb，汇总生成 `SHA256SUMS.txt` 并创建或更新对应 GitHub Release。
+
+发版检查清单：
+1. 更新 `package.json`（及 `package-lock.json`）版本号。
+2. 跑通 `npm run build` 与对应平台打包（Windows 本地可 `npm run dist` 验证 `release/win-unpacked` 冒烟）。
+3. 确认 `README.md`、`docs/`、`ASSETS-LICENSE.md` 及各素材 `README.md` 与当前版本一致。
+4. 提交并推送 `main`，打标签 `vX.Y.Z` 并推送触发 Release workflow，核对产物与 `SHA256SUMS.txt`。
+
+## 3. 动图与音视频资产规范
+
+### 3.1 表情包动图（GIF / WebP）
+
+- **原件只读**：原始文件放在 `assets/pending-stickers/`（打包排除），处理产物另存为 `assets/<slug>-pig.webp`。
+- **统一规格**：透明动画 **无损 WebP（VP8L，`loop=0`）**，画布 **440×440@2x**（对应 220×220 窗口），保留逐帧时长，真 alpha 软边、无白/灰底残留，内容位于安全边距（约 ≥8 canvas px；刻意贴顶的吊绳须在 `PROCESSED.md` 注明）。
+- **固定变换**：单猪站立动作使用全片唯一固定仿射变换对齐待机参考（地面 y≈379.4、前脚中心≈192.8），禁止逐帧居中防脚滑。
+- **时序与防缓存**：定时动作在回帧前 60–150 ms 停止；可重复播放的有限循环/多轮资源每次附加 `?play=<token>` 避免命中浏览器末帧缓存。
+- **五处同步**：新增/移除动作时同步更新 `src/shared/types.ts`、`src/renderer/renderer.ts`、`src/renderer/style.css`、`src/main/main.ts`（含 `src/panel/icons.ts` 如需新图标）及文档。
+- **校验记录**：处理参数、逐帧校验与增删状态统一记在 [`assets/pending-stickers/PROCESSED.md`](../assets/pending-stickers/PROCESSED.md)。
+
+### 3.2 音乐与语音
+
+- 内置音乐位于 `assets/music/`，新增或更换须同步更新 `src/shared/music.ts` 与 [`assets/music/README.md`](../assets/music/README.md)（仅下载音频流转码，写明来源与裁剪参数）。
+- 合成小猪叫声位于 `assets/voice/`，说明见 [`assets/voice/README.md`](../assets/voice/README.md)。
+
+## 4. 调试与验证提示
+
+- 使用独立 `--user-data-dir` 启动测试实例，避免污染日常使用的 `state.json`。
+- 设置环境变量 `QUNYOU_TRAY_DEBUG=1` 时，`src/main/tray.ts` 会将实时托盘模板挂到 `globalThis.__qunyouTrayTemplate`，便于无鼠标自动化校验菜单项。
+- 实窗改动验证重点：控制台 0 错误、圆环与设置面板 600×720 浅/深主题无滚动溢出、停靠/展开无闪烁、动作到期回落与无残留 WAAPI 动画。
+
+## 5. 里程碑概览
+
+- **v1.0.0（2026-12-27）**：完成性能与占用大幅优化（待机 CPU −72.6%、WS −38.9%、Private −31.3%）、右键圆环屏幕边缘钳位、macOS/Linux 跨平台适配与 GitHub Actions CI/Release 自动发版。
+- **核心功能迭代（2026-12-26 ~ 2026-12-27）**：基础透明置顶桌宠 → 动作归一化与平涂矢量重绘 → 环形菜单与「群友的猪圈」设置 → 动作组合编排与侧边停靠探头 → 昼夜月相与浅深主题 → 7 种长按玩法（含真猪飞行/冲撞）→ 成长值/称号铭牌 → 拖拽投喂 → 随机待机 → 气泡文字与自合成叫声 → 9 首音乐库、节拍律动、音符哼唱与耳机模式 → `ram` 拱一下取代 `turn` 鼓劲、`tap` 保持程序化前顶。
