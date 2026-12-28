@@ -91,8 +91,10 @@ const TAP_MS = 400;
 const SPIN_CYCLE_MS = 780;
 const HOP_CYCLE_MS = 900;
 const TOSS_CYCLE_MS = 1400;
+const HANG_CYCLE_MS = 3000;
+const STROLL_CYCLE_MS = 1580;
 const SUN_CYCLE_MS = 3200;
-const TOSS_TAIL_TRIM_MS = 100;
+const CYCLE_TAIL_TRIM_MS = 100;
 const HEART_CYCLE_MS = 2000;
 const FLING_SPEED_PX_PER_S = 1500;
 const IDLE_WALK_MIN_MS = 9000;
@@ -143,8 +145,9 @@ const ACTION_MS: Record<TransientAction, number> = {
   sun: SUN_CYCLE_MS,
   shake: 900,
   tap: TAP_MS, // procedural forward lunge + spring back, synced with shadow
-  ram: 300, // 15f x 20ms left-pig GIF loop; last frame (f14) is pixel-identical to f0 (rest)
+  ram: 300, // 15f x 20ms 生气猪 clip (mirrored); last frame (f14) is pixel-identical to f0 (rest)
   toss: TOSS_CYCLE_MS, // 30f source loop (1400ms); trimmed 100ms before wrap by actionDuration()
+  hang: HANG_CYCLE_MS, // 75f x 40ms rope swing loop (3000ms); trimmed 100ms before wrap
   tremble: 1100,
   roll: 3300,
   spin: 800,
@@ -153,6 +156,7 @@ const ACTION_MS: Record<TransientAction, number> = {
   revive: 1080, // ends standing pink before its 1199ms cycle wraps; matches idle
   fall: 700, // ends lying gray; chains into the persistent dead pose before the 799ms wrap
   wiggle: 1250, // 2 sway cycles (2 x 666ms), stop before wrap
+  stroll: STROLL_CYCLE_MS, // 19f slow walk loop (1580ms); trimmed 100ms before wrap
   side: 510, // lies wriggling, rises upright near the end of its 599ms cycle
   dead: 0, // persistent resting pose until another action / click / wake
 };
@@ -170,6 +174,7 @@ const DOUBLE_CLICK_ACTIONS: readonly PetAction[] = [
   'spin',
   'spinReverse',
   'wiggle',
+  'stroll',
   'side',
   'revive',
 ];
@@ -187,10 +192,12 @@ const OVERLAY_SRC: Record<OverlayAction, string> = {
   roll: ROLL_SRC,
   ram: assetUrl('ram-pig.webp'),
   toss: assetUrl('toss-pig.webp'),
+  hang: assetUrl('hang-pig.webp'),
   dance2: assetUrl('dance-pig.webp'),
   revive: assetUrl('revive-pig.webp'),
   fall: assetUrl('fall-pig.webp'),
   wiggle: assetUrl('wiggle-pig.webp'),
+  stroll: assetUrl('stroll-pig.webp'),
   side: assetUrl('side-pig.webp'),
   dead: assetUrl('dead-pig.webp'),
 };
@@ -198,10 +205,12 @@ const WIDE_ACTIONS: Record<OverlayAction, boolean> = {
   roll: false,
   ram: true,
   toss: true,
+  hang: true,
   dance2: true,
   revive: true,
   fall: true,
   wiggle: true,
+  stroll: true,
   side: true,
   dead: true,
 };
@@ -398,7 +407,9 @@ function roundsFor(action: string): number {
 function actionDuration(name: TransientAction, roundsOverride?: number): number {
   if (name === 'dead') return 0;
   const rounds = roundsOverride ?? roundsFor(name);
-  if (name === 'toss') return TOSS_CYCLE_MS * rounds - TOSS_TAIL_TRIM_MS;
+  if (name === 'toss') return TOSS_CYCLE_MS * rounds - CYCLE_TAIL_TRIM_MS;
+  if (name === 'hang') return HANG_CYCLE_MS * rounds - CYCLE_TAIL_TRIM_MS;
+  if (name === 'stroll') return STROLL_CYCLE_MS * rounds - CYCLE_TAIL_TRIM_MS;
   return ACTION_MS[name] * rounds;
 }
 
@@ -1643,6 +1654,26 @@ const OVERLAY_SHADOW_POSES: Partial<Record<OverlayAction, readonly ShadowPose[]>
     { at: 0.62, scaleX: 1.025, opacity: 0.98 },
     { at: 0.8, scaleX: 0.995, opacity: 0.98 },
     { at: 1 },
+  ],
+  // 吊着: airborne swing loop; soft ground shadow sways with the pendulum.
+  hang: [
+    { at: 0, scaleX: 0.95, opacity: 0.82 },
+    { at: 0.25, scaleX: 0.98, opacity: 0.86 },
+    { at: 0.5, scaleX: 1.03, opacity: 0.9 },
+    { at: 0.75, scaleX: 0.97, opacity: 0.85 },
+    { at: 1, scaleX: 0.95, opacity: 0.82 },
+  ],
+  // 溜达: slow walk loop; gentle footfall pulses at ~0.1 / 0.38 / 0.66 / 0.9.
+  stroll: [
+    { at: 0, scaleX: 0.98, opacity: 0.92 },
+    { at: 0.1, scaleX: 0.93, opacity: 0.84 },
+    { at: 0.24, scaleX: 1.03, opacity: 0.99 },
+    { at: 0.38, scaleX: 0.93, opacity: 0.84 },
+    { at: 0.52, scaleX: 1.03, opacity: 0.99 },
+    { at: 0.66, scaleX: 0.93, opacity: 0.84 },
+    { at: 0.8, scaleX: 1.03, opacity: 0.99 },
+    { at: 0.9, scaleX: 0.94, opacity: 0.86 },
+    { at: 1, scaleX: 0.98, opacity: 0.92 },
   ],
   // 翻身: two airborne flips (first ~0.15-0.20, second ~0.75-0.82) with rolling width changes between.
   roll: [
@@ -3373,7 +3404,7 @@ function handleActionCommand(action: PetAction): void {
   } else if (action === 'sun') {
     // 太阳专属气泡在 startSun 中必显。
   } else {
-    bubbleVoice?.trigger(action === 'wiggle' ? 'walk' : 'action');
+    bubbleVoice?.trigger(action === 'wiggle' || action === 'stroll' ? 'walk' : 'action');
   }
   if (sleeping) wakeFromSleep();
   if (action === 'dance') {

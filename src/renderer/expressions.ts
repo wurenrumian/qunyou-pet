@@ -20,6 +20,9 @@ const EXPRESSION_ON_CLASS: Record<ExpressionId, string> = {
   tearful: 'expr-on-tearful',
   drool: 'expr-on-drool',
   curious: 'expr-on-curious',
+  whiskers: 'expr-on-whiskers',
+  pixel: 'expr-on-pixel',
+  gopher: 'expr-on-gopher',
 };
 
 export interface ShowExpressionOptions {

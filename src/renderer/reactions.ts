@@ -1,4 +1,4 @@
-import type { ExpressionId, ExpressionSource } from '../shared/expressions';
+import { EXPRESSION_META, type ExpressionId, type ExpressionSource } from '../shared/expressions';
 import type { PetEventBus } from './pet-events';
 
 /** Narrow controller interface so reactions remain testable without DOM. */
@@ -39,6 +39,8 @@ export const REJECT_TEARFUL_COOLDOWN_MS = 800;
 export const WAKE_SURPRISED_COOLDOWN_MS = 800;
 export const IDLE_CURIOUS_COOLDOWN_MS = 15_000;
 export const IDLE_CURIOUS_CHANCE_DEFAULT = 0.18;
+/** Idle-fidget expressions picked at random when the idle roll succeeds. */
+const IDLE_EXPRESSION_CHOICES: readonly ExpressionId[] = ['curious', 'whiskers', 'pixel', 'gopher'];
 
 /**
  * Declarative automatic expression reactions bound to `PetEventBus`.
@@ -111,7 +113,9 @@ export function createExpressionReactions(
       const ts = now();
       if (ts - lastIdleAt < IDLE_CURIOUS_COOLDOWN_MS) return;
       if (random() >= idleChance) return;
-      if (sink.show('curious', { source: 'auto', durationMs: 1500 })) {
+      const pick =
+        IDLE_EXPRESSION_CHOICES[Math.floor(random() * IDLE_EXPRESSION_CHOICES.length)] ?? 'curious';
+      if (sink.show(pick, { source: 'auto', durationMs: EXPRESSION_META[pick].defaultDurationMs })) {
         lastIdleAt = ts;
       }
     }),

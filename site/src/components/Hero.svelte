@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import Pig from './Pig.svelte';
-  import { HERO_BUBBLES, REPO_URL, RELEASES_URL } from '../lib/content';
+  import { HERO_BUBBLES, REPO_URL, RELEASES_URL, titleForLevel } from '../lib/content';
 
   let pokes = $state(0);
   let bubbleIndex = $state(-1);
@@ -10,7 +10,7 @@
 
   const xpPercent = $derived(((62 + pokes * 13) % 100) || 100);
   const level = $derived(5 + Math.floor((62 + pokes * 13) / 100));
-  const titleName = $derived(level >= 10 ? '实习猪' : '小猪历');
+  const titleName = $derived(titleForLevel(level));
   const activeBubble = $derived(bubbleIndex >= 0 ? HERO_BUBBLES[bubbleIndex] : '');
 
   function pokePig(): void {

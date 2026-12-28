@@ -3,6 +3,7 @@
   import Icon from './Icon.svelte';
   import { REPO_URL } from '../lib/content';
 
+  const faviconUrl = `${import.meta.env.BASE_URL}favicon.svg`;
   let theme = $state<'light' | 'dark'>('light');
   let activeSection = $state<string>('');
 
@@ -83,25 +84,7 @@
   <div class="container header-inner">
     <a class="brand" href="#top" aria-label="群友 QunyouPet 首页" onclick={() => (activeSection = '')}>
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="32" height="32">
-          <rect width="64" height="64" rx="16" fill="var(--rose-soft)" />
-          <path
-            d="M15 25c0-6 4-10 9-10 2 0 4 1 5 3h6c1-2 3-3 5-3 5 0 9 4 9 10v12c0 9-7 16-17 16S15 46 15 37V25z"
-            fill="var(--pig-body)"
-          />
-          <path
-            d="M18 20c-3-2-5-1-6 1-1 3 0 6 3 8M46 20c3-2 5-1 6 1 1 3 0 6-3 8"
-            fill="none"
-            stroke="var(--pig-ear)"
-            stroke-width="4"
-            stroke-linecap="round"
-          />
-          <ellipse cx="32" cy="39" rx="12" ry="9" fill="var(--pig-snout)" />
-          <ellipse cx="28" cy="39" rx="2.2" ry="3" fill="var(--pig-ink)" />
-          <ellipse cx="36" cy="39" rx="2.2" ry="3" fill="var(--pig-ink)" />
-          <circle cx="23" cy="30" r="2.4" fill="var(--pig-ink)" />
-          <circle cx="41" cy="30" r="2.4" fill="var(--pig-ink)" />
-        </svg>
+        <img src={faviconUrl} width="32" height="32" alt="" />
       </span>
       <span class="brand-text">
         <strong>群友</strong>

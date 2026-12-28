@@ -325,14 +325,14 @@ export type ComboStep =
 位置：`src/panel/panel.html` `#pageInteract` 左侧新增第 7 项 `data-interact-pane="expression"`；逻辑独立拆为 `src/panel/pages/interact-expression.ts`（不继续膨胀 `interact.ts`）：
 
 1. **顶部开关卡**：`表情反应` switch（`aria-checked`）+ 简短提示「互动时自动换表情；关闭后仍可试看，睡觉/红心/蓄力时自动让位」。
-2. **7 表情试看网格**（两列 `<button>`，支持键盘 Tab / Enter / Space）：
+2. **10 表情试看网格**（两列 `<button>`，支持键盘 Tab / Enter / Space）：
    - 显示表情名 + 触发时机短句（直接读 `shared/expressions.ts` 单源元数据）。
    - 点击发 `preview-expression`；小猪睡觉时在页内状态行提示「小猪正在睡觉，叫醒后可试看表情」，不静默无响应；非睡觉时即时展示并短暂高亮卡片，连点不堆积计时器。
 3. 600×720 浅/深主题外层零滚动。
 
 ### 6.3 动作 → 组合编排编辑器升级（`src/panel/pages/actions.ts`）
 
-- 每步卡片保留紧凑布局：主步骤 + 附加效果区（粒子 `无/红心/爆猪`、表情 `无/7 表情`、按需添加气泡台词或挂载点、音效下拉过滤掉 `long-squeal`），遵循 `COMBO_STEP_EXTRA_LIMITS` 与总上限 `5`。
+- 每步卡片保留紧凑布局：主步骤 + 附加效果区（粒子 `无/红心/爆猪`、表情 `无/10 表情`、按需添加气泡台词或挂载点、音效下拉过滤掉 `long-squeal`），遵循 `COMBO_STEP_EXTRA_LIMITS` 与总上限 `5`。
 - 添加步骤「互动玩法」分组新增「停顿 1 秒」（`type: 'wait'`，行内步进器 `0.5–5s`，步进 `0.5s`，与 `COMBO_WAIT_MS_*` 同源）。
 - 600×720 下外层零滚动（步骤列表内部滚动），旧组合无感兼容展示。
 
@@ -382,6 +382,8 @@ src/main/
 - **验收**：
   - 假时钟单测：连戳第 1/2/3/4/5 次、跨 2s 重置、第 4 下不触发双击、`cry` 后 2.5s 冷却、各事件冷却；
   - CDP 实窗：连戳 5 下依次见生气→保持不被第 4 下覆盖→流泪；拖入非法文本/坏图只闪一次委屈；拖入 hover 流口水经 `dragleave`/Esc/blur/drop 均清除；`sleep → wake` 见惊讶；关总开关立即清除自动表情；控制台 0 错。
+
+> **后续增补（2026-12-28）**：按主人参考图追加第 8 个表情 `whiskers`「猪咪」——两侧各三根圆头粗猫胡须（不改耳朵 / 鼻子 / 正常眼睛与眨眼），纳入设置页试看卡、组合表情下拉与空闲偶发反应（与 `curious` 二选一）。随后追加第 9 个表情 `pixel`「像素」——不用 SVG 滤镜，改用手工精修的 32×32（4 单位格）`crispEdges` 像素风猪本体 `<path>`，仅替换 `.pig-body` 以保持饰品顶层清晰；空闲反应扩为 `curious`/`whiskers`/`pixel` 三选一。第 10 个表情 `gopher`「Gopher」——无描边纯平面大白眼（绘于鼻前层）+ 错位瞳孔 + 双仓鼠门牙 + 无边框 `if err != nil` 气泡（禁连字、支持镜像、替代眼睛并暂停空闲眨眼），空闲反应扩为四选一。设置页试看卡与组合表情下拉同步为 10 项。
 
 ### Phase 3：组合动作增量增强（`extras` + `wait`）
 - 落地 `ComboStepExtra` / `wait` 校验与迁移、`CompositeAction` + `WaitAction`、`showComboBubble`、`actions.ts` 编辑器 UI 与深拷贝。

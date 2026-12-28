@@ -5,7 +5,7 @@
 
 ## 来源
 
-- `gif/` 共存放 **11** 个原件：8 个微信收藏导出候选（`W042/W113/W160/W172/W186/W196/W198/W261`）+ 桌面原件 `蹦迪猪.gif`、`desk-ram-pig.gif`、`desk-toss-hang.gif`。
+- `gif/` 共存放 **14** 个原件：8 个微信收藏导出候选（`W042/W113/W160/W172/W186/W196/W198/W261`）+ 桌面原件 `蹦迪猪.gif`、`desk-ram-pig.gif`、`desk-toss-hang.gif`、`生气猪.gif`、`吊猪.gif`、`猪溜达.gif`。
 - `source-webp/` 是 8 个 `Wxxx` 同源 wxgf 的**高帧率/更高分辨率转码源**（fps=15、最长边 420、不透明白/灰底），供需要重采样时参考，命名与 `gif/` 一一对应。
 - 画廊/候选编号 `Wxxx` 与 `Wxxx_<md5前8位>` 来自导出清单；完整版权说明见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
 
@@ -29,5 +29,5 @@
 ## 处理结果与打包规则
 
 - 全部候选已完成归一化处理与校验，产物与移除记录见 [`PROCESSED.md`](./PROCESSED.md)。
-- 截至 `v1.0.0`，仍在 `assets/` 中打包的动作素材：`revive-pig.webp`、`fall-pig.webp`、`wiggle-pig.webp`、`side-pig.webp`、`dead-pig.webp`、`dance-pig.webp`、`ram-pig.webp`、`toss-pig.webp`（以及历史直拷的 `roll-pig.gif`）。`W042`（hang）、`W196`（duo）、`W198`（turn）产物已从 `assets/` 移除，仅保留本目录原件参考。
+- 截至 `2026-12-28`，仍在 `assets/` 中打包的动作素材：`revive-pig.webp`、`fall-pig.webp`、`wiggle-pig.webp`、`side-pig.webp`、`dead-pig.webp`、`dance-pig.webp`、`ram-pig.webp`（`生气猪.gif`）、`toss-pig.webp`、`hang-pig.webp`（`吊猪.gif`）、`stroll-pig.webp`（`猪溜达.gif`）（以及历史直拷的 `roll-pig.gif`）。`W042`（旧 hang）、`desk-ram-pig.gif`（旧 ram）、`W196`（duo）、`W198`（turn）仅保留本目录原件参考。
 - `package.json` 的 `build.files` 已通过 `!assets/pending-stickers/**` 将本目录排除在安装包之外。

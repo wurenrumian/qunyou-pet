@@ -393,7 +393,7 @@ body.window-hidden *::after {
 }
 
 /* ---------- Expression assets ----------
-   Visual layers for the seven expression presets. ExpressionController syncs `.expr-on-*`
+   Visual layers for the ten expression presets. ExpressionController syncs `.expr-on-*`
    onto #pet, #pig, .peek-pig, and .expand-svg (matching .acc-on-* so side-peek and expand
    clones show SVG facial layers identically). Eye-replacing presets hide base eyes + blink
    lids; blocking states (.sleeping / .heart-eyes / .lp-laser.charging) always suppress
@@ -412,12 +412,43 @@ body.window-hidden *::after {
   stroke-linejoin: round;
 }
 
+.expr-whisker {
+  fill: none;
+  stroke: #2d2d2b;
+  stroke-width: 1.95;
+  stroke-linecap: round;
+}
+
+.expr-whisker-far {
+  stroke-width: 1.85;
+}
+
+.expr-whisker-near {
+  stroke-width: 2.15;
+}
+
 .expr-on-happy .expr-happy,
 .expr-on-angry .expr-angry,
 .expr-on-surprised .expr-surprised,
 .expr-on-cry .expr-cry,
 .expr-on-tearful .expr-tearful,
-.expr-on-drool .expr-drool {
+.expr-on-drool .expr-drool,
+.expr-on-whiskers .expr-whiskers,
+.expr-on-pixel .expr-pixel,
+.expr-on-gopher .expr-gopher-eyes,
+.expr-on-gopher .expr-gopher-teeth {
+  opacity: 1;
+}
+
+/* Pixel preset: swap only .pig-body for the hand-polished 32x32 pixel-art pig so
+   accessories (wings/halo/sunglasses/scarf/guitar/headphones) stay crisp on top. */
+.expr-on-pixel .pig-body {
+  opacity: 0;
+}
+
+.pet.sleeping .pig-body,
+.pet.heart-eyes .pig-body,
+.pet.lp-laser.charging .pig-body {
   opacity: 1;
 }
 
@@ -427,7 +458,9 @@ body.window-hidden *::after {
 .expr-on-surprised .eye-shape,
 .expr-on-surprised .eyelids,
 .expr-on-cry .eye-shape,
-.expr-on-cry .eyelids {
+.expr-on-cry .eyelids,
+.expr-on-gopher .eye-shape,
+.expr-on-gopher .eyelids {
   opacity: 0;
 }
 
@@ -482,8 +515,46 @@ body.window-hidden *::after {
   font-size: 26px;
 }
 
+.expr-symbol-gopher {
+  --expr-x: 26px;
+  --expr-y: 8px;
+  width: max-content;
+  height: auto;
+  padding: 4px 9px 4px;
+  border-radius: 10px;
+  border: none;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 2px 8px rgba(45, 45, 43, 0.14);
+  color: #0b5d73;
+  font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.expr-symbol-gopher::after {
+  content: "";
+  position: absolute;
+  left: 22px;
+  bottom: -3.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.97);
+  transform: rotate(45deg);
+}
+
+.pet.mirrored .expr-symbol-gopher::after {
+  left: auto;
+  right: 22px;
+}
+
 .pet.expr-on-angry:not(.sleeping):not(.heart-eyes):not(.lp-laser) .expr-symbol-angry,
-.pet.expr-on-curious:not(.sleeping):not(.heart-eyes):not(.lp-laser) .expr-symbol-curious {
+.pet.expr-on-curious:not(.sleeping):not(.heart-eyes):not(.lp-laser) .expr-symbol-curious,
+.pet.expr-on-gopher:not(.sleeping):not(.heart-eyes):not(.lp-laser) .expr-symbol-gopher {
   opacity: 1;
 }
 

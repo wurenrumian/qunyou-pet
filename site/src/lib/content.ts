@@ -47,21 +47,35 @@ export const HERO_BUBBLES: readonly string[] = [
 ];
 
 export interface TitleTierItem {
-  range: string;
+  minLevel: number;
+  /** Last level of the tier (inclusive); null for the open-ended top tier. */
+  maxLevel: number | null;
   title: string;
 }
 
 export const TITLE_TIERS: readonly TitleTierItem[] = [
-  { range: 'Lv.1–4', title: '小猪仔' },
-  { range: 'Lv.5–9', title: '小猪历' },
-  { range: 'Lv.10–19', title: '实习猪' },
-  { range: 'Lv.20–34', title: '打工猪' },
-  { range: 'Lv.35–49', title: '老猪历' },
-  { range: 'Lv.50–64', title: '退休猪' },
-  { range: 'Lv.65–79', title: '猪管家' },
-  { range: 'Lv.80–94', title: '圈主' },
-  { range: 'Lv.95+', title: '猪神' }
+  { minLevel: 1, maxLevel: 4, title: '小猪仔' },
+  { minLevel: 5, maxLevel: 9, title: '小猪历' },
+  { minLevel: 10, maxLevel: 19, title: '实习猪' },
+  { minLevel: 20, maxLevel: 34, title: '打工猪' },
+  { minLevel: 35, maxLevel: 49, title: '老猪历' },
+  { minLevel: 50, maxLevel: 64, title: '退休猪' },
+  { minLevel: 65, maxLevel: 79, title: '猪管家' },
+  { minLevel: 80, maxLevel: 94, title: '圈主' },
+  { minLevel: 95, maxLevel: null, title: '猪神' }
 ];
+
+export function tierRangeLabel(tier: TitleTierItem): string {
+  return tier.maxLevel === null ? `Lv.${tier.minLevel}+` : `Lv.${tier.minLevel}–${tier.maxLevel}`;
+}
+
+export function titleForLevel(level: number): string {
+  let title = TITLE_TIERS[0].title;
+  for (const tier of TITLE_TIERS) {
+    if (level >= tier.minLevel) title = tier.title;
+  }
+  return title;
+}
 
 export const FEATURES: Feature[] = [
   {
@@ -81,7 +95,7 @@ export const FEATURES: Feature[] = [
   {
     icon: 'bolt',
     tone: 'gold',
-    title: '19 动作 + 3 宏',
+    title: '21 动作 + 3 宏',
     ascii: [
       '  ╲ │ ╱   ╭↻╮   ╱╲_╱╲ ',
       ' ─(● ●)─ (oo )  (● ●) ',

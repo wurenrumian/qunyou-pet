@@ -2,25 +2,75 @@
 
 原件（只读参考）保存在 `assets/pending-stickers/gif/` 与 `source-webp/`；本报告记录各动图的归一化参数、校验结论与当前增删状态。
 
-## 当前资产状态（v1.0.0）
+## 当前资产状态（2026-12-28）
 
 | `assets/` 产物 | 动作 ID / 显示名 | 源原件 | 状态 |
 | --- | --- | --- | --- |
 | `dance-pig.webp` | `dance2` / 蹦迪2 | `gif/蹦迪猪.gif` | 使用中 |
-| `ram-pig.webp` | `ram` / 拱一下 | `gif/desk-ram-pig.gif`（左猪切片） | 使用中（取代 `turn`） |
+| `ram-pig.webp` | `ram` / 拱一下 | `gif/生气猪.gif`（取代旧 `desk-ram-pig.gif` 切片） | 使用中（2026-12-28 重制） |
 | `toss-pig.webp` | `toss` / 顶飞 | `gif/desk-toss-hang.gif` | 使用中 |
+| `hang-pig.webp` | `hang` / 吊着 | `gif/吊猪.gif`（取代旧 `W042`） | 使用中（2026-12-28 新增） |
+| `stroll-pig.webp` | `stroll` / 溜达 | `gif/猪溜达.gif`（慢速版奔跑） | 使用中（2026-12-28 新增） |
 | `revive-pig.webp` | `revive` / 复活 | `source-webp/W113_80516d7f.webp` | 使用中 |
 | `fall-pig.webp` | `fall` / 倒地 | `source-webp/W160_71e8c01a.webp` | 使用中 |
 | `wiggle-pig.webp` | `wiggle` / 奔跑 | `source-webp/W172_6760f7a5.webp` | 使用中 |
 | `side-pig.webp` | `side` / 畏缩 | `source-webp/W186_1a1c54df.webp` | 使用中 |
 | `dead-pig.webp` | `dead` / 阵亡 | `source-webp/W261_e7b788f0.webp` | 使用中（持续态） |
-| `hang-pig.webp` | `hang` / 吊着 | `source-webp/W042_8fbbd07d.webp` | 已移除（仅保留原件） |
 | `duo-pig.webp` | `duo` / 双猪 | `source-webp/W196_300d72fa.webp` | 已移除（仅保留原件） |
 | `turn-pig.webp` | `turn` / 鼓劲 | `source-webp/W198_66643a6f.webp` | 已移除（由 `ram` 取代） |
 
 ---
 
-以下保留历次处理的完整技术记录（含已移除素材的历史校验数据）。
+以下保留历次处理的完整技术记录（含已移除素材的历史校验数据）；历史小节中的体积/色值为各自当时记录，主色与体积以最新「主色统一」小节为准。
+
+## 2026-12-28 晚：全部动作素材主色统一到 Noto 猪 `#ffd2b1`
+
+- **基准色**：Noto 待机猪体色 `#ffd2b1` = `(255, 210, 177)`（`assets/pig-side.svg` / `src/renderer/index.html` 内联 SVG）。
+- **主色采集（统一前，逐帧不透明像素主色众数）**：
+
+| 素材 | 统一前主色 | Δ vs Noto | 处理 |
+| --- | --- | --- | --- |
+| `roll-pig.gif`（待机翻身） | `(255,210,177)` | 0 | 已一致，原件不动 |
+| `ram-pig.webp` | `(255,210,182)` | `(0,0,+5)` | 调色板主色簇及邻近肤色簇整体位移至 Noto |
+| `hang-pig.webp` | `(247,212,187)` | `(-8,+2,+10)` | 同上；主色簇 `(247,212,187)` → Noto，邻近 `(246,210,170)` 等肤色同步位移 |
+| `stroll-pig.webp` | `(254,208,177)` | `(-1,-2,0)` | 同上 |
+| `toss-pig.webp` | 左/吊猪约 `(247,213,184)`（抖动）、右猪 `(255,210,181)` | 约 `(-8,+3,+7)` / `(0,0,+4)` | 两猪体色（含左猪 2×2 抖动变体，半径 24/10 px）统一平涂到 Noto |
+| `side-pig.webp` | `(254,211,181)` | `(+1,-1,-4)` | 平涂矢量输出就近映射到 Noto（写入 `vectorize-pig-assets.py` 调色板并回刷现有产物） |
+| `wiggle-pig.webp` | `(254,209,179)` | `(+1,+1,-2)` | 同上 |
+| `revive-pig.webp` | 成活帧 `(254,211,177)` | `(+1,-1,0)` | 同上；灰猪阶段 `(216,216,216)` 为复活语义保留 |
+| `fall-pig.webp` | 成活帧 `(255,211,176)` | `(0,-1,+1)` | 同上；末段阵亡灰保留 |
+| `dead-pig.webp` | 灰猪 `(216,216,216)` | 非粉色 | 阵亡语义保留，不统一 |
+| `dance-pig.webp` | 第 0 帧 `(254,210,177)`，其余帧色相循环 | ≤1 | 蹦迪彩虹变色为设计效果，保留 |
+
+- **处理/复算**：
+  - `tmp/scripts/process-2026-12-28-gifs.py`：新增 `NOTO_BODY` 与 `canonicalize_skin_palette()`（按像素计数选主肤色簇，邻近 ≤28 的肤色簇同步位移），重建 `ram-pig.webp`、`hang-pig.webp`、`stroll-pig.webp`。
+  - `tmp/scripts/process-new-pig-gifs.py`：新增 `flatten_toss_skin()`，在 `soften_pale_edges()` 后把两猪体色变体平涂到 Noto，重建 `toss-pig.webp`。
+  - `tmp/scripts/vectorize-pig-assets.py`：`side`/`wiggle`/`revive`/`fall`/`duo`/`hang` 配置的主肤色改为 `(255,210,177)`，供未来重建。
+  - `tmp/scripts/harmonize-pig-colors.py`：`apply` 已回刷现有矢量产物 `side`/`wiggle`/`revive`/`fall`（保留帧数、逐帧时长、loop=0、alpha 与无损 WebP）；`report` 逐帧采集全部动作主色。
+- **校验结果**：
+  - `python tmp/scripts/harmonize-pig-colors.py report`：所有含活动粉色体色的素材主色均为 `(255,210,177)`（`dance` 第 0 帧 `(254,210,177)` Δ≤1；`dead` 无粉色体色按设计跳过）。
+  - 颜色统一后各素材体积/校验：`ram` 326,334 B（15f/300ms，soft 52,108，bbox `[10,108,425,379]`）、`hang` 2,361,058 B（74f/3000ms，soft 362,244，bbox `[10,0,429,428]`，顶边 74f 仅吊绳）、`stroll` 876,738 B（19f/1580ms，soft 65,028，bbox `[45,76,397,379]`）；三者 `corners0=True`、`near_white=0`、`bright_edge=0`、`margin_viol=0`。`side` 61,412 B / 9f / 599ms、`wiggle` 73,560 B / 10f / 666ms、`revive` 92,586 B / 18f / 1199ms、`fall` 83,312 B / 12f / 799ms（均 440×440、loop=0、四角 alpha=0）。`toss` 530,216 B / 29f / 1400ms / loop=0 / bbox `[8,0,430,379]` / margin_viol=0（`near_white=1 px` 为源右猪高光经缩放产生的 1 像素亮色，位于 f15/f20/f21，非抠图残留）。
+  - 视觉复核：`tmp/scratch/color-harmonized-sheet.png`（全部动作代表帧 + Noto 色块）与 `tmp/scratch/dl-gifs/{ram,hang,stroll}-preview.png`、`tmp/scratch/new-gifs/toss-preview.png`；`npm run build` 通过。
+
+## 2026-12-28：Downloads 新增 3 个高质量 GIF → 重制 `ram-pig.webp`（拱一下）并新增 `hang-pig.webp`（吊着）、`stroll-pig.webp`（溜达）
+
+- **原件拷贝（只读）**：
+  - `assets/pending-stickers/gif/生气猪.gif`（md5 `1cbd4cfa6c8847274551b2017d6ce0f9`，311×203，15 帧，GCE delay=0 按旧 `ram` 规范置为 20ms/帧 = 300ms，二值透明 alpha，朝右）。
+  - `assets/pending-stickers/gif/吊猪.gif`（md5 `d56216fb7dea982ac2b7c2d67da78d69`，404×375，75 帧 ×40ms = 3000ms，二值透明 alpha 带白边，朝左）。
+  - `assets/pending-stickers/gif/猪溜达.gif`（md5 `629e9882f44544519eba2e41c05e784a`，512×512，19 帧，逐帧 80/90ms = 1580ms，不透明近白底，朝左，奔跑慢速版）。
+- **处理脚本**：`tmp/scripts/process-2026-12-28-gifs.py`（`build` / `verify` / `preview`）。
+
+| 输出 | 体积 | 尺寸 | 帧数 / 总时长 | loop | alpha 范围 / 软边 | 四角0 / 非顶边0 | 近白 / 亮边 | 安全边距违例 | union bbox (canvas) | 最小边距 L/R/T/B |
+| --- | ---: | --- | --- | ---: | --- | --- | --- | ---: | --- | --- |
+| `ram-pig.webp` | 313,268 B | 440×440 | 15f / 300ms (`[20]×15`) | 0 | 0..255 / 52,108 | 是 / 是 | 0 / 0 | 0 | `[10, 108, 425, 379]` | 10 / 14 / 108 / 60 |
+| `hang-pig.webp` | 4,388,182 B | 440×440 | 74f / 3000ms（1 组相同帧合并为 80ms） | 0 | 0..255 / 362,244 | 是 / 是（顶边 74f 仅吊绳） | 0 / 0 | 0 | `[10, 0, 429, 428]` | 10 / 10 / 0(绳) / 11 |
+| `stroll-pig.webp` | 677,214 B | 440×440 | 19f / 1580ms（80/90ms） | 0 | 0..255 / 65,028 | 是 / 是 | 0 / 0 | 0 | `[45, 76, 397, 379]` | 45 / 42 / 76 / 60 |
+
+- **要点与例外**：
+  - `ram-pig.webp`：水平镜像朝左，复用旧站立锚点对齐待机。
+  - `hang-pig.webp`：白边替换为最近实体色并保留软 alpha，沿用 `s=1.24, x0=-10, y0=-10`，顶边 `y=0` 为刻意贴边吊绳例外（其余三边与四角全 0）；因 74 帧无损 VP8L 体积 4.39 MB 偏大，后续可按需评估平涂矢量化瘦身。
+  - `stroll-pig.webp`：去近白底并平涂，套用与 `wiggle` 相同的线性肤色提亮公式对齐 Noto 待机色。
+- **时序与实窗回归**：`ram` 300ms / `hang` 周期×轮数−100ms（单轮 2900ms 停于回帧前） / `stroll` 周期×轮数−100ms（单轮 1480ms 停于回帧前）；`tmp/scratch/verify-2026-12-28-new-assets.mjs` 独立 Electron profile 验证动作格 20 项（含 `拱一下`/`吊着`/`溜达`）、15 个随机待机芯片、9 张表情卡零滚动、组合下拉含 `whiskers`/`pixel`、`ram`/`hang`/`stroll` `naturalWidth=440` + `wide-overlay` + `play=` token + 到期清除、`pixel` 切换及截图通过。
 
 ## 2026-12-27：桌面新增 2 个 GIF → `ram-pig.webp`（新动作「拱一下」`ram`）与 `toss-pig.webp`（新动作「顶飞」`toss`）；「点击」`tap` 保留原程序化前顶回弹
 

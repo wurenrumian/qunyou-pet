@@ -13,6 +13,9 @@ export const EXPRESSION_IDS = [
   'tearful',
   'drool',
   'curious',
+  'whiskers',
+  'pixel',
+  'gopher',
 ] as const;
 
 export type ExpressionId = (typeof EXPRESSION_IDS)[number];
@@ -106,6 +109,30 @@ export const EXPRESSION_META: Record<ExpressionId, ExpressionMeta> = {
     defaultDurationMs: 1500,
     glyph: '❓',
     replacesEyes: false,
+  },
+  whiskers: {
+    id: 'whiskers',
+    label: '猪咪',
+    triggerSummary: '空闲发呆时冒出猫胡须',
+    defaultDurationMs: 1600,
+    glyph: '〃',
+    replacesEyes: false,
+  },
+  pixel: {
+    id: 'pixel',
+    label: '像素',
+    triggerSummary: '空闲发呆时变成像素猪',
+    defaultDurationMs: 1500,
+    glyph: '▦',
+    replacesEyes: false,
+  },
+  gopher: {
+    id: 'gopher',
+    label: 'Gopher',
+    triggerSummary: '空闲发呆时 if err != nil',
+    defaultDurationMs: 1800,
+    glyph: 'Go',
+    replacesEyes: true,
   },
 };
 

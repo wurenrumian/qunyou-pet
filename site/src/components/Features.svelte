@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { FEATURES, TITLE_TIERS } from '../lib/content';
+  import { FEATURES, TITLE_TIERS, tierRangeLabel } from '../lib/content';
 
   let activeTierIndex = $state(1);
 </script>
@@ -33,7 +33,7 @@
       <div class="tier-head">
         <h3>9 档成长称号</h3>
         <span class="tier-preview" aria-live="polite">
-          {TITLE_TIERS[activeTierIndex].range} · {TITLE_TIERS[activeTierIndex].title}
+          {tierRangeLabel(TITLE_TIERS[activeTierIndex])} · {TITLE_TIERS[activeTierIndex].title}
         </span>
       </div>
       <ol class="tiers" aria-label="成长称号一览">
@@ -46,7 +46,7 @@
               onclick={() => (activeTierIndex = index)}
               onmouseenter={() => (activeTierIndex = index)}
             >
-              <span class="tier-lv">{tier.range}</span>
+              <span class="tier-lv">{tierRangeLabel(tier)}</span>
               <span>{tier.title}</span>
             </button>
           </li>

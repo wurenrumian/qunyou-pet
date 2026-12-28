@@ -10,7 +10,7 @@
 - 默认勾选动作（`DEFAULT_MENU_ACTIONS`）：**蹦迪1**（`dance`）、**拱一下**（`ram`）、**翻身**（`roll`）、**旋转**（`spin`）、**奔跑**（`wiggle`）。
 - 合计上限：**10 项**（小猪动作 + 内置宏 + 自定义组合共享配额，`menuActions.length >= 1`）。
 
-### 1.2 全量小猪动作（`PET_ACTIONS`，19 项）
+### 1.2 全量小猪动作（`PET_ACTIONS`，21 项）
 
 | ID | 名称 | 类型 / 素材 | 基准时长 | 轮数 (1–6) | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -25,22 +25,24 @@
 | `sun` | 太阳 | 程序化滤色 + 全屏 overlay | 3200 ms | 否 | 戴墨镜的纯金神猪 + 暖光柔晕浮起，台下两排 🙌 在 😭 上方的感恩观众；气泡必显「太阳升起来啦！」 |
 | `shake` | 定向抖 | 程序化 WAAPI | 900 ms | 是 | 沿面朝方向 `(0.82, 0.57)` 前后高频抖动（镜像同步翻转） |
 | `tap` | 点击 | 程序化 WAAPI | 400 ms | 是 | 前顶 10.5 px + 前倾 3.2° + 回弹；跟随鼠标点击、贴㊗️、双击随机池复用 |
-| `ram` | 拱一下 | `assets/ram-pig.webp` | 300 ms | 是 | 15 帧 × 20 ms 左猪切片，首尾帧像素一致；取代原「鼓劲」 |
+| `ram` | 拱一下 | `assets/ram-pig.webp` | 300 ms | 是 | 15 帧 × 20 ms「生气猪」高清版（去底单猪、镜像朝左、平涂对齐待机），首尾帧像素一致 |
 | `toss` | 顶飞 | `assets/toss-pig.webp` | 1400 ms（−100 停） | 是 | 29 帧双猪顶飞，每轮停在回帧前 100 ms 的站定帧避免闪回双猪 |
+| `hang` | 吊着 | `assets/hang-pig.webp` | 3000 ms（−100 停） | 是 | 源 75 帧 × 40 ms 吊绳晃（同帧合并为 74 帧，高帧率高清版），白边已改成邻近实体色并软化 alpha，绳顶贴画布上缘 |
 | `tremble` | 蓄力抖 | 程序化 WAAPI | 1100 ms | 是 | 伪随机 2D 抖动，80% 处蓄到峰值后回落 |
 | `wiggle` | 奔跑 | `assets/wiggle-pig.webp` | 1250 ms | 是 | 10 帧 0.666s 交替抬腿小跑，肤色已调亮对齐待机 `#ffd2b1` |
+| `stroll` | 溜达 | `assets/stroll-pig.webp` | 1580 ms（−100 停） | 是 | 19 帧 × 80/90 ms 慢速溜达（奔跑慢速高清版），去底平涂并套用同一肤色提亮公式对齐待机 `#ffd2b1` |
 | `side` | 畏缩 | `assets/side-pig.webp` | 510 ms | 是 | 9 帧 0.60s 缩身蠕动→抬头站起（已镜像朝左） |
 | `revive` | 复活 | `assets/revive-pig.webp` | 1080 ms | 是 | 18 帧 1.20s 灰猪仰躺→翻身坐起→变粉站立 |
 | `fall` | 倒地 | `assets/fall-pig.webp` | 700 ms | 是 | 12 帧 0.80s 粉猪歪倒灰猪，到点自动衔接持续态 `dead` |
 | `dead` | 阵亡 | `assets/dead-pig.webp` | 持续态 | 否 | 2 帧循环灰猪仰躺，点击/睡觉/任意其他动作可解除 |
 
-> `bounce` 不在 `MENU_SELECTABLE_ACTIONS`（共 18 项）。`dead` 为持续态，`sun` 不参与轮数；`bounce`/`sun`/`dead` 不在 `ROUND_ACTION_IDS`（共 16 项）。
-> 旧版本已删除的动作：`angry`（生气）、`turn`（鼓劲）、`hang`（吊着）、`duo`（双猪）。读入旧 `state.json` 时 `angry`/`turn` 自动迁移为 `ram`。
+> `bounce` 不在 `MENU_SELECTABLE_ACTIONS`（共 20 项）。`dead` 为持续态，`sun` 不参与轮数；`bounce`/`sun`/`dead` 不在 `ROUND_ACTION_IDS`（共 18 项）。
+> 旧版本已删除的动作：`angry`（生气）、`turn`（鼓劲）、`duo`（双猪）；`hang`（吊着）已用新高帧率素材恢复。读入旧 `state.json` 时 `angry`/`turn` 自动迁移为 `ram`。
 
 ### 1.3 内置宏与组合编排
 
 - **3 个内置宏**（`BUILTIN_MACRO_IDS`）：`charge`（蓄力爆猪）、`feed`（投喂，复用 `feedFood`）、`lockScreen`（猪猪锁屏开关）。
-- **自定义组合**（`combos`）：最多 **12 个**，每个最多 **12 步**，名称最多 24 字。步骤支持小猪动作、蓄力、投喂（具体食物或随机）、锁屏开关，并可附带并发粒子效果 `hearts`（红心）或 `burst`（爆出粒子）。
+- **自定义组合**（`combos`）：最多 **12 个**，每个最多 **12 步**，名称最多 24 字。步骤支持小猪动作、蓄力、投喂（具体食物或随机）、锁屏开关与停顿步 `wait`（500–5000 ms），并可附带并发附加效果 `extras`：粒子 `fx`（`hearts` / `burst`，≤2）、表情 `expression`（≤1）、气泡 `bubble`（挂载点或自定义台词，≤1）、音效 `sound`（≤1），总计 ≤5；旧版单粒子字段 `effect` 读入时自动迁入 `extras`。
 - **执行与中断**：由 `src/renderer/actions.ts` 的 `BaseAction` / `CompositeAction` 驱动，主进程 `resolveMacroSteps` 解析后经 `run-steps` 下发；点击、拖拽、新动作或菜单都会立即中止当前序列并清理状态。
 
 ## 2. 长按 9 种玩法
@@ -132,7 +134,7 @@
 
 `src/renderer/idle-random.ts` 单定时器调度，默认开启、动作池 `['roll']`、间隔 **32–54 s**。可在设置→互动「随机待机」子页配置：
 
-- 13 个空闲安全动作（`RANDOM_IDLE_ACTIONS`）：翻身、蹦跳、点击、拱一下、顶飞、定向抖、蓄力抖、旋转、反向旋转、奔跑、蹦迪2、红心、畏缩。
+- 15 个空闲安全动作（`RANDOM_IDLE_ACTIONS`）：翻身、蹦跳、点击、拱一下、顶飞、吊着、定向抖、蓄力抖、旋转、反向旋转、奔跑、溜达、蹦迪2、红心、畏缩。
 - 间隔范围：**2–600 s**（步进 1 s，反序自动交换）。
 - 仅在完全空闲且距上次自动散步/待机动作 ≥10 s 时触发；菜单/锁屏/睡眠/拖拽/长按/喂食/停靠/外部拖拽悬停期间自动暂停，不改用户 `actionRounds`。
 
@@ -153,11 +155,22 @@
 | 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicQuickHover`, `quickMusicMode`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `true` / `'builtin'`（`'builtin' \| 'media'`） / `'playing'` / 全部 18 首 |
 | 饰品 | `accessories` | `[]`（可选 `halo` / `wings` / `sunglasses` / `scarf` / `guitar`） |
 | 气泡与声音 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `bubbleMixBuiltin`, `bubbleDisabledMounts`, `bubbleDisabledLines`, `voiceEnabled`, `sfxEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `true` / `[]` / `[]` / `false` / `true` / `75` / `false` |
+| 表情反应 | `expressionEnabled` | `true`（自动表情总开关；关闭后试看与组合显式表情仍可用） |
 
 ## 10. 饰品、随包 Emoji 与设置辅助
 
 - **饰品**（`src/shared/accessories.ts`）：`halo` 光环、`wings` 小翅膀、`sunglasses` 墨镜、`scarf` 围巾、`guitar` 吉他，默认全关，在「起居」页开关并持久化到 `accessories`；手动佩戴、曲目自动佩戴与金太阳临时自动墨镜取并集，暂停/切歌/太阳结束只撤掉对应自动部分。
 - **随包 Emoji**：`assets/emoji/{fire,candle,hand_splayed,loudly_crying}.png` 为 Microsoft Fluent Emoji 3D（MIT，见 [`assets/emoji/README.md`](../assets/emoji/README.md)）；喷火、金太阳等关键特效固定使用随包图标，其余 emoji 使用系统字体。
-- **设置页导航**：底栏 5 项「动作 / 互动 / 音乐 / 气泡 / 起居」；各页去掉左上大标题与说明行，子页签/分段切换直接放在顶栏（动作页 3 子页：放进圆环 / 调整轮数 / 组合编排，右侧随子页切换 选择数 / 重置轮数 / 组合数 + 新建；气泡页 气泡文字|小猪声音；音乐页状态胶囊移入正在播放卡片）。互动页改为左侧列表式 tab（长按玩法 / 猪猪锁屏 / 红心反馈 / 投喂零食 / 随机待机 / 我的称号）+ 右侧内容区（窄栏下爆猪方式 2×2、投喂食物条自动换行、随机待机卡分「可选动作 / 触发间隔」上下区且 13 个芯片两行排满、两个等宽步进器，内容内部滚动且外层零滚动）。起居页「外观（卡头右侧左右镜像开关 + 大小滑条）/ 行为（自己到处走·跟随鼠标点击·开机自启三列紧凑 tile + 跟随键盘敲击内联斜抬脚|垂直跺脚）/ 饰品」分卡。音乐页：正在播放卡片内同行放 曲名/艺人 + 时长进度条 + 状态胶囊；下一行单行控制条容纳「音符 / 悬停按钮 / 耳机模式 + 上一首·播放·下一首 + 静音·音量条·百分比 + 循环模式图标按钮（列表/单曲/随机，悬浮与读屏显示全名）」；其下「顶部按钮」分段切换内置随机播歌 / 系统媒体键（非 Windows 禁用并提示暂不支持）；播放列表两列紧凑卡片（踩点律动为绿点，悬浮显示完整曲名；点卡片切歌、右侧随机池按钮）。600×720 浅/深主题下外层零滚动。
+- **设置页导航**：底栏 5 项「动作 / 互动 / 音乐 / 气泡 / 起居」；各页去掉左上大标题与说明行，子页签/分段切换直接放在顶栏（动作页 3 子页：放进圆环 / 调整轮数 / 组合编排，右侧随子页切换 选择数 / 重置轮数 / 组合数 + 新建；气泡页 气泡文字|小猪声音；音乐页状态胶囊移入正在播放卡片）。互动页改为左侧列表式 tab（长按玩法 / 猪猪锁屏 / 红心反馈 / 投喂零食 / 随机待机 / 我的称号）+ 右侧内容区（窄栏下爆猪方式 2×2、投喂食物条自动换行、随机待机卡分「可选动作 / 触发间隔」上下区且 15 个芯片两行排满、两个等宽步进器，内容内部滚动且外层零滚动）。起居页「外观（卡头右侧左右镜像开关 + 大小滑条）/ 行为（自己到处走·跟随鼠标点击·开机自启三列紧凑 tile + 跟随键盘敲击内联斜抬脚|垂直跺脚）/ 饰品」分卡。音乐页：正在播放卡片内同行放 曲名/艺人 + 时长进度条 + 状态胶囊；下一行单行控制条容纳「音符 / 悬停按钮 / 耳机模式 + 上一首·播放·下一首 + 静音·音量条·百分比 + 循环模式图标按钮（列表/单曲/随机，悬浮与读屏显示全名）」；其下「顶部按钮」分段切换内置随机播歌 / 系统媒体键（非 Windows 禁用并提示暂不支持）；播放列表两列紧凑卡片（踩点律动为绿点，悬浮显示完整曲名；点卡片切歌、右侧随机池按钮）。600×720 浅/深主题下外层零滚动。
 - **设置页辅助**：起居页提供 GitHub 仓库链接、⭐ Star 与「检查更新」（GitHub Latest Release，手动触发；发现新版本后可在应用内下载匹配当前系统的安装包，带进度与 `SHA256SUMS.txt` 校验，下载完成后点击「安装」启动安装程序）；设置页打开时可直接点击/长按/拖拽宠物试玩，仅当焦点移到其他窗口时收起，期间音乐律动与音符照常运行。
 - **跟随鼠标 / 键盘**：`followClick` 默认开，全局鼠标点击时小猪做一次 `tap`；`followKeyboard` 默认开，全局键盘按键时两只前蹄交替点地（约 90 ms 间隔，`front-hoof-a` / `front-hoof-b` 绕蹄根抬起→落地）。样式由 `followKeyboardStyle` 控制：`lift` **斜抬脚**（默认，原样式：抬起 + 11° 旋转，220 ms）或 `stomp` **垂直跺脚**（纯上下起落不旋转，200 ms），起居页两档切换。停靠、睡眠、拖拽、行走、面板打开、其他动作期间不触发；两项全局监听从「起居」页分别开关，仅 Windows 生效。
+
+## 11. 表情反应与事件联动
+
+定义于 `src/shared/expressions.ts`（`EXPRESSION_IDS` / `EXPRESSION_META` / `resolveExpression`），渲染层由 `ExpressionController`（`src/renderer/expressions.ts`）统一仲裁，互动边沿经极薄 `PetEventBus` 交给 `src/renderer/reactions.ts`：
+
+- **10 种平面表情**：`happy` 开心（眯眼弯弯）、`angry` 生气（倒八字眉 + 💢）、`surprised` 惊讶（瞪大眼）、`cry` 流泪（闭眼弯弧 + 蓝色瀑布水洼）、`tearful` 委屈（圆眼 + 泪痕贴脸）、`drool` 流口水、`curious` 好奇（❓）、`whiskers` 猪咪（仅两侧各三根猫胡须，不改耳朵/鼻子、不遮正常眨眼）、`pixel` 像素（手工精修 32×32 像素风猪本体，饰品保持顶层清晰）、`gopher` Gopher（无描边平面大白眼 + 错位瞳孔 + 仓鼠门牙 + 无边框 `if err != nil` 气泡）。
+- **自动触发**：投喂完成 / 升级 → `happy`（1400 / 1600 ms，投喂冷却 600 ms）；拖入不支持的内容 → `tearful`（1600 ms，冷却 800 ms）；睡醒 / 被拎起 → `surprised`（900 / 700 ms，睡醒冷却 800 ms）；2 秒内连戳第 3 下 → `angry`（1300 ms），第 4 下保持生气并屏蔽双击随机动作，第 5 下 → `cry`（1900 ms，之后 2.5 秒冷却）；外部拖入悬停猪头期间持续 `drool`；空闲发呆时 18% 概率在 `curious` / `whiskers` / `pixel` / `gopher` 中随机触发（15 秒冷却）。拖拽悬停为纯派生持续态，离开 / 放下 / Esc / 失焦自动清除。
+- **优先级与让位**：`preview（设置页试看）> combo（组合显式表情）> hoverDrool > auto`；睡觉、红心眼、镭射蓄力、全屏栅格动作期间一律压制，进入任一压制态会立刻清掉待到期的 `auto` / `combo` 计时器；关总开关立即清除自动表情，但设置页试看与组合显式表情不受影响。`happy` / `surprised` / `cry` / `gopher` 替代眼睛时暂停空闲眨眼。
+- **设置页**：互动玩法第 7 个分项「表情反应」：总开关 + 两列 10 个表情试看卡（睡眠时提示叫醒后试看，非睡眠时即时打断瞬态动作展示 1.2 秒，连点不堆积）。
+- **组合联动**：每步 `extras` 可点播以上 10 种表情（`durationMs` 钳制 400–5000 ms，默认取 `EXPRESSION_META.defaultDurationMs`）；正常跑完自然到期，取消 / 中断立即清除组合来源表情。

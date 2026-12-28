@@ -1051,6 +1051,15 @@ function buildPanelItems(): PanelItem[] {
     },
     {
       kind: 'action',
+      id: 'hang',
+      action: 'hang',
+      label: '吊着',
+      hint: '被绳子吊起来晃来晃去',
+      icon: 'hang',
+      tone: 'gold',
+    },
+    {
+      kind: 'action',
       id: 'tremble',
       action: 'tremble',
       label: '蓄力抖',
@@ -1092,6 +1101,15 @@ function buildPanelItems(): PanelItem[] {
       label: '奔跑',
       hint: '撒开腿原地小跑一阵',
       icon: 'wiggle',
+      tone: 'sky',
+    },
+    {
+      kind: 'action',
+      id: 'stroll',
+      action: 'stroll',
+      label: '溜达',
+      hint: '慢悠悠地原地溜达一圈',
+      icon: 'stroll',
       tone: 'sky',
     },
     {
