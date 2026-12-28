@@ -51,7 +51,7 @@ export const FEATURES: Feature[] = [
     points: [
       '蹦跳、旋转 / 反向旋转、摇摆、翻身、侧躺、双猪、吊着',
       '复活、倒地 / 阵亡、顶飞、点击、拱一下、蹦迪 1/2、红心',
-      '疯狂索尼克、碎屏冲撞等程序化与动图动作',
+      '疯狂索尼克、碎屏冲撞、金太阳「太阳」等程序化与动图动作',
       '放进圆环菜单、调轮数、随机待机、自定义组合编排与 3 个内置宏'
     ]
   },
@@ -75,8 +75,9 @@ export const FEATURES: Feature[] = [
     points: [
       '光环、小翅膀、墨镜、围巾、吉他，可自由佩戴',
       '播放《赌神》自动戴墨镜，Freebird 自动背吉他',
-      '歌词 / 音符哼唱、耳机佩戴模式、自定义随机池',
-      '《邦友的酒》踩点 Q 弹，《33 Max Verstappen》从「嘟嘟嘟嘟」起播并拱四下'
+      '歌词 / 音符哼唱、耳机佩戴模式、自定义随机池、悬停音符开关',
+      '《邦友的酒》踩点 Q 弹，《33 Max Verstappen》从「嘟嘟嘟嘟」起播并拱四下',
+      '《春日影》起播弹出台词气泡；「太阳」动作变成纯金神猪，台下感恩表情包围观'
     ]
   },
   {
@@ -100,7 +101,7 @@ export const FEATURES: Feature[] = [
       'Windows / macOS / Linux 三端可用',
       '猪猪锁屏、系统托盘、快捷键、开机自启',
       '待机低占用优化：透明置顶窗口按需渲染',
-      '设置面板「群友的猪圈」集中管理全部玩法'
+      '设置面板「群友的猪圈」集中管理全部玩法，直达 GitHub 原仓库、Star 与检查更新'
     ]
   }
 ];
@@ -169,16 +170,16 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
   {
     id: 'fire',
     name: '喷火',
-    tagline: '蓄力一口，喷出炽热火焰',
-    description: '最新加入的长按玩法：按住猪身蓄力，松手朝指针方向喷出一团火焰，把桌面烤得热乎乎。',
-    meta: ['全新长按玩法', '朝指针方向喷射'],
+    tagline: '红蜡烛一口，火焰 emoji 慢慢飘到落点',
+    description: '猪嘴前举起 emoji 蜡烛 🕯️，松手朝指针方向喷出一摊摊 🔥：散布飞出、减速停在落点周围再慢慢消失；有小概率变成蓝蜡烛与蓝火。',
+    meta: ['红 / 蓝蜡烛彩蛋', '飞行 · 停驻 · 淡出'],
     isNew: true
   },
   {
-    id: 'squeak',
+    id: 'squeal',
     name: '猪叫',
     tagline: '连续声波，一路哼过去',
-    description: '最新加入的长按玩法：松手释放连续声波猪叫，一圈圈声波朝指针方向扩散出去。',
+    description: '最新加入的长按玩法：松手朝指针方向放出连续声波猪叫，一圈圈声波与合成猪叫一起扩散出去。',
     meta: ['全新长按玩法', '连续声波'],
     isNew: true
   }
@@ -193,8 +194,8 @@ export interface Accessory {
 }
 
 export const ACCESSORIES: Accessory[] = [
-  { id: 'halo', name: '光环', hint: '金色光环悬浮头顶，走路也自带圣光。' },
-  { id: 'wings', name: '小翅膀', hint: '背后扑扇的小翅膀，随时准备起飞。' },
+  { id: 'halo', name: '光环', hint: '金色光环悬在头顶正上方，走路也自带圣光。' },
+  { id: 'wings', name: '小翅膀', hint: '长在猪背上的两只小翅膀，随时准备起飞。' },
   { id: 'sunglasses', name: '墨镜', hint: '酷盖必备；播放《赌神》时还会自动戴上。' },
   { id: 'scarf', name: '围巾', hint: '一条暖呼呼的围巾，陪你过冬。' },
   { id: 'guitar', name: '吉他', hint: '背上一把吉他；播放 Freebird 时自动上身。' }
