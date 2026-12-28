@@ -1,0 +1,333 @@
+import type { FollowKeyboardStyle, PanelModel } from '../../shared/types';
+import {
+  EDGE_PEEK_SCALE_MAX,
+  EDGE_PEEK_SCALE_MIN,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
+  isFollowKeyboardStyle,
+} from '../../shared/types';
+import { ACCESSORY_IDS, ACCESSORY_META, type AccessoryId } from '../../shared/accessories';
+import {
+  bindSliderDebounced,
+  el,
+  setRangeFill,
+  setSegmented,
+  setSwitch,
+} from '../core/dom';
+import { state } from '../core/model';
+import { api, invoke, invokeNow } from '../core/invoke';
+
+const statusChip = el<HTMLSpanElement>('statusChip');
+const autoStartButton = el<HTMLButtonElement>('autoStart');
+const autoWalkButton = el<HTMLButtonElement>('autoWalk');
+const followClickButton = el<HTMLButtonElement>('followClick');
+const followKeyboardButton = el<HTMLButtonElement>('followKeyboard');
+const kbStyleRow = el<HTMLDivElement>('kbStyleRow');
+const kbStyleButtons = new Map<FollowKeyboardStyle, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('[data-kb-style]').forEach((button) => {
+  const style = button.dataset.kbStyle;
+  if (isFollowKeyboardStyle(style)) kbStyleButtons.set(style, button);
+});
+const mirrorButton = el<HTMLButtonElement>('mirror');
+const petScaleSlider = el<HTMLInputElement>('petScale');
+const petScaleValue = el<HTMLSpanElement>('petScaleValue');
+const edgePeekScaleSlider = el<HTMLInputElement>('edgePeekScale');
+const edgePeekScaleValue = el<HTMLSpanElement>('edgePeekScaleValue');
+const accessoryPicker = el<HTMLDivElement>('accessoryPicker');
+const accessoryChips = new Map<AccessoryId, HTMLButtonElement>();
+const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
+  halo:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<ellipse cx="12" cy="7.4" rx="7" ry="2.5" />' +
+    '<path d="M7.6 13.4c.6 3 2.8 4.8 6.8 4.8" />' +
+    '<path d="M19 3.2v2.4M17.8 4.4h2.4" />' +
+    '</svg>',
+  wings:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M11.4 12.8C8.8 11.4 6 8.8 3.6 5.4c.2 3.2 1.6 5.8 4 7.6c1.2 1 2.6 1.8 3.8 2.2z" />' +
+    '<path d="M12.6 12.8c2.6-1.4 5.4-4 7.8-7.4c-.2 3.2-1.6 5.8-4 7.6c-1.2 1-2.6 1.8-3.8 2.2z" />' +
+    '</svg>',
+  sunglasses:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="7.4" cy="12" r="3.6" />' +
+    '<circle cx="16.6" cy="12" r="3.6" />' +
+    '<path d="M11 12c.4-.8 1-1.2 2-1.2s1.6.4 2 1.2" />' +
+    '<path d="M3.8 11.4 2 10M20.2 11.4 22 10" />' +
+    '</svg>',
+  scarf:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4 7.4c2.6 1.4 5.4 1.4 8 0s5.4-1.4 8 0" />' +
+    '<path d="M4.4 11.2c2.4 1.2 4.8 1.2 7.2 0s5-1.2 7.4 0" />' +
+    '<path d="M8.8 13.2v5.6M12 12.6v5.8" />' +
+    '<path d="M8.8 19.4v1.4M12 19v1.6" />' +
+    '</svg>',
+  guitar:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M9.2 18V6.6l8.8-1.7v10.9" />' +
+    '<circle cx="6.7" cy="18" r="2.4" />' +
+    '<circle cx="15.5" cy="15.8" r="2.4" />' +
+    '</svg>',
+};
+const penPig = el<HTMLElement | null>('penPig');
+const versionText = el<HTMLSpanElement>('versionText');
+const quitAppButton = el<HTMLButtonElement>('quitApp');
+const repoLinkButton = el<HTMLButtonElement>('repoLinkBtn');
+const starRepoButton = el<HTMLButtonElement>('starRepoBtn');
+const checkUpdateButton = el<HTMLButtonElement>('checkUpdateBtn');
+
+const petScaleControl = bindSliderDebounced(petScaleSlider, {
+  delay: 50,
+  toPending: (scale) => {
+    petScaleValue.textContent = `${scale}%`;
+    setRangeFill(petScaleSlider, ((scale - PET_SCALE_MIN) / (PET_SCALE_MAX - PET_SCALE_MIN)) * 100);
+    return scale;
+  },
+  commit: (scale) => {
+    if (state.model && state.model.petScale === scale) return;
+    invoke({ type: 'set-pet-scale', scale });
+  },
+  retryDelay: 40,
+  retryWhile: () => state.busy,
+});
+
+const edgePeekScaleControl = bindSliderDebounced(edgePeekScaleSlider, {
+  delay: 50,
+  toPending: (scale) => {
+    edgePeekScaleValue.textContent = `${scale}%`;
+    setRangeFill(
+      edgePeekScaleSlider,
+      ((scale - EDGE_PEEK_SCALE_MIN) / (EDGE_PEEK_SCALE_MAX - EDGE_PEEK_SCALE_MIN)) * 100,
+    );
+    return scale;
+  },
+  commit: (scale) => {
+    if (state.model && state.model.edgePeekScale === scale) return;
+    invoke({ type: 'set-edge-peek-scale', scale });
+  },
+  retryDelay: 40,
+  retryWhile: () => state.busy,
+});
+
+export function pulsePig(): void {
+  if (!penPig) return;
+  penPig.classList.remove('is-nudged');
+  void penPig.offsetWidth;
+  penPig.classList.add('is-nudged');
+}
+
+export function syncStatusChip(next: PanelModel): void {
+  const sleeping = next.items.find((item) => item.kind === 'sleep')?.active;
+  const dancing = next.items.find(
+    (item) => item.kind === 'action' && item.action === 'dance',
+  )?.active;
+  const playingMusic = next.music.status === 'playing';
+  statusChip.textContent = sleeping
+    ? '打盹中'
+    : dancing
+      ? '蹦迪中'
+      : next.lockScreen
+        ? '锁屏中'
+        : playingMusic
+          ? '听歌中'
+          : next.edgeDocked
+            ? '探头中'
+            : '发呆中';
+}
+
+export function syncLiving(next: PanelModel): void {
+  setSwitch(autoStartButton, next.autoStart);
+  setSwitch(autoWalkButton, next.autoWalk);
+  setSwitch(followClickButton, next.followClick);
+  setSwitch(followKeyboardButton, next.followKeyboard);
+  kbStyleRow.dataset.disabled = String(!next.followKeyboard);
+  setSegmented(kbStyleButtons, next.followKeyboardStyle, !next.followKeyboard);
+  setSwitch(mirrorButton, next.mirror);
+  if (!petScaleControl.isPending()) {
+    petScaleSlider.value = String(next.petScale);
+    petScaleValue.textContent = `${next.petScale}%`;
+    setRangeFill(
+      petScaleSlider,
+      ((next.petScale - PET_SCALE_MIN) / (PET_SCALE_MAX - PET_SCALE_MIN)) * 100,
+    );
+  }
+  if (!edgePeekScaleControl.isPending()) {
+    edgePeekScaleSlider.value = String(next.edgePeekScale);
+    edgePeekScaleValue.textContent = `${next.edgePeekScale}%`;
+    setRangeFill(
+      edgePeekScaleSlider,
+      ((next.edgePeekScale - EDGE_PEEK_SCALE_MIN) /
+        (EDGE_PEEK_SCALE_MAX - EDGE_PEEK_SCALE_MIN)) *
+        100,
+    );
+  }
+  for (const [id, chip] of accessoryChips) {
+    const meta = ACCESSORY_META[id];
+    const selected = next.accessories.includes(id);
+    chip.setAttribute('aria-pressed', String(selected));
+    chip.setAttribute('aria-label', `${meta.label}：${meta.hint}`);
+    chip.title = `${meta.label}：${meta.hint}${selected ? '（点击摘下）' : '（点击佩戴）'}`;
+  }
+  penPig?.classList.toggle('is-mirrored', next.mirror);
+  versionText.textContent = `群友 v${next.version}`;
+}
+
+function toggleAccessory(id: AccessoryId): void {
+  if (state.busy || !state.model) return;
+  invoke({ type: 'set-accessory', id, enabled: !state.model.accessories.includes(id) });
+}
+
+function initAccessoryPicker(): void {
+  for (const id of ACCESSORY_IDS) {
+    const meta = ACCESSORY_META[id];
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'accessory-chip';
+    chip.dataset.accessory = id;
+    chip.setAttribute('aria-pressed', 'false');
+    const icon = document.createElement('span');
+    icon.className = 'accessory-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = ACCESSORY_ICON_SVG[id];
+    const name = document.createElement('span');
+    name.className = 'accessory-name';
+    name.textContent = meta.label;
+    chip.append(icon, name);
+    chip.addEventListener('click', () => toggleAccessory(id));
+    accessoryPicker.appendChild(chip);
+    accessoryChips.set(id, chip);
+  }
+}
+
+const REPO_URL = 'https://github.com/wurenrumian/qunyou-pet';
+let updateCheckBusy = false;
+let updateResetTimer: number | null = null;
+let updateReleaseUrl: string | null = null;
+
+function parseVersionParts(version: string): number[] {
+  return version
+    .trim()
+    .replace(/^v/i, '')
+    .split(/[.+-]/)
+    .map((part) => {
+      const match = /^\d+/.exec(part);
+      return match ? Number(match[0]) : 0;
+    });
+}
+
+function compareVersions(a: string, b: string): number {
+  const left = parseVersionParts(a);
+  const right = parseVersionParts(b);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function setCheckUpdateButton(label: string, title: string): void {
+  checkUpdateButton.textContent = label;
+  checkUpdateButton.title = title;
+}
+
+function resetCheckUpdateButton(delay: number): void {
+  if (updateResetTimer !== null) window.clearTimeout(updateResetTimer);
+  updateResetTimer = window.setTimeout(() => {
+    updateResetTimer = null;
+    if (updateCheckBusy) return;
+    updateReleaseUrl = null;
+    setCheckUpdateButton('检查更新', '从 GitHub Releases 检查最新版本');
+  }, delay);
+}
+
+export function initLiving(): void {
+  autoStartButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-autostart', enabled: !state.model.autoStart });
+  });
+  autoWalkButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-auto-walk', enabled: !state.model.autoWalk });
+  });
+  followClickButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-follow-click', enabled: !state.model.followClick });
+  });
+  followKeyboardButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-follow-keyboard', enabled: !state.model.followKeyboard });
+  });
+  for (const [style, button] of kbStyleButtons) {
+    button.addEventListener('click', () => {
+      if (
+        !state.model ||
+        state.busy ||
+        !state.model.followKeyboard ||
+        state.model.followKeyboardStyle === style
+      ) {
+        return;
+      }
+      invoke({ type: 'set-follow-keyboard-style', style });
+    });
+  }
+  mirrorButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-mirror', enabled: !state.model.mirror });
+  });
+  penPig?.addEventListener('click', () => {
+    pulsePig();
+    if (state.model?.voiceEnabled && !state.model.voiceMuted) {
+      invokeNow({ type: 'preview-voice', clipId: 'oink-soft' });
+    }
+  });
+  quitAppButton.addEventListener('click', () => invoke({ type: 'quit' }));
+  repoLinkButton.addEventListener('click', () => {
+    void api.openExternal(REPO_URL);
+  });
+  starRepoButton.addEventListener('click', () => {
+    void api.openExternal(REPO_URL);
+  });
+  checkUpdateButton.addEventListener('click', async () => {
+    if (updateCheckBusy) return;
+    if (updateReleaseUrl) {
+      const url = updateReleaseUrl;
+      updateReleaseUrl = null;
+      void api.openExternal(url);
+      resetCheckUpdateButton(1200);
+      return;
+    }
+    if (updateResetTimer !== null) {
+      window.clearTimeout(updateResetTimer);
+      updateResetTimer = null;
+    }
+    updateCheckBusy = true;
+    checkUpdateButton.disabled = true;
+    setCheckUpdateButton('检查中…', '正在检查 GitHub Releases 最新版本');
+    try {
+      const result = await api.checkUpdate();
+      if (!result.ok) {
+        setCheckUpdateButton('检查失败', `检查更新失败：${result.error ?? '网络不可用'}`);
+        resetCheckUpdateButton(2400);
+      } else if (result.latest && compareVersions(result.latest, result.current) > 0) {
+        updateReleaseUrl = result.url ?? `${REPO_URL}/releases/latest`;
+        setCheckUpdateButton(
+          `发现 v${result.latest}`,
+          `发现新版本 v${result.latest}（当前 v${result.current}），点击打开下载页`,
+        );
+      } else {
+        setCheckUpdateButton(
+          `已是最新 v${result.latest ?? result.current}`,
+          '当前已是最新版本',
+        );
+        resetCheckUpdateButton(2600);
+      }
+    } catch {
+      setCheckUpdateButton('检查失败', '检查更新失败：网络不可用');
+      resetCheckUpdateButton(2400);
+    } finally {
+      updateCheckBusy = false;
+      checkUpdateButton.disabled = false;
+    }
+  });
+  initAccessoryPicker();
+}

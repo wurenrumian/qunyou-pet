@@ -1,0 +1,728 @@
+import type {
+  ChargeBurstEdgeMode,
+  ChargeBurstMode,
+  FeedFoodChoice,
+  FoodId,
+  HeartStyle,
+  LongPressMode,
+  LongPressTuning,
+  LongPressTuningKey,
+  PanelModel,
+  RandomIdleAction,
+} from '../../shared/types';
+import {
+  CHARGE_BURST_FOOD_RATIO_MAX,
+  CHARGE_BURST_FOOD_RATIO_MIN,
+  CHARGE_BURST_FOOD_RATIO_STEP,
+  FEED_FOOD_CHOICES,
+  FEED_FOOD_DEFAULT,
+  FOOD_IDS,
+  HEART_COUNT_MAX,
+  HEART_COUNT_MIN,
+  LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_TUNING_RANGES,
+  LOCK_SCREEN_COUNT_MAX,
+  LOCK_SCREEN_COUNT_MIN,
+  RANDOM_IDLE_ACTIONS,
+  RANDOM_IDLE_SEC_MAX,
+  RANDOM_IDLE_SEC_MIN,
+  RANDOM_IDLE_SEC_STEP,
+  isChargeBurstEdgeMode,
+  isChargeBurstMode,
+  isHeartStyle,
+  isLongPressMode,
+} from '../../shared/types';
+import { FOOD_META, renderFoodSvg } from '../../shared/foods';
+import {
+  TITLE_MAX_LENGTH,
+  TITLE_TIERS,
+  progressionFor,
+  validateCustomTitle,
+  type CustomTitleError,
+} from '../../shared/progression';
+import { bindStepper, el, setSegmented, setSwitch } from '../core/dom';
+import { state } from '../core/model';
+import { invoke } from '../core/invoke';
+
+type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title';
+const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'idle', 'title'];
+
+type TuningMode = Exclude<LongPressMode, 'burst'>;
+
+interface TuningFieldDef {
+  key: LongPressTuningKey;
+  label: string;
+  format: (value: number) => string;
+}
+
+interface TuningRowRefs {
+  label: string;
+  value: HTMLSpanElement;
+  minus: HTMLButtonElement;
+  plus: HTMLButtonElement;
+  format: (value: number) => string;
+}
+
+const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
+  sonic: [
+    { key: 'sonicDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
+    { key: 'sonicMaxBounces', label: '最大反弹', format: (v) => `${v} 次` },
+    { key: 'sonicGravity', label: '重力', format: (v) => `${v}` },
+  ],
+  laser: [{ key: 'laserDurationMs', label: '持续时间', format: (v) => `${v} ms` }],
+  ram: [{ key: 'ramCrackMs', label: '碎裂停留', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  blessing: [{ key: 'blessingHoldMs', label: '贴纸停留', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  herd: [
+    { key: 'herdDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
+    { key: 'herdCount', label: '猪群数量', format: (v) => `${v} 只` },
+  ],
+  walk: [],
+  fire: [{ key: 'fireDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  squeal: [{ key: 'squealDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+};
+
+interface RandomIdleChipRefs {
+  chip: HTMLButtonElement;
+  label: string;
+  hint: string;
+}
+
+const interactPaneButtons: Partial<Record<InteractPane, HTMLButtonElement>> = {};
+document.querySelectorAll<HTMLButtonElement>('.interact-tab[data-interact-pane]').forEach((button) => {
+  const pane = button.dataset.interactPane;
+  if (
+    pane === 'burst' ||
+    pane === 'lock' ||
+    pane === 'heart' ||
+    pane === 'feed' ||
+    pane === 'idle' ||
+    pane === 'title'
+  ) {
+    interactPaneButtons[pane] = button;
+  }
+});
+const interactPanes: Record<InteractPane, HTMLElement> = {
+  burst: el<HTMLElement>('interactBurstPanel'),
+  lock: el<HTMLElement>('interactLockPanel'),
+  heart: el<HTMLElement>('interactHeartPanel'),
+  feed: el<HTMLElement>('interactFeedPanel'),
+  idle: el<HTMLElement>('interactIdlePanel'),
+  title: el<HTMLElement>('interactTitlePanel'),
+};
+const titleHero = el<HTMLDivElement>('titleHero');
+const titleLevelBadge = el<HTMLSpanElement>('titleLevelBadge');
+const titleCurrentName = el<HTMLElement>('titleCurrentName');
+const titleCurrentMeta = el<HTMLSpanElement>('titleCurrentMeta');
+const titleXpBadge = el<HTMLSpanElement>('titleXpBadge');
+const titleProgress = el<HTMLDivElement>('titleProgress');
+const titleProgressFill = el<HTMLSpanElement>('titleProgressFill');
+const titleProgressText = el<HTMLSpanElement>('titleProgressText');
+const titleNextText = el<HTMLSpanElement>('titleNextText');
+const titleInput = el<HTMLInputElement>('customTitleInput');
+const titleCounter = el<HTMLSpanElement>('customTitleCounter');
+const titleSaveButton = el<HTMLButtonElement>('customTitleSave');
+const titleResetButton = el<HTMLButtonElement>('customTitleReset');
+const titleFeedback = el<HTMLDivElement>('customTitleFeedback');
+const titleTodayText = el<HTMLSpanElement>('titleTodayText');
+const titleLadder = el<HTMLDivElement>('titleLadder');
+const heartCountMinus = el<HTMLButtonElement>('heartCountMinus');
+const heartCountPlus = el<HTMLButtonElement>('heartCountPlus');
+const heartCountValue = el<HTMLSpanElement>('heartCountValue');
+const heartStyleButtons = new Map<HeartStyle, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('.seg-btn[data-heart-style]').forEach((button) => {
+  const style = button.dataset.heartStyle;
+  if (isHeartStyle(style)) {
+    heartStyleButtons.set(style, button);
+  }
+});
+const randomIdleEnabledButton = el<HTMLButtonElement>('randomIdleEnabled');
+const randomIdleStatus = el<HTMLSpanElement>('randomIdleStatus');
+const randomIdleActionsEl = el<HTMLDivElement>('randomIdleActions');
+const randomIdleMinMinus = el<HTMLButtonElement>('randomIdleMinMinus');
+const randomIdleMinPlus = el<HTMLButtonElement>('randomIdleMinPlus');
+const randomIdleMaxMinus = el<HTMLButtonElement>('randomIdleMaxMinus');
+const randomIdleMaxPlus = el<HTMLButtonElement>('randomIdleMaxPlus');
+const randomIdleMinValue = el<HTMLSpanElement>('randomIdleMinValue');
+const randomIdleMaxValue = el<HTMLSpanElement>('randomIdleMaxValue');
+const randomIdleSummary = el<HTMLDivElement>('randomIdleSummary');
+const lockScreenButton = el<HTMLButtonElement>('lockScreen');
+const lockCountMinus = el<HTMLButtonElement>('lockCountMinus');
+const lockCountPlus = el<HTMLButtonElement>('lockCountPlus');
+const lockCountValue = el<HTMLSpanElement>('lockCountValue');
+const feedArt = el<HTMLSpanElement>('feedArt');
+const feedTitle = el<HTMLElement>('feedTitle');
+const foodPicker = el<HTMLDivElement>('foodPicker');
+const feedBtnLabel = el<HTMLSpanElement>('feedBtnLabel');
+const feedSweetPotatoButton = el<HTMLButtonElement>('feedSweetPotato');
+const foodChips = new Map<FeedFoodChoice, HTMLButtonElement>();
+const burstModeButtons = new Map<ChargeBurstMode, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('.mode-btn[data-burst-mode]').forEach((button) => {
+  const mode = button.dataset.burstMode;
+  if (isChargeBurstMode(mode)) burstModeButtons.set(mode, button);
+});
+const longPressModeButtons = new Map<LongPressMode, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('.longpress-btn[data-long-press-mode]').forEach((button) => {
+  const mode = button.dataset.longPressMode;
+  if (isLongPressMode(mode)) longPressModeButtons.set(mode, button);
+});
+const interactBurstModes = el<HTMLDivElement>('interactBurstModes');
+const interactBurstOptions = el<HTMLDivElement>('interactBurstOptions');
+const longPressTuningEl = el<HTMLDivElement>('longPressTuning');
+const longPressWalkHint = el<HTMLDivElement>('longPressWalkHint');
+const burstFoodPicker = el<HTMLDivElement>('burstFoodPicker');
+const burstFoodMinus = el<HTMLButtonElement>('burstFoodMinus');
+const burstFoodPlus = el<HTMLButtonElement>('burstFoodPlus');
+const burstFoodValue = el<HTMLSpanElement>('burstFoodValue');
+const burstFoodChips = new Map<FoodId, HTMLButtonElement>();
+const burstEdgeButtons = new Map<ChargeBurstEdgeMode, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('.seg-btn[data-burst-edge]').forEach((button) => {
+  const edgeMode = button.dataset.burstEdge;
+  if (isChargeBurstEdgeMode(edgeMode)) burstEdgeButtons.set(edgeMode, button);
+});
+const randomIdleActionChips = new Map<RandomIdleAction, RandomIdleChipRefs>();
+
+let selectedFood: FeedFoodChoice = FEED_FOOD_DEFAULT;
+let interactPane: InteractPane = 'burst';
+let renderedTuningMode: LongPressMode | null = null;
+const tuningRows = new Map<LongPressTuningKey, TuningRowRefs>();
+
+/* T-0050: custom title editor state (draft survives XP pushes; reset on save/restore). */
+let titleDraftDirty = false;
+let titleSavePending = false;
+let pendingTitleNote: { kind: 'saved'; value: string } | { kind: 'reset' } | null = null;
+const titleTierEls: { el: HTMLDivElement; rangeEl: HTMLSpanElement; nameEl: HTMLSpanElement }[] = [];
+const TITLE_ERROR_TEXT: Record<CustomTitleError, string> = {
+  empty: '称号不能为空，也不能只有空格',
+  invalid: '称号格式无效',
+  control: '不能包含控制字符或零宽字符',
+  'too-long': `称号最多 ${TITLE_MAX_LENGTH} 个字符`,
+};
+
+function changeHeartStyle(style: HeartStyle): void {
+  if (state.busy || !state.model || state.model.heartStyle === style) return;
+  invoke({ type: 'set-heart-style', style });
+}
+
+function changeHeartCount(delta: number): void {
+  if (state.busy || !state.model) return;
+  const next = Math.min(HEART_COUNT_MAX, Math.max(HEART_COUNT_MIN, state.model.heartCount + delta));
+  if (next === state.model.heartCount) return;
+  invoke({ type: 'set-heart-count', count: next });
+}
+
+function chooseLongPressMode(mode: LongPressMode): void {
+  if (state.busy || !state.model || state.model.longPressMode === mode) return;
+  invoke({ type: 'set-long-press-mode', mode });
+}
+
+function changeLongPressTuning(key: LongPressTuningKey, delta: number): void {
+  if (state.busy || !state.model) return;
+  const range = LONG_PRESS_TUNING_RANGES[key];
+  const current = state.model.longPressTuning[key];
+  const next = Math.min(range.max, Math.max(range.min, current + delta * range.step));
+  if (next === current) return;
+  invoke({ type: 'set-long-press-tuning', key, value: next });
+}
+
+function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): void {
+  if (renderedTuningMode !== mode) {
+    renderedTuningMode = mode;
+    tuningRows.clear();
+    longPressTuningEl.replaceChildren();
+    const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
+    longPressTuningEl.hidden = fields.length === 0;
+    for (const field of fields) {
+      const row = document.createElement('div');
+      row.className = 'option-row tuning-row';
+      const label = document.createElement('span');
+      label.className = 'option-label';
+      label.textContent = field.label;
+      const stepper = document.createElement('div');
+      stepper.className = 'stepper tuning-stepper';
+      stepper.setAttribute('role', 'group');
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      minus.className = 'round-btn';
+      minus.textContent = '−';
+      minus.setAttribute('aria-label', `减少${field.label}`);
+      const value = document.createElement('span');
+      value.className = 'round-value';
+      value.setAttribute('aria-live', 'polite');
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.className = 'round-btn';
+      plus.textContent = '+';
+      plus.setAttribute('aria-label', `增加${field.label}`);
+      stepper.append(minus, value, plus);
+      row.append(label, stepper);
+      longPressTuningEl.append(row);
+      minus.addEventListener('click', () => changeLongPressTuning(field.key, -1));
+      plus.addEventListener('click', () => changeLongPressTuning(field.key, 1));
+      tuningRows.set(field.key, {
+        label: field.label,
+        value,
+        minus,
+        plus,
+        format: field.format,
+      });
+    }
+  }
+  const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
+  longPressTuningEl.hidden = fields.length === 0;
+  longPressWalkHint.hidden = mode !== 'walk';
+  for (const field of fields) {
+    const refs = tuningRows.get(field.key);
+    if (!refs) continue;
+    const range = LONG_PRESS_TUNING_RANGES[field.key];
+    const current = tuning[field.key];
+    const text = refs.format(current);
+    refs.value.textContent = text;
+    refs.minus.disabled = current <= range.min;
+    refs.plus.disabled = current >= range.max;
+    refs.value.parentElement?.setAttribute('aria-label', `${refs.label}：${text}`);
+  }
+}
+
+function chooseChargeBurst(mode: ChargeBurstMode): void {
+  if (state.busy || !state.model) return;
+  invoke({ type: 'set-charge-burst-mode', mode });
+}
+
+function toggleChargeBurstFood(food: FoodId): void {
+  if (state.busy || !state.model) return;
+  const enabled = !state.model.chargeBurstFoods.includes(food);
+  invoke({ type: 'set-charge-burst-food', food, enabled });
+}
+
+function changeChargeBurstFoodRatio(delta: number): void {
+  if (state.busy || !state.model) return;
+  const next = Math.min(
+    CHARGE_BURST_FOOD_RATIO_MAX,
+    Math.max(CHARGE_BURST_FOOD_RATIO_MIN, state.model.chargeBurstFoodRatio + delta),
+  );
+  if (next === state.model.chargeBurstFoodRatio) return;
+  invoke({ type: 'set-charge-burst-food-ratio', ratio: next });
+}
+
+function chooseChargeBurstEdgeMode(edgeMode: ChargeBurstEdgeMode): void {
+  if (state.busy || !state.model || state.model.chargeBurstEdgeMode === edgeMode) return;
+  invoke({ type: 'set-charge-burst-edge-mode', edgeMode });
+}
+
+function initBurstFoodPicker(): void {
+  for (const food of FOOD_IDS) {
+    const meta = FOOD_META[food];
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'burst-food-chip';
+    chip.dataset.food = food;
+    chip.setAttribute('aria-pressed', 'true');
+    chip.setAttribute('aria-label', `${meta.label}：混入爆猪`);
+    chip.title = `${meta.label}：混入爆猪`;
+    chip.innerHTML = renderFoodSvg(food, 'chip');
+    chip.addEventListener('click', () => toggleChargeBurstFood(food));
+    burstFoodPicker.appendChild(chip);
+    burstFoodChips.set(food, chip);
+  }
+}
+
+function toggleRandomIdle(): void {
+  if (state.busy || !state.model) return;
+  invoke({ type: 'set-random-idle-enabled', enabled: !state.model.randomIdleEnabled });
+}
+
+function toggleRandomIdleAction(action: RandomIdleAction): void {
+  if (state.busy || !state.model) return;
+  const selected = state.model.randomIdleActions.includes(action);
+  if (selected && state.model.randomIdleActions.length <= 1) return;
+  invoke({ type: 'set-random-idle-action', action, enabled: !selected });
+}
+
+function changeRandomIdleInterval(bound: 'min' | 'max', delta: number): void {
+  if (state.busy || !state.model) return;
+  const current = bound === 'min' ? state.model.randomIdleMinSec : state.model.randomIdleMaxSec;
+  const min = bound === 'min' ? RANDOM_IDLE_SEC_MIN : state.model.randomIdleMinSec;
+  const max = bound === 'min' ? state.model.randomIdleMaxSec : RANDOM_IDLE_SEC_MAX;
+  const next = Math.min(max, Math.max(min, current + delta * RANDOM_IDLE_SEC_STEP));
+  if (next === current) return;
+  invoke({ type: 'set-random-idle-interval', bound, seconds: next });
+}
+
+function ensureRandomIdleChips(next: PanelModel): void {
+  if (randomIdleActionChips.size > 0) return;
+  for (const action of RANDOM_IDLE_ACTIONS) {
+    const item = next.items.find(
+      (candidate) => candidate.kind === 'action' && candidate.action === action,
+    );
+    const label = item?.label ?? action;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'random-chip';
+    chip.dataset.idleAction = action;
+    chip.textContent = label;
+    chip.addEventListener('click', () => toggleRandomIdleAction(action));
+    randomIdleActionChips.set(action, { chip, label, hint: item?.hint ?? '' });
+    randomIdleActionsEl.appendChild(chip);
+  }
+}
+
+function toggleLockScreen(): void {
+  if (state.busy || !state.model) return;
+  const enabled = !state.model.lockScreen;
+  invoke({ type: 'set-lock-screen', enabled });
+}
+
+function changeLockScreenCount(delta: number): void {
+  if (state.busy || !state.model) return;
+  const next = Math.min(
+    LOCK_SCREEN_COUNT_MAX,
+    Math.max(LOCK_SCREEN_COUNT_MIN, state.model.lockScreenCount + delta),
+  );
+  if (next === state.model.lockScreenCount) return;
+  invoke({ type: 'set-lock-screen-count', count: next });
+}
+
+const RANDOM_FOOD_CHIP_SVG =
+  '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">' +
+  '<rect x="5" y="5" width="22" height="22" rx="6.5" fill="#fff3dc" stroke="#c86841" stroke-width="2.1"/>' +
+  '<circle cx="11.2" cy="11.2" r="2" fill="#c86841"/>' +
+  '<circle cx="20.8" cy="11.2" r="2" fill="#e59a3e"/>' +
+  '<circle cx="16" cy="16" r="2.1" fill="#c86841"/>' +
+  '<circle cx="11.2" cy="20.8" r="2" fill="#6b9652"/>' +
+  '<circle cx="20.8" cy="20.8" r="2" fill="#c86841"/>' +
+  '</svg>';
+
+const RANDOM_FOOD_PANEL_SVG =
+  '<svg viewBox="0 0 84 54" fill="none" aria-hidden="true">' +
+  '<ellipse cx="42" cy="46.5" rx="22" ry="4.2" fill="rgba(120,76,40,0.14)"/>' +
+  '<g transform="rotate(-7 42 26)">' +
+  '<rect x="23" y="8" width="38" height="36" rx="10" fill="#fff5e2" stroke="#c86841" stroke-width="2.4"/>' +
+  '<circle cx="33.5" cy="18" r="3" fill="#c86841"/>' +
+  '<circle cx="50.5" cy="18" r="3" fill="#e59a3e"/>' +
+  '<circle cx="42" cy="26" r="3.2" fill="#d9534f"/>' +
+  '<circle cx="33.5" cy="34" r="3" fill="#6b9652"/>' +
+  '<circle cx="50.5" cy="34" r="3" fill="#c86841"/>' +
+  '</g>' +
+  '<path d="M67 13l1.6 3.2 3.4 1.6-3.4 1.6L67 22.6l-1.6-3.2-3.4-1.6 3.4-1.6z" fill="#e59a3e"/>' +
+  '<circle cx="16" cy="18" r="2.3" fill="#e67e66"/>' +
+  '</svg>';
+
+export function foodChoiceLabel(food: FeedFoodChoice): string {
+  return food === 'random' ? '随机零食' : FOOD_META[food].label;
+}
+
+function renderSelectedFood(food: FeedFoodChoice): void {
+  selectedFood = food;
+  const label = foodChoiceLabel(food);
+  feedArt.innerHTML = food === 'random' ? RANDOM_FOOD_PANEL_SVG : renderFoodSvg(food, 'panel');
+  feedTitle.textContent = `喂食 · ${label}`;
+  feedBtnLabel.textContent = '喂食';
+  feedSweetPotatoButton.title =
+    food === 'random' ? '随机喂给小猪一种食物' : `喂给小猪${label}`;
+  for (const [id, chip] of foodChips) {
+    chip.setAttribute('aria-checked', String(id === food));
+  }
+}
+
+function selectFood(food: FeedFoodChoice, persist = true): void {
+  renderSelectedFood(food);
+  if (!persist) return;
+  invoke({ type: 'set-feed-food', food });
+}
+
+function initFoodPicker(): void {
+  for (const food of FEED_FOOD_CHOICES) {
+    const label = foodChoiceLabel(food);
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'food-chip';
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-label', label);
+    chip.setAttribute('aria-checked', String(food === selectedFood));
+    chip.title = food === 'random' ? '随机零食（每次投喂随机抽一种）' : label;
+    chip.dataset.food = food;
+    chip.innerHTML = food === 'random' ? RANDOM_FOOD_CHIP_SVG : renderFoodSvg(food, 'chip');
+    chip.addEventListener('click', () => selectFood(food));
+    foodPicker.appendChild(chip);
+    foodChips.set(food, chip);
+  }
+  renderSelectedFood(selectedFood);
+}
+
+function feedSelectedFood(): void {
+  if (state.busy || !state.model) return;
+  invoke({ type: 'feed', food: selectedFood });
+}
+
+/* ---------- T-0048/50: progression + custom title subpage ---------- */
+
+function initTitleLadder(): void {
+  titleLadder.replaceChildren();
+  titleTierEls.length = 0;
+  TITLE_TIERS.forEach((tier, index) => {
+    const item = document.createElement('div');
+    item.className = 'title-tier';
+    item.dataset.tier = String(index);
+    item.setAttribute('role', 'listitem');
+    const left = document.createElement('span');
+    left.className = 'title-tier-left';
+    const dot = document.createElement('span');
+    dot.className = 'title-tier-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const range = document.createElement('span');
+    range.className = 'title-tier-range';
+    range.textContent =
+      tier.maxLevel === null ? `Lv.${tier.minLevel}+` : `Lv.${tier.minLevel}–${tier.maxLevel}`;
+    left.append(dot, range);
+    const name = document.createElement('span');
+    name.className = 'title-tier-name';
+    name.textContent = tier.title;
+    item.append(left, name);
+    titleLadder.appendChild(item);
+    titleTierEls.push({ el: item, rangeEl: range, nameEl: name });
+  });
+}
+
+function setTitleFeedback(text: string, kind: 'hint' | 'error' | 'ok' = 'hint'): void {
+  titleFeedback.textContent = text;
+  titleFeedback.dataset.kind = kind;
+}
+
+function updateTitleDraftUi(): void {
+  const trimmed = titleInput.value.trim();
+  const chars = Array.from(trimmed).length;
+  titleCounter.textContent = `${chars} / ${TITLE_MAX_LENGTH}`;
+  titleCounter.classList.toggle('is-over', chars > TITLE_MAX_LENGTH);
+  titleResetButton.disabled = !state.model || state.model.customTitle === '';
+  titleSaveButton.disabled =
+    !state.model || trimmed === '' || trimmed === state.model.customTitle;
+}
+
+function syncTitlePanel(next: PanelModel): void {
+  const info = progressionFor(next.petXp, next.customTitle);
+  const percent = Math.round(info.progress * 100);
+  titleHero.dataset.tier = String(info.tierIndex);
+  titleLevelBadge.textContent = `Lv.${info.level}`;
+  titleCurrentName.textContent = info.title;
+  titleCurrentName.classList.toggle('is-custom', info.isCustom);
+  const nextTierHint = info.nextTier
+    ? `下一称号「${info.nextTier.title}」Lv.${info.nextTier.level}`
+    : '已达最高称号';
+  titleCurrentMeta.textContent = info.isCustom
+    ? `自定义称号 · 默认「${info.defaultTitle}」 · ${nextTierHint}`
+    : `默认称号 · ${nextTierHint}`;
+  titleXpBadge.textContent = `成长值 ${info.xp}`;
+  titleProgressFill.style.width = `${percent}%`;
+  titleProgress.setAttribute('aria-valuemax', String(info.levelSpan));
+  titleProgress.setAttribute('aria-valuenow', String(info.xpIntoLevel));
+  titleProgress.setAttribute(
+    'aria-valuetext',
+    `Lv.${info.level} ${info.xpIntoLevel}/${info.levelSpan} 成长值`,
+  );
+  titleProgressText.textContent = `${info.xpIntoLevel} / ${info.levelSpan} 成长值`;
+  titleNextText.textContent = `距 Lv.${info.nextLevel} 还差 ${info.xpToNext}`;
+  titleTodayText.textContent = `今日成长值 ${next.xpToday} / ${next.xpDailyCap}`;
+  titleTierEls.forEach((refs, index) => {
+    const current = index === info.tierIndex;
+    refs.el.classList.toggle('is-current', current);
+    if (current) refs.el.setAttribute('aria-current', 'true');
+    else refs.el.removeAttribute('aria-current');
+  });
+
+  if (!titleDraftDirty && !titleSavePending) {
+    if (titleInput.value !== next.customTitle) titleInput.value = next.customTitle;
+  }
+  if (pendingTitleNote) {
+    if (pendingTitleNote.kind === 'saved' && next.customTitle === pendingTitleNote.value) {
+      pendingTitleNote = null;
+      titleDraftDirty = false;
+      titleInput.value = next.customTitle;
+      setTitleFeedback('已保存，悬停小猪时就会显示新称号', 'ok');
+    } else if (pendingTitleNote.kind === 'reset' && next.customTitle === '') {
+      pendingTitleNote = null;
+      titleDraftDirty = false;
+      titleInput.value = '';
+      setTitleFeedback('已恢复默认称号', 'ok');
+    }
+  }
+  updateTitleDraftUi();
+}
+
+function saveCustomTitle(): void {
+  if (state.busy || !state.model) return;
+  const result = validateCustomTitle(titleInput.value);
+  if (!result.ok) {
+    setTitleFeedback(TITLE_ERROR_TEXT[result.reason], 'error');
+    updateTitleDraftUi();
+    return;
+  }
+  if (result.value === state.model.customTitle) {
+    setTitleFeedback(state.model.customTitle ? '当前已在用这个称号' : '当前使用默认称号', 'hint');
+    return;
+  }
+  titleSavePending = true;
+  titleDraftDirty = false;
+  pendingTitleNote = { kind: 'saved', value: result.value };
+  invoke({ type: 'set-custom-title', title: result.value }, (next) => {
+    titleSavePending = false;
+    if (!next || next.customTitle !== result.value) {
+      pendingTitleNote = null;
+      titleDraftDirty = false;
+      setTitleFeedback('保存失败，已保留原称号', 'error');
+    }
+  });
+}
+
+function restoreDefaultTitle(): void {
+  if (state.busy || !state.model) return;
+  if (state.model.customTitle === '') {
+    setTitleFeedback('当前已是默认称号', 'hint');
+    return;
+  }
+  titleDraftDirty = false;
+  pendingTitleNote = { kind: 'reset' };
+  invoke({ type: 'set-custom-title', title: '' }, (next) => {
+    if (!next || next.customTitle !== '') {
+      pendingTitleNote = null;
+      setTitleFeedback('恢复默认失败', 'error');
+    }
+  });
+}
+
+function onTitleInput(): void {
+  titleDraftDirty = titleInput.value !== (state.model?.customTitle ?? '');
+  pendingTitleNote = null;
+  setTitleFeedback('保存后，悬停小猪和面板都会显示新称号', 'hint');
+  updateTitleDraftUi();
+}
+
+function setInteractPane(pane: InteractPane): void {
+  interactPane = pane;
+  for (const key of INTERACT_PANES) {
+    interactPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
+    interactPanes[key].hidden = key !== pane;
+  }
+  if (pane === 'burst' && state.model) {
+    const mode = isLongPressMode(state.model.longPressMode)
+      ? state.model.longPressMode
+      : LONG_PRESS_MODE_DEFAULT;
+    renderLongPressTuning(mode, state.model.longPressTuning);
+  }
+}
+
+export function resyncInteractPane(): void {
+  setInteractPane(interactPane);
+}
+
+export function syncInteract(next: PanelModel): void {
+  setSegmented(heartStyleButtons, next.heartStyle);
+  heartCountValue.textContent = `${next.heartCount} 颗`;
+  heartCountMinus.disabled = next.heartCount <= HEART_COUNT_MIN;
+  heartCountPlus.disabled = next.heartCount >= HEART_COUNT_MAX;
+  ensureRandomIdleChips(next);
+  setSwitch(randomIdleEnabledButton, next.randomIdleEnabled);
+  const idleActionCount = next.randomIdleActions.length;
+  const idleActionLabels = next.randomIdleActions.map(
+    (action) => randomIdleActionChips.get(action)?.label ?? action,
+  );
+  const idleStatusText = !next.randomIdleEnabled
+    ? '已关闭 · 空闲时不会自动触发'
+    : idleActionCount === 0
+      ? '动作池为空 · 不会触发'
+      : `空闲时每 ${next.randomIdleMinSec}–${next.randomIdleMaxSec} 秒随机触发 · 已选 ${idleActionCount} 项`;
+  randomIdleStatus.textContent = idleStatusText;
+  randomIdleStatus.title = idleStatusText;
+  for (const [action, refs] of randomIdleActionChips) {
+    const selected = next.randomIdleActions.includes(action);
+    refs.chip.setAttribute('aria-pressed', String(selected));
+    refs.chip.disabled = selected && idleActionCount <= 1;
+    const title =
+      selected && idleActionCount <= 1
+        ? `${refs.label}：至少保留一个动作`
+        : selected
+          ? `${refs.label}：已加入随机动作池`
+          : `${refs.label}：点击加入随机动作池`;
+    refs.chip.title = title;
+    refs.chip.setAttribute('aria-label', refs.hint ? `${title}。${refs.hint}` : title);
+  }
+  randomIdleMinValue.textContent = `${next.randomIdleMinSec} 秒`;
+  randomIdleMaxValue.textContent = `${next.randomIdleMaxSec} 秒`;
+  randomIdleMinMinus.disabled = next.randomIdleMinSec <= RANDOM_IDLE_SEC_MIN;
+  randomIdleMinPlus.disabled = next.randomIdleMinSec >= next.randomIdleMaxSec;
+  randomIdleMaxMinus.disabled = next.randomIdleMaxSec <= next.randomIdleMinSec;
+  randomIdleMaxPlus.disabled = next.randomIdleMaxSec >= RANDOM_IDLE_SEC_MAX;
+  const idleSummary =
+    idleActionCount > 0
+      ? `当前动作池：${idleActionLabels.join('、')}`
+      : '当前动作池：空（勾选动作后才会触发）';
+  randomIdleSummary.textContent = idleSummary;
+  randomIdleSummary.title = idleSummary;
+  setSwitch(lockScreenButton, next.lockScreen);
+  lockCountValue.textContent = `${next.lockScreenCount} 只`;
+  lockCountMinus.disabled = next.lockScreenCount <= LOCK_SCREEN_COUNT_MIN;
+  lockCountPlus.disabled = next.lockScreenCount >= LOCK_SCREEN_COUNT_MAX;
+  if (selectedFood !== next.feedFood) renderSelectedFood(next.feedFood);
+  const longPressMode = isLongPressMode(next.longPressMode)
+    ? next.longPressMode
+    : LONG_PRESS_MODE_DEFAULT;
+  setSegmented(longPressModeButtons, longPressMode);
+  const burstSelected = longPressMode === 'burst';
+  interactBurstModes.hidden = !burstSelected;
+  interactBurstOptions.hidden = !burstSelected;
+  renderLongPressTuning(longPressMode, next.longPressTuning);
+  setSegmented(burstModeButtons, next.chargeBurstMode);
+  for (const [food, chip] of burstFoodChips) {
+    const selected = next.chargeBurstFoods.includes(food);
+    chip.setAttribute('aria-pressed', String(selected));
+    chip.setAttribute('aria-label', `${FOOD_META[food].label}：${selected ? '混入爆猪' : '未混入'}`);
+    chip.title = `${FOOD_META[food].label}：${selected ? '混入爆猪' : '未混入'}`;
+  }
+  burstFoodValue.textContent = `${next.chargeBurstFoodRatio}%`;
+  burstFoodMinus.disabled = next.chargeBurstFoodRatio <= CHARGE_BURST_FOOD_RATIO_MIN;
+  burstFoodPlus.disabled = next.chargeBurstFoodRatio >= CHARGE_BURST_FOOD_RATIO_MAX;
+  setSegmented(burstEdgeButtons, next.chargeBurstEdgeMode);
+  syncTitlePanel(next);
+}
+
+export function initInteract(): void {
+  for (const [style, button] of heartStyleButtons) {
+    button.addEventListener('click', () => changeHeartStyle(style));
+  }
+  bindStepper(heartCountMinus, heartCountPlus, changeHeartCount);
+  for (const [mode, button] of longPressModeButtons) {
+    button.addEventListener('click', () => chooseLongPressMode(mode));
+  }
+  for (const [mode, button] of burstModeButtons) {
+    button.addEventListener('click', () => chooseChargeBurst(mode));
+  }
+  for (const [mode, button] of burstEdgeButtons) {
+    button.addEventListener('click', () => chooseChargeBurstEdgeMode(mode));
+  }
+  bindStepper(burstFoodMinus, burstFoodPlus, (delta) =>
+    changeChargeBurstFoodRatio(delta * CHARGE_BURST_FOOD_RATIO_STEP),
+  );
+  randomIdleEnabledButton.addEventListener('click', toggleRandomIdle);
+  bindStepper(randomIdleMinMinus, randomIdleMinPlus, (delta) =>
+    changeRandomIdleInterval('min', delta),
+  );
+  bindStepper(randomIdleMaxMinus, randomIdleMaxPlus, (delta) =>
+    changeRandomIdleInterval('max', delta),
+  );
+  lockScreenButton.addEventListener('click', toggleLockScreen);
+  bindStepper(lockCountMinus, lockCountPlus, changeLockScreenCount);
+  initFoodPicker();
+  initBurstFoodPicker();
+  initTitleLadder();
+  titleInput.addEventListener('input', onTitleInput);
+  titleInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    saveCustomTitle();
+  });
+  titleSaveButton.addEventListener('click', saveCustomTitle);
+  titleResetButton.addEventListener('click', restoreDefaultTitle);
+  feedSweetPotatoButton.addEventListener('click', feedSelectedFood);
+  for (const pane of INTERACT_PANES) {
+    interactPaneButtons[pane]?.addEventListener('click', () => setInteractPane(pane));
+  }
+}
