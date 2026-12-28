@@ -22,7 +22,14 @@
 - Apache-2.0 允许商业使用，因此**无法也不应**对 Noto 原图本身施加非商业限制；商业使用前请自行核对上游许可与署名要求。
 - 项目生成的 `tray.png`、`build/icon.png`、`build/icon.ico` 由上述 Noto SVG 渲染而来：其中 Noto 图形部分仍遵循 Apache-2.0；本项目新增的改绘是否可用于商业场景，不构成对第三方原图授权的豁免。
 
-## 4. 其他
+## 4. Microsoft Fluent Emoji 3D（MIT）
 
+- `assets/emoji/` 下的 `fire.png`、`candle.png`、`hand_splayed.png`、`loudly_crying.png` 取自 [microsoft/fluentui-emoji](https://github.com/microsoft/fluentui-emoji) 的 3D 素材（`assets/Fire/3D/fire_3d.png`、`assets/Candle/3D/candle_3d.png`、`assets/Hand with fingers splayed/3D/hand_with_fingers_splayed_3d.png`、`assets/Loudly crying face/3D/loudly_crying_face_3d.png`）。
+- 该部分按 **MIT License** 授权（Copyright (c) Microsoft Corporation）；完整许可与来源清单见 [`assets/emoji/README.md`](./assets/emoji/README.md)。MIT 许可允许再分发与使用，须保留版权与许可声明。
+- 其余界面/气泡 emoji 不随包，由操作系统 emoji 字体渲染，不涉及本项目再分发。
+
+## 5. 其他
+
+- `assets/music/queen-road-east-instrumental.lrc` 与 `src/shared/lyrics.ts` 中的《皇后大道东》歌词原文（词：林夕，曲/原唱：罗大佑等）版权归原作者及权利人所有，仅作个人非商业播放演示，不授予商业使用许可。
 - README 列出的 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) 仅作实现思路参考（其自身为 MIT），未复制其代码与素材。
 - 本说明不构成法律意见；如用于商业发行，请替换全部第三方表情包素材并自行取得相应授权。

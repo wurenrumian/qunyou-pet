@@ -2,6 +2,15 @@
 
 本文档收录「群友 (qunyou-pet)」各玩法模块的具体参数、交互规则、公式与持久化字段，作为 [`README.md`](../README.md) 的参考附册。
 
+> **2026-12-28 增量摘要**（详细旧表待后续整理，以下为当前代码事实）：
+> - 动作：`PET_ACTIONS` 19 项（新增程序化 `sun`「太阳」3200ms，不参与轮数设置），`MENU_SELECTABLE_ACTIONS` 18 项，`ROUND_ACTION_IDS` 仍为 16 项；动作页动作格共 21 格（18 动作 + 3 宏）。
+> - 长按：9 种，新增 `fire`（🕯️ + 🔥 散布减速停在落点淡出；约 25–30% 蓝蜡烛/蓝火）与 `squeal`（定向连续声波 + 合成猪叫）；`fireDurationMs` 默认 1600（600–3600/200），`squealDurationMs` 默认 1400（500–3000/100）。
+> - 饰品：`accessories` 默认 `[]`，可选 `halo / wings / sunglasses / scarf / guitar`；播放 `god-of-gamblers` 自动墨镜、`freebird-solo` 自动吉他。
+> - 音乐：18 首（新增欢乐斗地主、33 Max Verstappen、You Got to Move、Freebird solo、海百合海底谭、赌神、Animal deadmau5 Remix、YMCA、春日影）；全部有 `rhythm` 自然律动（《邦友的酒》为踩点 Q 弹）；`musicQuickHover` 默认 `true`；《春日影》起播气泡「なんで「春日影」やったの！？」；《33 Max Verstappen》起播拱四下；《皇后大道东（伴奏）》按 `src/shared/lyrics.ts` 52 句时间戳歌词显示气泡。
+> - 气泡：触发新增 `walk`（跑动/散步：`Let's GO`）、`roll`（翻身：`我从山中来`）、`sun`（必显：`太阳升起来啦！`）；`click` 新增 `kskbl? zdjd?`、`全民制作人们，大家好`、`我证明了ABC猜想，只是这里地方太小，写不下`、`你和AI比起来，不也是猪吗`；`feed` 新增 `没胖，真没胖`；`longPress` 新增 `你才是挑战者`。
+> - 设置：起居页新增饰品开关、GitHub 仓库链接、⭐ Star 与「检查更新」（GitHub Latest Release，手动触发）；设置页打开时可直接点击/长按/拖拽宠物试验，仅在焦点移到其他窗口时收起；设置页打开期间音乐律动与音符照常运行。
+> - 随包 emoji：`assets/emoji/{fire,candle,hand_splayed,loudly_crying}.png` 为 Microsoft Fluent Emoji 3D（MIT），其余 emoji 随系统。
+
 ## 1. 动作清单与默认圆环
 
 ### 1.1 默认圆环（7 项）
