@@ -1,4 +1,5 @@
 import { app, ipcMain, screen, shell } from 'electron';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -10,6 +11,7 @@ import {
   CHARGE_BURST_MODES,
   DEFAULT_MENU_ACTIONS,
   EDGE_PEEK_SCALE_DEFAULT,
+  FEED_FOOD_DEFAULT,
   FOOD_IDS,
   HEART_COUNT_DEFAULT,
   IPC,
@@ -181,7 +183,7 @@ let chargeBurstMode: ChargeBurstMode = 'random';
 let chargeBurstFoods: FoodId[] = [...CHARGE_BURST_FOODS_DEFAULT];
 let chargeBurstFoodRatio = CHARGE_BURST_FOOD_RATIO_DEFAULT;
 let chargeBurstEdgeMode: ChargeBurstEdgeMode = CHARGE_BURST_EDGE_DEFAULT;
-let feedFood: FeedFoodChoice = 'sweet-potato';
+let feedFood: FeedFoodChoice = FEED_FOOD_DEFAULT;
 let lastRandomFood: FoodId | null = null;
 
 function pickConcreteFood(choice: FeedFoodChoice): FoodId {
@@ -461,7 +463,7 @@ function start(): void {
     : [...CHARGE_BURST_FOODS_DEFAULT];
   chargeBurstFoodRatio = savedState.chargeBurstFoodRatio ?? CHARGE_BURST_FOOD_RATIO_DEFAULT;
   chargeBurstEdgeMode = savedState.chargeBurstEdgeMode ?? CHARGE_BURST_EDGE_DEFAULT;
-  feedFood = savedState.feedFood ?? 'sweet-potato';
+  feedFood = savedState.feedFood ?? FEED_FOOD_DEFAULT;
   petXp = savedState.petXp;
   customTitle = savedState.customTitle;
   xpDailyDate = savedState.xpDailyDate ?? localDateKey();
@@ -656,6 +658,21 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.handle(IPC.dragEnd, (event) => ({
     docked: fromPet(event.sender) ? petController.dragEnd() : false,
   }));
+  const voiceAssetFiles = new Map<string, string>([
+    ...VOICE_CLIPS.map((clip) => [clip.id, clip.file] as [string, string]),
+    ['burp', 'burp.mp3'],
+  ]);
+  ipcMain.handle(IPC.voiceAsset, (event, raw: unknown) => {
+    if (!fromPet(event.sender) || typeof raw !== 'string') return new Uint8Array();
+    const file = voiceAssetFiles.get(raw);
+    if (!file) return new Uint8Array();
+    try {
+      const buffer = readFileSync(path.join(app.getAppPath(), 'assets', 'voice', file));
+      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    } catch {
+      return new Uint8Array();
+    }
+  });
   ipcMain.on(IPC.expandPet, (event) => {
     if (fromPet(event.sender)) petController.expand();
   });

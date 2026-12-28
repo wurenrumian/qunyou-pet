@@ -7,6 +7,11 @@ export type BubbleMountId =
   | 'longPress'
   | 'drag'
   | 'walk'
+  | 'idle'
+  | 'keyboard'
+  | 'wake'
+  | 'accessory'
+  | 'music'
   | 'roll'
   | 'levelUp'
   | 'sleep'
@@ -19,6 +24,8 @@ export interface BubbleMountSpec {
   alwaysShow: boolean;
   /** Whether custom lines may target this mount (and inherit "all scenes" lines). */
   allowCustom: boolean;
+  /** Optional per-mount throttle for chatty ambient events (does not affect milestones). */
+  cooldownMs?: number;
   builtinLines: readonly string[];
   /** Sub-variant builtin sets (e.g. feed:text / feed:image for drag-fed text or images). */
   variants?: Readonly<Record<string, readonly string[]>>;
@@ -82,6 +89,45 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     alwaysShow: false,
     allowCustom: true,
     builtinLines: ["Let's GO"],
+  },
+  idle: {
+    id: 'idle',
+    label: '空闲',
+    alwaysShow: false,
+    allowCustom: true,
+    cooldownMs: 90_000,
+    builtinLines: ['好无聊呀，谁来陪陪我……', '摸鱼时间到~', '群友都去忙了吗？'],
+  },
+  keyboard: {
+    id: 'keyboard',
+    label: '敲键',
+    alwaysShow: false,
+    allowCustom: true,
+    cooldownMs: 45_000,
+    builtinLines: ['打字这么快，在写什么呢？', '键盘要冒烟啦！', '带我一个，我也来敲两下~'],
+  },
+  wake: {
+    id: 'wake',
+    label: '起床',
+    alwaysShow: true,
+    allowCustom: true,
+    builtinLines: ['唔……睡醒啦！', '伸个懒腰，继续摸鱼~'],
+  },
+  accessory: {
+    id: 'accessory',
+    label: '换装',
+    alwaysShow: false,
+    allowCustom: true,
+    cooldownMs: 30_000,
+    builtinLines: ['换好新装扮啦！', '这套好看吗？', '镜子镜子，谁是最可爱的猪？'],
+  },
+  music: {
+    id: 'music',
+    label: '切歌',
+    alwaysShow: false,
+    allowCustom: true,
+    cooldownMs: 45_000,
+    builtinLines: ['下一首！', '这首我喜欢~', '换台换台~'],
   },
   roll: {
     id: 'roll',
@@ -344,15 +390,35 @@ export type BubbleLineResult =
   | { ok: true; value: string }
   | { ok: false; reason: BubbleLineError };
 
-const DISALLOWED_BUBBLE_CHARS = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+const DISALLOWED_BUBBLE_CHARS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
+const FORMAT_CHAR = /\p{Cf}/u;
+const ZERO_WIDTH_JOINER = '\u200d';
 
-/** Validate one user-entered bubble line: trimmed, 1-24 code points, no control/format chars. */
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('zh', { granularity: 'grapheme' })
+    : null;
+
+/** Count user-perceived characters so ZWJ emoji / flags count as 1 (not UTF-16 units). */
+export function bubbleLineLength(text: string): number {
+  if (!graphemeSegmenter) return Array.from(text).length;
+  let count = 0;
+  for (const _ of graphemeSegmenter.segment(text)) count += 1;
+  return count;
+}
+
+/** Validate one user-entered bubble line: trimmed, 1-24 graphemes, no control/format chars (ZWJ allowed). */
 export function validateBubbleLine(raw: unknown): BubbleLineResult {
   if (typeof raw !== 'string') return { ok: false, reason: 'invalid' };
   const trimmed = raw.trim();
   if (trimmed === '') return { ok: false, reason: 'empty' };
-  if (DISALLOWED_BUBBLE_CHARS.test(trimmed)) return { ok: false, reason: 'control' };
-  if (Array.from(trimmed).length > BUBBLE_LINE_MAX_LENGTH) {
+  if (
+    DISALLOWED_BUBBLE_CHARS.test(trimmed) ||
+    FORMAT_CHAR.test(trimmed.replaceAll(ZERO_WIDTH_JOINER, ''))
+  ) {
+    return { ok: false, reason: 'control' };
+  }
+  if (bubbleLineLength(trimmed) > BUBBLE_LINE_MAX_LENGTH) {
     return { ok: false, reason: 'too-long' };
   }
   return { ok: true, value: trimmed };

@@ -23,6 +23,7 @@ import {
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
   FEED_FOOD_CHOICES,
+  FEED_FOOD_DEFAULT,
   FOOD_IDS,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
@@ -90,6 +91,7 @@ import {
   BUBBLE_CHANCE_STEP,
   BUBBLE_LINES_MAX,
   BUBBLE_LINE_MAX_LENGTH,
+  bubbleLineLength,
   BUBBLE_MOUNTS,
   BUBBLE_MOUNT_IDS,
   BUILTIN_BUBBLE_LINE_COUNT,
@@ -306,7 +308,7 @@ let bubbleVolumeDragging = false;
 let bubbleChanceDragging = false;
 let pendingBubbleChance: number | null = null;
 let bubbleChanceTimer: number | null = null;
-let selectedFood: FeedFoodChoice = 'sweet-potato';
+let selectedFood: FeedFoodChoice = FEED_FOOD_DEFAULT;
 const foodChips = new Map<FeedFoodChoice, HTMLButtonElement>();
 const burstModeButtons = new Map<ChargeBurstMode, HTMLButtonElement>();
 document.querySelectorAll<HTMLButtonElement>('.mode-btn[data-burst-mode]').forEach((button) => {
@@ -373,6 +375,10 @@ const bubbleMountSelect = document.getElementById('bubbleMountSelect') as HTMLSe
 const bubbleInput = document.getElementById('bubbleInput') as HTMLInputElement;
 const bubbleInputCounter = document.getElementById('bubbleInputCounter') as HTMLSpanElement;
 const bubbleAddButton = document.getElementById('bubbleAdd') as HTMLButtonElement;
+const bubbleCancelButton = document.getElementById('bubbleCancel') as HTMLButtonElement;
+let editingBubbleLineIndex: number | null = null;
+let editingBubbleLine: CustomBubbleLine | null = null;
+let editingBubbleMountInitial = '';
 const bubblePreviewButton = document.getElementById('bubblePreview') as HTMLButtonElement;
 const bubbleFeedback = document.getElementById('bubbleFeedback') as HTMLDivElement;
 const bubbleLinesEl = document.getElementById('bubbleLines') as HTMLDivElement;
@@ -1631,9 +1637,43 @@ function setBubbleLineMounts(index: number, mounts: BubbleMountId[]): void {
   });
 }
 
+function finishBubbleEdit(): void {
+  editingBubbleLineIndex = null;
+  editingBubbleLine = null;
+  editingBubbleMountInitial = '';
+  bubbleInput.value = '';
+  bubbleInputCounter.textContent = `0 / ${BUBBLE_LINE_MAX_LENGTH}`;
+  bubbleInputCounter.classList.remove('is-over');
+  bubbleAddButton.textContent = '添加';
+  bubbleCancelButton.hidden = true;
+  updateBubbleInputState();
+}
+
+function beginBubbleEdit(index: number): void {
+  if (busy || !model) return;
+  const line = model.bubbleCustomLines[index];
+  if (!line) return;
+  bubbleMountMenuIndex = null;
+  editingBubbleLineIndex = index;
+  editingBubbleLine = line;
+  bubbleInput.value = line.text;
+  bubbleMountSelect.value = line.mounts?.length === 1 ? line.mounts[0] : '';
+  editingBubbleMountInitial = bubbleMountSelect.value;
+  bubbleAddButton.textContent = '保存';
+  bubbleCancelButton.hidden = false;
+  if (bubbleBuiltinView) {
+    bubbleBuiltinView = false;
+    bubbleLinesSignature = '';
+    syncBubblePanel(model);
+  }
+  updateBubbleInputState();
+  bubbleInput.focus();
+  setBubbleFeedback('正在编辑台词，保存后生效', '');
+}
+
 function updateBubbleInputState(): void {
   const text = bubbleInput.value.trim();
-  const chars = Array.from(text).length;
+  const chars = bubbleLineLength(text);
   bubbleInputCounter.textContent = `${chars} / ${BUBBLE_LINE_MAX_LENGTH}`;
   bubbleInputCounter.classList.toggle('is-over', chars > BUBBLE_LINE_MAX_LENGTH);
   const lines = model?.bubbleCustomLines.length ?? 0;
@@ -1649,12 +1689,46 @@ function addBubbleLine(): void {
       result.reason === 'empty'
         ? '请输入台词'
         : result.reason === 'too-long'
-          ? `最多 ${BUBBLE_LINE_MAX_LENGTH} 个字符`
+          ? `最多 ${BUBBLE_LINE_MAX_LENGTH} 个字`
           : result.reason === 'control'
             ? '包含不可用字符'
             : '台词无效',
       'error',
     );
+    return;
+  }
+  if (editingBubbleLineIndex !== null && editingBubbleLine) {
+    const editingIndex = editingBubbleLineIndex;
+    if (
+      model.bubbleCustomLines.some(
+        (line, index) => index !== editingIndex && line.text === result.value,
+      )
+    ) {
+      setBubbleFeedback('这条台词已经有了', 'error');
+      return;
+    }
+    const mount = selectedBubbleMount();
+    const mountChanged = bubbleMountSelect.value !== editingBubbleMountInitial;
+    const mounts = mountChanged
+      ? mount
+        ? [mount]
+        : undefined
+      : editingBubbleLine.mounts;
+    const updated: CustomBubbleLine =
+      mounts && mounts.length > 0
+        ? { text: result.value, mounts: [...mounts] }
+        : { text: result.value };
+    const nextLines = model.bubbleCustomLines.map((line, index) =>
+      index === editingIndex ? updated : line,
+    );
+    invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
+      if (!next) {
+        setBubbleFeedback('保存失败，请重试', 'error');
+        return;
+      }
+      finishBubbleEdit();
+      setBubbleFeedback('已更新台词', 'ok');
+    });
     return;
   }
   if (model.bubbleCustomLines.some((line) => line.text === result.value)) {
@@ -1697,6 +1771,10 @@ function removeBubbleLine(index: number): void {
       setBubbleFeedback('删除失败，请重试', 'error');
       return;
     }
+    if (editingBubbleLineIndex !== null) {
+      if (editingBubbleLineIndex === index) finishBubbleEdit();
+      else if (editingBubbleLineIndex > index) editingBubbleLineIndex -= 1;
+    }
     setBubbleFeedback(nextLines.length === 0 ? '未添加时使用内置台词' : '已删除', '');
     updateBubbleInputState();
   });
@@ -1705,6 +1783,7 @@ function removeBubbleLine(index: number): void {
 function toggleBubbleBuiltinView(): void {
   bubbleBuiltinView = !bubbleBuiltinView;
   bubbleMountMenuIndex = null;
+  if (editingBubbleLineIndex !== null && bubbleBuiltinView) finishBubbleEdit();
   if (model) {
     bubbleLinesSignature = '';
     syncBubblePanel(model);
@@ -1876,6 +1955,12 @@ function renderBubbleLines(next: PanelModel): void {
     renderBuiltinDictionary(next);
     return;
   }
+  if (
+    editingBubbleLineIndex !== null &&
+    editingBubbleLineIndex >= next.bubbleCustomLines.length
+  ) {
+    finishBubbleEdit();
+  }
   if (next.bubbleCustomLines.length === 0) {
     bubbleMountMenuIndex = null;
     const empty = document.createElement('span');
@@ -1897,6 +1982,13 @@ function renderBubbleLines(next: PanelModel): void {
     text.textContent = line.text;
     text.title = `点击试说：${line.text}`;
     text.addEventListener('click', () => invokeNow({ type: 'preview-bubble', text: line.text }));
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'bubble-line-edit';
+    edit.textContent = '✎';
+    edit.setAttribute('aria-label', `编辑台词：${line.text}`);
+    edit.title = '编辑台词';
+    edit.addEventListener('click', () => beginBubbleEdit(index));
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'bubble-line-remove';
@@ -1904,7 +1996,7 @@ function renderBubbleLines(next: PanelModel): void {
     remove.setAttribute('aria-label', `删除台词：${line.text}`);
     remove.title = '删除台词';
     remove.addEventListener('click', () => removeBubbleLine(index));
-    row.append(buildLineMountBadge(line, index), text, remove);
+    row.append(buildLineMountBadge(line, index), text, edit, remove);
     bubbleLinesEl.appendChild(row);
   });
   if (bubbleMountMenuIndex !== null) renderBubbleMountMenu();
@@ -2183,7 +2275,7 @@ function createCombo(): void {
       {
         id: makeStepId(),
         type: 'feed',
-        food: model.feedFood,
+        food: FEED_FOOD_DEFAULT,
       },
     ],
   };
@@ -2199,7 +2291,7 @@ function createComboTemplate(kind: 'celebrate' | 'disco'): void {
           id: makeComboId(),
           label: '干饭庆祝',
           steps: [
-            { id: makeStepId(), type: 'feed', food: model.feedFood },
+            { id: makeStepId(), type: 'feed', food: FEED_FOOD_DEFAULT },
             { id: makeStepId(), type: 'action', action: 'hop', effect: 'hearts' },
           ],
         }
@@ -2911,7 +3003,7 @@ function applyModel(next: PanelModel): void {
 
 backdrop.addEventListener('click', () => invoke({ type: 'close' }));
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' && !event.defaultPrevented) {
     event.preventDefault();
     if (bubbleMountMenuIndex !== null) {
       closeBubbleMountMenu();
@@ -3194,11 +3286,22 @@ bubbleInput.addEventListener('input', () => {
   );
 });
 bubbleInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && editingBubbleLineIndex !== null) {
+    event.preventDefault();
+    event.stopPropagation();
+    finishBubbleEdit();
+    setBubbleFeedback('已取消编辑', '');
+    return;
+  }
   if (event.key !== 'Enter' || event.isComposing) return;
   event.preventDefault();
   addBubbleLine();
 });
 bubbleAddButton.addEventListener('click', addBubbleLine);
+bubbleCancelButton.addEventListener('click', () => {
+  finishBubbleEdit();
+  setBubbleFeedback('已取消编辑', '');
+});
 bubblePreviewButton.addEventListener('click', () => previewBubbleLine());
 for (const pane of ['text', 'voice'] as const) {
   bubblePaneButtons[pane]?.addEventListener('click', () => setBubblePane(pane));

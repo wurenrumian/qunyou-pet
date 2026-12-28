@@ -1780,7 +1780,9 @@ body.edge-expanding .speech-bubble {
 @media (prefers-reduced-motion: reduce) {
   .quick-music,
   .quick-music svg,
-  .speech-bubble {
+  .speech-bubble,
+  .speech-bubble.is-pop,
+  .speech-bubble.is-leaving {
     animation: none;
     transition: none;
   }

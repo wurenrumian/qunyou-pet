@@ -15,6 +15,7 @@ import {
   normalizeDisabledBubbleMounts,
   normalizeVoiceVolume,
   pickBubbleLine,
+  bubbleLineLength,
   pickVoiceClipId,
   shouldShowBubble,
   volumeToGain,
@@ -70,6 +71,8 @@ export interface BubbleVoiceHooks {
   onBubbleVisibilityChange?: (visible: boolean) => void;
   onVoiceStart?: () => void;
   onVoiceEnd?: () => void;
+  /** Reads a bundled short clip by registry key for WebAudio pre-decoding (fallback: HTMLAudio). */
+  readVoiceAsset?: (key: string) => Promise<ArrayBuffer>;
 }
 
 const VOICE_TRIGGER_COOLDOWN_MS = 450;
@@ -94,10 +97,16 @@ export class BubbleVoiceController {
   private lastClipId: VoiceClipId | null = null;
   private lastVoiceAt = 0;
   private lastBubbleAt = 0;
+  private readonly lastMountAt: Partial<Record<BubbleMountId, number>> = {};
   private currentOwner: BubbleOwner | null = null;
   private playingKind: VoiceClipKind | null = null;
   private milestonePlayingUntil = 0;
   private disposed = false;
+  private audioContext: AudioContext | null = null;
+  private readonly voiceBuffers = new Map<string, AudioBuffer>();
+  private readonly voiceBufferLoads = new Map<string, Promise<AudioBuffer | null>>();
+  private readonly activeSources = new Map<AudioBufferSourceNode, VoiceClipKind>();
+  private readonly activeGains = new Map<AudioBufferSourceNode, GainNode>();
 
   constructor(hooks: BubbleVoiceHooks = {}) {
     this.hooks = hooks;
@@ -110,18 +119,9 @@ export class BubbleVoiceController {
     this.textEl = text;
     this.voice = new Audio();
     this.voice.preload = 'auto';
-    this.voice.addEventListener('error', () => {
-      this.playingKind = null;
-      this.hooks.onVoiceEnd?.();
-    });
-    this.voice.addEventListener('ended', () => {
-      this.playingKind = null;
-      this.hooks.onVoiceEnd?.();
-    });
-    this.voice.addEventListener('pause', () => {
-      this.playingKind = null;
-      this.hooks.onVoiceEnd?.();
-    });
+    this.voice.addEventListener('error', this.handleHtmlVoiceEnd);
+    this.voice.addEventListener('ended', this.handleHtmlVoiceEnd);
+    this.voice.addEventListener('pause', this.handleHtmlVoiceEnd);
     // Start with defensive defaults in case a stale bundle renders before config arrives.
     this.bubbleEl.hidden = true;
   }
@@ -156,14 +156,16 @@ export class BubbleVoiceController {
       voiceUrls: next.voiceUrls ? { ...next.voiceUrls } : this.config.voiceUrls,
     };
     if (!this.config.bubbleEnabled) this.dismissBubble();
-    const categoryOff =
-      this.playingKind === 'voice'
-        ? !this.config.voiceEnabled
-        : this.playingKind === 'sfx'
-          ? !this.config.sfxEnabled
-          : false;
-    if (this.config.voiceMuted || categoryOff) this.stopVoice();
+    this.preloadVoiceBuffers();
+    if (this.config.voiceMuted || !this.config.voiceEnabled) this.stopKind('voice');
+    if (this.config.voiceMuted || !this.config.sfxEnabled) this.stopKind('sfx');
   }
+
+  private readonly handleHtmlVoiceEnd = (): void => {
+    if (this.playingKind === null) return;
+    this.playingKind = null;
+    if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
+  };
 
   isVisible(): boolean {
     return !this.bubbleEl.hidden;
@@ -199,12 +201,19 @@ export class BubbleVoiceController {
   ): void {
     if (this.disposed) return;
     const now = performance.now();
-    const isMilestone = BUBBLE_MOUNTS[mount].alwaysShow;
+    const spec = BUBBLE_MOUNTS[mount];
+    const isMilestone = spec.alwaysShow;
+    const cooldownMs = spec.cooldownMs ?? 0;
+    const coolingDown =
+      !isMilestone &&
+      cooldownMs > 0 &&
+      now - (this.lastMountAt[mount] ?? Number.NEGATIVE_INFINITY) < cooldownMs;
     if (this.config.bubbleEnabled) {
       const owner: BubbleOwner = isMilestone ? 'milestone' : 'interaction';
       const busyReading =
         !this.bubbleEl.hidden && now - this.lastBubbleAt < BUBBLE_REPLACE_COOLDOWN_MS;
       const shouldShow =
+        !coolingDown &&
         this.canDisplay(owner) &&
         (isMilestone || (!busyReading && shouldShowBubble(mount, this.config.bubbleChance)));
       if (shouldShow) {
@@ -219,6 +228,7 @@ export class BubbleVoiceController {
         if (text) {
           this.lastText = text;
           this.lastBubbleAt = now;
+          this.lastMountAt[mount] = now;
           this.showBubble(text, undefined, owner);
         }
       }
@@ -331,11 +341,21 @@ export class BubbleVoiceController {
   }
 
   stopVoice(): void {
+    for (const source of [...this.activeSources.keys()]) {
+      try {
+        source.stop();
+      } catch {
+        // Already stopped.
+      }
+      this.finishSource(source);
+    }
+    this.playingKind = null;
     try {
       this.voice.pause();
     } catch {
       // Element torn down.
     }
+    this.hooks.onVoiceEnd?.();
   }
 
   dispose(): void {
@@ -349,6 +369,9 @@ export class BubbleVoiceController {
     } catch {
       // Element torn down.
     }
+    const context = this.audioContext;
+    this.audioContext = null;
+    if (context) void context.close().catch(() => undefined);
   }
 
   private showBubble(
@@ -373,8 +396,8 @@ export class BubbleVoiceController {
     void this.bubbleEl.offsetWidth;
     this.bubbleEl.classList.add('is-pop');
     if (wasHidden) this.hooks.onBubbleVisibilityChange?.(true);
-    const chars = Array.from(text).length;
-    const duration = durationOverride ?? Math.min(3400, Math.max(1900, 1500 + chars * 70));
+    const chars = bubbleLineLength(text);
+    const duration = durationOverride ?? Math.min(4800, Math.max(1800, 1500 + chars * 170));
     this.hideTimer = window.setTimeout(() => {
       this.hideTimer = null;
       this.bubbleEl.classList.remove('is-pop');
@@ -413,7 +436,64 @@ export class BubbleVoiceController {
       if (kind === 'sfx' && (!this.config.sfxEnabled || this.config.voiceVolume <= 0)) return;
       if (interrupt === 'casual' && performance.now() < this.milestonePlayingUntil) return;
     }
+    const buffer = this.voiceBuffers.get(key);
+    if (buffer) {
+      this.playBuffer(key, buffer, preview, pitch, kind, interrupt);
+      return;
+    }
+    if (this.hooks.readVoiceAsset) void this.loadVoiceBuffer(key);
+    this.playHtmlAudio(key, url, preview, pitch, kind, interrupt);
+  }
+
+  private playBuffer(
+    key: string,
+    buffer: AudioBuffer,
+    preview: boolean,
+    pitch: [number, number] | boolean,
+    kind: VoiceClipKind,
+    interrupt: VoiceInterrupt,
+  ): void {
+    const context = this.ensureAudioContext();
+    if (!context) {
+      const url = this.config.voiceUrls[key];
+      if (url) this.playHtmlAudio(key, url, preview, pitch, kind, interrupt);
+      return;
+    }
+    if (context.state === 'suspended') void context.resume().catch(() => undefined);
+    const rate = this.resolvePitchRate(pitch);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const gainNode = context.createGain();
+    gainNode.gain.value = volumeToGain(this.config.voiceVolume);
+    source.connect(gainNode);
+    gainNode.connect(context.destination);
+    const durationMs = (buffer.duration * 1000) / rate;
+    this.milestonePlayingUntil =
+      interrupt === 'milestone' ? performance.now() + durationMs : 0;
+    const wasIdle = this.activeSources.size === 0;
+    this.activeSources.set(source, kind);
+    this.activeGains.set(source, gainNode);
+    source.onended = () => this.finishSource(source);
+    try {
+      source.start();
+    } catch {
+      this.finishSource(source);
+      return;
+    }
+    if (wasIdle) this.hooks.onVoiceStart?.();
+  }
+
+  private playHtmlAudio(
+    _key: string,
+    url: string,
+    _preview: boolean,
+    pitch: [number, number] | boolean,
+    kind: VoiceClipKind,
+    interrupt: VoiceInterrupt,
+  ): void {
     const gain = volumeToGain(this.config.voiceVolume);
+    const wasIdle = this.activeSources.size === 0;
     try {
       this.voice.pause();
       if (this.voice.getAttribute('src') !== url) {
@@ -440,17 +520,111 @@ export class BubbleVoiceController {
           : MILESTONE_FALLBACK_MS;
       this.milestonePlayingUntil = interrupt === 'milestone' ? performance.now() + clipMs : 0;
       this.playingKind = kind;
-      this.hooks.onVoiceStart?.();
+      if (wasIdle) this.hooks.onVoiceStart?.();
       const play = this.voice.play();
       if (play && typeof play.catch === 'function') {
         void play.catch(() => {
-          this.playingKind = null;
-          this.hooks.onVoiceEnd?.();
+          if (this.playingKind === kind) this.playingKind = null;
+          if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
         });
       }
     } catch {
       this.playingKind = null;
+      if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
+    }
+  }
+
+  private resolvePitchRate(pitch: [number, number] | boolean): number {
+    if (Array.isArray(pitch)) return pitch[0] + Math.random() * (pitch[1] - pitch[0]);
+    if (pitch) return 0.96 + Math.random() * 0.09;
+    return 1;
+  }
+
+  private ensureAudioContext(): AudioContext | null {
+    if (this.audioContext) return this.audioContext;
+    if (typeof AudioContext === 'undefined') return null;
+    try {
+      this.audioContext = new AudioContext();
+    } catch {
+      return null;
+    }
+    return this.audioContext;
+  }
+
+  private loadVoiceBuffer(key: string): Promise<AudioBuffer | null> {
+    const cached = this.voiceBuffers.get(key);
+    if (cached) return Promise.resolve(cached);
+    const pending = this.voiceBufferLoads.get(key);
+    if (pending) return pending;
+    const reader = this.hooks.readVoiceAsset;
+    if (!reader || !this.config.voiceUrls[key]) return Promise.resolve(null);
+    const context = this.ensureAudioContext();
+    if (!context) return Promise.resolve(null);
+    const promise = reader(key)
+      .then((data) => {
+        if (!data || data.byteLength === 0) return null;
+        return context.decodeAudioData(data.slice(0));
+      })
+      .then((buffer) => {
+        if (buffer) this.voiceBuffers.set(key, buffer);
+        return buffer;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.voiceBufferLoads.delete(key);
+      });
+    this.voiceBufferLoads.set(key, promise);
+    return promise;
+  }
+
+  private preloadVoiceBuffers(): void {
+    if (!this.hooks.readVoiceAsset) return;
+    for (const key of Object.keys(this.config.voiceUrls)) void this.loadVoiceBuffer(key);
+  }
+
+  private finishSource(source: AudioBufferSourceNode): void {
+    if (!this.activeSources.has(source)) return;
+    const wasLast = this.activeSources.size === 1;
+    this.activeSources.delete(source);
+    const gain = this.activeGains.get(source);
+    this.activeGains.delete(source);
+    source.onended = null;
+    try {
+      source.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+    if (gain) {
+      try {
+        gain.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+    if (wasLast) {
+      this.playingKind = null;
       this.hooks.onVoiceEnd?.();
+    }
+  }
+
+  private stopKind(kind: VoiceClipKind): void {
+    for (const [source, sourceKind] of [...this.activeSources]) {
+      if (sourceKind !== kind) continue;
+      try {
+        source.stop();
+      } catch {
+        // Already stopped.
+      }
+      this.finishSource(source);
+    }
+    if (this.playingKind === kind) {
+      this.playingKind = null;
+      try {
+        this.voice.pause();
+      } catch {
+        // Element torn down.
+      }
+      if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
     }
   }
 }

@@ -61,6 +61,7 @@ import { MusicNotes } from './music-notes';
 import { RhythmBounce } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
 import { playSqueal, stopSqueal } from './squeal-audio';
+import { playFireSound, playUpgradeChime, stopFireSound } from './synth-sfx';
 
 declare global {
   interface Window {
@@ -281,6 +282,8 @@ let lyricTimer: number | null = null;
 let lyricLineIndex = -1;
 let accessoryController: AccessoryController | null = null;
 let musicWasPlaying = false;
+let lastMusicTrackId: string | null = null;
+let lastAccessoryKey: string | null = null;
 
 function syncHeadphones(): void {
   const show =
@@ -422,6 +425,7 @@ function isFullyIdleForRandomAction(): boolean {
 
 const randomIdleScheduler = new RandomIdleScheduler(isFullyIdleForRandomAction, (action) => {
   markAutoBehaviorCooldown();
+  bubbleVoice?.trigger('idle');
   runTransient(action);
   scheduleIdleWalk(Math.max(AUTO_BEHAVIOR_COOLDOWN_MS, IDLE_WALK_MIN_MS + Math.random() * IDLE_WALK_JITTER_MS));
 });
@@ -2379,9 +2383,12 @@ function releaseCharge(): void {
   }
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
-  if (mode === 'squeal') {
+  if (mode === 'squeal' || mode === 'fire') {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
-    if (percent > 0) playSqueal(squealDurationMs, percent);
+    if (percent > 0) {
+      if (mode === 'squeal') playSqueal(squealDurationMs, percent);
+      else playFireSound(fireDurationMs, percent);
+    }
   }
   if (mode === 'blessing') runTransient('tap');
   else if (mode === 'laser') playLaserRecoil(mirrored ? 1 : -1);
@@ -2978,6 +2985,8 @@ function applySleeping(next: boolean): void {
     if (dancing) applyDancing(false);
     petEl.classList.remove('blinking');
     bubbleVoice?.trigger('sleep');
+  } else {
+    bubbleVoice?.trigger('wake');
   }
   scheduleIdleWalk();
   randomIdleScheduler.sync();
@@ -3320,6 +3329,7 @@ function runFollowKeyboard(): void {
   if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
   lastHoofTapAt = now;
   tapFrontHoof();
+  bubbleVoice?.trigger('keyboard');
 }
 
 api.onCommand((command) => {
@@ -3369,7 +3379,10 @@ api.onCommand((command) => {
       voiceMuted: command.voiceMuted,
       voiceUrls: command.voiceUrls,
     });
-    if (command.voiceMuted || !command.sfxEnabled) stopSqueal();
+    if (command.voiceMuted || !command.sfxEnabled) {
+      stopSqueal();
+      stopFireSound();
+    }
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
@@ -3383,9 +3396,18 @@ api.onCommand((command) => {
       ? command.musicHeadphones
       : MUSIC_HEADPHONES_DEFAULT;
     syncHeadphones();
+    const accessoryKey = command.accessories.join(',');
+    if (lastAccessoryKey !== null && accessoryKey !== lastAccessoryKey) {
+      bubbleVoice?.trigger('accessory');
+    }
+    lastAccessoryKey = accessoryKey;
     accessoryController?.setManual(command.accessories);
     const nextLevel = progressionFor(petXp, customTitle).level;
-    if (levelInitialized && nextLevel > lastKnownLevel) bubbleVoice?.trigger('levelUp');
+    if (levelInitialized && nextLevel > lastKnownLevel) {
+      bubbleVoice?.trigger('levelUp');
+      const chimePercent = bubbleVoice?.effectGainPercent() ?? 0;
+      if (chimePercent > 0) playUpgradeChime(chimePercent);
+    }
     lastKnownLevel = nextLevel;
     levelInitialized = true;
     longPressMode = isLongPressMode(command.longPressMode)
@@ -3948,6 +3970,14 @@ musicAudio = new RendererMusicAudio(
     const label = playing ? '暂停音乐' : '随机播放一首音乐';
     quickMusicEl.title = label;
     quickMusicEl.setAttribute('aria-label', label);
+    if (playing && trackId) {
+      if (trackId !== lastMusicTrackId) {
+        lastMusicTrackId = trackId;
+        bubbleVoice?.trigger('music');
+      }
+    } else if (!trackId) {
+      lastMusicTrackId = null;
+    }
     if (startedPlayback && trackId) handleTrackPlaybackStarted(trackId);
   },
   () => {
@@ -3957,6 +3987,7 @@ musicAudio = new RendererMusicAudio(
   },
 );
 bubbleVoice = new BubbleVoiceController({
+  readVoiceAsset: (key) => api.readVoiceAsset(key),
   onBubbleVisibilityChange: (visible) => {
     document.body.classList.toggle('speech-visible', visible);
   },

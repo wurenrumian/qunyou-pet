@@ -45,6 +45,7 @@ export const IPC = {
   dragStart: 'pet:drag-start',
   dragMove: 'pet:drag-move',
   dragEnd: 'pet:drag-end',
+  voiceAsset: 'pet:voice-asset',
   wake: 'pet:wake',
   showMenu: 'pet:show-menu',
   setDancing: 'pet:set-dancing',
@@ -434,6 +435,9 @@ export function isFoodId(value: unknown): value is FoodId {
 export type FeedFoodChoice = FoodId | 'random';
 export const FEED_FOOD_CHOICES: readonly FeedFoodChoice[] = ['random', ...FOOD_IDS];
 
+/** Default feed choice for new installs and combo steps: random（不紧邻重复）. */
+export const FEED_FOOD_DEFAULT: FeedFoodChoice = 'random';
+
 export function isFeedFoodChoice(value: unknown): value is FeedFoodChoice {
   return isOneOf(FEED_FOOD_CHOICES, value);
 }
@@ -815,6 +819,8 @@ export interface PetApi {
   dragStart(x: number, y: number): void;
   dragMove(x: number, y: number): void;
   dragEnd(): Promise<{ docked: boolean }>;
+  /** Read a bundled short voice/SFX asset by registry key for WebAudio pre-decoding. */
+  readVoiceAsset(key: string): Promise<ArrayBuffer>;
   wake(): void;
   showMenu(): void;
   setDancing(dancing: boolean): void;

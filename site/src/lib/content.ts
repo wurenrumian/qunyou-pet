@@ -523,7 +523,7 @@ export const PLATFORMS: Platform[] = [
     name: 'Linux',
     badge: 'x64',
     icon: 'linux',
-    formats: ['AppImage', '.deb 安装包'],
+    formats: ['AppImage', '.deb 安装包', '.rpm 安装包'],
     note: '暂不支持自动注册开机自启。'
   }
 ];

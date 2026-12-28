@@ -20,6 +20,10 @@ const api: PetApi = {
   dragStart: (x, y) => ipcRenderer.send(IPC.dragStart, x, y),
   dragMove: (x, y) => ipcRenderer.send(IPC.dragMove, x, y),
   dragEnd: () => ipcRenderer.invoke(IPC.dragEnd) as Promise<{ docked: boolean }>,
+  readVoiceAsset: async (key: string) => {
+    const data = (await ipcRenderer.invoke(IPC.voiceAsset, key)) as Uint8Array;
+    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+  },
   wake: () => ipcRenderer.send(IPC.wake),
   showMenu: () => ipcRenderer.send(IPC.showMenu),
   setDancing: (dancing: boolean) => ipcRenderer.send(IPC.setDancing, dancing),

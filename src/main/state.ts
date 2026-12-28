@@ -16,6 +16,7 @@ import {
   COMBO_LABEL_MAX,
   COMBO_LIMIT,
   COMBO_STEPS_MAX,
+  FEED_FOOD_DEFAULT,
   FOOD_IDS,
   HEART_COUNT_DEFAULT,
   HEART_COUNT_MAX,
@@ -656,7 +657,7 @@ export function saveAppState(
         chargeBurstFoodRatio:
           normalizeChargeBurstFoodRatio(state.chargeBurstFoodRatio) ?? CHARGE_BURST_FOOD_RATIO_DEFAULT,
         chargeBurstEdgeMode: normalizeChargeBurstEdgeMode(state.chargeBurstEdgeMode) ?? CHARGE_BURST_EDGE_DEFAULT,
-        feedFood: normalizeFeedFood(state.feedFood) ?? 'sweet-potato',
+        feedFood: normalizeFeedFood(state.feedFood) ?? FEED_FOOD_DEFAULT,
         combos: normalizedCombos,
         menuMacros: normalizeMenuMacros(state.menuMacros, normalizedCombos) ?? [],
         edgeDocked: normalizeEdgeDocked(state.edgeDocked),

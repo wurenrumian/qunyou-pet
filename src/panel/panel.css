@@ -5100,7 +5100,8 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
-.bubble-line-remove {
+.bubble-line-remove,
+.bubble-line-edit {
   display: grid;
   place-items: center;
   flex: none;
@@ -5115,6 +5116,19 @@ button:focus-visible {
 .bubble-line-remove:hover {
   background: var(--terracotta-soft);
   color: var(--terracotta-deep);
+}
+
+.bubble-line-edit {
+  font-size: 12px;
+}
+
+.bubble-line-edit:hover {
+  background: var(--surface-picked);
+  color: var(--sage-deep);
+}
+
+.bubble-cancel-btn[hidden] {
+  display: none;
 }
 
 .bubble-builtin-group {

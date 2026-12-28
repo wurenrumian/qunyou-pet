@@ -109,11 +109,11 @@
 
 定义位于 `src/shared/bubble.ts`，渲染控制器为 `src/renderer/bubble-voice.ts`：
 
-- **挂载点注册表**：`BUBBLE_MOUNTS` 统一声明 10 个气泡挂载点（`click` 点击、`feed` 投喂、`action` 动作、`longPress` 长按、`drag` 拖拽、`walk` 跑动、`roll` 翻身、`levelUp` 升级、`sleep` 睡觉、`sun` 太阳），带 `alwaysShow` / `allowCustom` / 内置台词集合；`feed` 下含拖拽喂食 `text` / `image` 子变体；`roll` 保持固定专句。
-- **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级、睡觉与太阳必显。自定义台词 1–24 字、上限 **24** 条，可挂单个或多个场景标签（缺省 = 全部场景；旧版 `string[]` 自动迁移），按池加权混用内置梗（专属场景 75% 自定义 / 通用 60%，关闭「混用内置梗」即纯自定义），防紧邻重复，最多 3 行，打开菜单/设置自动收起。
-- **内置台词局部禁用**：内置词典（37 条，含拖拽喂食变体）可按场景整体停用（`bubbleDisabledMounts`）或逐条停用（`bubbleDisabledLines`，稳定 key 为 `mount|pool|text`）；被停用的内置台词不进入抽取池，自定义台词仍生效；某场景全部停用且无可用自定义台词时不弹气泡。
+- **挂载点注册表**：`BUBBLE_MOUNTS` 统一声明 15 个气泡挂载点（`click` 点击、`feed` 投喂、`action` 动作、`longPress` 长按、`drag` 拖拽、`walk` 跑动、`idle` 空闲、`keyboard` 敲键、`wake` 起床、`accessory` 换装、`music` 切歌、`roll` 翻身、`levelUp` 升级、`sleep` 睡觉、`sun` 太阳），带 `alwaysShow` / `allowCustom` / `cooldownMs` / 内置台词集合；`feed` 下含拖拽喂食 `text` / `image` 子变体；`roll` 保持固定专句；`wake` 与升级/睡觉/太阳同属必显里程碑。`keyboard` 复用跟随键盘监听（45 s 冷却），`idle` 90 s、`accessory` 30 s、`music` 45 s（切歌时触发）。
+- **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级、睡觉、起床与太阳必显。自定义台词 1–24 个用户感知字符（按 grapheme 计数，ZWJ 组合 emoji / 国旗算 1 字；允许 ZWJ、拒绝控制/格式字符）、上限 **24** 条，可挂单个或多个场景标签（缺省 = 全部场景；旧版 `string[]` 自动迁移），按池加权混用内置梗（专属场景 75% 自定义 / 通用 60%，关闭「混用内置梗」即纯自定义），防紧邻重复，停留 1.8–4.8 s，最多 3 行，打开菜单/设置自动收起；设置页支持编辑已有台词（保存/取消/Esc 取消）与逐条点按试说。
+- **内置台词局部禁用**：内置词典（51 条，含拖拽喂食变体）可按场景整体停用（`bubbleDisabledMounts`）或逐条停用（`bubbleDisabledLines`，稳定 key 为 `mount|pool|text`）；被停用的内置台词不进入抽取池，自定义台词仍生效；某场景全部停用且无可用自定义台词时不弹气泡。
 - **气泡归属**：每次显示记录来源并按优先级 `preview > milestone（升级/睡觉/太阳） > lyric / easterEgg（歌词、春日影） > interaction` 防抢断；停歌/切歌只关闭 `owner === 'lyric'` 的气泡。
-- **小猪声音**：双开关 + 统一音量/静音（`0–100`，默认 75，统一曲线 `volumeToGain(v) = (v/100)^1.7`）：**日常叫声** `voiceEnabled` 默认关（8 段本地合成触发叫声，见 [`assets/voice/README.md`](../assets/voice/README.md)）、**特效音效** `sfxEnabled` 默认开（长按连续猪叫合成声、投喂吃完小嗝 `burp.mp3`）。含触发冷却、轻微音高随机化、里程碑播放保护（升级叫声不被普通触发 450 ms 后硬打断）与播放时 BGM 自动闪避。
+- **小猪声音**：双开关 + 统一音量/静音（`0–100`，默认 75，统一曲线 `volumeToGain(v) = (v/100)^1.7`）：**日常叫声** `voiceEnabled` 默认关（8 段本地合成触发叫声，见 [`assets/voice/README.md`](../assets/voice/README.md)）、**特效音效** `sfxEnabled` 默认开（长按连续猪叫/喷火合成声、升级提示音、投喂吃完小嗝 `burp.mp3`）。短叫声与 `burp` 通过主进程 IPC `readVoiceAsset` 读取并由 WebAudio 预解码播放（`decodeAudioData`，失败回退 `<audio>`），以活跃 `AudioBufferSourceNode` 计数驱动 `onVoiceStart/onVoiceEnd`，消除连续啃咬的 `pause()` 硬切与 BGM 闪避计数抖动；另含合成 SFX（升级 C–E–G–C 琶音、喷火带通噪声+爆裂点）与里程碑播放保护（升级叫声不被普通触发 450 ms 后硬打断）。
 
 ## 7. 音乐播放、耳机与音符哼唱
 
@@ -144,7 +144,7 @@
 | 位置与停靠 | `x`, `y`, `edgeDocked` | 主屏右下角 / `null`（`'left' \| 'right' \| null`） |
 | 外观与基础行为 | `petScale`, `edgePeekScale`, `mirror`, `autoWalk`, `followClick`, `followKeyboard`, `followKeyboardStyle` | `100` / `100` / `false` / `true` / `true` / `true` / `'lift'`（`'lift'` 斜抬脚 / `'stomp'` 垂直跺脚） |
 | 圆环与动作 | `menuActions`, `menuMacros`, `actionRounds`, `combos` | 默认 5 动作 / `[]` / `{}` / `[]`；旧 `angry`/`turn` 自动迁移为 `ram` |
-| 互动与红心 | `heartStyle`, `heartCount`, `feedFood` | `'eyes'` / `12` / `'sweet-potato'` |
+| 互动与红心 | `heartStyle`, `heartCount`, `feedFood` | `'eyes'` / `12` / `'random'`（投喂与组合、模板默认随机零食，不紧邻重复） |
 | 长按玩法 | `longPressMode`, `longPressTuning`, `chargeBurstMode`, `chargeBurstFoods`, `chargeBurstFoodRatio`, `chargeBurstEdgeMode` | `'burst'` / 默认表 / `'random'` / 6 全选 / `15` / `'bounce'` |
 | 锁屏 | `lockScreenCount` | `5`（开关本身为运行时态，不持久化） |
 | 随机待机 | `randomIdleEnabled`, `randomIdleActions`, `randomIdleMinSec`, `randomIdleMaxSec` | `true` / `['roll']` / `32` / `54` |

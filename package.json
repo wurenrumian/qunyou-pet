@@ -107,9 +107,18 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "qunyou-pet-${version}-linux-${arch}.${ext}"
+    },
+    "rpm": {
+      "license": "PolyForm-Noncommercial-1.0.0"
     }
   }
 }
