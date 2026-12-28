@@ -70,9 +70,9 @@
 | --- | --- |
 | Windows x64 | `qunyou-pet-*-setup.exe`（NSIS 安装包）、`qunyou-pet-*-portable.exe`（便携版） |
 | macOS arm64 / x64 | `qunyou-pet-*-mac-{arm64,x64}.{dmg,zip}` |
-| Linux x64 | `qunyou-pet-*-linux-x64.{AppImage,deb,rpm}` |
+| Linux x64 | `qunyou-pet-*-linux-x86_64.AppImage`、`qunyou-pet-*-linux-amd64.deb`、`qunyou-pet-*-linux-x86_64.rpm` |
 
-Linux（Debian / Ubuntu）：`chmod +x qunyou-pet-*-linux-x64.AppImage && ./qunyou-pet-*-linux-x64.AppImage`，或 `sudo apt install ./qunyou-pet-*-linux-x64.deb`。Fedora / RHEL / openSUSE 使用 `.rpm` 安装包：`sudo dnf install ./qunyou-pet-*-linux-x64.rpm`。
+Linux（Debian / Ubuntu）：`chmod +x qunyou-pet-*-linux-x86_64.AppImage && ./qunyou-pet-*-linux-x86_64.AppImage`，或 `sudo apt install ./qunyou-pet-*-linux-amd64.deb`。Fedora / RHEL / openSUSE 使用 `.rpm` 安装包：`sudo dnf install ./qunyou-pet-*-linux-x86_64.rpm`。
 
 > 开机自启请使用安装版：便携版每次运行会解压到临时目录，系统登录项无法稳定记录路径。Linux 暂不支持自动注册开机自启。
 
