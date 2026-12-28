@@ -537,6 +537,365 @@ body {
   will-change: transform, opacity;
 }
 
+/* Railgun — gold coin toss, electric charge-up, Mach-ring azure/white/gold electromagnetic beam. */
+.lp-railgun-charge-svg,
+.lp-railgun-svg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.lp-railgun-svg {
+  opacity: 0;
+}
+
+.lp-railgun-toss-trail-glow {
+  fill: none;
+  stroke: rgba(255, 178, 42, 0.52);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-toss-trail {
+  fill: none;
+  stroke: rgba(255, 240, 168, 0.94);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-charge-ring {
+  fill: none;
+  stroke: rgba(114, 232, 255, 0.9);
+  stroke-width: 2;
+  stroke-dasharray: 10 6;
+  filter: drop-shadow(0 0 8px rgba(48, 182, 255, 0.85));
+}
+
+.lp-railgun-charge-ring-inner {
+  fill: none;
+  stroke: rgba(255, 224, 128, 0.92);
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 6px rgba(255, 204, 88, 0.85));
+}
+
+.lp-railgun-body {
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.lp-railgun-gold-edge {
+  stroke: rgba(255, 206, 92, 0.44);
+  stroke-linecap: round;
+}
+
+.lp-railgun-helix-gold-halo {
+  fill: none;
+  stroke: rgba(255, 152, 28, 0.42);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-helix-gold {
+  fill: none;
+  stroke: rgba(255, 238, 168, 0.92);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-helix-cyan-halo {
+  fill: none;
+  stroke: rgba(24, 124, 255, 0.46);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-helix-cyan {
+  fill: none;
+  stroke: rgba(226, 252, 255, 0.94);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-arc-sheath {
+  fill: none;
+  stroke: rgba(16, 108, 240, 0.56);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-arc {
+  fill: none;
+  stroke: rgba(245, 254, 255, 0.98);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-arc-twig {
+  fill: none;
+  stroke: rgba(208, 248, 255, 0.92);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-railgun-mach-halo {
+  fill: none;
+  stroke: rgba(24, 124, 255, 0.56);
+}
+
+.lp-railgun-mach-rim {
+  fill: none;
+  stroke: rgba(236, 253, 255, 0.96);
+}
+
+.lp-railgun-mach-gold {
+  stroke: rgba(255, 158, 36, 0.58);
+}
+
+.lp-railgun-mach-gold-rim {
+  stroke: rgba(255, 242, 184, 0.98);
+}
+
+.lp-railgun-comet {
+  fill: #fff8d6;
+  filter: drop-shadow(0 0 8px rgba(255, 198, 72, 0.95)) drop-shadow(0 0 18px rgba(64, 184, 255, 0.85));
+}
+
+.lp-railgun-coin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  background: radial-gradient(circle at 32% 26%, #fffef0 0%, #ffea8a 20%, #f5b329 50%, #c87612 78%, #854608 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 248, 200, 0.92),
+    inset 0 -2px 4px rgba(108, 52, 4, 0.52),
+    0 1px 4px rgba(18, 12, 6, 0.45),
+    0 0 10px rgba(255, 206, 86, 0.55);
+}
+
+.lp-railgun-coin::before {
+  content: "";
+  position: absolute;
+  inset: 16%;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 246, 192, 0.84);
+  box-shadow: inset 0 0 0 1px rgba(130, 72, 10, 0.36);
+  background: radial-gradient(circle at 62% 68%, rgba(255, 255, 255, 0.56), transparent 46%);
+}
+
+.lp-railgun-coin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38%;
+  height: 38%;
+  transform: translate(-50%, -50%);
+  background: rgba(255, 252, 224, 0.94);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.lp-railgun-coin.charging {
+  filter: drop-shadow(0 0 8px rgba(164, 242, 255, 0.92)) drop-shadow(0 0 16px rgba(48, 168, 255, 0.72));
+}
+
+.lp-railgun-coin.fired {
+  background: radial-gradient(circle closest-side, #ffffff 0%, #fff4b8 48%, #ffba3d 80%, rgba(255, 148, 36, 0) 100%);
+  filter: drop-shadow(0 0 12px #e8fcff) drop-shadow(0 0 24px rgba(64, 184, 255, 0.95));
+}
+
+.lp-aim-coin {
+  z-index: 2;
+}
+
+.lp-aim-coin.ready {
+  animation: lp-railgun-ready 0.42s ease-in-out infinite alternate;
+}
+
+@keyframes lp-railgun-ready {
+  from {
+    filter: drop-shadow(0 0 5px rgba(160, 240, 255, 0.82)) drop-shadow(0 0 10px rgba(255, 206, 86, 0.55));
+  }
+  to {
+    filter: drop-shadow(0 0 13px #d2f8ff) drop-shadow(0 0 20px rgba(64, 182, 255, 0.88));
+  }
+}
+
+.lp-railgun-coin-ping {
+  position: absolute;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 232, 148, 0.96);
+  box-shadow: 0 0 12px rgba(255, 198, 72, 0.75);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.lp-railgun-charge-glint {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 8px rgba(120, 232, 255, 0.95));
+}
+
+.lp-railgun-charge-glint::before,
+.lp-railgun-charge-glint::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+.lp-railgun-charge-glint::before {
+  width: 100%;
+  height: 9%;
+  background: linear-gradient(90deg, rgba(168, 242, 255, 0) 0%, #86eeff 30%, #ffffff 50%, #86eeff 70%, rgba(168, 242, 255, 0) 100%);
+}
+
+.lp-railgun-charge-glint::after {
+  width: 9%;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(255, 232, 148, 0) 0%, #ffe69a 30%, #ffffff 50%, #ffe69a 70%, rgba(255, 232, 148, 0) 100%);
+}
+
+.lp-railgun-halo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle closest-side, rgba(255, 254, 244, 0.88) 0%, rgba(132, 232, 255, 0.5) 36%, rgba(28, 122, 255, 0.18) 68%, rgba(28, 122, 255, 0) 100%);
+  will-change: transform, opacity;
+}
+
+.lp-railgun-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.lp-railgun-muzzle-core {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  background: radial-gradient(circle closest-side, #ffffff 0%, #fff4c4 22%, #7ae8ff 46%, rgba(22, 118, 255, 0.28) 72%, rgba(22, 118, 255, 0) 100%);
+}
+
+.lp-railgun-impact-core {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  background: radial-gradient(circle closest-side, #ffffff 0%, #d8fdff 22%, #5ed4ff 48%, rgba(20, 112, 242, 0.3) 74%, rgba(20, 112, 242, 0) 100%);
+}
+
+.lp-railgun-star {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform: translate(-50%, -50%);
+}
+
+.lp-railgun-star::before,
+.lp-railgun-star::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+.lp-railgun-star-muzzle::before {
+  width: 100%;
+  height: 11%;
+  background: linear-gradient(90deg, rgba(255, 224, 128, 0) 0%, #fff3b8 38%, #ffffff 50%, #98f2ff 62%, rgba(96, 204, 255, 0) 100%);
+  filter: drop-shadow(0 0 8px rgba(104, 214, 255, 0.92));
+}
+
+.lp-railgun-star-muzzle::after {
+  width: 10%;
+  height: 115%;
+  background: linear-gradient(180deg, rgba(255, 214, 108, 0) 0%, #ffe69a 36%, #ffffff 50%, #ffe69a 64%, rgba(255, 214, 108, 0) 100%);
+  filter: drop-shadow(0 0 8px rgba(255, 198, 72, 0.9));
+}
+
+.lp-railgun-star-impact::before {
+  width: 100%;
+  height: 10%;
+  background: linear-gradient(90deg, rgba(64, 184, 255, 0) 0%, #7beeff 36%, #ffffff 50%, #7beeff 64%, rgba(64, 184, 255, 0) 100%);
+  filter: drop-shadow(0 0 8px rgba(48, 174, 255, 0.9));
+}
+
+.lp-railgun-star-impact::after {
+  width: 10%;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(255, 214, 108, 0) 0%, #fff2b2 36%, #ffffff 50%, #86eeff 64%, rgba(64, 184, 255, 0) 100%);
+  filter: drop-shadow(0 0 8px rgba(96, 214, 255, 0.9));
+}
+
+.lp-railgun-ring {
+  position: absolute;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 3px solid rgba(112, 234, 255, 0.96);
+  box-shadow:
+    0 0 16px rgba(32, 134, 255, 0.85),
+    inset 0 0 10px rgba(220, 252, 255, 0.65);
+  pointer-events: none;
+  opacity: 0;
+  animation: lp-railgun-ring 480ms cubic-bezier(0.12, 0.72, 0.28, 1) forwards;
+}
+
+.lp-railgun-ring-gold {
+  border-color: rgba(255, 224, 132, 0.98);
+  box-shadow:
+    0 0 16px rgba(255, 168, 36, 0.82),
+    inset 0 0 10px rgba(255, 248, 206, 0.72);
+}
+
+.lp-railgun-ring-muzzle {
+  border-color: rgba(255, 218, 118, 0.96);
+  box-shadow:
+    0 0 16px rgba(255, 174, 48, 0.85),
+    inset 0 0 10px rgba(255, 242, 194, 0.68);
+}
+
+.lp-railgun-streak {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+@keyframes lp-railgun-ring {
+  0% {
+    opacity: 0.96;
+    transform: translate(-50%, -50%) scale(0.24);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.15);
+  }
+}
+
 /* ---------- 金太阳 action: warm glow + gratitude emoji crowd (🙌 over 😭) ---------- */
 
 .sun-fx {

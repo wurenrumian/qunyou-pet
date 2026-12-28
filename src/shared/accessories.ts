@@ -30,8 +30,8 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
   scarf: { id: 'scarf', label: '围巾', hint: '脖子上的暖色针织围巾', glyph: '≋' },
   guitar: {
     id: 'guitar',
-    label: '吉他',
-    hint: '抱在身前的电吉他 · 播放 Freebird 时自动背上',
+    label: '电吉他',
+    hint: '抱在身前的电吉他 · 播放 Freebird / 春日影时自动背上',
     glyph: '♪',
   },
 };
@@ -40,6 +40,7 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
 export const ACCESSORY_AUTO_TRACKS: Readonly<Record<string, AccessoryId>> = {
   'god-of-gamblers': 'sunglasses',
   'freebird-solo': 'guitar',
+  haruhikage: 'guitar',
 };
 
 export function isAccessoryId(value: unknown): value is AccessoryId {

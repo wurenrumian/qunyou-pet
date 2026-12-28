@@ -1063,6 +1063,24 @@ body.window-hidden *::after {
   );
 }
 
+/* 超电磁炮 (railgun): electric azure + warm coin-gold aura around the braced pig. */
+.pet.lp-railgun.charging .charge-aura {
+  background: radial-gradient(
+    circle closest-side at 50% 52%,
+    rgba(255, 248, 214, 0.82) 0%,
+    rgba(116, 224, 255, 0.5) 32%,
+    rgba(34, 122, 255, 0.18) 66%,
+    rgba(34, 122, 255, 0) 100%
+  );
+}
+
+.pet.lp-railgun.charging .pig-svg {
+  filter:
+    drop-shadow(0 0 calc(4px * var(--charge)) rgba(255, 226, 132, 0.78))
+    drop-shadow(0 0 calc(11px * var(--charge)) rgba(72, 186, 255, 0.65))
+    saturate(calc(1 + 0.12 * var(--charge)));
+}
+
 /* T-0063: sonic / ram drive the real pet window (main process moves it); these pose the real pig.
    Sonic spin rotation is driven dynamically by renderer rAF from live speed + charge telemetry. */
 .pet.flight-sonic .sway {

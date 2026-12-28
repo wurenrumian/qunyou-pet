@@ -52,7 +52,7 @@ import {
 } from '../shared/music';
 import { activeLyricIndex, lyricLinesForTrack } from '../shared/lyrics';
 import { progressionFor } from '../shared/progression';
-import { sonicChargeOmega } from '../shared/sonic';
+import { railgunCoinMs, sonicChargeOmega } from '../shared/sonic';
 import { AccessoryController } from './accessories';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { ExpressionController } from './expressions';
@@ -70,7 +70,13 @@ import { MusicNotes } from './music-notes';
 import { RhythmBounce, dampFramesForHalo } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
 import { playSqueal, stopSqueal } from './squeal-audio';
-import { playFireSound, playUpgradeChime, stopFireSound } from './synth-sfx';
+import {
+  playFireSound,
+  playRailgunSound,
+  playUpgradeChime,
+  stopFireSound,
+  stopRailgunSound,
+} from './synth-sfx';
 
 declare global {
   interface Window {
@@ -309,6 +315,8 @@ let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
 let quickMusicMode: QuickMusicMode = QUICK_MUSIC_MODE_DEFAULT;
 let musicIsPlaying = false;
+let musicSunTrackId: MusicTrackId | null = null;
+let musicSunRenewTimer: number | null = null;
 let currentMusicTrackId: MusicTrackId | null = null;
 let lyricTimer: number | null = null;
 let lyricLineIndex = -1;
@@ -343,6 +351,7 @@ let burstAnimations: Animation[] = [];
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
 let squealDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
 let fireDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
+let railgunDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
 let aimFacing: 'left' | 'right' | null = null;
 let aimFacingTimer: number | null = null;
 let lastRenderedXp = -1;
@@ -446,6 +455,7 @@ function isFullyIdleForRandomAction(): boolean {
   if (document.hidden || windowHidden) return false;
   if (panelOpen || dragFeed?.isHovering()) return false;
   if (sleeping || dancing || transient !== null || idleWalkPending) return false;
+  if (musicSunTrackId !== null) return false;
   if (dragStarted || activePointerId !== null) return false;
   if (walking || charging || chargeHoldTimer !== null || feeding) return false;
   if (
@@ -1195,6 +1205,7 @@ async function attemptIdleWalk(): Promise<void> {
     !charging &&
     !feeding &&
     !dragFeed?.isHovering() &&
+    musicSunTrackId === null &&
     edgeDocked === null &&
     sequenceAbort === null &&
     performance.now() >= autoCooldownUntil;
@@ -1902,11 +1913,60 @@ function stopHeart(): void {
 
 /* ---------- 金太阳: golden pig + full-screen gratitude crowd overlay ---------- */
 
+function clearMusicSunRenew(): void {
+  if (musicSunRenewTimer === null) return;
+  window.clearTimeout(musicSunRenewTimer);
+  musicSunRenewTimer = null;
+}
+
+function remainingMusicMs(trackId: MusicTrackId): number {
+  const track = musicTrackById(trackId);
+  const positionMs = musicAudio?.getPositionMs() ?? 0;
+  return Math.max(1200, track.durationMs - positionMs + 200);
+}
+
+/**
+ * Main closes idle overlay windows 4.1s after their last command and clamps a single sun command
+ * to 12s, so a track-long 金太阳 theme renews the overlay every SUN_CYCLE_MS until playback ends.
+ */
+function armMusicSunRenew(trackId: MusicTrackId): void {
+  clearMusicSunRenew();
+  const tick = (): void => {
+    musicSunRenewTimer = null;
+    if (musicSunTrackId !== trackId || !sunActive) return;
+    api.sunStart(Math.min(12000, remainingMusicMs(trackId)));
+    musicSunRenewTimer = window.setTimeout(tick, SUN_CYCLE_MS);
+  };
+  musicSunRenewTimer = window.setTimeout(tick, SUN_CYCLE_MS);
+}
+
+/** Keep the 金太阳 action alive for the whole playback of tracks with `whilePlayingAction: 'sun'`. */
+function syncMusicSun(playing: boolean, trackId: MusicTrackId | null): void {
+  const wantsSun =
+    playing && trackId !== null && musicTrackById(trackId).behavior?.whilePlayingAction === 'sun';
+  if (!wantsSun) {
+    if (musicSunTrackId === null) return;
+    musicSunTrackId = null;
+    stopSun(true);
+    randomIdleScheduler.sync();
+    scheduleIdleWalk();
+    return;
+  }
+  if (musicSunTrackId === trackId && sunActive) return;
+  musicSunTrackId = trackId;
+  if (sleeping) wakeFromSleep();
+  startSun();
+  randomIdleScheduler.sync();
+}
+
 function startSun(): void {
-  stopSun();
+  stopSun(true);
   sunActive = true;
   petEl.classList.add('sun-gold');
   accessoryController?.setSun(true);
+  const ambientTrack = musicSunTrackId;
+  const totalMs = ambientTrack ? remainingMusicMs(ambientTrack) : SUN_CYCLE_MS;
+  const cycles = Math.max(1, Math.ceil(totalMs / SUN_CYCLE_MS));
   const sway = trackAnimation(
     sunAnimations,
     swayEl.animate(
@@ -1916,7 +1976,7 @@ function startSun(): void {
         { offset: 0.54, transform: 'translate(0px, -9px) scale(1.02, 1.035)', easing: 'ease-in-out' },
         { offset: 1, transform: 'translate(0px, 0px) scale(1, 1)' },
       ],
-      { duration: SUN_CYCLE_MS, easing: 'linear', fill: 'none' },
+      { duration: SUN_CYCLE_MS, iterations: cycles, easing: 'linear', fill: 'none' },
     ),
   );
   sway.id = 'sun-float';
@@ -1929,17 +1989,21 @@ function startSun(): void {
         { offset: 0.54, transform: 'scale(0.78, 0.95)', opacity: 0.62, easing: 'ease-in-out' },
         { offset: 1, transform: 'scale(1, 1)', opacity: 1 },
       ],
-      { duration: SUN_CYCLE_MS, easing: 'linear', fill: 'none' },
+      { duration: SUN_CYCLE_MS, iterations: cycles, easing: 'linear', fill: 'none' },
     ),
   );
   shadow.id = 'sun-shadow';
-  api.sunStart(SUN_CYCLE_MS);
+  api.sunStart(ambientTrack ? Math.min(12000, totalMs) : SUN_CYCLE_MS);
+  if (ambientTrack) armMusicSunRenew(ambientTrack);
   bubbleVoice?.trigger('sun');
 }
 
-function stopSun(): void {
+function stopSun(force = false): void {
+  // Music-driven sun ignores transient-action cleanup so other clicks/actions cannot drop the theme.
+  if (!force && musicSunTrackId !== null) return;
   if (!sunActive) return;
   sunActive = false;
+  clearMusicSunRenew();
   cancelAnimations(sunAnimations);
   petEl.classList.remove('sun-gold');
   accessoryController?.setSun(false);
@@ -2043,7 +2107,7 @@ function sendAim(force = false): void {
   const now = performance.now();
   if (!force && now - lastAimSentAt < AIM_SEND_INTERVAL_MS) return;
   lastAimSentAt = now;
-  const directional = chargeMode === 'fire' || chargeMode === 'squeal';
+  const directional = chargeMode === 'fire' || chargeMode === 'squeal' || chargeMode === 'railgun';
   const facing = directional ? resolveDirectionalFacing(chargeTarget.x) : mirrored ? 'right' : 'left';
   if (directional) applyAimFacing(facing);
   api.longPressAim({
@@ -2130,6 +2194,14 @@ function applyProceduralCharge(dt: number): void {
     const jy = Math.sin(ph * 2.1 + seed) * amp * 0.35;
     const rot = Math.sin(ph * 1.6 + seed * 2) * (0.3 + 1.0 * p) * dir;
     transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 + 0.035 * p).toFixed(3)}, ${(1 + 0.02 * p).toFixed(3)})`;
+  } else if (chargeMode === 'railgun') {
+    // 超电磁炮: brace low with a crisp electric shiver as the coin/charge builds.
+    const amp = 0.35 + 1.5 * Math.pow(p, 1.4);
+    const ph = t * (38 + 52 * p);
+    const jx = Math.sin(ph * 1.35 + seed) * amp * 0.55;
+    const jy = Math.cos(ph * 1.7 + seed) * amp * 0.35;
+    const rot = Math.sin(ph * 0.85 + seed) * (0.25 + 0.8 * p) * dir;
+    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 - 0.015 * p).toFixed(3)}, ${(1 + 0.03 * p).toFixed(3)})`;
   } else {
     // herd: heavier ground-shaking buildup.
     const amp = 0.8 + 4.2 * Math.pow(p, 1.4);
@@ -2357,6 +2429,37 @@ function beginCharge(): void {
   void startCharging(true, longPressMode);
 }
 
+function playRailgunRecoil(direction: number, delayMs: number): void {
+  cancelBurstRecoil();
+  const recoil = swayEl.animate(
+    [
+      { offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+      {
+        offset: 0.12,
+        transform: `translate(${(-direction * 9).toFixed(1)}px, -1.5px) rotate(${(-direction * 9).toFixed(1)}deg) scale(0.93, 1.07)`,
+      },
+      {
+        offset: 0.42,
+        transform: `translate(${(-direction * 4).toFixed(1)}px, 1px) rotate(${(-direction * 4).toFixed(1)}deg) scale(1.03, 0.97)`,
+      },
+      { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+    ],
+    {
+      duration: 460,
+      delay: Math.max(0, Math.round(delayMs)),
+      easing: 'cubic-bezier(0.16, 0.78, 0.28, 1)',
+      fill: 'none',
+    },
+  );
+  trackAnimation(burstAnimations, recoil);
+  recoil.finished.then(
+    () => {
+      if (burstAnimations.includes(recoil)) cancelBurstRecoil();
+    },
+    () => {},
+  );
+}
+
 function playLaserRecoil(direction: number): void {
   cancelBurstRecoil();
   const recoil = swayEl.animate(
@@ -2444,7 +2547,7 @@ function releaseCharge(): void {
   const mode = chargeMode as LongPressEffectMode;
   const charge = chargeProgress;
   const target = { x: chargeTarget.x, y: chargeTarget.y };
-  const directional = mode === 'fire' || mode === 'squeal';
+  const directional = mode === 'fire' || mode === 'squeal' || mode === 'railgun';
   const facing = directional ? resolveDirectionalFacing(target.x) : mirrored ? 'right' : 'left';
   const handoffAngle = sonicAngle;
   const handoffOmega =
@@ -2454,7 +2557,13 @@ function releaseCharge(): void {
   if (mode !== 'walk') markFxBusy();
   cancelCharge();
   if (directional) {
-    holdAimFacing(facing, mode === 'fire' ? fireDurationMs : squealDurationMs);
+    const holdMs =
+      mode === 'fire'
+        ? fireDurationMs
+        : mode === 'squeal'
+          ? squealDurationMs
+          : railgunDurationMs;
+    holdAimFacing(facing, holdMs);
   }
   if (mode === 'sonic') {
     // Carry the exact charge spin angle & speed straight into flight with zero snap frame.
@@ -2467,15 +2576,19 @@ function releaseCharge(): void {
   }
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
-  if (mode === 'squeal' || mode === 'fire') {
+  if (mode === 'squeal' || mode === 'fire' || mode === 'railgun') {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) {
       if (mode === 'squeal') playSqueal(squealDurationMs, percent);
+      else if (mode === 'railgun') playRailgunSound(railgunDurationMs, percent);
       else playFireSound(fireDurationMs, percent);
     }
   }
   if (mode === 'blessing') runTransient('tap');
   else if (mode === 'laser') playLaserRecoil(mirrored ? 1 : -1);
+  else if (mode === 'railgun') {
+    playRailgunRecoil(facing === 'right' ? 1 : -1, railgunCoinMs(railgunDurationMs));
+  }
   randomIdleScheduler.sync();
 }
 
@@ -3534,6 +3647,7 @@ api.onCommand((command) => {
     if (command.voiceMuted || !command.sfxEnabled) {
       stopSqueal();
       stopFireSound();
+      stopRailgunSound();
     }
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
@@ -3541,6 +3655,9 @@ api.onCommand((command) => {
     fireDurationMs = Number.isFinite(command.fireDurationMs)
       ? Math.min(3600, Math.max(600, command.fireDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
+    railgunDurationMs = Number.isFinite(command.railgunDurationMs)
+      ? Math.min(4000, Math.max(1200, command.railgunDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
@@ -4037,6 +4154,7 @@ window.addEventListener('pagehide', () => {
   clearAimFacing();
   musicAudio?.dispose();
   stopSqueal();
+  stopRailgunSound();
   bubbleVoice?.dispose();
   expressionReactions?.dispose();
   petEvents.clear();
@@ -4161,6 +4279,7 @@ musicAudio = new RendererMusicAudio(
     syncHeadphones();
     accessoryController?.setMusic(playing, trackId);
     syncLyricsPlayback(playing, trackId);
+    syncMusicSun(playing, trackId);
     petEl.classList.toggle('music-playing', playing);
     quickMusicEl.classList.toggle('is-playing', playing);
     quickMusicEl.setAttribute('aria-pressed', String(playing));

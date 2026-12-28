@@ -18,7 +18,9 @@ export type MusicTrackId =
   | 'god-of-gamblers'
   | 'animal-deadmau5-remix'
   | 'ymca'
-  | 'haruhikage';
+  | 'haruhikage'
+  | 'only-my-railgun'
+  | 'ni-cong-dan-dong-lai';
 
 /** 'bounce' = strong Q-bounce (邦友的酒); omitted = gentle natural sway. */
 export type MusicRhythmStyle = 'bounce' | 'gentle';
@@ -39,6 +41,12 @@ export interface MusicTrackBehavior {
   accessory?: 'sunglasses' | 'guitar';
   /** Action played once when real playback starts from the beginning of the track. */
   introRounds?: { action: 'ram'; rounds: number };
+  /**
+   * Persistent action kept alive for the whole playback of this track.
+   * `'sun'` = 金太阳 (golden pig + gratitude crowd + sunglasses + sun bubble),
+   * ended automatically on pause / track switch / playback end.
+   */
+  whilePlayingAction?: 'sun';
 }
 
 export interface MusicTrack {
@@ -225,6 +233,26 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 253940,
     // 10-210s: 194.00 BPM / 309.28 ms / ~84 ms (half-time feel 97.00 BPM also fits).
     rhythm: { bpm: 194, beatMs: 309.28, beatOffsetMs: 84 },
+    behavior: { accessory: 'guitar' },
+  },
+  {
+    id: 'only-my-railgun',
+    title: 'only my railgun',
+    artist: 'fripSide',
+    file: 'only-my-railgun.mp3',
+    durationMs: 250270,
+    // 15-200s: steady 143.00 BPM / 419.58 ms / first beat ~154 ms.
+    rhythm: { bpm: 143, beatMs: 419.6, beatOffsetMs: 154 },
+  },
+  {
+    id: 'ni-cong-dan-dong-lai',
+    title: '你从丹东来',
+    artist: '将军の交响曲',
+    file: 'ni-cong-dan-dong-lai.mp3',
+    durationMs: 258871,
+    // 40-180s: 124.14 BPM / 483.3 ms / first beat ~186 ms.
+    rhythm: { bpm: 124.14, beatMs: 483.3, beatOffsetMs: 186 },
+    behavior: { whilePlayingAction: 'sun' },
   },
 ];
 
@@ -256,7 +284,10 @@ export const MUSIC_RANDOM_POOL_DEFAULT: readonly MusicTrackId[] = [
 
 /** Older saves persisted the full library as the initial random pool; treat it as untouched so it migrates. */
 export function isLegacyDefaultMusicRandomPool(pool: readonly MusicTrackId[]): boolean {
-  if (pool.length !== 9 && pool.length !== MUSIC_TRACKS.length) return false;
+  // Older builds persisted the whole library (9 tracks, then 18/19/20 as tracks were appended)
+  // as the initial random pool. Treat any full-library prefix (>=9) as untouched legacy default
+  // so it migrates to MUSIC_RANDOM_POOL_DEFAULT instead of freezing in newly appended tracks.
+  if (pool.length < 9 || pool.length > MUSIC_TRACKS.length) return false;
   const prefix = MUSIC_TRACKS.slice(0, pool.length).map((track) => track.id);
   return pool.every((id, index) => id === prefix[index]);
 }

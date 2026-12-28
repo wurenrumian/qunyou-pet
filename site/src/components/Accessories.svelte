@@ -17,7 +17,7 @@
   const currentHint = $derived(
     lastToggled
       ? ACCESSORIES.find((item) => item.id === lastToggled)?.hint ?? ''
-      : '可自由叠戴；播《赌神》自动戴墨镜，播 Freebird 自动背吉他。'
+      : '可自由叠戴；播《赌神》自动戴墨镜，播 Freebird / 春日影自动背电吉他。'
   );
 
   function triggerNudge(): void {

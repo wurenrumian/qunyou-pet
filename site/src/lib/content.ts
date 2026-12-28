@@ -109,7 +109,7 @@ export const FEATURES: Feature[] = [
   {
     icon: 'flame',
     tone: 'terracotta',
-    title: '9 种长按',
+    title: '10 种长按',
     ascii: [
       '              ╲ │ ╱ ',
       '  ╱╲_╱╲  HOLD ─ ★ ─ ',
@@ -130,9 +130,9 @@ export const FEATURES: Feature[] = [
       '  [(● ●)]  │  │  │ ',
       '   ╰(oo)╯  ▁▃▅▃▆▂▁ ',
       '  · · · · · · · · ·',
-      '  5 items · 18 tracks'
+      '  5 items · 20 tracks'
     ].join('\n'),
-    meta: '5 件饰品 · 18 首跟着拍子摇'
+    meta: '5 件饰品 · 20 首跟着拍子摇'
   },
   {
     icon: 'heart',
@@ -311,7 +311,20 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
       '                       ╰────╯   ╲  ···  ╱',
       '                                 ╰─────╯ '
     ].join('\n'),
-    meta: ['先快后慢 · 合成猪叫'],
+    meta: ['先快后慢 · 合成猪叫']
+  },
+  {
+    id: 'railgun',
+    name: '超电磁炮',
+    tagline: '抛硬币蓄电，蓝白电磁炮轰向指针',
+    ascii: [
+      '                            ╲│╱   ⚡       ',
+      '  ╱╲___╱╲        ◉  ◉       ╲│╱           ',
+      ' (  ● ●  ) ════════════════════════▸  ✦  ',
+      ' ╰─o───o─╯   COIN  →  ══════════  IMPACT   ',
+      '              TOSS    RAILGUN              '
+    ].join('\n'),
+    meta: ['抛硬币 + 电磁炮 · 合成音效'],
     isNew: true
   }
 ];
@@ -329,7 +342,7 @@ export const ACCESSORIES: Accessory[] = [
   { id: 'wings', name: '小翅膀', hint: '背上一对小翅膀。' },
   { id: 'sunglasses', name: '墨镜', hint: '播《赌神》自动戴上。' },
   { id: 'scarf', name: '围巾', hint: '红白条纹围巾。' },
-  { id: 'guitar', name: '电吉他', hint: '播 Freebird 自动背上。' }
+  { id: 'guitar', name: '电吉他', hint: '播 Freebird / 春日影 自动背上。' }
 ];
 
 export type TrackTag = '彩蛋' | '华语' | '经典' | '古典·纯音乐' | '日系' | '电子';
@@ -501,8 +514,28 @@ export const TRACKS: Track[] = [
     duration: '4:13',
     bpm: 194,
     tags: ['彩蛋', '日系'],
-    note: '一开头就弹「なんで「春日影」やったの！？」。',
-    egg: '专属台词气泡'
+    note: '一开头就弹「なんで「春日影」やったの！？」，播放期间自动背上电吉他。',
+    egg: '专属台词 · 自动背吉他'
+  },
+  {
+    id: 'only-my-railgun',
+    title: 'only my railgun',
+    artist: 'fripSide',
+    duration: '4:10',
+    bpm: 143,
+    tags: ['日系', '彩蛋'],
+    note: '《某科学的超电磁炮》OP，长按超电磁炮玩法的最佳 BGM。',
+    egg: '超电磁炮 OP'
+  },
+  {
+    id: 'ni-cong-dan-dong-lai',
+    title: '你从丹东来',
+    artist: '将军の交响曲',
+    duration: '4:18',
+    bpm: 124,
+    tags: ['彩蛋'],
+    note: '播放期间自动保持金太阳动作：戴墨镜的纯金神猪 + 感恩观众 +「太阳升起来啦！」气泡。',
+    egg: '播放全程 · 金太阳动作'
   }
 ];
 

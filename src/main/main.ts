@@ -60,6 +60,7 @@ import {
   type HeartStyle,
   type HitEllipse,
   type LongPressAimRequest,
+  type LongPressEffectMode,
   type LongPressExecuteRequest,
   type LongPressMode,
   type LongPressTuning,
@@ -325,6 +326,7 @@ function currentPetConfig(): PetConfig {
     longPressMode,
     squealDurationMs: longPressTuning.squealDurationMs,
     fireDurationMs: longPressTuning.fireDurationMs,
+    railgunDurationMs: longPressTuning.railgunDurationMs,
     chargeBurstMode,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
@@ -831,20 +833,18 @@ function registerIpcHandlers(petController: PetWindowController): void {
       petController.walkTo(request.target, request.facing);
       return;
     }
-    const durationMs =
-      request.mode === 'sonic'
-        ? longPressTuning.sonicDurationMs
-        : request.mode === 'laser'
-          ? longPressTuning.laserDurationMs
-          : request.mode === 'ram'
-            ? longPressTuning.ramCrackMs
-            : request.mode === 'blessing'
-              ? longPressTuning.blessingHoldMs
-              : request.mode === 'fire'
-                ? longPressTuning.fireDurationMs
-                : request.mode === 'squeal'
-                  ? longPressTuning.squealDurationMs
-                  : longPressTuning.herdDurationMs;
+    const durationByMode: Record<LongPressEffectMode, number> = {
+      sonic: longPressTuning.sonicDurationMs,
+      laser: longPressTuning.laserDurationMs,
+      ram: longPressTuning.ramCrackMs,
+      blessing: longPressTuning.blessingHoldMs,
+      herd: longPressTuning.herdDurationMs,
+      walk: 0,
+      fire: longPressTuning.fireDurationMs,
+      squeal: longPressTuning.squealDurationMs,
+      railgun: longPressTuning.railgunDurationMs,
+    };
+    const durationMs = durationByMode[request.mode];
     if (request.mode === 'sonic') {
       // The real pet window flies: spin + gravity + bounces, then returns home untouched;
       // emit a launch sonic ring and cyan bounce shockwaves scaled by actual launch/impact speed.
@@ -892,7 +892,9 @@ function registerIpcHandlers(petController: PetWindowController): void {
       });
       return;
     }
-    if (request.mode === 'fire' || request.mode === 'squeal') effects?.clearAim();
+    if (request.mode === 'fire' || request.mode === 'squeal' || request.mode === 'railgun') {
+      effects?.clearAim();
+    }
     effects?.execute(request, origin, petScale / 100, {
       durationMs,
       maxBounces: 0,

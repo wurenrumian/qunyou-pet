@@ -61,7 +61,7 @@ export interface EffectsExecutePayload {
   floorY: number;
   width: number;
   height: number;
-  /** Tuned effect duration: sonic life, laser life, ram crack stay, sticker hold, herd total. */
+  /** Tuned effect duration: sonic/laser/railgun life, ram crack stay, sticker hold, fire/squeal/railgun total, herd total. */
   durationMs: number;
   /** Sonic bounce cap; 0 for modes that do not bounce. */
   maxBounces: number;

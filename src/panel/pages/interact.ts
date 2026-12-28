@@ -88,6 +88,7 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
   walk: [],
   fire: [{ key: 'fireDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
   squeal: [{ key: 'squealDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  railgun: [{ key: 'railgunDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
 };
 
 interface RandomIdleChipRefs {

@@ -1,6 +1,6 @@
 # 内置音乐来源与处理
 
-本目录收录 18 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
+本目录收录 20 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
 
 | 文件 | 标题 / 作者 | 时长 | 来源 |
 |---|---|---|---|
@@ -22,8 +22,10 @@
 | `animal-deadmau5-remix.mp3` | Animal (deadmau5 Remix) / Martin Garrix · deadmau5 | 4:46.04 | YouTube [O-XUhMMkX2I](https://www.youtube.com/watch?v=O-XUhMMkX2I)（Animals Deadmau5 Old Mcdonalds Edit - Martin Garrix HQ；同内容高播放原上传 [kenar8s7oRE](https://www.youtube.com/watch?v=kenar8s7oRE)） |
 | `ymca.mp3` | YMCA / Village People | 4:42.63 | YouTube [Q7c9gopd69k](https://www.youtube.com/watch?v=Q7c9gopd69k)（Village People - Y.M.C.A High-Quality Audio，UP 主：NPDT Process） |
 | `haruhikage.mp3` | 春日影 / MyGO!!!!!（原曲 CRYCHIC） | 4:13.94 | Bilibili [BV1JHLUz4EUy](https://www.bilibili.com/video/BV1JHLUz4EUy)（【Official Music Video】春日影(MyGO!!!!! ver.) / MyGO!!!!!【原创歌曲】，UP 主：MyGO_AveMujica，BanG Dream! Project 官方账号） |
+| `only-my-railgun.mp3` | only my railgun / fripSide | 4:10.27 | YouTube [ZhIxg6_Femo](https://www.youtube.com/watch?v=ZhIxg6_Femo)（fripSide - only my railgun (Audio)，fripSide 官方频道；TV 动画《とある科学の超電磁砲》OP） |
+| `ni-cong-dan-dong-lai.mp3` | 你从丹东来 / 将军の交响曲 | 4:18.87 | YouTube [enZIAc_u7SA](https://www.youtube.com/watch?v=enZIAc_u7SA)（《将军の交响曲《你从丹东来》—80周年阅兵版一『恩情回归』》，上传者 sfd liu；按主人指定使用该版本） |
 
-## 处理记录（2026-12-27 原 9 首；2026-12-28 追加 9 首）
+## 处理记录（2026-12-27 原 9 首；2026-12-28 追加 11 首）
 
 - 全部曲目仅下载**音频流**（`yt-dlp -f 30280/30232/30216`，m4a AAC），不下载/不保存视频；再用 ffmpeg 转码为 MP3 192 kbps（`libmp3lame`）写入 title/artist 标签；源视频与源音频未入库、未修改。
 - `yun-genshin.mp3`：原流 62.08s，开头 9.56s、结尾约 4.7s 为静音，裁取 9.56s–57.34s 并加 40ms 淡入 / 180ms 淡出。
@@ -36,6 +38,19 @@
 - `peterparker69-music.mp3`：原流为《yo,》全专 26:02（AAC 192 kbps @48k），按上传者章节切出第 1 首 `music`（0:00–2:17）并加 20ms 淡入 / 350ms 淡出。
 - `queen-road-east-instrumental.mp3`：原流 241.14s（AAC ≈128 kbps @44.1k），开头 1.7s、结尾约 4s 为静音/底噪，裁取 1.70s–237.0s 并加 40ms 淡入 / 350ms 淡出（成片 235.30s；仅下载音频流，不含视频）。
 - 如需再生成：下载源流后运行 `ffmpeg -i <m4a> -codec:a libmp3lame -b:a 192k ...`；裁切/淡入淡出参数如上。
+
+### 2026-12-28 追加第 10 首：`only-my-railgun.mp3`
+
+- 源 YouTube `ZhIxg6_Femo`（fripSide 官方音频，Opus ≈126 kbps @48k，254.08s）；仅下载音频流后转码 MP3 192 kbps（`libmp3lame`，48k），写入 `title=only my railgun` / `artist=fripSide`。
+- 开头 0.71s、结尾 3.30s 为静音；裁取 0.68s–250.95s（`-t 250.27`，成片 250.27s / 4:10.27），加 40ms 淡入 / 350ms 淡出。
+- 节拍测量：15–200s 稳态 143.00 BPM / 419.58ms / 首拍 ≈154ms（半速 71.5 BPM 亦存在，取主拍 143）。
+
+### 2026-12-28 追加第 11 首：`ni-cong-dan-dong-lai.mp3`
+
+- 曲名按主人指定为《你从丹东来》，artist 标签写作「将军の交响曲」。源为 YouTube `enZIAc_u7SA`（上传者 sfd liu，259.25s，AAC ≈129 kbps @44.1k m4a；`yt-dlp --js-runtimes node` 下载音频流），转码 MP3 192 kbps（`libmp3lame`，44.1k），写入 `title=你从丹东来` / `artist=将军の交响曲`。
+- 开头 0.41s 为静音，结尾自约 257s 起自然淡出；裁取 0.38s 至结尾（成片 258.87s / 4:18.87），加 60ms 淡入 / 400ms 淡出。
+- 节拍测量：40–180s 稳态 **124.14 BPM / 483.3ms / 首拍 ≈186ms**（全曲多数段落 123.9–124.6 BPM，个别段落变速，取主段网格）。
+- 播放行为：`behavior.whilePlayingAction = 'sun'`——播放期间保持金太阳动作，暂停/切歌/播完结束。
 
 ### 2026-12-28 追加 9 首
 
@@ -53,7 +68,7 @@
 ### 节拍测量（2026-12-28，`rhythm` 字段）
 
 - 方法：对入库 MP3 用 ffmpeg 解码 mono 22.05 kHz PCM → 40–6000 Hz 幅度谱对数谱通量 onset envelope → 自相关取 55–200 BPM 候选 → 在注释标注的稳定段做细网格（0.02 BPM）梳状搜索，同时求第一拍相位；偏移定义相对 MP3 起点，取 0–beatMs。`bangyou-de-jiu` 沿用 2026-12-27 低音段实测 129.95 BPM / 461.7ms / 86ms。
-- 稳态曲：`yun-genshin` 114.90 / 522.19 / 18；`never-gonna-give-you-up` 113.46 / 528.82 / 363；`see-you-again` 80.00 / 750.00 / 190；`kuxing-dongnanshan-2x` 100.28 / 598.32 / 125；`hengshan-wanping` 98.00 / 612.24 / 30；`peterparker69-music` 70.00 / 857.14 / 4；`queen-road-east-instrumental` 121.06 / 495.62 / 192；`happy-landlord` 129.98 / 461.61 / 366；`max-verstappen-33` 128.00 / 468.75 / 82；`you-got-to-move` 73.84 / 812.57 / 235；`umi-yuri-kaiteitan` 120.00 / 500.00 / 35；`god-of-gamblers` 72.78 / 824.40 / 644；`animal-deadmau5-remix` 128.00 / 468.75 / 46；`haruhikage` 194.00 / 309.28 / 84；`ymca` 127.60 / 470.22 / 90（实奏律动后半段在 125.4–127.6 之间漂移）。
+- 稳态曲：`yun-genshin` 114.90 / 522.19 / 18；`never-gonna-give-you-up` 113.46 / 528.82 / 363；`see-you-again` 80.00 / 750.00 / 190；`kuxing-dongnanshan-2x` 100.28 / 598.32 / 125；`hengshan-wanping` 98.00 / 612.24 / 30；`peterparker69-music` 70.00 / 857.14 / 4；`queen-road-east-instrumental` 121.06 / 495.62 / 192；`happy-landlord` 129.98 / 461.61 / 366；`max-verstappen-33` 128.00 / 468.75 / 82；`you-got-to-move` 73.84 / 812.57 / 235；`umi-yuri-kaiteitan` 120.00 / 500.00 / 35；`god-of-gamblers` 72.78 / 824.40 / 644；`animal-deadmau5-remix` 128.00 / 468.75 / 46；`haruhikage` 194.00 / 309.28 / 84；`ymca` 127.60 / 470.22 / 90（实奏律动后半段在 125.4–127.6 之间漂移）；`only-my-railgun` 143.00 / 419.58 / 154（全曲稳定）；`ni-cong-dan-dong-lai` 124.14 / 483.30 / 186（40–180s 主段）。
 - 自由/速度变化曲（取代表段）：`chopin-nocturne-op9-no2` 为自由速度夜曲，取 50–170s 左手伴奏流估计 101.34 / 592.07 / 136；`freebird-solo` 为自由速度摇滚 solo，各段 148.8–152.2 BPM，取 100–190s 稳定全乐队段 151.94 / 394.89 / 379。两者仅用于柔和自然摇动，不追求整曲逐拍精确。
 
 ## 时间戳歌词（2026-12-28）
@@ -68,4 +83,4 @@
 - 仅作个人桌面宠物功能中的非商业播放演示；请勿转售、付费分发、用于商业产品/服务或再打包公开发布。
 - 肖邦《降E大调夜曲 Op.9 No.2》作品本身已进入公有领域；本文件收录的是上述录音/视频的音轨，录音版权仍归其权利人。
 - 若你是权利人并希望更正署名或移除对应文件，请通过仓库 Issue 联系。
-- 2026-12-28 新增的 9 首同样仅作个人桌面宠物功能中的非商业播放演示，不授予任何商业使用许可；版权归各原作者、演奏者、发行方与权利人所有。
+- 2026-12-28 新增的 11 首（含《only my railgun》《你从丹东来》）同样仅作个人桌面宠物功能中的非商业播放演示，不授予任何商业使用许可；版权归各原作者、演奏者、发行方与权利人所有。

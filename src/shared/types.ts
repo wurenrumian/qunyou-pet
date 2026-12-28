@@ -350,6 +350,7 @@ export const LONG_PRESS_MODES = [
   'walk',
   'fire',
   'squeal',
+  'railgun',
 ] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
@@ -375,6 +376,7 @@ export const LONG_PRESS_TUNING_KEYS = [
   'herdCount',
   'fireDurationMs',
   'squealDurationMs',
+  'railgunDurationMs',
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
@@ -400,6 +402,7 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   herdCount: { min: 16, max: 60, step: 2 },
   fireDurationMs: { min: 600, max: 3600, step: 200 },
   squealDurationMs: { min: 500, max: 3000, step: 100 },
+  railgunDurationMs: { min: 1200, max: 4000, step: 200 },
 };
 
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
@@ -413,6 +416,7 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   herdCount: 42,
   fireDurationMs: 1600,
   squealDurationMs: 1400,
+  railgunDurationMs: 2200,
 };
 
 /** Snap a tuning value to its step and reject values outside the range. */
@@ -860,6 +864,8 @@ export type PetCommand =
       /** Tuned 猪叫 wave (and WebAudio squeal) duration so the synth matches the visual stream. */
       squealDurationMs: number;
       fireDurationMs: number;
+      /** 超电磁炮 total effect duration (coin toss + electromagnetic blast + fade). */
+      railgunDurationMs: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];

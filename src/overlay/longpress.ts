@@ -2,6 +2,7 @@ import type {
   EffectsAimPayload,
   EffectsExecutePayload,
 } from '../preload/effects';
+import { railgunCoinMs } from '../shared/sonic';
 import type { LongPressMode } from '../shared/types';
 import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 
@@ -18,6 +19,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   walk: '#8fd8ff',
   fire: '#ff9640',
   squeal: '#ff9ec4',
+  railgun: '#7df3ff',
 };
 
 const BLESSING_FADE_MS = 340;
@@ -110,6 +112,13 @@ function aimDirection(from: Point, payload: AimLike): Point {
     return { x: payload.facing === 'left' ? -1 : 1, y: 0 };
   }
   return { x: dx / length, y: dy / length };
+}
+
+/** Launch point for the 超电磁炮 coin: in front of the pig at chest/snout level. */
+function railgunLaunchPoint(payload: AimLike): Point {
+  const unit = clamp(payload.unit, 0.55, 1.4);
+  const side = payload.facing === 'left' ? -1 : 1;
+  return { x: payload.origin.x + side * 56 * unit, y: payload.origin.y + 4 * unit };
 }
 
 interface CandlePose {
@@ -240,6 +249,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimGradStart: SVGStopElement | null = null;
   let aimGradEnd: SVGStopElement | null = null;
   let aimCandle: HTMLDivElement | null = null;
+  let aimCoin: HTMLDivElement | null = null;
   /** Tint rolled when the fire aim starts; consumed by runFire so aim and spray match. */
   let fireTintBlue: boolean | null = null;
 
@@ -247,6 +257,36 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     if (!aimCandle) return;
     aimCandle.remove();
     aimCandle = null;
+  }
+
+  function hideAimCoin(): void {
+    if (!aimCoin) return;
+    aimCoin.remove();
+    aimCoin = null;
+  }
+
+  function setAimCoin(payload: EffectsAimPayload): void {
+    const pos = railgunLaunchPoint(payload);
+    const unit = clamp(payload.unit, 0.55, 1.4);
+    const charge = clamp(payload.charge, 0, 1);
+    const size = clamp(22 * unit, 15, 30);
+    if (!aimCoin) {
+      aimCoin = document.createElement('div');
+      aimCoin.className = 'lp-railgun-coin lp-aim-coin';
+      aimLayer.appendChild(aimCoin);
+    }
+    aimCoin.style.width = `${size.toFixed(1)}px`;
+    aimCoin.style.height = `${size.toFixed(1)}px`;
+    const spin = performance.now() * 0.004 * (6 + 10 * charge);
+    const flip = Math.max(0.28, Math.abs(Math.cos(spin)));
+    aimCoin.style.left = `${pos.x.toFixed(1)}px`;
+    aimCoin.style.top = `${pos.y.toFixed(1)}px`;
+    aimCoin.style.transform =
+      `translate(-50%, -50%) scaleX(${flip.toFixed(3)}) ` +
+      `scale(${(0.88 + 0.24 * charge).toFixed(3)})`;
+    aimCoin.style.opacity = (0.8 + 0.2 * charge).toFixed(3);
+    aimCoin.classList.toggle('charging', charge >= 0.35);
+    aimCoin.classList.toggle('ready', charge >= 0.995);
   }
 
   function setAimCandle(payload: EffectsAimPayload): void {
@@ -294,12 +334,15 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   function setAim(payload: EffectsAimPayload | null): void {
     if (!payload) {
       hideAimCandle();
+      hideAimCoin();
       if (aimSvg) aimSvg.style.display = 'none';
       return;
     }
     ensureAimElements();
     if (payload.mode === 'fire') setAimCandle(payload);
     else hideAimCandle();
+    if (payload.mode === 'railgun') setAimCoin(payload);
+    else hideAimCoin();
     const svg = aimSvg;
     if (
       !svg ||
@@ -330,14 +373,35 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const py = ux;
     const charge = clamp(payload.charge, 0, 1);
     const isWalk = payload.mode === 'walk';
+    const isRailgun = payload.mode === 'railgun';
     const accent = AIM_ACCENTS[payload.mode];
     const headLength = 14 + 3 * charge + 4 * unit;
     const headHalf = 7 + 1.8 * charge + 2.4 * unit;
-    const startDistance = Math.min(34 * unit, length * 0.35);
-    const sx = origin.x + ux * startDistance;
-    const sy = origin.y + uy * startDistance;
     const tipX = target.x;
     const tipY = target.y;
+    let sx: number;
+    let sy: number;
+    let startDistance: number;
+    if (isRailgun) {
+      const coinPos = railgunLaunchPoint(payload);
+      const cdx = tipX - coinPos.x;
+      const cdy = tipY - coinPos.y;
+      const cLen = Math.hypot(cdx, cdy);
+      if (Number.isFinite(cLen) && cLen > 24 * unit) {
+        const coinOffset = Math.min(18 * unit, cLen * 0.35);
+        sx = coinPos.x + (cdx / cLen) * coinOffset;
+        sy = coinPos.y + (cdy / cLen) * coinOffset;
+        startDistance = Math.hypot(sx - origin.x, sy - origin.y);
+      } else {
+        startDistance = Math.min(34 * unit, length * 0.35);
+        sx = origin.x + ux * startDistance;
+        sy = origin.y + uy * startDistance;
+      }
+    } else {
+      startDistance = Math.min(34 * unit, length * 0.35);
+      sx = origin.x + ux * startDistance;
+      sy = origin.y + uy * startDistance;
+    }
     const ringRadius = isWalk ? 15 + 3 * unit : 20 - 5.5 * charge + 3 * unit;
     const lineTrim = isWalk ? ringRadius + 2 : headLength * 0.85;
     const lineEndX = length > lineTrim + startDistance ? tipX - ux * lineTrim : tipX;
@@ -1584,6 +1648,973 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     );
   }
 
+  /* ---------- Railgun: coin toss + electric charge + electromagnetic cannon ---------- */
+
+  function spawnStreakSparks(
+    layer: HTMLElement,
+    x: number,
+    y: number,
+    count: number,
+    colors: readonly string[],
+    baseAngle: number,
+    spreadAngle: number,
+    minDist: number,
+    maxDist: number,
+    minLen: number,
+    maxLen: number,
+    thickness: number,
+    lifeMs: number,
+  ): void {
+    for (let i = 0; i < count; i += 1) {
+      const el = document.createElement('div');
+      el.className = 'lp-railgun-streak';
+      const angle = baseAngle + rand(-spreadAngle * 0.5, spreadAngle * 0.5);
+      const dist = rand(minDist, maxDist);
+      const len = rand(minLen, maxLen);
+      const thick = thickness * rand(0.75, 1.35);
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      el.style.width = `${len.toFixed(1)}px`;
+      el.style.height = `${thick.toFixed(1)}px`;
+      el.style.left = `${x.toFixed(1)}px`;
+      el.style.top = `${y.toFixed(1)}px`;
+      el.style.background = `linear-gradient(90deg, rgba(255,255,255,0) 0%, ${color} 55%, #ffffff 100%)`;
+      el.style.boxShadow = `0 0 6px ${color}`;
+      layer.appendChild(el);
+      const deg = (angle * 180) / Math.PI;
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist;
+      const life = lifeMs * rand(0.72, 1.18);
+      waitAnim(
+        el,
+        [
+          {
+            transform: `translate(-50%, -50%) rotate(${deg.toFixed(1)}deg) scaleX(0.55)`,
+            opacity: 1,
+          },
+          {
+            transform: `translate(calc(-50% + ${(dx * 0.45).toFixed(1)}px), calc(-50% + ${(dy * 0.45).toFixed(1)}px)) rotate(${deg.toFixed(1)}deg) scaleX(1.15)`,
+            opacity: 0.95,
+            offset: 0.25,
+          },
+          {
+            transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) rotate(${deg.toFixed(1)}deg) scaleX(0.28)`,
+            opacity: 0,
+          },
+        ],
+        { duration: life, easing: 'cubic-bezier(0.1, 0.78, 0.24, 1)', fill: 'forwards' },
+      );
+    }
+  }
+
+  function spawnInwardSpark(
+    layer: HTMLElement,
+    cx: number,
+    cy: number,
+    radius: number,
+    color: string,
+    lifeMs: number,
+  ): void {
+    const angle = rand(0, Math.PI * 2);
+    const sx = cx + Math.cos(angle) * radius;
+    const sy = cy + Math.sin(angle) * radius;
+    const deg = ((angle + Math.PI) * 180) / Math.PI;
+    const el = document.createElement('div');
+    el.className = 'lp-railgun-streak';
+    el.style.width = `${rand(10, 20).toFixed(1)}px`;
+    el.style.height = `${rand(1.8, 3.0).toFixed(1)}px`;
+    el.style.left = `${sx.toFixed(1)}px`;
+    el.style.top = `${sy.toFixed(1)}px`;
+    el.style.background = `linear-gradient(90deg, rgba(255,255,255,0) 0%, ${color} 60%, #ffffff 100%)`;
+    el.style.boxShadow = `0 0 6px ${color}`;
+    layer.appendChild(el);
+    waitAnim(
+      el,
+      [
+        { transform: `translate(-50%, -50%) rotate(${deg.toFixed(1)}deg) scaleX(0.6)`, opacity: 0 },
+        {
+          transform: `translate(calc(-50% + ${((cx - sx) * 0.35).toFixed(1)}px), calc(-50% + ${((cy - sy) * 0.35).toFixed(1)}px)) rotate(${deg.toFixed(1)}deg) scaleX(1.2)`,
+          opacity: 1,
+          offset: 0.3,
+        },
+        {
+          transform: `translate(calc(-50% + ${(cx - sx).toFixed(1)}px), calc(-50% + ${(cy - sy).toFixed(1)}px)) rotate(${deg.toFixed(1)}deg) scaleX(0.25)`,
+          opacity: 0.2,
+        },
+      ],
+      { duration: lifeMs, easing: 'cubic-bezier(0.32, 0, 0.7, 0.4)', fill: 'forwards' },
+    );
+  }
+
+  /** Tapered plasma path along local +X with smooth rounded muzzle/tip envelopes. */
+  function taperedBeamPath(len: number, rStart: number, rEnd: number, pinchX: number): string {
+    const px = Math.min(len * 0.22, pinchX);
+    const tip = Math.max(px + 2, len);
+    return (
+      `M 0 0 ` +
+      `C ${(px * 0.18).toFixed(1)} ${(-rStart * 0.85).toFixed(1)} ${(px * 0.6).toFixed(1)} ${(-rStart).toFixed(1)} ${px.toFixed(1)} ${(-rStart).toFixed(1)} ` +
+      `L ${tip.toFixed(1)} ${(-rEnd * 0.78).toFixed(1)} ` +
+      `Q ${(tip + rEnd * 0.65).toFixed(1)} 0 ${tip.toFixed(1)} ${(rEnd * 0.78).toFixed(1)} ` +
+      `L ${px.toFixed(1)} ${rStart.toFixed(1)} ` +
+      `C ${(px * 0.6).toFixed(1)} ${rStart.toFixed(1)} ${(px * 0.18).toFixed(1)} ${(rStart * 0.85).toFixed(1)} 0 0 Z`
+    );
+  }
+
+  function runRailgun(payload: EffectsExecutePayload): void {
+    const layer = createLayer('railgun');
+    const unit = clamp(payload.unit, 0.55, 1.4);
+    const charge = clamp(payload.charge, 0, 1);
+    const totalMs = clamp(payload.durationMs, 900, 6000);
+    const coinMs = railgunCoinMs(totalMs);
+    const total = totalMs / 1000;
+    const coinSec = coinMs / 1000;
+    const uid = ++effectSeq;
+    const launch = railgunLaunchPoint(payload);
+    const rawTarget = {
+      x: clamp(payload.target.x, 0, payload.width),
+      y: clamp(payload.target.y, 0, payload.height),
+    };
+    let dir = { x: rawTarget.x - launch.x, y: rawTarget.y - launch.y };
+    const rawDist = Math.hypot(dir.x, dir.y);
+    let beamLen: number;
+    let hit: Point;
+    if (!Number.isFinite(rawDist) || rawDist < 28) {
+      dir = { x: payload.facing === 'left' ? -1 : 1, y: 0 };
+      beamLen = Math.max(260, rayExit(launch, dir, payload.width, payload.height));
+      hit = { x: launch.x + dir.x * beamLen, y: launch.y + dir.y * beamLen };
+    } else {
+      dir = { x: dir.x / rawDist, y: dir.y / rawDist };
+      beamLen = rawDist;
+      hit = rawTarget;
+    }
+    const angleRad = Math.atan2(dir.y, dir.x);
+    const angleDeg = (angleRad * 180) / Math.PI;
+    const coinSize = clamp(24 * unit, 16, 34);
+    const widthScale = 0.9 + 0.36 * charge;
+
+    // Lead-in SVG (world coords): golden coin toss ribbon + compressing charge ring + radial sparks.
+    const chargeSvg = svgNode('svg', {
+      class: 'lp-railgun-charge-svg',
+      width: payload.width,
+      height: payload.height,
+      viewBox: `0 0 ${payload.width} ${payload.height}`,
+    });
+
+    const tossTrailGlow = svgNode('polyline', {
+      class: 'lp-railgun-toss-trail-glow',
+      'stroke-width': (8.5 * unit).toFixed(1),
+      opacity: 0,
+    });
+    const tossTrail = svgNode('polyline', {
+      class: 'lp-railgun-toss-trail',
+      'stroke-width': (3.2 * unit).toFixed(1),
+      opacity: 0,
+    });
+    const chargeRingOuter = svgNode('circle', {
+      class: 'lp-railgun-charge-ring',
+      cx: launch.x.toFixed(1),
+      cy: launch.y.toFixed(1),
+      r: (42 * unit).toFixed(1),
+      opacity: 0,
+    });
+    const chargeRingInner = svgNode('circle', {
+      class: 'lp-railgun-charge-ring-inner',
+      cx: launch.x.toFixed(1),
+      cy: launch.y.toFixed(1),
+      r: (26 * unit).toFixed(1),
+      opacity: 0,
+    });
+    const chargeArcsGroup = svgNode('g', { class: 'lp-railgun-charge-arcs' });
+    const chargeArcEls: { halo: SVGPolylineElement; core: SVGPolylineElement }[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const halo = svgNode('polyline', {
+        class: 'lp-railgun-arc-sheath',
+        'stroke-width': (3.6 * unit).toFixed(1),
+      });
+      const core = svgNode('polyline', {
+        class: 'lp-railgun-arc',
+        'stroke-width': (1.6 * unit).toFixed(1),
+      });
+      chargeArcsGroup.append(halo, core);
+      chargeArcEls.push({ halo, core });
+    }
+    chargeSvg.append(tossTrailGlow, tossTrail, chargeRingOuter, chargeRingInner, chargeArcsGroup);
+    layer.appendChild(chargeSvg);
+
+    const halo = document.createElement('div');
+    halo.className = 'lp-railgun-halo';
+    layer.appendChild(halo);
+
+    const chargeGlint = document.createElement('div');
+    chargeGlint.className = 'lp-railgun-charge-glint';
+    chargeGlint.style.left = `${launch.x.toFixed(1)}px`;
+    chargeGlint.style.top = `${launch.y.toFixed(1)}px`;
+    layer.appendChild(chargeGlint);
+
+    const coin = document.createElement('div');
+    coin.className = 'lp-railgun-coin';
+    coin.style.width = `${coinSize.toFixed(1)}px`;
+    coin.style.height = `${coinSize.toFixed(1)}px`;
+    coin.style.opacity = '0';
+    layer.appendChild(coin);
+
+    // Subtle coin-flick ping ring at t=0.
+    {
+      const ping = document.createElement('div');
+      ping.className = 'lp-railgun-coin-ping';
+      ping.style.left = `${launch.x.toFixed(1)}px`;
+      ping.style.top = `${launch.y.toFixed(1)}px`;
+      ping.style.width = ping.style.height = `${(44 * unit).toFixed(1)}px`;
+      layer.appendChild(ping);
+      waitAnim(
+        ping,
+        [
+          { transform: 'translate(-50%, -50%) scale(0.32)', opacity: 0.95 },
+          { transform: 'translate(-50%, -50%) scale(1.7)', opacity: 0 },
+        ],
+        { duration: 280, easing: 'cubic-bezier(0.14, 0.8, 0.28, 1)', fill: 'forwards' },
+      );
+    }
+
+    // Main beam SVG in local rotated coordinates: (0,0) = muzzle, (beamLen,0) = impact.
+    const svg = svgNode('svg', {
+      class: 'lp-railgun-svg',
+      width: payload.width,
+      height: payload.height,
+      viewBox: `0 0 ${payload.width} ${payload.height}`,
+    });
+    const defs = svgNode('defs', {});
+    const beamClipId = `lp-rg-clip-${uid}`;
+    const clip = svgNode('clipPath', { id: beamClipId });
+    const clipRect = svgNode('rect', {
+      x: (-12 * unit).toFixed(1),
+      y: (-220 * unit).toFixed(1),
+      width: '0',
+      height: (440 * unit).toFixed(1),
+    });
+    clip.appendChild(clipRect);
+
+    const glowGrad = svgNode('linearGradient', {
+      id: `lp-rg-glow-${uid}`,
+      gradientUnits: 'objectBoundingBox',
+      x1: '0',
+      y1: '0',
+      x2: '0',
+      y2: '1',
+    });
+    glowGrad.append(
+      svgNode('stop', { offset: '0%', 'stop-color': '#1888ff', 'stop-opacity': 0 }),
+      svgNode('stop', { offset: '26%', 'stop-color': '#1478ff', 'stop-opacity': 0.24 }),
+      svgNode('stop', { offset: '50%', 'stop-color': '#56dcff', 'stop-opacity': 0.56 }),
+      svgNode('stop', { offset: '74%', 'stop-color': '#1478ff', 'stop-opacity': 0.24 }),
+      svgNode('stop', { offset: '100%', 'stop-color': '#1888ff', 'stop-opacity': 0 }),
+    );
+
+    const sheathGrad = svgNode('linearGradient', {
+      id: `lp-rg-sheath-${uid}`,
+      gradientUnits: 'objectBoundingBox',
+      x1: '0',
+      y1: '0',
+      x2: '0',
+      y2: '1',
+    });
+    sheathGrad.append(
+      svgNode('stop', { offset: '0%', 'stop-color': '#1062e8', 'stop-opacity': 0 }),
+      svgNode('stop', { offset: '22%', 'stop-color': '#1b82ff', 'stop-opacity': 0.72 }),
+      svgNode('stop', { offset: '50%', 'stop-color': '#6ae8ff', 'stop-opacity': 0.96 }),
+      svgNode('stop', { offset: '78%', 'stop-color': '#1b82ff', 'stop-opacity': 0.72 }),
+      svgNode('stop', { offset: '100%', 'stop-color': '#1062e8', 'stop-opacity': 0 }),
+    );
+
+    const innerGrad = svgNode('linearGradient', {
+      id: `lp-rg-inner-${uid}`,
+      gradientUnits: 'userSpaceOnUse',
+      x1: 0,
+      y1: 0,
+      x2: beamLen.toFixed(1),
+      y2: 0,
+    });
+    innerGrad.append(
+      svgNode('stop', { offset: '0%', 'stop-color': '#fff4b8' }),
+      svgNode('stop', { offset: '18%', 'stop-color': '#86f2ff' }),
+      svgNode('stop', { offset: '86%', 'stop-color': '#a8f8ff' }),
+      svgNode('stop', { offset: '100%', 'stop-color': '#ffffff' }),
+    );
+
+    defs.append(clip, glowGrad, sheathGrad, innerGrad);
+
+    const localGroup = svgNode('g', {
+      transform: `translate(${launch.x.toFixed(2)} ${launch.y.toFixed(2)}) rotate(${angleDeg.toFixed(2)})`,
+    });
+
+    const beamClipGroup = svgNode('g', { 'clip-path': `url(#${beamClipId})` });
+    const beamBody = svgNode('g', { class: 'lp-railgun-body' });
+
+    const pinchX = 24 * unit;
+    const outerGlow = svgNode('path', {
+      d: taperedBeamPath(beamLen, 42 * widthScale * unit, 32 * widthScale * unit, pinchX * 1.45),
+      fill: `url(#lp-rg-glow-${uid})`,
+    });
+    const cobaltSheath = svgNode('path', {
+      d: taperedBeamPath(beamLen, 21 * widthScale * unit, 15.5 * widthScale * unit, pinchX),
+      fill: `url(#lp-rg-sheath-${uid})`,
+    });
+    const cyanInner = svgNode('path', {
+      d: taperedBeamPath(beamLen, 10.6 * widthScale * unit, 7.6 * widthScale * unit, pinchX * 0.78),
+      fill: `url(#lp-rg-inner-${uid})`,
+    });
+    const whiteCore = svgNode('path', {
+      d: taperedBeamPath(beamLen, 6.0 * widthScale * unit, 4.3 * widthScale * unit, pinchX * 0.65),
+      fill: '#ffffff',
+    });
+
+    // Twin subtle incandescent amber-gold electromagnetic guide edges hugging the beam.
+    const railEdgeOff = 13.5 * widthScale * unit;
+    const railEdges = [-1, 1].map((sign) =>
+      svgNode('line', {
+        x1: (6 * unit).toFixed(1),
+        y1: (railEdgeOff * sign).toFixed(1),
+        x2: Math.max(10 * unit, beamLen - 8 * unit).toFixed(1),
+        y2: (railEdgeOff * 0.74 * sign).toFixed(1),
+        class: 'lp-railgun-gold-edge',
+        'stroke-width': ((1.4 + 0.4 * charge) * unit).toFixed(1),
+      }),
+    );
+    beamBody.append(outerGlow, cobaltSheath, ...railEdges, cyanInner, whiteCore);
+
+    // Smooth double-helix plasma ribbons (cyan + warm amber-gold) wrapping around the shaft.
+    const helixGroup = svgNode('g', { class: 'lp-railgun-helix' });
+    const helixDefs = [
+      { cls: 'lp-railgun-helix-gold-halo', coreCls: 'lp-railgun-helix-gold', phase: 0, w: 2.2 },
+      { cls: 'lp-railgun-helix-cyan-halo', coreCls: 'lp-railgun-helix-cyan', phase: Math.PI, w: 2.4 },
+    ];
+    const helixPaths = helixDefs.map((def) => {
+      const haloPath = svgNode('path', {
+        class: def.cls,
+        'stroke-width': (def.w * 2.6 * unit).toFixed(1),
+      });
+      const corePath = svgNode('path', {
+        class: def.coreCls,
+        'stroke-width': (def.w * unit).toFixed(1),
+      });
+      helixGroup.append(haloPath, corePath);
+      return { haloPath, corePath, phase: def.phase };
+    });
+
+    // Crisp organic branching electric arcs (soft azure sheath + white core, NO dark wireframe!).
+    const arcsGroup = svgNode('g', { class: 'lp-railgun-arcs' });
+    const arcCount = Math.round(3 + 2 * charge);
+    const arcPairs: { sheath: SVGPolylineElement; main: SVGPolylineElement; twig: SVGPolylineElement }[] = [];
+    for (let i = 0; i < arcCount; i += 1) {
+      const sheath = svgNode('polyline', {
+        class: 'lp-railgun-arc-sheath',
+        'stroke-width': (4.2 * unit).toFixed(1),
+      });
+      const main = svgNode('polyline', {
+        class: 'lp-railgun-arc',
+        'stroke-width': (1.7 * unit).toFixed(1),
+      });
+      const twig = svgNode('polyline', {
+        class: 'lp-railgun-arc-twig',
+        'stroke-width': (1.15 * unit).toFixed(1),
+      });
+      arcsGroup.append(sheath, main, twig);
+      arcPairs.push({ sheath, main, twig });
+    }
+
+    beamClipGroup.append(beamBody, helixGroup, arcsGroup);
+
+    // Perspective Mach / shockwave ellipses slicing perpendicular across the beam axis.
+    const machGroup = svgNode('g', { class: 'lp-railgun-mach' });
+    const machCount = clamp(Math.round(beamLen / (82 * unit)), 3, 7);
+    interface MachRing {
+      baseX: number;
+      triggerAt: number;
+      isMuzzle: boolean;
+      maxRy: number;
+      outer: SVGEllipseElement;
+      inner: SVGEllipseElement;
+    }
+    const machRings: MachRing[] = [];
+    for (let i = 0; i < machCount; i += 1) {
+      const frac = machCount === 1 ? 0.12 : 0.05 + (i / (machCount - 1)) * 0.84;
+      const isMuzzle = i === 0;
+      const outer = svgNode('ellipse', {
+        class: isMuzzle ? 'lp-railgun-mach-halo lp-railgun-mach-gold' : 'lp-railgun-mach-halo',
+        cx: 0,
+        cy: 0,
+        rx: 0,
+        ry: 0,
+        'stroke-width': ((isMuzzle ? 6.5 : 5.2) * unit).toFixed(1),
+        opacity: 0,
+      });
+      const inner = svgNode('ellipse', {
+        class: isMuzzle ? 'lp-railgun-mach-rim lp-railgun-mach-gold-rim' : 'lp-railgun-mach-rim',
+        cx: 0,
+        cy: 0,
+        rx: 0,
+        ry: 0,
+        'stroke-width': ((isMuzzle ? 2.6 : 2.1) * unit).toFixed(1),
+        opacity: 0,
+      });
+      machGroup.append(outer, inner);
+      machRings.push({
+        baseX: beamLen * frac,
+        triggerAt: frac * 0.068,
+        isMuzzle,
+        maxRy: (isMuzzle ? 58 : 42 + (1 - frac) * 16 + 10 * charge) * unit,
+        outer,
+        inner,
+      });
+    }
+
+    // Blazing molten coin projectile comet racing slightly ahead of the beam tip.
+    const comet = svgNode('path', {
+      class: 'lp-railgun-comet',
+      opacity: 0,
+    });
+
+    localGroup.append(beamClipGroup, machGroup, comet);
+    svg.append(defs, localGroup);
+    layer.appendChild(svg);
+
+    // Sustained compact muzzle glow (stays alive during beam instead of dying early).
+    const muzzleSustained = document.createElement('div');
+    muzzleSustained.className = 'lp-railgun-muzzle-core';
+    muzzleSustained.style.left = `${launch.x.toFixed(1)}px`;
+    muzzleSustained.style.top = `${launch.y.toFixed(1)}px`;
+    muzzleSustained.style.width = muzzleSustained.style.height = `${((126 + 34 * charge) * unit).toFixed(1)}px`;
+    muzzleSustained.style.opacity = '0';
+    layer.appendChild(muzzleSustained);
+
+    // Persistent impact core (created on ignition).
+    let impactCore: HTMLDivElement | null = null;
+    let impactStar: HTMLDivElement | null = null;
+    let muzzleStar: HTMLDivElement | null = null;
+
+    const refreshChargeArcs = (radius: number): void => {
+      for (let i = 0; i < chargeArcEls.length; i += 1) {
+        const baseAngle = rand(0, Math.PI * 2);
+        const pts: string[] = [];
+        const steps = 4;
+        for (let s = 0; s <= steps; s += 1) {
+          const u = s / steps;
+          const r = radius * u + (s > 0 && s < steps ? rand(-5, 5) * unit : 0);
+          const a = baseAngle + (s > 0 && s < steps ? rand(-0.28, 0.28) : 0);
+          pts.push(`${(launch.x + Math.cos(a) * r).toFixed(1)},${(launch.y + Math.sin(a) * r).toFixed(1)}`);
+        }
+        const points = pts.join(' ');
+        chargeArcEls[i].halo.setAttribute('points', points);
+        chargeArcEls[i].core.setAttribute('points', points);
+      }
+    };
+
+    const refreshHelix = (elapsed: number): void => {
+      const steps = Math.max(48, Math.min(96, Math.round(beamLen / (8 * unit))));
+      const turns = clamp(beamLen / (165 * unit), 1.4, 4.4);
+      const ampBase = (13.5 + 6.5 * charge) * unit;
+      for (const h of helixPaths) {
+        let d = '';
+        let prevX = 0;
+        let prevY = 0;
+        for (let s = 0; s <= steps; s += 1) {
+          const u = s / steps;
+          const env = Math.pow(Math.sin(u * Math.PI), 0.55);
+          const x = beamLen * u;
+          const y = Math.sin(u * turns * Math.PI * 2 - elapsed * 22 + h.phase) * ampBase * env;
+          if (s === 0) {
+            d += `M ${x.toFixed(1)} ${y.toFixed(1)} `;
+          } else {
+            const mx = (prevX + x) * 0.5;
+            const my = (prevY + y) * 0.5;
+            d += `Q ${prevX.toFixed(1)} ${prevY.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)} `;
+          }
+          prevX = x;
+          prevY = y;
+        }
+        d += `L ${prevX.toFixed(1)} ${prevY.toFixed(1)}`;
+        h.haloPath.setAttribute('d', d);
+        h.corePath.setAttribute('d', d);
+      }
+    };
+
+    const refreshArcs = (elapsed: number): void => {
+      const segments = Math.max(14, Math.min(26, Math.round(beamLen / (24 * unit))));
+      const spread = (14 + 16 * charge) * unit;
+      for (let i = 0; i < arcPairs.length; i += 1) {
+        const pts: string[] = [];
+        const basePhase = i * 2.17;
+        const sideBias = i % 2 === 0 ? 1 : -1;
+        let twigOrigin: Point | null = null;
+        let twigDir = sideBias;
+        const twigAt = 2 + Math.floor(Math.random() * Math.max(1, segments - 4));
+        for (let s = 0; s <= segments; s += 1) {
+          const u = s / segments;
+          const envelope = Math.sin(u * Math.PI);
+          const wave =
+            Math.sin(u * 11 + elapsed * 31 + basePhase) * 0.42 +
+            rand(-0.58, 0.58) * (0.65 + 0.35 * Math.abs(Math.sin(u * 7 + basePhase)));
+          const offset = (wave + sideBias * 0.14) * spread * (0.38 + 0.62 * envelope);
+          const along = beamLen * u;
+          pts.push(`${along.toFixed(1)},${offset.toFixed(1)}`);
+          if (s === twigAt) {
+            twigOrigin = { x: along, y: offset };
+            twigDir = offset >= 0 ? 1 : -1;
+          }
+        }
+        const points = pts.join(' ');
+        arcPairs[i].sheath.setAttribute('points', points);
+        arcPairs[i].main.setAttribute('points', points);
+        if (twigOrigin && i < 2) {
+          const tLen = rand(14, 28) * unit;
+          const midX = twigOrigin.x + tLen * 0.52;
+          const midY = twigOrigin.y + twigDir * rand(6, 13) * unit;
+          const endX = midX + tLen * 0.56;
+          const endY = midY + twigDir * rand(5, 12) * unit;
+          arcPairs[i].twig.setAttribute(
+            'points',
+            `${twigOrigin.x.toFixed(1)},${twigOrigin.y.toFixed(1)} ${midX.toFixed(1)},${midY.toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}`,
+          );
+          arcPairs[i].twig.setAttribute('opacity', '0.88');
+        } else {
+          arcPairs[i].twig.setAttribute('opacity', '0');
+        }
+      }
+    };
+
+    const trailHistory: Point[] = [];
+    let blastStarted = false;
+    let nextArcAt = 0;
+    let nextChargeArcAt = 0;
+    let sparkAcc = 0;
+    let afterBurn1 = false;
+    let afterBurn2 = false;
+    const coinTossFraction = 0.62;
+    const blastWindow = Math.max(0.4, total - coinSec);
+
+    const startBlast = (): void => {
+      blastStarted = true;
+      chargeSvg.style.opacity = '0';
+      chargeGlint.style.opacity = '0';
+      svg.style.opacity = '1';
+      refreshHelix(coinSec);
+      refreshArcs(coinSec);
+
+      // Brief, tight atmospheric flash (not a giant muddy teal wash).
+      const flash = document.createElement('div');
+      flash.className = 'lp-railgun-flash';
+      flash.style.background =
+        `radial-gradient(circle at ${launch.x.toFixed(1)}px ${launch.y.toFixed(1)}px, ` +
+        'rgba(255,253,240,0.72) 0%, rgba(120,224,255,0.34) 14%, ' +
+        'rgba(32,126,255,0.12) 30%, rgba(32,110,255,0) 52%)';
+      layer.appendChild(flash);
+      waitAnim(flash, [{ opacity: 0 }, { opacity: 1, offset: 0.14 }, { opacity: 0 }], {
+        duration: 185,
+        easing: 'ease-out',
+        fill: 'forwards',
+      });
+
+      // Sharp 4-point anisotropic muzzle starburst flare aligned with the beam.
+      muzzleStar = document.createElement('div');
+      muzzleStar.className = 'lp-railgun-star lp-railgun-star-muzzle';
+      muzzleStar.style.left = `${launch.x.toFixed(1)}px`;
+      muzzleStar.style.top = `${launch.y.toFixed(1)}px`;
+      muzzleStar.style.width = `${((128 + 38 * charge) * unit).toFixed(1)}px`;
+      muzzleStar.style.height = `${((128 + 38 * charge) * unit).toFixed(1)}px`;
+      layer.appendChild(muzzleStar);
+      waitAnim(
+        muzzleStar,
+        [
+          {
+            transform: `translate(-50%, -50%) rotate(${angleDeg.toFixed(1)}deg) scale(0.3)`,
+            opacity: 1,
+          },
+          {
+            transform: `translate(-50%, -50%) rotate(${angleDeg.toFixed(1)}deg) scale(1.22)`,
+            opacity: 0.95,
+            offset: 0.18,
+          },
+          {
+            transform: `translate(-50%, -50%) rotate(${angleDeg.toFixed(1)}deg) scale(0.7)`,
+            opacity: 0,
+          },
+        ],
+        { duration: 360, easing: 'cubic-bezier(0.14, 0.8, 0.24, 1)', fill: 'forwards' },
+      );
+
+      // Sharp 4-point starburst impact flare.
+      impactStar = document.createElement('div');
+      impactStar.className = 'lp-railgun-star lp-railgun-star-impact';
+      impactStar.style.left = `${hit.x.toFixed(1)}px`;
+      impactStar.style.top = `${hit.y.toFixed(1)}px`;
+      impactStar.style.width = `${((152 + 48 * charge) * unit).toFixed(1)}px`;
+      impactStar.style.height = `${((152 + 48 * charge) * unit).toFixed(1)}px`;
+      layer.appendChild(impactStar);
+      waitAnim(
+        impactStar,
+        [
+          {
+            transform: `translate(-50%, -50%) rotate(${(angleDeg + 45).toFixed(1)}deg) scale(0.25)`,
+            opacity: 0,
+          },
+          {
+            transform: `translate(-50%, -50%) rotate(${(angleDeg + 45).toFixed(1)}deg) scale(1.18)`,
+            opacity: 1,
+            offset: 0.12,
+          },
+          {
+            transform: `translate(-50%, -50%) rotate(${(angleDeg + 45).toFixed(1)}deg) scale(0.88)`,
+            opacity: 0.85,
+            offset: 0.45,
+          },
+          {
+            transform: `translate(-50%, -50%) rotate(${(angleDeg + 45).toFixed(1)}deg) scale(1.25)`,
+            opacity: 0,
+          },
+        ],
+        { duration: Math.min(820, Math.max(360, blastWindow * 700)), easing: 'ease-out', fill: 'forwards' },
+      );
+
+      // Sustained impact core.
+      impactCore = document.createElement('div');
+      impactCore.className = 'lp-railgun-impact-core';
+      impactCore.style.left = `${hit.x.toFixed(1)}px`;
+      impactCore.style.top = `${hit.y.toFixed(1)}px`;
+      impactCore.style.width = impactCore.style.height = `${((160 + 48 * charge) * unit).toFixed(1)}px`;
+      layer.appendChild(impactCore);
+
+      // Impact shockwave rings (cyan + crisp white-gold accent).
+      for (let i = 0; i < 3; i += 1) {
+        const ring = document.createElement('div');
+        ring.className = i === 0 ? 'lp-railgun-ring lp-railgun-ring-gold' : 'lp-railgun-ring';
+        ring.style.left = `${hit.x.toFixed(1)}px`;
+        ring.style.top = `${hit.y.toFixed(1)}px`;
+        ring.style.animationDelay = `${i * 75}ms`;
+        layer.appendChild(ring);
+      }
+
+      // Muzzle recoil rings (gold coin vaporization ring).
+      for (let i = 0; i < 2; i += 1) {
+        const ring = document.createElement('div');
+        ring.className = 'lp-railgun-ring lp-railgun-ring-muzzle';
+        ring.style.left = `${launch.x.toFixed(1)}px`;
+        ring.style.top = `${launch.y.toFixed(1)}px`;
+        ring.style.animationDelay = `${i * 65}ms`;
+        layer.appendChild(ring);
+      }
+
+      // High-speed directional streak sparks radiating from muzzle + blasting past impact.
+      spawnStreakSparks(
+        layer,
+        launch.x,
+        launch.y,
+        Math.round(8 + 6 * charge),
+        ['#ffe082', '#ffad38', '#8af0ff'],
+        angleRad,
+        Math.PI * 0.9,
+        46 * unit,
+        150 * unit,
+        16 * unit,
+        36 * unit,
+        2.6 * unit,
+        340,
+      );
+      spawnStreakSparks(
+        layer,
+        hit.x,
+        hit.y,
+        Math.round(12 + 10 * charge),
+        ['#ffffff', '#8af0ff', '#2e9dff', '#ffd966'],
+        angleRad,
+        Math.PI * 2,
+        48 * unit,
+        165 * unit,
+        18 * unit,
+        44 * unit,
+        2.8 * unit,
+        480,
+      );
+      // Forward momentum spray piercing slightly past the target for unstoppable railgun punch.
+      spawnStreakSparks(
+        layer,
+        hit.x,
+        hit.y,
+        Math.round(8 + 6 * charge),
+        ['#ffe27a', '#ffad38', '#bff6ff', '#ffffff'],
+        angleRad,
+        0.52,
+        85 * unit,
+        260 * unit,
+        26 * unit,
+        58 * unit,
+        3.0 * unit,
+        440,
+      );
+      spawnSparks(
+        layer,
+        hit.x,
+        hit.y,
+        Math.round(10 + 8 * charge),
+        ['#ffffff', '#bff5ff', '#45baff', '#ffd36b'],
+        32,
+        155 + 75 * charge,
+        2.6,
+        6.5,
+        580,
+      );
+    };
+
+    const startTs = performance.now();
+    addTask(
+      startTs,
+      (elapsed, dt) => {
+        if (elapsed >= total) return false;
+        const fadeTail = Math.min(0.28, total * 0.2);
+        const fade = elapsed > total - fadeTail ? clamp((total - elapsed) / fadeTail, 0, 1) : 1;
+        layer.style.opacity = fade.toFixed(3);
+
+        if (elapsed < coinSec) {
+          const u = clamp(elapsed / coinSec, 0, 1);
+          const lift = (86 + 18 * charge) * unit;
+          let x: number;
+          let y: number;
+          let spin: number;
+          let tilt: number;
+          let scale: number;
+          if (u < coinTossFraction) {
+            const p = u / coinTossFraction;
+            // Snappy launch flick with slight apex hang-time.
+            const arc = Math.sin(Math.PI * Math.pow(p, 0.84));
+            x = launch.x + dir.x * 22 * unit * arc;
+            y = launch.y - lift * arc;
+            spin = p * Math.PI * 6;
+            tilt = p * 720 * (dir.x >= 0 ? 1 : -1);
+            scale = 1.0 - 0.08 * arc + 0.06 * p;
+            trailHistory.push({ x, y });
+            if (trailHistory.length > 26) trailHistory.shift();
+            const trailPoints = trailHistory.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
+            const trailOp = 0.9 * Math.sin(Math.PI * p * 0.92 + 0.1);
+            tossTrailGlow.setAttribute('points', trailPoints);
+            tossTrailGlow.setAttribute('opacity', (trailOp * 0.55).toFixed(3));
+            tossTrail.setAttribute('points', trailPoints);
+            tossTrail.setAttribute('opacity', trailOp.toFixed(3));
+            chargeRingOuter.setAttribute('opacity', '0');
+            chargeRingInner.setAttribute('opacity', '0');
+            chargeGlint.style.opacity = '0';
+            sparkAcc += dt;
+            if (sparkAcc >= 0.048) {
+              sparkAcc = 0;
+              spawnSparks(
+                layer,
+                x,
+                y,
+                2,
+                ['#fffbe0', '#ffd45a', '#ffae38'],
+                10,
+                36,
+                2.2,
+                5.0,
+                320,
+              );
+            }
+          } else {
+            const p = clamp((u - coinTossFraction) / (1 - coinTossFraction), 0, 1);
+            const jitter = (0.4 + 2.0 * Math.pow(p, 1.3)) * unit;
+            x = launch.x + rand(-jitter, jitter);
+            y = launch.y - 2 * unit + rand(-jitter, jitter) * 0.7;
+            spin = Math.PI * 6 + p * Math.PI * 10;
+            tilt = Math.sin(elapsed * 42) * (3 + 5 * p);
+            scale = 1.08 + 0.12 * Math.sin(elapsed * 34) + 0.12 * p;
+            const trailFade = Math.max(0, 1 - p * 3.5);
+            tossTrailGlow.setAttribute('opacity', (trailFade * 0.5).toFixed(3));
+            tossTrail.setAttribute('opacity', trailFade.toFixed(3));
+
+            // Compressing electromagnetic charge rings closing tight onto the coin!
+            const outerR = (54 - 36 * Math.pow(p, 0.75)) * unit;
+            const innerR = (30 - 15 * p) * unit;
+            chargeRingOuter.setAttribute('cx', launch.x.toFixed(1));
+            chargeRingOuter.setAttribute('cy', launch.y.toFixed(1));
+            chargeRingOuter.setAttribute('r', Math.max(12 * unit, outerR).toFixed(1));
+            chargeRingOuter.setAttribute('opacity', (0.28 + 0.68 * p).toFixed(3));
+            chargeRingInner.setAttribute('cx', launch.x.toFixed(1));
+            chargeRingInner.setAttribute('cy', launch.y.toFixed(1));
+            chargeRingInner.setAttribute('r', Math.max(9 * unit, innerR).toFixed(1));
+            chargeRingInner.setAttribute('opacity', (0.35 + 0.65 * p).toFixed(3));
+
+            // Crackling radial mini-bolts around the charging coin.
+            if (elapsed >= nextChargeArcAt) {
+              nextChargeArcAt = elapsed + 0.042;
+              refreshChargeArcs(Math.max(24 * unit, outerR + 10 * unit));
+            }
+            chargeArcsGroup.setAttribute('opacity', (0.4 + 0.6 * p).toFixed(3));
+
+            // Rising crisp glint flare right on the coin before ignition.
+            chargeGlint.style.opacity = Math.pow(p, 0.9).toFixed(3);
+            chargeGlint.style.transform =
+              `translate(-50%, -50%) rotate(${(p * 110).toFixed(1)}deg) ` +
+              `scale(${(0.32 + 0.95 * p).toFixed(3)})`;
+
+            if (p > 0.15) coin.classList.add('charging');
+            sparkAcc += dt;
+            if (sparkAcc >= 0.036) {
+              sparkAcc = 0;
+              spawnInwardSpark(
+                layer,
+                launch.x,
+                launch.y,
+                (44 + 26 * (1 - p)) * unit,
+                Math.random() < 0.35 ? '#ffd45a' : '#7aefff',
+                Math.round(140 + 80 * (1 - p)),
+              );
+            }
+          }
+          const flip = Math.max(0.24, Math.abs(Math.cos(spin)));
+          coin.style.transform =
+            `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) ` +
+            `rotate(${tilt.toFixed(1)}deg) scaleX(${flip.toFixed(3)}) scale(${scale.toFixed(3)})`;
+          coin.style.opacity = '1';
+
+          const haloSize = (54 + 48 * u) * unit;
+          const haloStrength = smoothstep(coinTossFraction * 0.72, 1, u);
+          halo.style.width = `${haloSize.toFixed(1)}px`;
+          halo.style.height = `${haloSize.toFixed(1)}px`;
+          halo.style.left = `${x.toFixed(1)}px`;
+          halo.style.top = `${y.toFixed(1)}px`;
+          halo.style.opacity = (0.18 + 0.64 * haloStrength).toFixed(3);
+          halo.style.transform =
+            `translate(-50%, -50%) scale(${(0.62 + 0.44 * haloStrength + 0.08 * Math.sin(elapsed * 32)).toFixed(3)})`;
+          return true;
+        }
+
+        if (!blastStarted) startBlast();
+        const since = elapsed - coinSec;
+        const blastFrac = clamp(since / blastWindow, 0, 1);
+
+        // Reveal clip races down the beam in ~65ms with the superheated coin comet leading it.
+        const extendP = clamp(since / 0.068, 0, 1);
+        const extendEase = 1 - Math.pow(1 - extendP, 3);
+        clipRect.setAttribute('width', (beamLen * extendEase + 28 * unit).toFixed(1));
+
+        if (since < 0.095) {
+          const p = clamp(since / 0.095, 0, 1);
+          const e = 1 - Math.pow(1 - p, 2.6);
+          const cx = beamLen * e;
+          const cometLen = Math.min(cx + 12 * unit, 92 * unit);
+          const cw = (7.5 + 3.5 * (1 - p)) * unit;
+          comet.setAttribute(
+            'd',
+            `M ${(cx - cometLen).toFixed(1)} 0 L ${cx.toFixed(1)} ${(-cw * 0.55).toFixed(1)} ` +
+              `Q ${(cx + cw * 1.4).toFixed(1)} 0 ${cx.toFixed(1)} ${(cw * 0.55).toFixed(1)} Z`,
+          );
+          comet.setAttribute('opacity', (1 - Math.pow(p, 3)).toFixed(3));
+          const wx = launch.x + dir.x * cx;
+          const wy = launch.y + dir.y * cx;
+          coin.classList.add('fired');
+          coin.style.transform =
+            `translate(${wx.toFixed(1)}px, ${wy.toFixed(1)}px) translate(-50%, -50%) ` +
+            `rotate(${angleDeg.toFixed(1)}deg) scaleX(1.55) scaleY(${(0.75 + 0.25 * (1 - p)).toFixed(3)})`;
+          coin.style.opacity = (1 - Math.pow(p, 2.4)).toFixed(3);
+        } else {
+          if (comet.getAttribute('opacity') !== '0') comet.setAttribute('opacity', '0');
+          if (coin.style.opacity !== '0') coin.style.opacity = '0';
+        }
+        halo.style.opacity = '0';
+
+        // Vertical pinch-out as the beam dissipates (looks like cooling plasma collapsing into a thread).
+        const pinch = 1 - 0.88 * smoothstep(0.56, 1, blastFrac);
+        const shimmer = 0.94 + 0.08 * Math.sin(elapsed * 64);
+        const bodyScaleY = Math.max(0.08, pinch * shimmer);
+        beamBody.setAttribute('transform', `scale(1 ${bodyScaleY.toFixed(3)})`);
+        const beamOpacity =
+          (0.9 + 0.1 * Math.sin(elapsed * 58)) * (1 - smoothstep(0.72, 1, blastFrac));
+        svg.style.opacity = beamOpacity.toFixed(3);
+
+        // Animate sustained muzzle & impact cores with matching pinch/fade.
+        const coreOpacity = (0.86 + 0.14 * Math.sin(elapsed * 46)) * (1 - smoothstep(0.62, 1, blastFrac));
+        const coreScale = (0.9 + 0.14 * Math.sin(elapsed * 38)) * (0.45 + 0.55 * (1 - smoothstep(0.68, 1, blastFrac)));
+        muzzleSustained.style.opacity = coreOpacity.toFixed(3);
+        muzzleSustained.style.transform = `translate(-50%, -50%) scale(${coreScale.toFixed(3)})`;
+        if (impactCore) {
+          impactCore.style.opacity = coreOpacity.toFixed(3);
+          impactCore.style.transform = `translate(-50%, -50%) scale(${(coreScale * 1.12).toFixed(3)})`;
+        }
+
+        // Perspective Mach rings expand outward and drift slightly along the beam!
+        for (const ring of machRings) {
+          const localT = since - ring.triggerAt;
+          if (localT <= 0) {
+            ring.outer.setAttribute('opacity', '0');
+            ring.inner.setAttribute('opacity', '0');
+            continue;
+          }
+          const life = ring.isMuzzle ? 0.62 : 0.56;
+          const p = clamp(localT / life, 0, 1);
+          const ease = 1 - Math.pow(1 - p, 2.6);
+          const ry = (12 + (ring.maxRy - 12) * ease) * (1 + 0.06 * Math.sin(p * Math.PI));
+          const rx = Math.max(4 * unit, ry * (ring.isMuzzle ? 0.34 : 0.28));
+          const cx = ring.baseX + (ring.isMuzzle ? 10 : 22) * unit * ease;
+          const op = Math.min(1, p / 0.07) * Math.pow(1 - p, 1.15);
+          ring.outer.setAttribute('cx', cx.toFixed(1));
+          ring.outer.setAttribute('rx', rx.toFixed(1));
+          ring.outer.setAttribute('ry', ry.toFixed(1));
+          ring.outer.setAttribute('opacity', (op * 0.62).toFixed(3));
+          ring.inner.setAttribute('cx', cx.toFixed(1));
+          ring.inner.setAttribute('rx', rx.toFixed(1));
+          ring.inner.setAttribute('ry', ry.toFixed(1));
+          ring.inner.setAttribute('opacity', (op * 0.98).toFixed(3));
+        }
+
+        // Smooth helical ribbons update every frame; crackling arcs refresh at ~24Hz and fade ahead of the core.
+        refreshHelix(elapsed);
+        helixGroup.setAttribute('opacity', (0.9 * (1 - smoothstep(0.58, 0.96, blastFrac))).toFixed(3));
+        arcsGroup.setAttribute('opacity', (1 - smoothstep(0.55, 0.9, blastFrac)).toFixed(3));
+        if (elapsed >= nextArcAt) {
+          nextArcAt = elapsed + 0.042;
+          refreshArcs(elapsed);
+        }
+
+        // After-burn drifting embers along the beam axis as it cools.
+        if (!afterBurn1 && blastFrac >= 0.32) {
+          afterBurn1 = true;
+          for (let i = 0; i < 6; i += 1) {
+            const u = rand(0.08, 0.92);
+            spawnSparks(
+              layer,
+              launch.x + dir.x * beamLen * u,
+              launch.y + dir.y * beamLen * u,
+              1,
+              ['#fffbe0', '#ffd45a', '#7ceeff'],
+              14,
+              46,
+              2,
+              4.2,
+              420,
+            );
+          }
+        }
+        if (!afterBurn2 && blastFrac >= 0.62) {
+          afterBurn2 = true;
+          for (let i = 0; i < 6; i += 1) {
+            const u = rand(0.1, 0.9);
+            spawnSparks(
+              layer,
+              launch.x + dir.x * beamLen * u,
+              launch.y + dir.y * beamLen * u,
+              1,
+              ['#ffe282', '#7de9ff', '#ffffff'],
+              12,
+              42,
+              1.8,
+              3.8,
+              460,
+            );
+          }
+        }
+        return true;
+      },
+      () => layer.remove(),
+    );
+  }
+
   function execute(payload: EffectsExecutePayload): void {
     if (payload.mode === 'sonic') runSonic(payload);
     else if (payload.mode === 'laser') runLaser(payload);
@@ -1594,6 +2625,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     else if (payload.mode === 'herd') runHerd(payload);
     else if (payload.mode === 'fire') runFire(payload);
     else if (payload.mode === 'squeal') runSqueal(payload);
+    else if (payload.mode === 'railgun') runRailgun(payload);
   }
 
   function dispose(): void {
@@ -1615,6 +2647,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimGradStart = null;
     aimGradEnd = null;
     aimCandle = null;
+    aimCoin = null;
     fireTintBlue = null;
   }
 

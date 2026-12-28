@@ -1,8 +1,7 @@
 /**
- * Shared physics curves for long-press "旋转冲撞" (sonic).
- * Both the renderer (charge spin-up) and main process (launch speed + live flight spin)
- * read from here so charge spin, target distance, launch velocity, and mid-flight spin
- * stay seamlessly coupled without angle pops or premature speed saturation.
+ * Shared physics curves for long-press "旋转冲撞" (sonic) and "超电磁炮" (railgun timing).
+ * Both the renderer (charge spin-up / synthesized SFX) and the overlay (coin toss timeline)
+ * read from here so the coin flip and electromagnetic blast stay in sync.
  */
 
 export const SONIC_CHARGE_OMEGA_MIN = 3.2; // rad/s (~0.51 rev/s) at charge = 0
@@ -64,4 +63,12 @@ export function sonicFlightOmega(spinReserve: number, linearSpeed: number, petSc
 export function sonicSpeedIntensity(linearSpeed: number): number {
   if (!Number.isFinite(linearSpeed)) return 0.2;
   return clamp((linearSpeed - 240) / 2600, 0.12, 1);
+}
+
+/** Railgun lead-in (coin toss + electric charge-up) before the beam fires. */
+export const RAILGUN_COIN_MIN_MS = 540;
+export const RAILGUN_COIN_MAX_MS = 900;
+export function railgunCoinMs(durationMs: number): number {
+  const total = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 2200;
+  return Math.round(clamp(total * 0.36, RAILGUN_COIN_MIN_MS, RAILGUN_COIN_MAX_MS));
 }

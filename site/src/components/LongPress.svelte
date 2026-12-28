@@ -17,7 +17,8 @@
     herd: 'pig',
     walk: 'cursor',
     fire: 'flame',
-    squeal: 'wave'
+    squeal: 'wave',
+    railgun: 'bolt'
   };
 
   function onListKeydown(event: KeyboardEvent): void {
@@ -45,7 +46,7 @@
   <div class="container">
     <div class="section-head">
       <h2 class="section-title">长按玩法</h2>
-      <p class="section-lead">按住 0.26 秒开始蓄力，移动鼠标瞄准，松手触发，一共 9 种。</p>
+      <p class="section-lead">按住 0.26 秒开始蓄力，移动鼠标瞄准，松手触发，一共 10 种。</p>
     </div>
 
     <div class="lp-layout">

@@ -2637,7 +2637,7 @@ button:focus-visible {
 .longpress-modes {
   display: grid;
   flex: 1;
-  /* 9 modes: 5 + 4 across two rows (same row height as the earlier 4-column grid). */
+  /* 10 modes: 5 + 5 across two rows (same row height as the earlier 4-column grid). */
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   min-width: 0;

@@ -381,13 +381,42 @@ function clearSunFx(): void {
   sunRoot = null;
 }
 
+function scheduleSunTimers(root: HTMLElement, durationMs: number): void {
+  const duration = Math.max(900, durationMs);
+  const fadeAt = Math.max(350, duration - 520);
+  sunTimers.push(
+    window.setTimeout(() => {
+      if (sunRoot === root) root.classList.add('leaving');
+    }, fadeAt),
+  );
+  sunTimers.push(
+    window.setTimeout(() => {
+      if (sunRoot === root) clearSunFx();
+    }, duration + 120),
+  );
+}
+
 function startSunFx(payload: EffectsSunPayload): void {
+  const sunX = `${(payload.origin.x / payload.width) * 100}%`;
+  const sunY = `${(payload.origin.y / payload.height) * 100}%`;
+  const sunBottom = `${Math.max(8, payload.height - payload.floorY + 6)}px`;
+  // A long (song-length) 金太阳 renews during playback: extend the live crowd instead of
+  // rebuilding it, so the glow/fans do not flash every renew tick.
+  if (sunRoot && sunRoot.isConnected) {
+    clearSunTimers();
+    sunRoot.classList.remove('leaving');
+    sunRoot.style.setProperty('--sun-x', sunX);
+    sunRoot.style.setProperty('--sun-y', sunY);
+    sunRoot.style.setProperty('--sun-bottom', sunBottom);
+    scheduleSunTimers(sunRoot, payload.durationMs);
+    return;
+  }
   clearSunFx();
   const root = document.createElement('div');
   root.className = 'sun-fx';
-  root.style.setProperty('--sun-x', `${(payload.origin.x / payload.width) * 100}%`);
-  root.style.setProperty('--sun-y', `${(payload.origin.y / payload.height) * 100}%`);
-  root.style.setProperty('--sun-bottom', `${Math.max(8, payload.height - payload.floorY + 6)}px`);
+  root.style.setProperty('--sun-x', sunX);
+  root.style.setProperty('--sun-y', sunY);
+  root.style.setProperty('--sun-bottom', sunBottom);
 
   const glow = document.createElement('div');
   glow.className = 'sun-glow';
@@ -439,19 +468,7 @@ function startSunFx(payload: EffectsSunPayload): void {
   root.append(glow, crowd);
   stage.appendChild(root);
   sunRoot = root;
-
-  const duration = Math.max(900, payload.durationMs);
-  const fadeAt = Math.max(350, duration - 520);
-  sunTimers.push(
-    window.setTimeout(() => {
-      sunRoot?.classList.add('leaving');
-    }, fadeAt),
-  );
-  sunTimers.push(
-    window.setTimeout(() => {
-      if (sunRoot === root) clearSunFx();
-    }, duration + 120),
-  );
+  scheduleSunTimers(root, payload.durationMs);
 }
 
 preloadBundledEmojis();
