@@ -365,3 +365,158 @@ body {
   box-shadow: 0 0 16px rgba(226, 204, 168, 0.34);
   pointer-events: none;
 }
+
+/* Squeal wave SVG (fire now uses emoji particles + candle). */
+.lp-squeal-svg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Fire — 🕯️ candle in the pig's front hoof + 🔥 emoji flames sprayed to the aim point. */
+.lp-candle {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1.25em;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+}
+
+.lp-candle-emoji {
+  position: relative;
+  z-index: 1;
+  display: block;
+  font-size: 1em;
+  line-height: 1;
+  animation: lp-candle-float 1.7s ease-in-out infinite alternate;
+}
+
+.lp-candle-halo {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 2.05em;
+  height: 2.05em;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 134, 0.55) 0%, rgba(255, 162, 62, 0.36) 36%, rgba(255, 120, 40, 0) 70%);
+  transform: translate(-50%, -50%);
+  animation: lp-candle-halo 0.8s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes lp-candle-float {
+  from {
+    transform: translateY(-1.5px) rotate(-1.5deg);
+  }
+  to {
+    transform: translateY(1.5px) rotate(1.5deg);
+  }
+}
+
+@keyframes lp-candle-halo {
+  from {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+}
+
+.lp-fire-wick {
+  position: absolute;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 236, 0.85) 0%, rgba(255, 226, 120, 0.66) 28%, rgba(255, 140, 40, 0.34) 58%, rgba(255, 90, 20, 0) 78%);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.lp-fire-emoji {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 176, 64, 0.3) 0%, rgba(255, 110, 30, 0.14) 46%, rgba(255, 110, 30, 0) 70%);
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform: translate(-50%, -50%);
+}
+
+.lp-fire-emoji-glyph {
+  display: block;
+  font-size: 1em;
+  line-height: 1;
+  filter: drop-shadow(0 0 3px rgba(255, 150, 50, 0.55));
+}
+
+/* Blue tint (~27% roll): hue-shift candle + flames to cool blue/cyan and swap halos to blue. */
+.lp-candle-blue .lp-candle-halo {
+  background: radial-gradient(circle, rgba(196, 236, 255, 0.58) 0%, rgba(108, 176, 255, 0.38) 36%, rgba(80, 140, 255, 0) 70%);
+}
+
+.lp-candle-blue .lp-candle-emoji {
+  filter: hue-rotate(192deg) saturate(1.25) brightness(1.1) drop-shadow(0 0 3px rgba(140, 206, 255, 0.6));
+}
+
+.lp-fire-blue .lp-fire-emoji {
+  background: radial-gradient(circle, rgba(132, 204, 255, 0.34) 0%, rgba(84, 148, 255, 0.16) 46%, rgba(80, 140, 255, 0) 70%);
+}
+
+.lp-fire-blue .lp-fire-emoji-glyph {
+  filter: hue-rotate(194deg) saturate(1.5) brightness(1.16) drop-shadow(0 0 3px rgba(130, 202, 255, 0.65));
+}
+
+.lp-fire-blue .lp-fire-wick {
+  background: radial-gradient(circle, rgba(244, 252, 255, 0.86) 0%, rgba(168, 226, 255, 0.68) 28%, rgba(84, 156, 255, 0.34) 58%, rgba(70, 130, 255, 0) 78%);
+}
+
+/* Squeal — warm pink/gold sound-wave arcs over a dark underlay so light/dark walls both read. */
+.lp-squeal-cone {
+  pointer-events: none;
+}
+
+.lp-squeal-wave-under {
+  fill: none;
+  stroke: rgba(42, 14, 26, 0.6);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-squeal-wave-main {
+  fill: none;
+  stroke: #ff8fb8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-squeal-wave-hi {
+  fill: none;
+  stroke: #ffe08a;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-squeal-puff {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 244, 206, 0.95) 0%, rgba(255, 170, 202, 0.72) 38%, rgba(255, 130, 180, 0) 72%);
+  pointer-events: none;
+  will-change: transform, opacity;
+}

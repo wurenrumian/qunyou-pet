@@ -115,6 +115,15 @@ export class BubbleVoiceController {
     return !this.bubbleEl.hidden;
   }
 
+  /**
+   * Output gain for an explicit long-press sound effect (猪叫): honours mute and volume,
+   * but stays audible when ambient voice clips are switched off.
+   */
+  effectGain(): number {
+    if (this.config.voiceMuted) return 0;
+    return Math.min(1, Math.max(0, this.config.voiceVolume / 100));
+  }
+
   trigger(
     trigger: BubbleTrigger,
     dragFeedKind?: 'text' | 'image',

@@ -415,6 +415,8 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
     { key: 'herdCount', label: '猪群数量', format: (v) => `${v} 只` },
   ],
   walk: [],
+  fire: [{ key: 'fireDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  squeal: [{ key: 'squealDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
 };
 
 const COMBO_EFFECT_LABELS: Record<ComboEffect, string> = {

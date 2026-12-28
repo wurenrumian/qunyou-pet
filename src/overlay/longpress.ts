@@ -15,6 +15,8 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   blessing: '#ffe066',
   herd: '#a6eb84',
   walk: '#8fd8ff',
+  fire: '#ff9640',
+  squeal: '#ff9ec4',
 };
 
 const BLESSING_FADE_MS = 340;
@@ -77,6 +79,103 @@ function rayExit(origin: Point, dir: Point, width: number, height: number): numb
   if (dir.y > 1e-6) distance = Math.min(distance, (height - origin.y) / dir.y);
   else if (dir.y < -1e-6) distance = Math.min(distance, (0 - origin.y) / dir.y);
   return Math.max(0, Number.isFinite(distance) ? distance : Math.max(width, height));
+}
+
+let effectSeq = 0;
+
+interface AimLike {
+  origin: Point;
+  target: Point;
+  facing: 'left' | 'right';
+  unit: number;
+}
+
+/** Mouth/nozzle start in overlay CSS px: snout sits lower-left (or lower-right when mirrored). */
+function mouthStart(payload: AimLike): Point {
+  const unit = clamp(payload.unit, 0.7, 1.4);
+  const side = payload.facing === 'left' ? -1 : 1;
+  return {
+    x: payload.origin.x + side * 62 * unit,
+    y: payload.origin.y + 32 * unit,
+  };
+}
+
+/** Unit vector from the nozzle toward the aim target (falls back to body facing). */
+function aimDirection(from: Point, payload: AimLike): Point {
+  const dx = payload.target.x - from.x;
+  const dy = payload.target.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (!Number.isFinite(length) || length < 8) {
+    return { x: payload.facing === 'left' ? -1 : 1, y: 0 };
+  }
+  return { x: dx / length, y: dy / length };
+}
+
+interface CandlePose {
+  x: number;
+  y: number;
+  deg: number;
+  size: number;
+  /** Candle flame/wick tip in overlay CSS px: the flame emoji stream emits from here. */
+  wickX: number;
+  wickY: number;
+}
+
+/** 🕯️ held in front of the snout (slightly toward the aim) while charging or spraying fire. */
+function candlePose(payload: AimLike, chargeInput: number): CandlePose {
+  const unit = clamp(payload.unit, 0.7, 1.4);
+  const charge = clamp(chargeInput, 0, 1);
+  const side = payload.facing === 'left' ? -1 : 1;
+  const dir = aimDirection(mouthStart(payload), payload);
+  const x = payload.origin.x + side * 74 * unit + dir.x * 6 * unit;
+  const y = payload.origin.y + 30 * unit + dir.y * 4 * unit;
+  const deg = clamp(dir.x * 12 + dir.y * 7, -22, 22);
+  const size = clamp((40 + 8 * charge) * unit, 34, 50);
+  const rad = (deg * Math.PI) / 180;
+  const wickDist = size * 0.3;
+  return {
+    x,
+    y,
+    deg,
+    size,
+    wickX: x + Math.sin(rad) * wickDist,
+    wickY: y - Math.cos(rad) * wickDist,
+  };
+}
+
+type FireTint = 'red' | 'blue';
+
+declare global {
+  interface Window {
+    /** Test/debug override for the candle + flame tint roll (`'red'` | `'blue'`). */
+    __lpFireTint?: unknown;
+  }
+}
+
+/** Red candle is the default (~73%); blue candle + blue flames roll ~27% per fire charge. */
+function pickFireBlue(): boolean {
+  const forced = window.__lpFireTint;
+  if (forced === 'blue') return true;
+  if (forced === 'red') return false;
+  return Math.random() < 0.27;
+}
+
+/** Shared candle emoji element for the aim layer (charging) and the fire fx layer (spraying). */
+function buildCandle(pose: CandlePose, blue = false): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = blue ? 'lp-candle lp-candle-blue' : 'lp-candle';
+  el.style.left = `${pose.x.toFixed(1)}px`;
+  el.style.top = `${pose.y.toFixed(1)}px`;
+  el.style.fontSize = `${pose.size.toFixed(1)}px`;
+  el.style.transform = `translate(-50%, -50%) rotate(${pose.deg.toFixed(2)}deg)`;
+  const halo = document.createElement('span');
+  halo.className = 'lp-candle-halo';
+  const emoji = document.createElement('span');
+  emoji.className = 'lp-candle-emoji';
+  emoji.textContent = '🕯️';
+  emoji.setAttribute('aria-hidden', 'true');
+  el.append(halo, emoji);
+  return el;
 }
 
 export interface LongPressFx {
@@ -151,6 +250,30 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimGrad: SVGLinearGradientElement | null = null;
   let aimGradStart: SVGStopElement | null = null;
   let aimGradEnd: SVGStopElement | null = null;
+  let aimCandle: HTMLDivElement | null = null;
+  /** Tint rolled when the fire aim starts; consumed by runFire so aim and spray match. */
+  let fireTintBlue: boolean | null = null;
+
+  function hideAimCandle(): void {
+    if (!aimCandle) return;
+    aimCandle.remove();
+    aimCandle = null;
+  }
+
+  function setAimCandle(payload: EffectsAimPayload): void {
+    const pose = candlePose(payload, payload.charge);
+    if (!aimCandle) {
+      fireTintBlue = pickFireBlue();
+      aimCandle = buildCandle(pose, fireTintBlue);
+      aimLayer.appendChild(aimCandle);
+    }
+    aimCandle.style.left = `${pose.x.toFixed(1)}px`;
+    aimCandle.style.top = `${pose.y.toFixed(1)}px`;
+    aimCandle.style.fontSize = `${pose.size.toFixed(1)}px`;
+    aimCandle.style.transform =
+      `translate(-50%, -50%) rotate(${pose.deg.toFixed(2)}deg) ` +
+      `scale(${(0.94 + 0.12 * clamp(payload.charge, 0, 1)).toFixed(3)})`;
+  }
 
   function ensureAimElements(): void {
     if (aimSvg) return;
@@ -181,10 +304,13 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
   function setAim(payload: EffectsAimPayload | null): void {
     if (!payload) {
+      hideAimCandle();
       if (aimSvg) aimSvg.style.display = 'none';
       return;
     }
     ensureAimElements();
+    if (payload.mode === 'fire') setAimCandle(payload);
+    else hideAimCandle();
     const svg = aimSvg;
     if (
       !svg ||
@@ -1036,6 +1162,345 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     );
   }
 
+  /* ---------- Fire: 🕯️ candle + 🔥 emoji flames sprayed toward the aim point ---------- */
+
+  function runFire(payload: EffectsExecutePayload): void {
+    const layer = createLayer('fire');
+    const unit = clamp(payload.unit, 0.7, 1.4);
+    const charge = clamp(payload.charge, 0, 1);
+    const total = clamp(payload.durationMs, 300, 8000) / 1000;
+    const fadeTail = Math.min(0.2, total * 0.28);
+    const blue = fireTintBlue ?? pickFireBlue();
+    fireTintBlue = null;
+    const tint: FireTint = blue ? 'blue' : 'red';
+    layer.dataset.tint = tint;
+    if (blue) layer.classList.add('lp-fire-blue');
+    const pose = candlePose(payload, charge);
+    const candle = buildCandle(pose, blue);
+
+    const target = payload.target;
+    const targetDist = Math.hypot(target.x - pose.wickX, target.y - pose.wickY);
+    const travelDir = aimDirection({ x: pose.wickX, y: pose.wickY }, payload);
+    const perp = { x: -travelDir.y, y: travelDir.x };
+    const spread = (16 + 18 * charge) * unit;
+    const stopRadius = clamp(targetDist * 0.16, 12 * unit, (38 + 32 * charge) * unit);
+    const spacing = 1 / (10.4 + 1.2 * charge);
+
+    // Soft wick flare sits behind the candle emoji (gradients only; no blur filters).
+    const wickFlare = document.createElement('div');
+    wickFlare.className = 'lp-fire-wick';
+    const flareSize = (30 + 10 * charge) * unit;
+    wickFlare.style.width = `${flareSize.toFixed(1)}px`;
+    wickFlare.style.height = `${flareSize.toFixed(1)}px`;
+    wickFlare.style.left = `${pose.wickX.toFixed(1)}px`;
+    wickFlare.style.top = `${pose.wickY.toFixed(1)}px`;
+    layer.appendChild(wickFlare);
+    layer.appendChild(candle);
+
+    interface Flame {
+      el: HTMLDivElement;
+      born: number;
+      life: number;
+      flight: number;
+      startX: number;
+      startY: number;
+      ctrlX: number;
+      ctrlY: number;
+      stopX: number;
+      stopY: number;
+      rot0: number;
+      rot1: number;
+      floatAmp: number;
+      floatPhase: number;
+    }
+    const flames: Flame[] = [];
+
+    const spawnFlame = (born: number): void => {
+      const size = clamp((32 + 16 * charge) * unit * rand(0.84, 1.16), 26, 64);
+      const el = document.createElement('div');
+      el.className = 'lp-fire-emoji';
+      el.style.width = `${(size * 1.45).toFixed(1)}px`;
+      el.style.height = `${(size * 1.45).toFixed(1)}px`;
+      el.style.fontSize = `${size.toFixed(1)}px`;
+      const glyph = document.createElement('span');
+      glyph.className = 'lp-fire-emoji-glyph';
+      glyph.textContent = '🔥';
+      glyph.setAttribute('aria-hidden', 'true');
+      el.appendChild(glyph);
+      layer.appendChild(el);
+
+      const startX = pose.wickX + rand(-3.5, 3.5) * unit;
+      const startY = pose.wickY + rand(-3.5, 3.5) * unit;
+      // Scatter to rest in a small cluster around the aim point (tightens for close targets).
+      const stopAngle = rand(0, Math.PI * 2);
+      const stopDist = Math.sqrt(Math.random()) * stopRadius;
+      const stopX = target.x + Math.cos(stopAngle) * stopDist;
+      const stopY = target.y + Math.sin(stopAngle) * stopDist;
+      const lateral = rand(-1, 1) * spread;
+      const alongBias = rand(0.42, 0.62);
+      const ctrlX = startX + (stopX - startX) * alongBias + perp.x * lateral;
+      const ctrlY = startY + (stopY - startY) * alongBias + perp.y * lateral;
+      const dist = Math.hypot(stopX - startX, stopY - startY);
+      const speed = (540 + 140 * charge) * unit;
+      const flight = clamp(dist / speed, 0.34, 0.82);
+      const linger = rand(0.5, 0.9);
+      const remaining = Math.max(0.08, total - born);
+      const life = Math.min(flight + linger, remaining);
+      const rot0 = rand(-18, 18);
+      const rot1 = clamp(rot0 + rand(-12, 12), -18, 18);
+      flames.push({
+        el,
+        born,
+        life,
+        flight,
+        startX,
+        startY,
+        ctrlX,
+        ctrlY,
+        stopX,
+        stopY,
+        rot0,
+        rot1,
+        floatAmp: rand(1.5, 4) * unit,
+        floatPhase: rand(0, Math.PI * 2),
+      });
+    };
+
+    const updateFlame = (flame: Flame, elapsed: number): boolean => {
+      const age = elapsed - flame.born;
+      if (age >= flame.life) {
+        flame.el.remove();
+        return false;
+      }
+      if (age < 0) return true;
+      const u = clamp(age / flame.flight, 0, 1);
+      // Ease-out: fast launch, long visible deceleration into the resting cluster.
+      const p = 1 - Math.pow(1 - u, 3);
+      const inv = 1 - p;
+      let x = inv * inv * flame.startX + 2 * inv * p * flame.ctrlX + p * p * flame.stopX;
+      let y = inv * inv * flame.startY + 2 * inv * p * flame.ctrlY + p * p * flame.stopY;
+      if (u >= 1) {
+        const lingerAge = age - flame.flight;
+        x += Math.sin(lingerAge * 2.6 + flame.floatPhase) * flame.floatAmp;
+        y += Math.cos(lingerAge * 2.1 + flame.floatPhase * 1.7) * flame.floatAmp * 0.75 - lingerAge * 5 * unit;
+      }
+      const lifeFrac = clamp(age / flame.life, 0, 1);
+      const fadeIn = clamp(age / 0.05, 0, 1);
+      const fadeOut = 1 - Math.pow(lifeFrac, 1.25);
+      const opacity = fadeIn * fadeOut * (0.94 + 0.06 * Math.sin(age * 19 + flame.floatPhase));
+      const pop = 0.6 + 0.42 * (1 - Math.pow(1 - clamp(age / 0.24, 0, 1), 2));
+      const shrink = 1 - 0.2 * smoothstep(0.55, 1, lifeFrac);
+      const scale = pop * shrink * (1 + 0.03 * Math.sin(age * 14 + flame.floatPhase));
+      const rot = flame.rot0 + (flame.rot1 - flame.rot0) * p + Math.sin(age * 2.4 + flame.floatPhase) * 2.5;
+      flame.el.style.transform =
+        `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) ` +
+        `rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+      flame.el.style.opacity = opacity.toFixed(3);
+      return true;
+    };
+
+    let spawnAcc = spacing;
+    const startTs = performance.now();
+    addTask(
+      startTs,
+      (elapsed, dt) => {
+        if (elapsed >= total) return false;
+        const fade = elapsed > total - fadeTail ? clamp((total - elapsed) / fadeTail, 0, 1) : 1;
+        layer.style.opacity = fade.toFixed(3);
+        const sway = pose.deg + Math.sin(elapsed * 19) * 2.4;
+        const pulse = 1 + 0.035 * Math.sin(elapsed * 23);
+        candle.style.transform =
+          `translate(-50%, -50%) rotate(${sway.toFixed(2)}deg) scale(${((0.94 + 0.12 * charge) * pulse).toFixed(3)})`;
+        const flarePulse = 0.86 + 0.12 * Math.sin(elapsed * 31) + 0.09 * Math.sin(elapsed * 47 + 1.1);
+        wickFlare.style.transform = `translate(-50%, -50%) scale(${flarePulse.toFixed(3)})`;
+        wickFlare.style.opacity = (0.5 + 0.14 * Math.sin(elapsed * 37)).toFixed(3);
+        spawnAcc += dt;
+        while (spawnAcc >= spacing) {
+          spawnAcc -= spacing;
+          if (elapsed <= total - 0.1) {
+            spawnFlame(elapsed);
+            if (Math.random() < 0.18 + 0.22 * charge) spawnFlame(elapsed + 0.02);
+          }
+        }
+        for (let i = flames.length - 1; i >= 0; i -= 1) {
+          if (!updateFlame(flames[i], elapsed)) flames.splice(i, 1);
+        }
+        return true;
+      },
+      () => {
+        for (const flame of flames) flame.el.remove();
+        flames.length = 0;
+        layer.remove();
+      },
+    );
+  }
+
+  /* ---------- Squeal: traveling fan of warm pink/gold sound-wave arcs ---------- */
+
+  function runSqueal(payload: EffectsExecutePayload): void {
+    const layer = createLayer('squeal');
+    const unit = clamp(payload.unit, 0.7, 1.4);
+    const charge = clamp(payload.charge, 0, 1);
+    const power = 0.68 + 0.5 * charge;
+    const total = clamp(payload.durationMs, 300, 8000) / 1000;
+    const fadeTail = Math.min(0.18, total * 0.28);
+    const from = mouthStart(payload);
+    const dir = aimDirection(from, payload);
+    const angleDeg = (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
+    const targetDist = Math.hypot(payload.target.x - from.x, payload.target.y - from.y);
+    const exit = rayExit(from, dir, payload.width, payload.height);
+    const reach = Math.max(
+      150 * unit,
+      Math.min(Math.max(targetDist, 320 * unit), (430 + 130 * charge) * unit, exit + 30),
+    );
+
+    const svg = svgNode('svg', {
+      class: 'lp-squeal-svg',
+      width: payload.width,
+      height: payload.height,
+      viewBox: `0 0 ${payload.width} ${payload.height}`,
+    });
+    const uid = ++effectSeq;
+    const defs = svgNode('defs', {});
+    const coneGrad = svgNode('linearGradient', {
+      id: `lp-squeal-cone-${uid}`,
+      gradientUnits: 'userSpaceOnUse',
+      x1: 0,
+      y1: 0,
+      x2: reach.toFixed(1),
+      y2: 0,
+    });
+    coneGrad.append(
+      svgNode('stop', { offset: '0%', 'stop-color': '#ffd98a', 'stop-opacity': 0.34 }),
+      svgNode('stop', { offset: '45%', 'stop-color': '#ff9cc4', 'stop-opacity': 0.2 }),
+      svgNode('stop', { offset: '100%', 'stop-color': '#ff8fb8', 'stop-opacity': 0 }),
+    );
+    defs.append(coneGrad);
+    const g = svgNode('g', {
+      transform: `translate(${from.x.toFixed(2)} ${from.y.toFixed(2)}) rotate(${angleDeg.toFixed(2)})`,
+    });
+    svg.append(defs, g);
+    layer.append(svg);
+
+    const coneHalf = 0.5;
+    const coneRadius = reach;
+    const coneX1 = coneRadius * Math.cos(-coneHalf);
+    const coneY1 = coneRadius * Math.sin(-coneHalf);
+    const coneX2 = coneRadius * Math.cos(coneHalf);
+    const coneY2 = coneRadius * Math.sin(coneHalf);
+    const cone = svgNode('path', {
+      class: 'lp-squeal-cone',
+      fill: `url(#lp-squeal-cone-${uid})`,
+      d:
+        `M 0 0 L ${coneX1.toFixed(1)} ${coneY1.toFixed(1)} ` +
+        `A ${coneRadius.toFixed(1)} ${coneRadius.toFixed(1)} 0 0 1 ${coneX2.toFixed(1)} ${coneY2.toFixed(1)} Z`,
+    });
+    g.append(cone);
+
+    interface Wave {
+      group: SVGGElement;
+      born: number;
+      life: number;
+      under: SVGPathElement;
+      main: SVGPathElement;
+      hi: SVGPathElement;
+    }
+    const waves: Wave[] = [];
+    const underWidth = (7.5 + 3.2 * charge) * unit;
+    const mainWidth = underWidth * 0.56;
+    const hiWidth = mainWidth * 0.42;
+    const waveArc = (cx: number, radius: number, half: number): string => {
+      const x1 = cx + radius * Math.cos(-half);
+      const y1 = radius * Math.sin(-half);
+      const x2 = cx + radius * Math.cos(half);
+      const y2 = radius * Math.sin(half);
+      return (
+        `M ${x1.toFixed(1)} ${y1.toFixed(1)} ` +
+        `A ${radius.toFixed(1)} ${radius.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`
+      );
+    };
+    const spawnWave = (at: number): void => {
+      const group = svgNode('g', { class: 'lp-squeal-wave', opacity: 0 });
+      const under = svgNode('path', { class: 'lp-squeal-wave-under', 'stroke-width': underWidth.toFixed(2) });
+      const main = svgNode('path', { class: 'lp-squeal-wave-main', 'stroke-width': mainWidth.toFixed(2) });
+      const hi = svgNode('path', { class: 'lp-squeal-wave-hi', 'stroke-width': hiWidth.toFixed(2) });
+      group.append(under, main, hi);
+      g.append(group);
+      waves.push({ group, born: at, life: 0.66, under, main, hi });
+    };
+    const spawnPuff = (): void => {
+      const el = document.createElement('div');
+      el.className = 'lp-squeal-puff';
+      const size = (44 + 22 * charge) * unit;
+      el.style.width = `${size.toFixed(1)}px`;
+      el.style.height = `${size.toFixed(1)}px`;
+      el.style.left = `${from.x.toFixed(1)}px`;
+      el.style.top = `${from.y.toFixed(1)}px`;
+      layer.appendChild(el);
+      waitAnim(
+        el,
+        [
+          { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0.85 },
+          {
+            transform:
+              `translate(calc(-50% + ${(dir.x * 16 * unit).toFixed(1)}px), calc(-50% + ${(dir.y * 16 * unit).toFixed(1)}px)) ` +
+              'scale(1.7)',
+            opacity: 0,
+          },
+        ],
+        { duration: 300, easing: 'ease-out', fill: 'forwards' },
+      );
+    };
+
+    const spacing = 0.28; // ~3.6 waves per second
+    let nextSpawn = 0;
+    let doneSpawning = false;
+    const startTs = performance.now();
+    addTask(
+      startTs,
+      (elapsed) => {
+        if (elapsed >= total) return false;
+        const fade = elapsed > total - fadeTail ? clamp((total - elapsed) / fadeTail, 0, 1) : 1;
+        layer.style.opacity = fade.toFixed(3);
+        cone.setAttribute('opacity', (0.55 + 0.12 * Math.sin(elapsed * 13) + 0.08 * charge).toFixed(3));
+        while (!doneSpawning && elapsed >= nextSpawn) {
+          if (nextSpawn > total - 0.12) {
+            doneSpawning = true;
+            break;
+          }
+          spawnWave(nextSpawn);
+          spawnPuff();
+          nextSpawn += spacing;
+        }
+        for (let i = waves.length - 1; i >= 0; i -= 1) {
+          const wave = waves[i];
+          const p = (elapsed - wave.born) / wave.life;
+          if (p >= 1) {
+            wave.group.remove();
+            waves.splice(i, 1);
+            continue;
+          }
+          if (p < 0) continue;
+          const center = reach * (0.06 + 0.56 * (p * (2 - p)));
+          const radius = (18 + 118 * p) * unit * power;
+          const half = 0.46 + 0.1 * p;
+          const d = waveArc(center, radius, half);
+          wave.under.setAttribute('d', d);
+          wave.main.setAttribute('d', d);
+          wave.hi.setAttribute('d', d);
+          const opacity = Math.min(1, p / 0.12) * Math.pow(1 - p, 0.85);
+          wave.group.setAttribute('opacity', opacity.toFixed(3));
+        }
+        return true;
+      },
+      () => {
+        for (const wave of waves) wave.group.remove();
+        waves.length = 0;
+        layer.remove();
+      },
+    );
+  }
+
   function execute(payload: EffectsExecutePayload): void {
     if (payload.mode === 'sonic') runSonic(payload);
     else if (payload.mode === 'laser') runLaser(payload);
@@ -1044,6 +1509,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       runRamImpact(payload.target, payload.charge, payload.width, payload.height, payload.durationMs);
     } else if (payload.mode === 'blessing') runBlessing(payload);
     else if (payload.mode === 'herd') runHerd(payload);
+    else if (payload.mode === 'fire') runFire(payload);
+    else if (payload.mode === 'squeal') runSqueal(payload);
   }
 
   function dispose(): void {
@@ -1064,6 +1531,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimGrad = null;
     aimGradStart = null;
     aimGradEnd = null;
+    aimCandle = null;
+    fireTintBlue = null;
   }
 
   return { setAim, execute, dispose };

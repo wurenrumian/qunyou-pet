@@ -274,6 +274,7 @@ function currentPetConfig(): PetConfig {
     heartCount,
     actionRounds: { ...actionRounds },
     longPressMode,
+    squealDurationMs: longPressTuning.squealDurationMs,
     chargeBurstMode,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
@@ -705,7 +706,11 @@ function registerIpcHandlers(petController: PetWindowController): void {
             ? longPressTuning.ramCrackMs
             : request.mode === 'blessing'
               ? longPressTuning.blessingHoldMs
-              : longPressTuning.herdDurationMs;
+              : request.mode === 'fire'
+                ? longPressTuning.fireDurationMs
+                : request.mode === 'squeal'
+                  ? longPressTuning.squealDurationMs
+                  : longPressTuning.herdDurationMs;
     if (request.mode === 'sonic') {
       // The real pet window flies: spin + gravity + bounces, then returns home untouched;
       // emit a launch sonic ring and cyan bounce shockwaves scaled by actual launch/impact speed.
@@ -753,6 +758,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
       });
       return;
     }
+    if (request.mode === 'fire' || request.mode === 'squeal') effects?.clearAim();
     effects?.execute(request, origin, petScale / 100, {
       durationMs,
       maxBounces: 0,
@@ -1267,6 +1273,7 @@ function handlePanelCommand(
       if (value === null) return {};
       longPressTuning = { ...longPressTuning, [command.key]: value };
       persistAppState();
+      pushPetConfig();
       return {};
     }
     case 'set-charge-burst-mode':

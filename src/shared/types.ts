@@ -253,7 +253,17 @@ export interface ChargeBurstRequest {
 }
 
 /** What a long press on the pig does when the button is held past the threshold. */
-export const LONG_PRESS_MODES = ['burst', 'sonic', 'laser', 'ram', 'blessing', 'herd', 'walk'] as const;
+export const LONG_PRESS_MODES = [
+  'burst',
+  'sonic',
+  'laser',
+  'ram',
+  'blessing',
+  'herd',
+  'walk',
+  'fire',
+  'squeal',
+] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
 export const LONG_PRESS_MODE_DEFAULT: LongPressMode = 'burst';
@@ -268,6 +278,8 @@ export const LONG_PRESS_TUNING_KEYS = [
   'blessingHoldMs',
   'herdDurationMs',
   'herdCount',
+  'fireDurationMs',
+  'squealDurationMs',
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
@@ -287,6 +299,8 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   blessingHoldMs: { min: 400, max: 4000, step: 200 },
   herdDurationMs: { min: 1200, max: 4000, step: 200 },
   herdCount: { min: 16, max: 60, step: 2 },
+  fireDurationMs: { min: 600, max: 3600, step: 200 },
+  squealDurationMs: { min: 500, max: 3000, step: 100 },
 };
 
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
@@ -298,6 +312,8 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   blessingHoldMs: 2200,
   herdDurationMs: 2600,
   herdCount: 42,
+  fireDurationMs: 1600,
+  squealDurationMs: 1400,
 };
 
 /** Snap a tuning value to its step and reject values outside the range. */
@@ -611,6 +627,8 @@ export type PetCommand =
       heartCount: number;
       actionRounds: ActionRounds;
       longPressMode: LongPressMode;
+      /** Tuned 猪叫 wave (and WebAudio squeal) duration so the synth matches the visual stream. */
+      squealDurationMs: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];

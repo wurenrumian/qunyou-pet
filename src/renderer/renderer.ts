@@ -10,6 +10,7 @@ import {
   HEART_COUNT_MIN,
   LONG_PRESS_MODES,
   LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_TUNING_DEFAULTS,
   PET_BASE_SIZE,
   PET_SCALE_DEFAULT,
   edgePeekLayout,
@@ -51,6 +52,7 @@ import { RendererMusicAudio } from './music-audio';
 import { MusicNotes } from './music-notes';
 import { RhythmBounce } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
+import { playSqueal, stopSqueal } from './squeal-audio';
 
 declare global {
   interface Window {
@@ -278,6 +280,7 @@ let chargeStartedAt = 0;
 let chargeAnimations: Animation[] = [];
 let burstAnimations: Animation[] = [];
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
+let squealDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
 let chargeMode: LongPressMode = 'burst';
 let chargeAim = false;
 let chargeProgress = 0;
@@ -1873,6 +1876,22 @@ function applyProceduralCharge(dt: number): void {
     const jy = (Math.cos(ph * 2.3 + seed) + 0.5 * Math.sin(ph * 3.3 + seed)) * amp * 0.45;
     const rot = (Math.sin(ph * 2.9 + seed) * 0.7 + 0.3 * Math.sin(ph * 4.7 + seed)) * (0.45 + 2 * p) * dir;
     transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`;
+  } else if (chargeMode === 'fire') {
+    // 喷火: brace and shiver as the flame builds.
+    const amp = 0.4 + 1.7 * Math.pow(p, 1.4);
+    const ph = t * (34 + 44 * p);
+    const jx = Math.sin(ph) * amp * 0.5;
+    const jy = Math.cos(ph * 1.3 + seed) * amp * 0.35;
+    const rot = Math.sin(ph * 0.9 + seed) * (0.35 + 1.1 * p) * dir;
+    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 - 0.02 * p).toFixed(3)}, ${(1 + 0.03 * p).toFixed(3)})`;
+  } else if (chargeMode === 'squeal') {
+    // 猪叫: puff up and wiggle as the squeal winds up.
+    const amp = 0.4 + 1.9 * Math.pow(p, 1.3);
+    const ph = t * (28 + 48 * p);
+    const jx = Math.sin(ph * 1.2 + seed) * amp * 0.55;
+    const jy = Math.sin(ph * 2.1 + seed) * amp * 0.35;
+    const rot = Math.sin(ph * 1.6 + seed * 2) * (0.3 + 1.0 * p) * dir;
+    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 + 0.035 * p).toFixed(3)}, ${(1 + 0.02 * p).toFixed(3)})`;
   } else {
     // herd: heavier ground-shaking buildup.
     const amp = 0.8 + 4.2 * Math.pow(p, 1.4);
@@ -2092,7 +2111,8 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
 
 function beginCharge(): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
-  bubbleVoice?.trigger('longPress');
+  // 猪叫 supplies its own synthesized squeal stream on release; skip the generic voice clip.
+  if (longPressMode !== 'squeal') bubbleVoice?.trigger('longPress');
   void startCharging(true, longPressMode);
 }
 
@@ -2202,6 +2222,10 @@ function releaseCharge(): void {
   }
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
+  if (mode === 'squeal') {
+    const gain = bubbleVoice?.effectGain() ?? 0;
+    if (gain > 0) playSqueal(squealDurationMs, gain);
+  }
   if (mode === 'blessing') runTransient('tap');
   else if (mode === 'laser') playLaserRecoil(mirrored ? 1 : -1);
   randomIdleScheduler.sync();
@@ -3115,6 +3139,10 @@ api.onCommand((command) => {
       voiceMuted: command.voiceMuted,
       voiceUrls: command.voiceUrls,
     });
+    if (command.voiceMuted) stopSqueal();
+    squealDurationMs = Number.isFinite(command.squealDurationMs)
+      ? Math.min(3000, Math.max(500, command.squealDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
@@ -3548,6 +3576,7 @@ window.addEventListener('pagehide', () => {
   musicNotes?.dispose();
   rhythm?.dispose();
   musicAudio?.dispose();
+  stopSqueal();
   bubbleVoice?.dispose();
 });
 
