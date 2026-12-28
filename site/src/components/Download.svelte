@@ -15,26 +15,24 @@
     <div class="download-panel reveal" {@attach reveal()}>
       <div class="download-copy">
         <span class="eyebrow"><span class="dot"></span>下载</span>
-        <h2 class="section-title">把群友领回你的桌面</h2>
-        <p class="section-lead">
-          前往 GitHub Releases 下载最新版本。Windows、macOS、Linux 三端安装包与校验和都在同一个页面。
-        </p>
+        <h2 class="section-title">领回桌面</h2>
+        <p class="section-lead">三端安装包与校验和均在 GitHub Releases。</p>
         <div class="download-cta">
           <a class="btn btn-primary" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
             <Icon name="download" size={18} />
-            前往 GitHub Releases
+            下载发行版
           </a>
           <a class="btn btn-ghost" href={REPO_URL} target="_blank" rel="noopener noreferrer">
             <Icon name="github" size={18} />
-            查看源码
+            源码
           </a>
           <a class="btn btn-ghost" href={README_URL} target="_blank" rel="noopener noreferrer">
-            查看文档（README）
+            README
           </a>
         </div>
         <p class="download-meta">
-          <span class="version-pill">已发布 v2.0.0</span>
-          <span>最新版本与更新日志以 Releases 页面为准</span>
+          <span class="version-pill">v2.0.0</span>
+          <span>更新日志见 Releases</span>
         </p>
       </div>
 
@@ -70,18 +68,6 @@
           </a>
         </article>
       {/each}
-    </div>
-
-    <div class="version-note reveal" {@attach reveal()}>
-      <span class="note-icon" aria-hidden="true">
-        <Icon name="sparkle" size={16} />
-      </span>
-      <p>
-        <strong>版本说明：</strong>v2.0.0 已发布，本页介绍的动作与长按玩法、饰品、金太阳、18 首曲库（含《春日影》与时间戳歌词）均已包含在安装包中；
-        各平台安装包、校验和与完整更新日志请以
-        <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">GitHub Releases</a>
-        为准。
-      </p>
     </div>
   </div>
 </section>
@@ -240,41 +226,6 @@
 
   .platform-link:hover {
     text-decoration: underline;
-  }
-
-  .version-note {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    margin-top: 20px;
-    padding: 18px 20px;
-    border-radius: 18px;
-    border: 1px solid var(--border);
-    background: var(--bg-soft);
-    color: var(--muted);
-    font-size: 0.85rem;
-    line-height: 1.8;
-  }
-
-  .note-icon {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 10px;
-    background: var(--gold-soft);
-    color: var(--gold);
-    flex: none;
-    margin-top: 2px;
-  }
-
-  .version-note strong {
-    color: var(--heading);
-  }
-
-  .version-note a {
-    color: var(--terracotta);
-    font-weight: 700;
   }
 
   @media (max-width: 900px) {

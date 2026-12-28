@@ -19,11 +19,8 @@
 <section class="section" id="features">
   <div class="container">
     <div class="section-head reveal" {@attach reveal()}>
-      <span class="eyebrow"><span class="dot"></span>功能亮点</span>
+      <span class="eyebrow"><span class="dot"></span>亮点</span>
       <h2 class="section-title">小小一只，浑身是戏</h2>
-      <p class="section-lead">
-        从安静的桌面陪伴到一整套长按玩法、饰品和内置曲库，群友把能想到的可爱都塞进了 188 像素的小猪身体里。
-      </p>
     </div>
 
     <div class="feature-grid">
@@ -33,28 +30,20 @@
           {@attach reveal({ delay: (index % 3) * 70 })}
           style={`--tone: var(--${feature.tone}); --tone-soft: var(--${feature.tone}-soft);`}
         >
-          <span class="feature-icon" aria-hidden="true">
-            <Icon name={feature.icon} size={22} />
-          </span>
-          <h3>{feature.title}</h3>
-          <p class="feature-summary">{feature.summary}</p>
-          <ul class="feature-points">
-            {#each feature.points as point (point)}
-              <li>
-                <span class="point-mark" aria-hidden="true"></span>
-                {point}
-              </li>
-            {/each}
-          </ul>
+          <div class="feature-head">
+            <span class="feature-icon" aria-hidden="true">
+              <Icon name={feature.icon} size={20} />
+            </span>
+            <h3>{feature.title}</h3>
+          </div>
+          <pre class="feature-ascii" aria-hidden="true">{feature.ascii}</pre>
+          <p class="feature-meta">{feature.meta}</p>
         </article>
       {/each}
     </div>
 
     <div class="tier-strip card reveal" {@attach reveal()}>
-      <div class="tier-copy">
-        <h3>9 档成长称号</h3>
-        <p>点击、动作、投喂、长按都能攒成长值；待机时把鼠标停在猪身上，就能看到等级与进度铭牌。</p>
-      </div>
+      <h3>9 档称号</h3>
       <ol class="tiers" aria-label="成长称号一览">
         {#each tiers as tier, index (tier)}
           <li style={`--step: ${index};`}>{tier}</li>
@@ -74,7 +63,8 @@
   .feature-card {
     display: flex;
     flex-direction: column;
-    padding: 26px 24px 24px;
+    gap: 14px;
+    padding: 22px 22px 20px;
   }
 
   .feature-card:global(.is-visible):hover {
@@ -84,80 +74,66 @@
     transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
   }
 
+  .feature-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
   .feature-icon {
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
-    border-radius: 15px;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
     background: var(--tone-soft);
     color: var(--tone);
-    margin-bottom: 18px;
+    flex: none;
   }
 
   .feature-card h3 {
-    font-size: 1.12rem;
+    font-size: 1.06rem;
     font-weight: 800;
   }
 
-  .feature-summary {
-    margin-top: 8px;
+  .feature-ascii {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px dashed color-mix(in srgb, var(--tone) 32%, var(--border));
+    background: var(--bg-soft);
+    color: color-mix(in srgb, var(--tone) 72%, var(--heading));
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    line-height: 1.45;
+    white-space: pre;
+    overflow-x: auto;
+    min-height: 82px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .feature-meta {
     color: var(--muted);
-    font-size: 0.92rem;
-    line-height: 1.7;
-  }
-
-  .feature-points {
-    display: grid;
-    gap: 8px;
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px dashed var(--border);
-  }
-
-  .feature-points li {
-    position: relative;
-    padding-left: 16px;
-    font-size: 0.86rem;
-    line-height: 1.65;
-    color: var(--text);
-  }
-
-  .point-mark {
-    position: absolute;
-    left: 0;
-    top: 0.62em;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--tone);
-    opacity: 0.85;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.5;
   }
 
   .tier-strip {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 20px 32px;
+    gap: 14px 24px;
     margin-top: 20px;
-    padding: 22px 26px;
+    padding: 18px 24px;
   }
 
-  .tier-copy {
-    flex: 1 1 280px;
-    min-width: 0;
-  }
-
-  .tier-copy h3 {
-    font-size: 1rem;
+  .tier-strip h3 {
+    font-size: 0.94rem;
     font-weight: 800;
-  }
-
-  .tier-copy p {
-    margin-top: 4px;
-    color: var(--muted);
-    font-size: 0.86rem;
-    line-height: 1.7;
+    white-space: nowrap;
   }
 
   .tiers {

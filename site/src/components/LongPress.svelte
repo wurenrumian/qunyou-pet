@@ -27,10 +27,8 @@
   <div class="container">
     <div class="section-head reveal" {@attach reveal()}>
       <span class="eyebrow"><span class="dot"></span>长按玩法</span>
-      <h2 class="section-title">按住猪身，九种玩法随你挑</h2>
-      <p class="section-lead">
-        按住小猪约 0.26 秒进入长按态，移动指针瞄准落点，松手释放。蓄力时长、重力反弹、猪群数量等参数都能在设置面板里调。
-      </p>
+      <h2 class="section-title">按住，瞄准，松手</h2>
+      <p class="section-lead">按住 0.26s 蓄力，移动瞄准，松手释放。参数均可在设置里调。</p>
     </div>
 
     <div class="lp-layout reveal" {@attach reveal()}>
@@ -68,8 +66,8 @@
                 <h3>{selected.name}</h3>
               </div>
             </div>
+            <pre class="ascii-stage" aria-hidden="true">{selected.ascii}</pre>
             <p class="detail-tagline">{selected.tagline}</p>
-            <p class="detail-desc">{selected.description}</p>
             <ul class="detail-meta">
               {#each selected.meta as item (item)}
                 <li>
@@ -80,29 +78,8 @@
             </ul>
           </div>
         {/key}
-
-        <div class="lp-rings" aria-hidden="true">
-          <span></span>
-          <span></span>
-          <span></span>
-        </div>
       </div>
     </div>
-
-    <ol class="lp-steps reveal" {@attach reveal()}>
-      <li>
-        <strong>按住</strong>
-        <span>在猪身上按住约 0.26 秒，进入蓄力状态</span>
-      </li>
-      <li>
-        <strong>瞄准</strong>
-        <span>按住移动指针，虚线瞄准箭头指向落点</span>
-      </li>
-      <li>
-        <strong>松手</strong>
-        <span>释放当前长按玩法，或自动爆满蓄力</span>
-      </li>
-    </ol>
   </div>
 </section>
 
@@ -189,8 +166,8 @@
   .lp-detail {
     position: relative;
     overflow: hidden;
-    padding: 30px 32px;
-    min-height: 286px;
+    padding: 28px 30px;
+    min-height: 318px;
     display: flex;
     align-items: center;
   }
@@ -198,7 +175,7 @@
   .detail-body {
     position: relative;
     z-index: 1;
-    max-width: 560px;
+    width: 100%;
     animation: detail-in 0.32s ease both;
   }
 
@@ -246,25 +223,37 @@
     font-weight: 800;
   }
 
-  .detail-tagline {
-    margin-top: 18px;
-    font-size: 1.02rem;
-    font-weight: 700;
-    color: var(--terracotta);
+  .ascii-stage {
+    margin: 20px 0 0;
+    padding: 22px 24px;
+    border-radius: 18px;
+    border: 1px dashed color-mix(in srgb, var(--terracotta) 36%, var(--border));
+    background: var(--bg-soft);
+    color: var(--heading);
+    font-family: var(--font-mono);
+    font-size: clamp(0.84rem, 1.35vw, 0.98rem);
+    line-height: 1.5;
+    white-space: pre;
+    overflow-x: auto;
+    min-height: 152px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    letter-spacing: 0.02em;
   }
 
-  .detail-desc {
-    margin-top: 8px;
-    color: var(--muted);
-    font-size: 0.95rem;
-    line-height: 1.85;
+  .detail-tagline {
+    margin-top: 16px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--terracotta);
   }
 
   .detail-meta {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 18px;
+    margin-top: 12px;
   }
 
   .detail-meta li {
@@ -282,76 +271,6 @@
 
   .detail-meta :global(svg) {
     color: var(--sage);
-  }
-
-  .lp-rings {
-    position: absolute;
-    right: -30px;
-    bottom: -40px;
-    width: 240px;
-    height: 240px;
-    pointer-events: none;
-    opacity: 0.55;
-  }
-
-  .lp-rings span {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    border: 1.5px solid color-mix(in srgb, var(--terracotta) 45%, transparent);
-    animation: ring-pulse 3.2s ease-out infinite;
-  }
-
-  .lp-rings span:nth-child(2) {
-    animation-delay: -1.07s;
-  }
-
-  .lp-rings span:nth-child(3) {
-    animation-delay: -2.14s;
-  }
-
-  @keyframes ring-pulse {
-    0% {
-      transform: scale(0.42);
-      opacity: 0;
-    }
-    35% {
-      opacity: 0.8;
-    }
-    100% {
-      transform: scale(1);
-      opacity: 0;
-    }
-  }
-
-  .lp-steps {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-    margin: 26px 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .lp-steps li {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 16px 18px;
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--surface) 62%, transparent);
-    border: 1px solid var(--border);
-  }
-
-  .lp-steps strong {
-    font-size: 0.9rem;
-    color: var(--heading);
-  }
-
-  .lp-steps span {
-    font-size: 0.84rem;
-    color: var(--muted);
-    line-height: 1.65;
   }
 
   @media (max-width: 900px) {
@@ -376,20 +295,14 @@
     }
 
     .lp-detail {
-      padding: 24px 20px;
+      padding: 22px 18px;
       min-height: 0;
     }
 
-    .lp-rings {
-      width: 150px;
-      height: 150px;
-      right: -40px;
-      bottom: -40px;
-    }
-
-    .lp-steps {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 10px;
+    .ascii-stage {
+      padding: 16px 12px;
+      font-size: 0.72rem;
+      min-height: 120px;
     }
   }
 </style>

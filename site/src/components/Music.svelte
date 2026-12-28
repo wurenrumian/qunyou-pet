@@ -20,10 +20,9 @@
   const selectedIndex = $derived(TRACKS.findIndex((track) => track.id === selected.id));
 
   const musicPerks = [
-    '18 首全部跟随音乐自然摇动 / 律动',
-    '《皇后大道东（伴奏）》逐句时间戳歌词气泡',
-    '音符哼唱、耳机佩戴模式：播放时 / 常戴 / 关闭',
-    '默认随机池 4 首可自定义：勾选想被随机到的曲目'
+    '18 首全曲律动',
+    '时间戳歌词气泡',
+    '耳机 / 音符 / 随机池'
   ];
 
   function selectFilter(filter: Filter): void {
@@ -38,11 +37,8 @@
 <section class="section music-section" id="music">
   <div class="container">
     <div class="section-head reveal" {@attach reveal()}>
-      <span class="eyebrow"><span class="dot"></span>内置音乐</span>
-      <h2 class="section-title">18 首曲库，每一首都跟着摇</h2>
-      <p class="section-lead">
-        内置播放器支持列表循环、单曲循环与随机播放；歌一响，小猪就会跟着节奏自然摇摆。踩点与专属彩蛋，都藏在具体曲目里。
-      </p>
+      <span class="eyebrow"><span class="dot"></span>音乐</span>
+      <h2 class="section-title">18 首，首首跟着摇</h2>
     </div>
 
     <ul class="perks reveal" {@attach reveal()}>
@@ -117,7 +113,9 @@
                   <li>{tag}</li>
                 {/each}
               </ul>
-              <p class="detail-note">{selected.note}</p>
+              {#if selected.note}
+                <p class="detail-note">{selected.note}</p>
+              {/if}
               {#if selected.egg}
                 <div class="egg-callout">
                   <span class="egg-label">
@@ -126,19 +124,10 @@
                   </span>
                   <strong>{selected.egg}</strong>
                 </div>
-              {:else}
-                <div class="plain-callout">
-                  <span class="plain-dot" aria-hidden="true"></span>
-                  播放时小猪会跟随节奏自然摇摆
-                </div>
               {/if}
             </div>
           {/key}
         </div>
-
-        <p class="music-footnote">
-          小提示：《邦友的酒》按实测 129.95 BPM 踩点 Q 弹；《赌神》自动戴墨镜；Freebird 自动背吉他；《33 Max Verstappen》从「嘟嘟嘟嘟」起播并拱四下；《皇后大道东（伴奏）》按时间戳逐句显示歌词气泡；播放《春日影》会冒出气泡「なんで「春日影」やったの！？」。
-        </p>
       </div>
     </div>
   </div>
@@ -446,35 +435,6 @@
   .egg-callout strong {
     font-size: 0.95rem;
     color: var(--heading);
-  }
-
-  .plain-callout {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 18px;
-    padding: 12px 15px;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--sage-soft) 80%, transparent);
-    color: var(--muted);
-    font-size: 0.84rem;
-    font-weight: 600;
-  }
-
-  .plain-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--sage);
-    flex: none;
-  }
-
-  .music-footnote {
-    margin-top: 14px;
-    padding: 0 4px;
-    color: var(--muted);
-    font-size: 0.8rem;
-    line-height: 1.75;
   }
 
   @media (max-width: 900px) {

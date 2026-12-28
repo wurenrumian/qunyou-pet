@@ -40,12 +40,12 @@
             <span class="brand-en">QunyouPet</span>
           </span>
         </a>
-        <p class="footer-tagline">一只住在桌面上的小猪。轻量、可爱、可交互。</p>
+        <p class="footer-tagline">桌面小猪 · 轻量可交互。</p>
         <ul class="footer-links">
           <li>
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
               <Icon name="github" size={15} />
-              GitHub 仓库
+              GitHub
             </a>
           </li>
           <li>
@@ -56,30 +56,26 @@
           </li>
           <li>
             <a href={README_URL} target="_blank" rel="noopener noreferrer">
-              文档（README）
+              README
             </a>
           </li>
         </ul>
       </div>
 
       <section class="license-block" aria-labelledby="license-title">
-        <h2 id="license-title">许可与素材声明</h2>
+        <h2 id="license-title">许可声明</h2>
         <ul>
           <li>
-            <strong>源码与文档：</strong>采用
-            <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">PolyForm Noncommercial License 1.0.0</a>，仅允许个人学习、业余爱好、研究与非商业组织使用，<strong>不授予商业使用许可</strong>；再分发须附带许可证全文。
+            <strong>源码：</strong><a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">PolyForm Noncommercial 1.0.0</a>，仅限非商业使用，<strong>不授予商用许可</strong>。
           </li>
           <li>
-            <strong>第三方表情包、动图与内置音乐：</strong>版权归各自原作者 / 权利人所有，仅用于个人非商业演示，<strong>不授予任何商业使用许可</strong>，详见
-            <a href={ASSETS_LICENSE_URL} target="_blank" rel="noopener noreferrer">ASSETS-LICENSE.md</a>。
+            <strong>表情包 / 动图 / 音乐：</strong>版权归原作者所有，仅限个人非商业演示，详见 <a href={ASSETS_LICENSE_URL} target="_blank" rel="noopener noreferrer">ASSETS-LICENSE.md</a>。
           </li>
           <li>
-            <strong>Noto Emoji：</strong>基础侧身猪图形来自 Google Noto Emoji（Copyright 2013 Google, Inc.），该部分保留
-            <strong>Apache License 2.0</strong> 授权；小猪叫声为本项目从零合成的原创音效。
+            <strong>Noto Emoji：</strong>基础猪图形来自 Google Noto Emoji（<strong>Apache-2.0</strong>）；叫声为原创合成。
           </li>
           <li>
-            <strong>Fluent Emoji 3D：</strong>喷火与金太阳使用的 🔥 🕯️ 🖐️ 😭 素材来自 Microsoft Fluent Emoji（Copyright Microsoft Corporation），按
-            <strong>MIT License</strong> 授权。
+            <strong>Fluent Emoji 3D：</strong>🔥 🕯️ 🖐️ 😭 来自 Microsoft Fluent Emoji（<strong>MIT</strong>）。
           </li>
         </ul>
       </section>
@@ -87,7 +83,7 @@
 
     <div class="footer-bottom">
       <span>© 2026 群友 QunyouPet · wurenrumian</span>
-      <span>静态展示站点 · 无追踪脚本 · 无外部 CDN</span>
+      <span>纯静态 · 无追踪 · 无外部 CDN</span>
     </div>
   </div>
 </footer>

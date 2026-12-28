@@ -9,32 +9,31 @@
     <div class="hero-copy">
       <p class="eyebrow">
         <span class="dot"></span>
-        Electron 45 · 跨平台桌面宠物
+        v2.0.0 · Electron 45 · 桌面小猪
       </p>
       <h1>
         把一只小猪，<br />
         <span class="accent">养在桌面上。</span>
       </h1>
       <p class="lead">
-        群友（QunyouPet）是一只住在桌面上的小猪：会呼吸、会散步、会蹦迪，会跟着音乐摇摆，也会在你拖来文字和图片时张大嘴巴。
+        呼吸、散步、蹦迪、随音乐摇摆，拖来文字或图片还能直接喂。
       </p>
       <div class="hero-cta">
         <a class="btn btn-primary" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
           <Icon name="download" size={18} />
-          下载最新版本
+          下载最新版
         </a>
         <a class="btn btn-ghost" href={REPO_URL} target="_blank" rel="noopener noreferrer">
           <Icon name="github" size={18} />
-          在 GitHub 查看源码
+          GitHub 源码
         </a>
       </div>
       <ul class="hero-facts" aria-label="产品要点">
         <li>Windows</li>
         <li>macOS</li>
         <li>Linux</li>
-        <li>纯本地 · 无账号</li>
+        <li>纯本地</li>
       </ul>
-      <p class="hero-note">v2.0.0 已发布 · Windows / macOS / Linux 同页下载。</p>
     </div>
 
     <div class="hero-stage">
@@ -59,7 +58,7 @@
         <span class="nameplate-bar" aria-hidden="true"><i></i></span>
       </div>
 
-      <p class="stage-caption">桌面常驻 · 鼠标穿透 · 安静不打扰</p>
+      <p class="stage-caption">常驻 · 穿透 · 镜像</p>
     </div>
   </div>
 </section>
@@ -135,13 +134,6 @@
     color: var(--muted);
     font-size: 0.82rem;
     font-weight: 600;
-  }
-
-  .hero-note {
-    margin-top: 16px;
-    color: var(--muted);
-    font-size: 0.82rem;
-    opacity: 0.9;
   }
 
   .hero-stage {

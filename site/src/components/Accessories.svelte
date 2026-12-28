@@ -20,7 +20,7 @@
   const currentHint = $derived(
     lastToggled
       ? ACCESSORIES.find((item) => item.id === lastToggled)?.hint ?? ''
-      : '点选预设穿搭或自由组合；播放对应曲目时还会自动戴上墨镜或背上电吉他。'
+      : '自由叠戴；部分曲目会自动换上对应饰品。'
   );
 
   function applyPreset(items: AccessoryId[]): void {
@@ -47,11 +47,8 @@
   <div class="container">
     <div class="acc-layout">
       <div class="acc-copy reveal" {@attach reveal()}>
-        <span class="eyebrow"><span class="dot"></span>饰品试衣间</span>
-        <h2 class="section-title">给小猪换身行头</h2>
-        <p class="section-lead">
-          光环、小翅膀、墨镜、围巾、吉他，五件饰品可以自由叠戴，混搭出只属于你的群友。
-        </p>
+        <span class="eyebrow"><span class="dot"></span>饰品</span>
+        <h2 class="section-title">换身行头</h2>
 
         <div class="acc-presets" role="group" aria-label="穿搭预设">
           {#each PRESETS as preset (preset.id)}
@@ -117,7 +114,7 @@
         </div>
 
         <p class="stage-label">
-          {active.length === 0 ? '素颜群友' : '换装完成 · 还挺精神'}
+          {active.length === 0 ? '素颜' : `已穿 ${active.length} 件`}
         </p>
       </div>
     </div>
