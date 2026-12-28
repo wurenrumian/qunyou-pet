@@ -15,8 +15,8 @@
       <div class="footer-brand">
         <a class="brand-row" href="#top" aria-label="回到顶部">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="34" height="34">
-              <rect width="64" height="64" rx="18" fill="var(--rose-soft)" />
+            <svg viewBox="0 0 64 64" width="32" height="32">
+              <rect width="64" height="64" rx="16" fill="var(--rose-soft)" />
               <path
                 d="M15 25c0-6 4-10 9-10 2 0 4 1 5 3h6c1-2 3-3 5-3 5 0 9 4 9 10v12c0 9-7 16-17 16S15 46 15 37V25z"
                 fill="var(--pig-body)"
@@ -40,7 +40,7 @@
             <span class="brand-en">QunyouPet</span>
           </span>
         </a>
-        <p class="footer-tagline">桌面小猪 · 轻量可交互。</p>
+        <p class="footer-tagline">桌面小猪。</p>
         <ul class="footer-links">
           <li>
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
@@ -62,22 +62,30 @@
         </ul>
       </div>
 
-      <section class="license-block" aria-labelledby="license-title">
+      <section class="license-block panel" aria-labelledby="license-title">
         <h2 id="license-title">许可声明</h2>
-        <ul>
-          <li>
-            <strong>源码：</strong><a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">PolyForm Noncommercial 1.0.0</a>，仅限非商业使用，<strong>不授予商用许可</strong>。
-          </li>
-          <li>
-            <strong>表情包 / 动图 / 音乐：</strong>版权归原作者所有，仅限个人非商业演示，详见 <a href={ASSETS_LICENSE_URL} target="_blank" rel="noopener noreferrer">ASSETS-LICENSE.md</a>。
-          </li>
-          <li>
-            <strong>Noto Emoji：</strong>基础猪图形来自 Google Noto Emoji（<strong>Apache-2.0</strong>）；叫声为原创合成。
-          </li>
-          <li>
-            <strong>Fluent Emoji 3D：</strong>🔥 🕯️ 🖐️ 😭 来自 Microsoft Fluent Emoji（<strong>MIT</strong>）。
-          </li>
-        </ul>
+        <dl class="license-list">
+          <div>
+            <dt>源码</dt>
+            <dd>
+              <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">PolyForm Noncommercial 1.0.0</a>，仅限非商业使用，<strong>不授予商用许可</strong>。
+            </dd>
+          </div>
+          <div>
+            <dt>第三方素材</dt>
+            <dd>
+              表情包 / 动图 / 音乐版权归原作者所有，仅限个人非商业演示，详见 <a href={ASSETS_LICENSE_URL} target="_blank" rel="noopener noreferrer">ASSETS-LICENSE.md</a>。
+            </dd>
+          </div>
+          <div>
+            <dt>Noto Emoji</dt>
+            <dd>基础猪图形来自 Google Noto Emoji（<strong>Apache-2.0</strong>）；叫声为原创合成。</dd>
+          </div>
+          <div>
+            <dt>Fluent 3D</dt>
+            <dd>🔥 🕯️ 🖐️ 😭 来自 Microsoft Fluent Emoji（<strong>MIT</strong>）。</dd>
+          </div>
+        </dl>
       </section>
     </div>
 
@@ -90,7 +98,7 @@
 
 <style>
   .site-footer {
-    padding: 58px 0 28px;
+    padding: 54px 0 28px;
     background: var(--bg-soft);
     border-top: 1px solid var(--border);
   }
@@ -98,7 +106,7 @@
   .footer-grid {
     display: grid;
     grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
-    gap: clamp(28px, 5vw, 64px);
+    gap: clamp(28px, 5vw, 56px);
   }
 
   .brand-row {
@@ -110,39 +118,38 @@
 
   .brand-mark {
     display: block;
-    width: 34px;
-    height: 34px;
-    border-radius: 11px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
     overflow: hidden;
+    border: 1px solid var(--border);
   }
 
   .brand-row strong {
-    font-size: 1.05rem;
+    font-size: 1.04rem;
     font-weight: 800;
     color: var(--heading);
     margin-right: 6px;
   }
 
   .brand-en {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
     color: var(--muted);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
   }
 
   .footer-tagline {
-    margin-top: 14px;
+    margin-top: 12px;
     color: var(--muted);
     font-size: 0.88rem;
-    line-height: 1.75;
-    max-width: 24em;
   }
 
   .footer-links {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 18px;
-    margin-top: 18px;
+    margin-top: 16px;
   }
 
   .footer-links a {
@@ -161,49 +168,45 @@
   }
 
   .license-block {
-    padding: 22px 24px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--surface);
+    padding: 20px 22px;
   }
 
   .license-block h2 {
-    font-size: 0.98rem;
+    font-size: 0.94rem;
     font-weight: 800;
     margin-bottom: 12px;
   }
 
-  .license-block ul {
+  .license-list {
     display: grid;
-    gap: 9px;
+    gap: 8px;
+    margin: 0;
   }
 
-  .license-block li {
-    position: relative;
-    padding-left: 15px;
-    color: var(--text);
+  .license-list > div {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 10px;
     font-size: 0.84rem;
-    line-height: 1.82;
+    line-height: 1.72;
   }
 
-  .license-block li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.7em;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--rose);
-    opacity: 0.85;
+  .license-list dt {
+    color: var(--muted);
+    font-weight: 700;
   }
 
-  .license-block strong {
+  .license-list dd {
+    margin: 0;
+    color: var(--text);
+  }
+
+  .license-list strong {
     color: var(--heading);
     font-weight: 700;
   }
 
-  .license-block a {
+  .license-list a {
     color: var(--terracotta);
     font-weight: 700;
   }
@@ -213,8 +216,8 @@
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px 20px;
-    margin-top: 34px;
-    padding-top: 20px;
+    margin-top: 30px;
+    padding-top: 18px;
     border-top: 1px solid var(--border);
     color: var(--muted);
     font-size: 0.78rem;
@@ -223,11 +226,16 @@
   @media (max-width: 760px) {
     .footer-grid {
       grid-template-columns: minmax(0, 1fr);
-      gap: 26px;
+      gap: 24px;
     }
 
     .license-block {
-      padding: 18px 18px;
+      padding: 18px;
+    }
+
+    .license-list > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
     }
   }
 </style>

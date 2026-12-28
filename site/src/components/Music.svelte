@@ -1,7 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { TRACKS, TRACK_TAGS, type Track, type TrackTag } from '../lib/content';
-  import { reveal } from '../lib/reveal';
 
   type Filter = '全部' | TrackTag;
 
@@ -15,15 +14,10 @@
   }
 
   const visibleTracks = $derived(TRACKS.filter((track) => matchesFilter(track, activeFilter)));
-
   const selected = $derived(TRACKS.find((track) => track.id === selectedId) ?? TRACKS[0]);
-  const selectedIndex = $derived(TRACKS.findIndex((track) => track.id === selected.id));
+  const beatSeconds = $derived((60 / selected.bpm).toFixed(3));
 
-  const musicPerks = [
-    '18 首全曲律动',
-    '时间戳歌词气泡',
-    '耳机 / 音符 / 随机池'
-  ];
+  const musicPerks = ['按实测 BPM 跟着摇', '时间戳歌词气泡', '耳机 / 音符 / 随机池'];
 
   function selectFilter(filter: Filter): void {
     activeFilter = filter;
@@ -36,38 +30,37 @@
 
 <section class="section music-section" id="music">
   <div class="container">
-    <div class="section-head reveal" {@attach reveal()}>
-      <span class="eyebrow"><span class="dot"></span>音乐</span>
-      <h2 class="section-title">18 首，首首跟着摇</h2>
+    <div class="section-head">
+      <h2 class="section-title">内置 18 首曲子</h2>
+      <ul class="perks">
+        {#each musicPerks as perk (perk)}
+          <li>
+            <span class="perk-icon" aria-hidden="true"><Icon name="check" size={12} /></span>
+            {perk}
+          </li>
+        {/each}
+      </ul>
     </div>
 
-    <ul class="perks reveal" {@attach reveal()}>
-      {#each musicPerks as perk (perk)}
-        <li>
-          <span class="perk-icon" aria-hidden="true"><Icon name="check" size={13} /></span>
-          {perk}
-        </li>
-      {/each}
-    </ul>
-
-    <div class="music-layout reveal" {@attach reveal()}>
-      <div class="track-panel card">
-        <div class="track-filters" role="group" aria-label="按分类筛选曲目">
-          {#each filters as filter (filter)}
-            <button
-              type="button"
-              class={['filter-chip', { active: activeFilter === filter }]}
-              aria-pressed={activeFilter === filter}
-              onclick={() => selectFilter(filter)}
-            >
-              {filter}
-            </button>
-          {/each}
+    <div class="music-layout">
+      <div class="track-panel panel">
+        <div class="track-top">
+          <div class="track-filters" role="group" aria-label="按分类筛选曲目">
+            {#each filters as filter (filter)}
+              <button
+                type="button"
+                class={['filter-chip', { active: activeFilter === filter }]}
+                aria-pressed={activeFilter === filter}
+                onclick={() => selectFilter(filter)}
+              >
+                {filter}
+              </button>
+            {/each}
+          </div>
+          <span class="track-count" aria-live="polite">
+            {visibleTracks.length} 首
+          </span>
         </div>
-
-        <p class="track-count" aria-live="polite">
-          共 {visibleTracks.length} 首{activeFilter === '全部' ? '' : ` · ${activeFilter}`}
-        </p>
 
         <ul class="track-list">
           {#each visibleTracks as track (track.id)}
@@ -88,46 +81,54 @@
                 {#if track.egg}
                   <span class="track-egg">{track.egg}</span>
                 {/if}
+                <span class="track-dur">{track.duration}</span>
               </button>
             </li>
           {/each}
         </ul>
       </div>
 
-      <div class="track-detail-wrap">
-        <div class="track-detail card" aria-live="polite">
-          {#key selectedId}
-            <div class="detail-body">
-              <div class="detail-top">
-                <span class="detail-icon" aria-hidden="true">
-                  <Icon name="music" size={22} />
+      <div class="track-detail panel" aria-live="polite">
+        {#key selectedId}
+          <div class="detail-body">
+            <div class="detail-top">
+              <span class="detail-icon" aria-hidden="true">
+                <Icon name="music" size={20} />
+              </span>
+              <div class="bpm-meter" style={`--beat: ${beatSeconds}s`} title={`实测节拍：${selected.bpm} BPM`}>
+                <span class="bpm-bars" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i>
                 </span>
-                <span class="detail-num">
-                  {String(selectedIndex + 1).padStart(2, '0')} / {String(TRACKS.length).padStart(2, '0')}
-                </span>
+                <span class="bpm-text">{selected.bpm} BPM</span>
               </div>
-              <h3>{selected.title}</h3>
-              <p class="detail-artist">{selected.artist}</p>
-              <ul class="detail-tags">
-                {#each selected.tags as tag (tag)}
-                  <li>{tag}</li>
-                {/each}
-              </ul>
-              {#if selected.note}
-                <p class="detail-note">{selected.note}</p>
-              {/if}
-              {#if selected.egg}
-                <div class="egg-callout">
-                  <span class="egg-label">
-                    <Icon name="sparkle" size={14} />
-                    专属彩蛋
-                  </span>
-                  <strong>{selected.egg}</strong>
-                </div>
-              {/if}
             </div>
-          {/key}
-        </div>
+
+            <h3>{selected.title}</h3>
+            <p class="detail-artist">{selected.artist} · {selected.duration}</p>
+
+            <ul class="detail-tags">
+              {#each selected.tags as tag (tag)}
+                <li>{tag}</li>
+              {/each}
+            </ul>
+
+            {#if selected.note}
+              <p class="detail-note">{selected.note}</p>
+            {:else}
+              <p class="detail-note muted-note">实测 {selected.bpm} BPM，播放时会跟着拍子摇。</p>
+            {/if}
+
+            {#if selected.egg}
+              <div class="egg-callout">
+                <span class="egg-label">
+                  <Icon name="sparkle" size={14} />
+                  专属彩蛋
+                </span>
+                <strong>{selected.egg}</strong>
+              </div>
+            {/if}
+          </div>
+        {/key}
       </div>
     </div>
   </div>
@@ -143,15 +144,15 @@
   .perks {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px 22px;
-    margin-bottom: 24px;
+    gap: 8px 20px;
+    margin-top: 14px;
   }
 
   .perks li {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.86rem;
+    gap: 7px;
+    font-size: 0.88rem;
     font-weight: 600;
     color: var(--muted);
   }
@@ -159,8 +160,8 @@
   .perk-icon {
     display: grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
+    width: 19px;
+    height: 19px;
     border-radius: 50%;
     background: var(--sage-soft);
     color: var(--sage);
@@ -169,31 +170,41 @@
 
   .music-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    gap: 20px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    gap: 18px;
+    align-items: stretch;
   }
 
   .track-panel {
-    padding: 20px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .track-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
   }
 
   .track-filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 6px;
   }
 
   .filter-chip {
-    padding: 5px 12px;
+    padding: 4px 11px;
     border-radius: 999px;
     border: 1px solid var(--border);
     background: transparent;
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 700;
     cursor: pointer;
-    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
   }
 
   .filter-chip:hover {
@@ -208,44 +219,35 @@
   }
 
   .track-count {
-    margin: 12px 2px 8px;
+    flex: none;
+    font-family: var(--font-mono);
     font-size: 0.76rem;
+    font-weight: 700;
     color: var(--muted);
-    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .track-list {
     display: grid;
     gap: 3px;
-    max-height: 454px;
+    max-height: 416px;
     overflow-y: auto;
     padding-right: 4px;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-strong) transparent;
-  }
-
-  .track-list::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  .track-list::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-    border-radius: 999px;
   }
 
   .track-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     width: 100%;
-    padding: 9px 11px;
+    padding: 8px 10px;
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: 10px;
     background: transparent;
     text-align: left;
     cursor: pointer;
-    transition: background-color 0.16s ease, border-color 0.16s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
   }
 
   .track-row:hover {
@@ -253,22 +255,22 @@
   }
 
   .track-row.active {
-    background: var(--accent-row, var(--sage-soft));
-    border-color: color-mix(in srgb, var(--sage) 38%, transparent);
+    background: var(--sage-soft);
+    border-color: color-mix(in srgb, var(--sage) 36%, transparent);
   }
 
   .track-index {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     color: var(--muted);
-    opacity: 0.75;
+    font-variant-numeric: tabular-nums;
     flex: none;
     width: 20px;
   }
 
   .track-row.active .track-index {
     color: var(--sage);
-    opacity: 1;
+    font-weight: 700;
   }
 
   .track-main {
@@ -283,65 +285,53 @@
     font-size: 0.88rem;
     font-weight: 700;
     color: var(--heading);
-    line-height: 1.45;
+    line-height: 1.4;
     overflow-wrap: anywhere;
   }
 
   .track-artist {
-    font-size: 0.73rem;
+    font-size: 0.74rem;
     color: var(--muted);
-    line-height: 1.4;
+    line-height: 1.35;
     overflow-wrap: anywhere;
   }
 
   .track-egg {
     flex: none;
-    max-width: 42%;
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--gold-soft);
     color: var(--gold);
     font-size: 0.68rem;
     font-weight: 800;
-    line-height: 1.6;
-    text-align: center;
+    line-height: 1.5;
+    white-space: nowrap;
   }
 
-  .track-detail-wrap {
-    position: sticky;
-    top: 90px;
+  .track-dur {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
 
   .track-detail {
-    position: relative;
-    overflow: hidden;
-    padding: 28px;
-    min-height: 270px;
-    background: linear-gradient(150deg, var(--surface), var(--surface-2));
-  }
-
-  .track-detail::after {
-    content: '';
-    position: absolute;
-    width: 180px;
-    height: 180px;
-    right: -70px;
-    top: -70px;
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--gold-soft), transparent 70%);
-    pointer-events: none;
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: linear-gradient(160deg, var(--surface), var(--surface-2));
   }
 
   .detail-body {
-    position: relative;
-    z-index: 1;
-    animation: detail-in 0.32s ease both;
+    animation: detail-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   @keyframes detail-in {
     from {
-      opacity: 0;
-      transform: translateY(8px);
+      opacity: 0.45;
+      transform: translateY(4px);
     }
     to {
       opacity: 1;
@@ -359,32 +349,82 @@
   .detail-icon {
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
-    border-radius: 15px;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
     background: var(--gold-soft);
     color: var(--gold);
   }
 
-  .detail-num {
+  .bpm-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .bpm-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+  }
+
+  .bpm-bars i {
+    display: block;
+    width: 2.5px;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--sage);
+    transform-origin: bottom;
+    animation: beat-bar var(--beat, 0.5s) ease-in-out infinite alternate;
+  }
+
+  .bpm-bars i:nth-child(2) {
+    animation-delay: -0.15s;
+  }
+
+  .bpm-bars i:nth-child(3) {
+    animation-delay: -0.3s;
+  }
+
+  .bpm-bars i:nth-child(4) {
+    animation-delay: -0.45s;
+  }
+
+  @keyframes beat-bar {
+    from {
+      transform: scaleY(0.32);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  .bpm-text {
     font-family: var(--font-mono);
     font-size: 0.74rem;
-    color: var(--muted);
-    letter-spacing: 0.04em;
+    font-weight: 700;
+    color: var(--heading);
+    font-variant-numeric: tabular-nums;
   }
 
   .track-detail h3 {
-    margin-top: 18px;
-    font-size: 1.32rem;
+    margin-top: 20px;
+    font-size: 1.38rem;
     font-weight: 800;
-    line-height: 1.35;
+    line-height: 1.3;
     overflow-wrap: anywhere;
   }
 
   .detail-artist {
-    margin-top: 4px;
+    margin-top: 6px;
     color: var(--muted);
-    font-size: 0.86rem;
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
   }
 
   .detail-tags {
@@ -395,10 +435,10 @@
   }
 
   .detail-tags li {
-    padding: 2px 10px;
+    padding: 3px 10px;
     border-radius: 999px;
     border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    background: var(--surface);
     color: var(--muted);
     font-size: 0.74rem;
     font-weight: 700;
@@ -408,18 +448,22 @@
     margin-top: 16px;
     color: var(--text);
     font-size: 0.92rem;
-    line-height: 1.8;
+    line-height: 1.75;
+  }
+
+  .muted-note {
+    color: var(--muted);
   }
 
   .egg-callout {
     margin-top: 18px;
     padding: 13px 15px;
-    border-radius: 14px;
+    border-radius: 12px;
     background: var(--gold-soft);
-    border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+    border: 1px solid color-mix(in srgb, var(--gold) 34%, transparent);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
   .egg-label {
@@ -429,11 +473,10 @@
     font-size: 0.74rem;
     font-weight: 800;
     color: var(--gold);
-    letter-spacing: 0.03em;
   }
 
   .egg-callout strong {
-    font-size: 0.95rem;
+    font-size: 0.96rem;
     color: var(--heading);
   }
 
@@ -442,12 +485,8 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .track-detail-wrap {
-      position: static;
-    }
-
     .track-list {
-      max-height: 360px;
+      max-height: 340px;
     }
   }
 
@@ -457,19 +496,11 @@
     }
 
     .track-detail {
-      padding: 22px 20px;
-      min-height: 0;
-    }
-
-    .track-row {
-      gap: 8px;
-      padding: 9px 8px;
+      padding: 20px 18px;
     }
 
     .track-egg {
-      max-width: 38%;
-      font-size: 0.64rem;
-      padding: 2px 6px;
+      display: none;
     }
   }
 </style>

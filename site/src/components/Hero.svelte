@@ -1,64 +1,94 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import Pig from './Pig.svelte';
-  import { REPO_URL, RELEASES_URL } from '../lib/content';
+  import { HERO_BUBBLES, REPO_URL, RELEASES_URL } from '../lib/content';
+
+  let pokes = $state(0);
+  let bubbleIndex = $state(-1);
+  let poking = $state(false);
+  let bubbleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const xpPercent = $derived(((62 + pokes * 13) % 100) || 100);
+  const level = $derived(5 + Math.floor((62 + pokes * 13) / 100));
+  const titleName = $derived(level >= 10 ? '实习猪' : '小猪历');
+  const activeBubble = $derived(bubbleIndex >= 0 ? HERO_BUBBLES[bubbleIndex] : '');
+
+  function pokePig(): void {
+    pokes += 1;
+    bubbleIndex = (bubbleIndex + 1) % HERO_BUBBLES.length;
+    poking = false;
+    requestAnimationFrame(() => {
+      poking = true;
+    });
+    if (bubbleTimer) clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => {
+      bubbleIndex = -1;
+    }, 3200);
+  }
 </script>
 
 <section class="hero" id="top">
   <div class="container hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow">
-        <span class="dot"></span>
-        v2.0.0 · Electron 45 · 桌面小猪
-      </p>
       <h1>
-        把一只小猪，<br />
-        <span class="accent">养在桌面上。</span>
+        它是一只<span class="accent">小猪</span>
       </h1>
       <p class="lead">
-        呼吸、散步、蹦迪、随音乐摇摆，拖来文字或图片还能直接喂。
+        会呼吸、散步、蹦迪、跟着音乐摇，把文字或图片拖给它还能直接喂。
       </p>
       <div class="hero-cta">
         <a class="btn btn-primary" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-          <Icon name="download" size={18} />
-          下载最新版
+          <Icon name="download" size={17} />
+          下载
         </a>
         <a class="btn btn-ghost" href={REPO_URL} target="_blank" rel="noopener noreferrer">
-          <Icon name="github" size={18} />
+          <Icon name="github" size={17} />
           GitHub 源码
         </a>
       </div>
-      <ul class="hero-facts" aria-label="产品要点">
-        <li>Windows</li>
-        <li>macOS</li>
-        <li>Linux</li>
-        <li>纯本地</li>
-      </ul>
+      <p class="hero-meta">
+        <span class="version-tag">v2.0.0</span>
+        <span>Windows · macOS · Linux · 本地运行</span>
+      </p>
     </div>
 
     <div class="hero-stage">
-      <div class="stage-bg" aria-hidden="true"></div>
+      <div class="stage-glow" aria-hidden="true"></div>
 
-      <span class="float-chip chip-music" aria-hidden="true">
-        <Icon name="music" size={17} />
-      </span>
-      <span class="float-chip chip-heart" aria-hidden="true">
-        <Icon name="heart" size={15} />
-      </span>
-      <span class="float-chip chip-spark" aria-hidden="true">
-        <Icon name="sparkle" size={15} />
-      </span>
+      {#if activeBubble}
+        <div class="speech-bubble" role="status" aria-live="polite">
+          {activeBubble}
+        </div>
+      {/if}
 
-      <div class="pig-float">
-        <Pig accessories={['halo', 'scarf']} />
+      <button
+        type="button"
+        class={['pig-trigger', { poking }]}
+        onclick={pokePig}
+        onanimationend={() => (poking = false)}
+        aria-label="戳一戳小猪试试气泡互动"
+      >
+        <span class="pig-art">
+          <Pig accessories={['halo', 'scarf']} />
+        </span>
+        <span class="hoof-shadow" aria-hidden="true"></span>
+      </button>
+
+      <div class="stage-footer">
+        <div class="nameplate" aria-label={`示例铭牌：Lv.${level} ${titleName}`}>
+          <div class="nameplate-row">
+            <span class="nameplate-title">Lv.{level} · {titleName}</span>
+            {#if pokes === 0}
+              <span class="poke-hint">戳一下</span>
+            {:else}
+              <span class="poke-count">+{pokes * 2} XP</span>
+            {/if}
+          </div>
+          <span class="nameplate-bar" aria-hidden="true">
+            <i style={`width: ${xpPercent}%`}></i>
+          </span>
+        </div>
       </div>
-
-      <div class="nameplate" aria-label="示例铭牌：Lv.5 小猪历">
-        <span class="nameplate-title">Lv.5 · 小猪历</span>
-        <span class="nameplate-bar" aria-hidden="true"><i></i></span>
-      </div>
-
-      <p class="stage-caption">常驻 · 穿透 · 镜像</p>
     </div>
   </div>
 </section>
@@ -67,149 +97,280 @@
   .hero {
     position: relative;
     overflow: hidden;
-    padding: 76px 0 84px;
+    padding: 68px 0 80px;
   }
 
   .hero::before {
     content: '';
     position: absolute;
-    inset: -30% -10% auto;
-    height: 130%;
+    inset: -24% -8% auto;
+    height: 120%;
     background:
-      radial-gradient(48% 42% at 78% 26%, color-mix(in srgb, var(--gold-soft) 80%, transparent), transparent 70%),
-      radial-gradient(42% 40% at 12% 22%, color-mix(in srgb, var(--rose-soft) 75%, transparent), transparent 72%),
-      radial-gradient(40% 36% at 52% 92%, color-mix(in srgb, var(--sage-soft) 70%, transparent), transparent 70%);
+      radial-gradient(46% 44% at 76% 30%, color-mix(in srgb, var(--gold-soft) 72%, transparent), transparent 72%),
+      radial-gradient(38% 36% at 14% 24%, color-mix(in srgb, var(--rose-soft) 60%, transparent), transparent 72%);
     pointer-events: none;
   }
 
   .hero-grid {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
     align-items: center;
     gap: clamp(32px, 5vw, 64px);
   }
 
   .hero-copy h1 {
-    margin-top: 20px;
-    font-size: clamp(2.35rem, 5.2vw, 3.85rem);
+    font-size: clamp(2.4rem, 5.2vw, 3.75rem);
     font-weight: 900;
-    letter-spacing: -0.025em;
-    line-height: 1.18;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
   }
 
   .accent {
     color: var(--terracotta);
-    position: relative;
     white-space: nowrap;
   }
 
   .lead {
-    margin-top: 22px;
-    max-width: 34em;
+    margin-top: 20px;
+    max-width: 26em;
     color: var(--muted);
-    font-size: clamp(1rem, 1.5vw, 1.12rem);
-    line-height: 1.85;
+    font-size: clamp(1rem, 1.45vw, 1.1rem);
+    line-height: 1.8;
   }
 
   .hero-cta {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    margin-top: 30px;
+    margin-top: 28px;
   }
 
-  .hero-facts {
+  .hero-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 26px;
+    align-items: center;
+    gap: 10px;
+    margin-top: 22px;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
   }
 
-  .hero-facts li {
-    padding: 4px 12px;
+  .version-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
     border-radius: 999px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 0.82rem;
-    font-weight: 600;
+    background: var(--sage-soft);
+    color: var(--sage);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 700;
   }
 
   .hero-stage {
     position: relative;
-    aspect-ratio: 1 / 0.9;
+    aspect-ratio: 1 / 0.88;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    border-radius: 38px;
+    padding: 24px;
+    border-radius: 24px;
     border: 1px solid var(--border);
-    background: linear-gradient(155deg, var(--surface), var(--surface-2));
-    box-shadow: var(--shadow);
+    background: linear-gradient(160deg, var(--surface) 0%, var(--surface-2) 100%);
     isolation: isolate;
-  }
-
-  .stage-bg {
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
     overflow: hidden;
-    z-index: -1;
   }
 
-  .stage-bg::before {
-    content: '';
+  .stage-glow {
     position: absolute;
-    width: 78%;
+    width: 74%;
     aspect-ratio: 1;
     left: 50%;
-    top: 46%;
+    top: 44%;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    background: radial-gradient(circle at 38% 32%, #fbe3c6, #f4c9a8 55%, #eab290 100%);
-    opacity: 0.9;
-    box-shadow: inset 0 0 0 16px rgba(255, 252, 245, 0.28);
+    background: radial-gradient(
+      circle at 38% 34%,
+      color-mix(in srgb, var(--gold-soft) 92%, var(--surface)),
+      color-mix(in srgb, var(--terracotta-soft) 72%, transparent) 58%,
+      transparent 74%
+    );
+    z-index: -1;
+    pointer-events: none;
   }
 
-  .stage-bg::after {
+  .speech-bubble {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 40px);
+    padding: 8px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--heading);
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.4;
+    text-align: center;
+    z-index: 3;
+    box-shadow: var(--shadow-lift);
+    animation: bubble-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .speech-bubble::after {
     content: '';
     position: absolute;
-    inset: 18px;
-    border-radius: 28px;
-    border: 1px dashed color-mix(in srgb, var(--terracotta) 32%, transparent);
-    opacity: 0.7;
+    left: 50%;
+    bottom: -6px;
+    width: 10px;
+    height: 10px;
+    transform: translateX(-50%) rotate(45deg);
+    background: var(--surface);
+    border-right: 1px solid var(--border-strong);
+    border-bottom: 1px solid var(--border-strong);
   }
 
-  .pig-float {
-    width: 64%;
-    max-width: 330px;
-    filter: drop-shadow(0 24px 22px rgba(102, 63, 33, 0.22));
+  @keyframes bubble-pop {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 6px) scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+  }
+
+  .pig-trigger {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 62%;
+    max-width: 286px;
+    margin-bottom: 34px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    transform-origin: 50% 88%;
+  }
+
+  .pig-art {
+    display: block;
+    width: 100%;
     animation: pig-bob 4.2s ease-in-out infinite;
   }
 
-  .nameplate {
+  .pig-trigger:hover .pig-art {
+    filter: brightness(1.02);
+  }
+
+  .pig-trigger.poking {
+    animation: pig-poke 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hoof-shadow {
+    display: block;
+    width: 58%;
+    height: 14px;
+    margin-top: -10px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(64, 44, 18, 0.22) 0%, transparent 72%);
+    animation: shadow-bob 4.2s ease-in-out infinite;
+  }
+
+  @keyframes pig-bob {
+    0%,
+    100% {
+      transform: translateY(0) rotate(-0.4deg);
+    }
+    50% {
+      transform: translateY(-7px) rotate(0.6deg);
+    }
+  }
+
+  @keyframes shadow-bob {
+    0%,
+    100% {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    50% {
+      transform: scale(0.92);
+      opacity: 0.65;
+    }
+  }
+
+  @keyframes pig-poke {
+    0% {
+      transform: scale(1, 1);
+    }
+    24% {
+      transform: scale(1.08, 0.9);
+    }
+    55% {
+      transform: translateY(-10px) scale(0.96, 1.05);
+    }
+    100% {
+      transform: scale(1, 1);
+    }
+  }
+
+  .stage-footer {
     position: absolute;
     left: 50%;
-    bottom: 34px;
+    bottom: 20px;
     transform: translateX(-50%);
+    z-index: 2;
+  }
+
+  .nameplate {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    min-width: 168px;
-    padding: 9px 16px 11px;
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-soft);
+    min-width: 188px;
+    padding: 9px 14px 10px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid var(--border-strong);
     backdrop-filter: blur(8px);
+  }
+
+  .nameplate-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
   }
 
   .nameplate-title {
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: 800;
     color: var(--heading);
-    text-align: center;
     white-space: nowrap;
+  }
+
+  .poke-hint,
+  .poke-count {
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .poke-hint {
+    color: var(--muted);
+  }
+
+  .poke-count {
+    color: var(--sage);
+    font-family: var(--font-mono);
   }
 
   .nameplate-bar {
@@ -222,85 +383,15 @@
 
   .nameplate-bar i {
     display: block;
-    width: 62%;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--sage), var(--gold));
+    background: var(--sage);
+    transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .stage-caption {
-    position: absolute;
-    top: 22px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 4px 13px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--surface) 86%, transparent);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 0.74rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-    backdrop-filter: blur(6px);
-  }
-
-  .float-chip {
-    position: absolute;
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-soft);
-    animation: chip-float 5s ease-in-out infinite;
-  }
-
-  .chip-music {
-    top: 20%;
-    right: 9%;
-    color: var(--sage);
-  }
-
-  .chip-heart {
-    top: 52%;
-    left: 7%;
-    color: var(--rose);
-    animation-delay: -1.6s;
-  }
-
-  .chip-spark {
-    bottom: 20%;
-    right: 11%;
-    color: var(--gold);
-    animation-delay: -3s;
-  }
-
-  @keyframes pig-bob {
-    0%,
-    100% {
-      transform: translateY(0) rotate(-0.6deg);
-    }
-    50% {
-      transform: translateY(-9px) rotate(0.8deg);
-    }
-  }
-
-  @keyframes chip-float {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-10px);
-    }
-  }
-
-  @media (max-width: 960px) {
+  @media (max-width: 920px) {
     .hero {
-      padding: 56px 0 64px;
+      padding: 44px 0 58px;
     }
 
     .hero-grid {
@@ -308,65 +399,41 @@
     }
 
     .hero-stage {
-      max-width: 520px;
+      max-width: 500px;
       width: 100%;
       margin-inline: auto;
       order: -1;
       aspect-ratio: 1 / 0.82;
     }
 
-    .pig-float {
-      width: 54%;
-    }
-
-    .nameplate {
-      bottom: 22px;
+    .pig-trigger {
+      width: 52%;
+      margin-bottom: 30px;
     }
   }
 
   @media (max-width: 520px) {
     .hero {
-      padding-top: 36px;
+      padding-top: 28px;
     }
 
     .hero-stage {
-      border-radius: 28px;
-      aspect-ratio: 1 / 0.86;
-    }
-
-    .stage-bg::after {
-      inset: 12px;
       border-radius: 20px;
+      aspect-ratio: 1 / 0.86;
+      padding: 18px;
     }
 
-    .stage-caption {
-      top: 12px;
-      font-size: 0.68rem;
-      padding: 3px 10px;
+    .pig-trigger {
+      width: 56%;
     }
 
-    .pig-float {
-      width: 58%;
+    .stage-footer {
+      bottom: 14px;
     }
 
     .nameplate {
-      bottom: 16px;
-      min-width: 150px;
-      padding: 7px 14px 9px;
-    }
-
-    .float-chip {
-      width: 34px;
-      height: 34px;
-      border-radius: 12px;
-    }
-
-    .chip-heart {
-      left: 5%;
-    }
-
-    .chip-music {
-      right: 5%;
+      min-width: 168px;
+      padding: 8px 12px 9px;
     }
   }
 </style>

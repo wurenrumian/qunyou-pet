@@ -1,39 +1,31 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import Pig from './Pig.svelte';
-  import {
-    PLATFORMS,
-    README_URL,
-    RELEASES_URL,
-    REPO_URL
-  } from '../lib/content';
-  import { reveal } from '../lib/reveal';
+  import { PLATFORMS, README_URL, RELEASES_URL, REPO_URL } from '../lib/content';
 </script>
 
 <section class="section download-section" id="download">
   <div class="container">
-    <div class="download-panel reveal" {@attach reveal()}>
+    <div class="download-panel panel">
       <div class="download-copy">
-        <span class="eyebrow"><span class="dot"></span>下载</span>
-        <h2 class="section-title">领回桌面</h2>
-        <p class="section-lead">三端安装包与校验和均在 GitHub Releases。</p>
+        <div class="download-title-row">
+          <h2 class="section-title">下载</h2>
+          <span class="version-pill">v2.0.0</span>
+        </div>
+        <p class="section-lead">安装包和 SHA256SUMS 都在 GitHub Releases。</p>
         <div class="download-cta">
           <a class="btn btn-primary" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-            <Icon name="download" size={18} />
-            下载发行版
+            <Icon name="download" size={17} />
+            去 Releases 下载
           </a>
           <a class="btn btn-ghost" href={REPO_URL} target="_blank" rel="noopener noreferrer">
-            <Icon name="github" size={18} />
-            源码
+            <Icon name="github" size={17} />
+            GitHub 源码
           </a>
           <a class="btn btn-ghost" href={README_URL} target="_blank" rel="noopener noreferrer">
             README
           </a>
         </div>
-        <p class="download-meta">
-          <span class="version-pill">v2.0.0</span>
-          <span>更新日志见 Releases</span>
-        </p>
       </div>
 
       <div class="download-pig" aria-hidden="true">
@@ -42,16 +34,25 @@
     </div>
 
     <div class="platform-grid">
-      {#each PLATFORMS as platform, index (platform.id)}
-        <article class="platform-card card reveal" {@attach reveal({ delay: index * 70 })}>
+      {#each PLATFORMS as platform (platform.id)}
+        <article class="platform-card panel">
           <div class="platform-head">
             <span class="platform-icon" aria-hidden="true">
-              <Icon name={platform.icon} size={20} />
+              <Icon name={platform.icon} size={19} />
             </span>
-            <div>
+            <div class="platform-meta">
               <h3>{platform.name}</h3>
               <span class="platform-badge">{platform.badge}</span>
             </div>
+            <a
+              class="platform-go"
+              href={RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`前往下载 ${platform.name} 版本`}
+            >
+              <Icon name="arrow" size={16} />
+            </a>
           </div>
           <ul class="platform-formats">
             {#each platform.formats as format (format)}
@@ -62,10 +63,6 @@
             {/each}
           </ul>
           <p class="platform-note">{platform.note}</p>
-          <a class="platform-link" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-            下载 {platform.name} 版本
-            <Icon name="arrow" size={15} />
-          </a>
         </article>
       {/each}
     </div>
@@ -76,66 +73,57 @@
   .download-panel {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
     align-items: center;
     gap: 28px;
-    padding: clamp(28px, 5vw, 52px);
-    border-radius: 34px;
-    border: 1px solid var(--border);
+    padding: clamp(26px, 4.5vw, 44px);
+    border-radius: 22px;
     background:
-      radial-gradient(60% 90% at 100% 100%, color-mix(in srgb, var(--gold-soft) 85%, transparent), transparent 70%),
-      radial-gradient(50% 80% at 0% 0%, color-mix(in srgb, var(--rose-soft) 70%, transparent), transparent 72%),
+      radial-gradient(56% 90% at 100% 100%, color-mix(in srgb, var(--gold-soft) 72%, transparent), transparent 72%),
+      radial-gradient(48% 80% at 0% 0%, color-mix(in srgb, var(--rose-soft) 55%, transparent), transparent 72%),
       var(--surface);
-    box-shadow: var(--shadow);
     overflow: hidden;
   }
 
-  .download-copy .section-title {
-    margin-top: 16px;
+  .download-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .version-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage-soft);
+    color: var(--sage);
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.78rem;
   }
 
   .download-cta {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 26px;
-  }
-
-  .download-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin-top: 20px;
-    color: var(--muted);
-    font-size: 0.82rem;
-  }
-
-  .version-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 11px;
-    border-radius: 999px;
-    background: var(--sage-soft);
-    color: var(--sage);
-    font-weight: 800;
-    font-size: 0.76rem;
+    margin-top: 24px;
   }
 
   .download-pig {
-    width: min(220px, 100%);
+    width: min(200px, 100%);
     justify-self: center;
-    filter: drop-shadow(0 18px 18px rgba(102, 63, 33, 0.2));
     animation: pig-bob 4.6s ease-in-out infinite;
   }
 
   @keyframes pig-bob {
     0%,
     100% {
-      transform: translateY(0) rotate(1deg);
+      transform: translateY(0) rotate(0.8deg);
     }
     50% {
-      transform: translateY(-8px) rotate(-1deg);
+      transform: translateY(-7px) rotate(-0.8deg);
     }
   }
 
@@ -143,13 +131,18 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 18px;
-    margin-top: 22px;
+    margin-top: 18px;
   }
 
   .platform-card {
     display: flex;
     flex-direction: column;
-    padding: 24px 22px 20px;
+    padding: 20px;
+    transition: border-color 0.18s ease;
+  }
+
+  .platform-card:hover {
+    border-color: var(--border-strong);
   }
 
   .platform-head {
@@ -161,18 +154,23 @@
   .platform-icon {
     display: grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 14px;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
     background: var(--sage-soft);
     color: var(--sage);
     flex: none;
   }
 
+  .platform-meta {
+    flex: 1;
+    min-width: 0;
+  }
+
   .platform-head h3 {
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     font-weight: 800;
-    line-height: 1.3;
+    line-height: 1.25;
   }
 
   .platform-badge {
@@ -181,10 +179,29 @@
     color: var(--muted);
   }
 
+  .platform-go {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .platform-go:hover {
+    color: var(--terracotta);
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+    transform: translateX(2px);
+  }
+
   .platform-formats {
     display: grid;
-    gap: 8px;
-    margin-top: 18px;
+    gap: 7px;
+    margin-top: 16px;
   }
 
   .platform-formats li {
@@ -194,7 +211,7 @@
     font-size: 0.87rem;
     font-weight: 600;
     color: var(--text);
-    line-height: 1.55;
+    line-height: 1.5;
   }
 
   .platform-formats :global(svg) {
@@ -205,27 +222,11 @@
 
   .platform-note {
     margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
     color: var(--muted);
     font-size: 0.8rem;
-    line-height: 1.7;
-    flex: 1;
-  }
-
-  .platform-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px dashed var(--border);
-    color: var(--terracotta);
-    font-size: 0.86rem;
-    font-weight: 800;
-    text-decoration: none;
-  }
-
-  .platform-link:hover {
-    text-decoration: underline;
+    line-height: 1.6;
   }
 
   @media (max-width: 900px) {
@@ -234,7 +235,7 @@
     }
 
     .download-pig {
-      width: 160px;
+      width: 148px;
       order: -1;
       justify-self: start;
     }
@@ -246,16 +247,12 @@
 
   @media (max-width: 520px) {
     .download-panel {
-      border-radius: 26px;
-      padding: 24px 20px;
+      border-radius: 18px;
+      padding: 22px 18px;
     }
 
     .download-pig {
-      width: 130px;
-    }
-
-    .platform-link {
-      margin-top: 14px;
+      width: 124px;
     }
   }
 </style>

@@ -1,38 +1,25 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { FEATURES } from '../lib/content';
-  import { reveal } from '../lib/reveal';
+  import { FEATURES, TITLE_TIERS } from '../lib/content';
 
-  const tiers = [
-    '小猪仔',
-    '小猪历',
-    '实习猪',
-    '打工猪',
-    '老猪历',
-    '退休猪',
-    '猪管家',
-    '圈主',
-    '猪神'
-  ];
+  let activeTierIndex = $state(1);
 </script>
 
 <section class="section" id="features">
   <div class="container">
-    <div class="section-head reveal" {@attach reveal()}>
-      <span class="eyebrow"><span class="dot"></span>亮点</span>
-      <h2 class="section-title">小小一只，浑身是戏</h2>
+    <div class="section-head">
+      <h2 class="section-title">里面有什么</h2>
     </div>
 
     <div class="feature-grid">
-      {#each FEATURES as feature, index (feature.title)}
+      {#each FEATURES as feature (feature.title)}
         <article
-          class="feature-card card reveal"
-          {@attach reveal({ delay: (index % 3) * 70 })}
+          class="feature-card panel"
           style={`--tone: var(--${feature.tone}); --tone-soft: var(--${feature.tone}-soft);`}
         >
           <div class="feature-head">
             <span class="feature-icon" aria-hidden="true">
-              <Icon name={feature.icon} size={20} />
+              <Icon name={feature.icon} size={18} />
             </span>
             <h3>{feature.title}</h3>
           </div>
@@ -42,11 +29,27 @@
       {/each}
     </div>
 
-    <div class="tier-strip card reveal" {@attach reveal()}>
-      <h3>9 档称号</h3>
+    <div class="tier-strip panel">
+      <div class="tier-head">
+        <h3>9 档成长称号</h3>
+        <span class="tier-preview" aria-live="polite">
+          {TITLE_TIERS[activeTierIndex].range} · {TITLE_TIERS[activeTierIndex].title}
+        </span>
+      </div>
       <ol class="tiers" aria-label="成长称号一览">
-        {#each tiers as tier, index (tier)}
-          <li style={`--step: ${index};`}>{tier}</li>
+        {#each TITLE_TIERS as tier, index (tier.title)}
+          <li>
+            <button
+              type="button"
+              class={['tier-pill', { active: activeTierIndex === index }]}
+              aria-pressed={activeTierIndex === index}
+              onclick={() => (activeTierIndex = index)}
+              onmouseenter={() => (activeTierIndex = index)}
+            >
+              <span class="tier-lv">{tier.range}</span>
+              <span>{tier.title}</span>
+            </button>
+          </li>
         {/each}
       </ol>
     </div>
@@ -57,58 +60,59 @@
   .feature-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+    gap: 18px;
   }
 
   .feature-card {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 22px 22px 20px;
+    gap: 12px;
+    padding: 20px;
+    transition: border-color 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.2s ease;
   }
 
-  .feature-card:global(.is-visible):hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow);
+  .feature-card:hover {
+    transform: translateY(-2px);
     border-color: var(--border-strong);
-    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    box-shadow: var(--shadow-lift);
   }
 
   .feature-head {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
   }
 
   .feature-icon {
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
     background: var(--tone-soft);
     color: var(--tone);
     flex: none;
   }
 
   .feature-card h3 {
-    font-size: 1.06rem;
+    font-size: 1.04rem;
     font-weight: 800;
   }
 
   .feature-ascii {
     margin: 0;
-    padding: 16px 12px;
-    border-radius: 14px;
-    border: 1px dashed color-mix(in srgb, var(--tone) 32%, var(--border));
+    padding: 15px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
     background: var(--bg-soft);
-    color: color-mix(in srgb, var(--tone) 75%, var(--heading));
-    font-family: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', 'Liberation Mono', ui-monospace, monospace;
+    color: color-mix(in srgb, var(--tone) 32%, var(--heading));
+    font-family: var(--font-mono);
     font-size: 0.78rem;
-    line-height: 1.32;
+    line-height: 1.34;
     white-space: pre;
     overflow-x: auto;
-    min-height: 132px;
+    min-height: 126px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -124,37 +128,76 @@
 
   .tier-strip {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px 24px;
-    margin-top: 20px;
-    padding: 18px 24px;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 18px;
+    padding: 18px 20px;
   }
 
-  .tier-strip h3 {
+  .tier-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .tier-head h3 {
     font-size: 0.94rem;
     font-weight: 800;
-    white-space: nowrap;
+  }
+
+  .tier-preview {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--terracotta);
+    font-variant-numeric: tabular-nums;
   }
 
   .tiers {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    gap: 6px;
   }
 
-  .tiers li {
-    padding: 4px 12px;
+  .tier-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
     border-radius: 999px;
-    font-size: 0.8rem;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text);
+    font-size: 0.78rem;
     font-weight: 700;
-    color: color-mix(in srgb, var(--terracotta) 70%, var(--heading));
-    background: color-mix(in srgb, var(--terracotta-soft) calc(38% + var(--step) * 6%), transparent);
-    border: 1px solid color-mix(in srgb, var(--terracotta) 22%, transparent);
+    cursor: pointer;
     white-space: nowrap;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .tier-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--heading);
+  }
+
+  .tier-pill.active {
+    background: var(--terracotta-soft);
+    border-color: color-mix(in srgb, var(--terracotta) 42%, transparent);
+    color: var(--heading);
+  }
+
+  .tier-lv {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tier-pill.active .tier-lv {
+    color: var(--terracotta);
   }
 
   @media (max-width: 960px) {
@@ -169,11 +212,11 @@
     }
 
     .feature-card {
-      padding: 22px 20px;
+      padding: 18px;
     }
 
     .tier-strip {
-      padding: 20px;
+      padding: 16px 18px;
     }
   }
 </style>

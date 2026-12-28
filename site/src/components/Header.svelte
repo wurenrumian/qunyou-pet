@@ -4,13 +4,14 @@
   import { REPO_URL } from '../lib/content';
 
   let theme = $state<'light' | 'dark'>('light');
+  let activeSection = $state<string>('');
 
   const navItems = [
-    { href: '#features', label: '特色' },
-    { href: '#longpress', label: '长按玩法' },
-    { href: '#accessories', label: '饰品' },
-    { href: '#music', label: '音乐' },
-    { href: '#download', label: '下载' }
+    { id: 'features', href: '#features', label: '特色' },
+    { id: 'longpress', href: '#longpress', label: '长按玩法' },
+    { id: 'accessories', href: '#accessories', label: '饰品' },
+    { id: 'music', href: '#music', label: '音乐' },
+    { id: 'download', href: '#download', label: '下载' }
   ];
 
   function resolvedInitial(): 'light' | 'dark' {
@@ -30,7 +31,6 @@
   onMount(() => {
     theme = resolvedInitial();
 
-    // 仅在用户未手动选择时跟随系统主题
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => {
       try {
@@ -41,7 +41,32 @@
       theme = media.matches ? 'dark' : 'light';
     };
     media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
+
+    const sections = navItems
+      .map((item) => document.getElementById(item.id))
+      .filter((el): el is HTMLElement => el !== null);
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined' && sections.length > 0
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries
+                .filter((entry) => entry.isIntersecting)
+                .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+              if (visible[0]) {
+                activeSection = visible[0].target.id;
+              }
+            },
+            { rootMargin: '-22% 0px -58% 0px', threshold: [0.05, 0.25, 0.5] }
+          )
+        : null;
+
+    for (const section of sections) observer?.observe(section);
+
+    return () => {
+      media.removeEventListener('change', onChange);
+      observer?.disconnect();
+    };
   });
 
   function toggleTheme(): void {
@@ -56,10 +81,10 @@
 
 <header class="site-header">
   <div class="container header-inner">
-    <a class="brand" href="#top" aria-label="群友 QunyouPet 首页">
+    <a class="brand" href="#top" aria-label="群友 QunyouPet 首页" onclick={() => (activeSection = '')}>
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="34" height="34">
-          <rect width="64" height="64" rx="18" fill="var(--rose-soft)" />
+        <svg viewBox="0 0 64 64" width="32" height="32">
+          <rect width="64" height="64" rx="16" fill="var(--rose-soft)" />
           <path
             d="M15 25c0-6 4-10 9-10 2 0 4 1 5 3h6c1-2 3-3 5-3 5 0 9 4 9 10v12c0 9-7 16-17 16S15 46 15 37V25z"
             fill="var(--pig-body)"
@@ -85,8 +110,14 @@
     </a>
 
     <nav class="main-nav" aria-label="主导航">
-      {#each navItems as item (item.href)}
-        <a href={item.href}>{item.label}</a>
+      {#each navItems as item (item.id)}
+        <a
+          href={item.href}
+          class={{ active: activeSection === item.id }}
+          aria-current={activeSection === item.id ? 'location' : undefined}
+        >
+          {item.label}
+        </a>
       {/each}
     </nav>
 
@@ -98,7 +129,7 @@
         aria-label={theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'}
         title={theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'}
       >
-        <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
+        <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
       </button>
       <a
         class="icon-btn"
@@ -108,14 +139,28 @@
         aria-label="GitHub 仓库"
         title="GitHub 仓库"
       >
-        <Icon name="github" size={18} />
+        <Icon name="github" size={17} />
       </a>
       <a class="btn btn-primary header-cta" href="#download">
-        <Icon name="download" size={16} />
+        <Icon name="download" size={15} />
         <span>下载</span>
       </a>
     </div>
   </div>
+
+  <nav class="mobile-nav" aria-label="快速跳转">
+    <div class="container mobile-nav-inner">
+      {#each navItems as item (item.id)}
+        <a
+          href={item.href}
+          class={{ active: activeSection === item.id }}
+          aria-current={activeSection === item.id ? 'location' : undefined}
+        >
+          {item.label}
+        </a>
+      {/each}
+    </div>
+  </nav>
 </header>
 
 <style>
@@ -124,16 +169,16 @@
     top: 0;
     z-index: 50;
     background: var(--header-bg);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border);
   }
 
   .header-inner {
     display: flex;
     align-items: center;
-    gap: 24px;
-    min-height: 66px;
+    gap: 20px;
+    min-height: 62px;
   }
 
   .brand {
@@ -146,11 +191,11 @@
 
   .brand-mark {
     display: block;
-    width: 34px;
-    height: 34px;
-    border-radius: 11px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
     overflow: hidden;
-    box-shadow: 0 4px 10px -6px rgba(74, 52, 24, 0.45);
+    border: 1px solid var(--border);
   }
 
   .brand-text {
@@ -161,40 +206,44 @@
   }
 
   .brand-text strong {
-    font-size: 1.06rem;
+    font-size: 1.04rem;
     font-weight: 800;
     color: var(--heading);
-    letter-spacing: 0.01em;
   }
 
   .brand-sub {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
     color: var(--muted);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
   }
 
   .main-nav {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-left: 12px;
+    gap: 2px;
+    margin-left: 8px;
   }
 
   .main-nav a {
-    padding: 7px 12px;
+    padding: 6px 12px;
     border-radius: 999px;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 600;
     color: var(--muted);
     text-decoration: none;
-    transition: color 0.18s ease, background-color 0.18s ease;
+    transition: color 0.16s ease, background-color 0.16s ease;
     white-space: nowrap;
   }
 
   .main-nav a:hover {
     color: var(--heading);
     background: var(--surface-2);
+  }
+
+  .main-nav a.active {
+    color: var(--heading);
+    background: var(--sage-soft);
   }
 
   .header-actions {
@@ -208,39 +257,77 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--muted);
     cursor: pointer;
     text-decoration: none;
-    transition: color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
   }
 
   .icon-btn:hover {
     color: var(--heading);
     border-color: var(--border-strong);
-    transform: translateY(-1px);
+    background: var(--surface-2);
   }
 
   .header-cta {
-    min-height: 38px;
-    padding: 7px 16px;
-    font-size: 0.9rem;
+    min-height: 36px;
+    padding: 6px 15px;
+    font-size: 0.88rem;
   }
 
-  @media (max-width: 900px) {
+  .mobile-nav {
+    display: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .mobile-nav-inner {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mobile-nav-inner::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-nav a {
+    flex: none;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .mobile-nav a.active {
+    color: var(--heading);
+    background: var(--sage-soft);
+  }
+
+  @media (max-width: 860px) {
     .main-nav {
       display: none;
+    }
+
+    .mobile-nav {
+      display: block;
     }
   }
 
   @media (max-width: 480px) {
     .header-inner {
       gap: 10px;
-      min-height: 60px;
+      min-height: 56px;
     }
 
     .brand-sub {
@@ -251,13 +338,8 @@
       gap: 6px;
     }
 
-    .icon-btn {
-      width: 36px;
-      height: 36px;
-    }
-
     .header-cta {
-      padding: 7px 13px;
+      padding: 6px 13px;
     }
   }
 </style>

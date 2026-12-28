@@ -1,14 +1,12 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { LONG_PRESS_MODES, type IconName } from '../lib/content';
-  import { reveal } from '../lib/reveal';
 
   let selectedId = $state(LONG_PRESS_MODES[0].id);
 
   const selected = $derived(
     LONG_PRESS_MODES.find((mode) => mode.id === selectedId) ?? LONG_PRESS_MODES[0]
   );
-  const selectedIndex = $derived(LONG_PRESS_MODES.findIndex((mode) => mode.id === selected.id));
 
   const modeIcons: Record<string, IconName> = {
     burst: 'sparkle',
@@ -19,28 +17,59 @@
     herd: 'pig',
     walk: 'cursor',
     fire: 'flame',
-    squeak: 'music'
+    squeal: 'wave'
   };
+
+  function onListKeydown(event: KeyboardEvent): void {
+    const current = LONG_PRESS_MODES.findIndex((m) => m.id === selectedId);
+    let next = current;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      next = (current + 1) % LONG_PRESS_MODES.length;
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      next = (current - 1 + LONG_PRESS_MODES.length) % LONG_PRESS_MODES.length;
+    } else if (event.key === 'Home') {
+      next = 0;
+    } else if (event.key === 'End') {
+      next = LONG_PRESS_MODES.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    selectedId = LONG_PRESS_MODES[next].id;
+    const btn = document.getElementById(`lp-tab-${selectedId}`);
+    btn?.focus();
+  }
 </script>
 
 <section class="section lp-section" id="longpress">
   <div class="container">
-    <div class="section-head reveal" {@attach reveal()}>
-      <span class="eyebrow"><span class="dot"></span>长按玩法</span>
-      <h2 class="section-title">按住，瞄准，松手</h2>
-      <p class="section-lead">按住 0.26s 蓄力，移动瞄准，松手释放。参数均可在设置里调。</p>
+    <div class="section-head">
+      <h2 class="section-title">长按玩法</h2>
+      <p class="section-lead">按住 0.26 秒开始蓄力，移动鼠标瞄准，松手触发，一共 9 种。</p>
     </div>
 
-    <div class="lp-layout reveal" {@attach reveal()}>
-      <div class="lp-list" role="group" aria-label="选择长按玩法">
-        {#each LONG_PRESS_MODES as mode, index (mode.id)}
+    <div class="lp-layout">
+      <div
+        class="lp-list"
+        role="tablist"
+        aria-label="选择长按玩法"
+        aria-orientation="vertical"
+        tabindex="-1"
+        onkeydown={onListKeydown}
+      >
+        {#each LONG_PRESS_MODES as mode (mode.id)}
           <button
+            id={`lp-tab-${mode.id}`}
             type="button"
+            role="tab"
+            aria-selected={selectedId === mode.id}
+            tabindex={selectedId === mode.id ? 0 : -1}
             class={['lp-item', { active: selectedId === mode.id }]}
-            aria-pressed={selectedId === mode.id}
             onclick={() => (selectedId = mode.id)}
           >
-            <span class="lp-num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+            <span class="lp-icon" aria-hidden="true">
+              <Icon name={modeIcons[mode.id] ?? 'sparkle'} size={15} />
+            </span>
             <span class="lp-name">{mode.name}</span>
             {#if mode.isNew}
               <span class="new-badge">新</span>
@@ -49,25 +78,26 @@
         {/each}
       </div>
 
-      <div class="lp-detail card" aria-live="polite">
+      <div class="lp-detail panel" role="tabpanel" aria-labelledby={`lp-tab-${selected.id}`} aria-live="polite">
         {#key selectedId}
           <div class="detail-body">
             <div class="detail-head">
               <span class="detail-icon" aria-hidden="true">
-                <Icon name={modeIcons[selected.id] ?? 'sparkle'} size={26} />
+                <Icon name={modeIcons[selected.id] ?? 'sparkle'} size={24} />
               </span>
-              <div>
-                <p class="detail-index">
-                  玩法 {String(selectedIndex + 1).padStart(2, '0')} / {String(LONG_PRESS_MODES.length).padStart(2, '0')}
+              <div class="detail-titles">
+                <div class="detail-title-row">
+                  <h3>{selected.name}</h3>
                   {#if selected.isNew}
                     <span class="new-badge">新玩法</span>
                   {/if}
-                </p>
-                <h3>{selected.name}</h3>
+                </div>
+                <p class="detail-tagline">{selected.tagline}</p>
               </div>
             </div>
+
             <pre class="ascii-stage" aria-hidden="true">{selected.ascii}</pre>
-            <p class="detail-tagline">{selected.tagline}</p>
+
             <ul class="detail-meta">
               {#each selected.meta as item (item)}
                 <li>
@@ -92,15 +122,15 @@
 
   .lp-layout {
     display: grid;
-    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-    gap: 22px;
+    grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
+    gap: 20px;
     align-items: stretch;
   }
 
   .lp-list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 7px;
+    gap: 6px;
     align-content: start;
   }
 
@@ -109,20 +139,20 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    padding: 10px 13px;
-    border-radius: 14px;
+    padding: 9px 12px;
+    border-radius: 12px;
     border: 1px solid transparent;
     background: transparent;
     text-align: left;
     cursor: pointer;
     font-weight: 700;
-    font-size: 0.93rem;
+    font-size: 0.92rem;
     color: var(--muted);
-    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
   }
 
   .lp-item:hover {
-    background: color-mix(in srgb, var(--surface) 65%, transparent);
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
     color: var(--heading);
   }
 
@@ -130,19 +160,23 @@
     background: var(--surface);
     border-color: var(--border-strong);
     color: var(--heading);
-    box-shadow: var(--shadow-soft);
   }
 
-  .lp-num {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
+  .lp-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    background: var(--surface-2);
     color: var(--muted);
-    opacity: 0.75;
+    flex: none;
+    transition: background-color 0.16s ease, color 0.16s ease;
   }
 
-  .lp-item.active .lp-num {
+  .lp-item.active .lp-icon {
+    background: var(--terracotta-soft);
     color: var(--terracotta);
-    opacity: 1;
   }
 
   .lp-name {
@@ -159,30 +193,25 @@
     color: var(--on-accent);
     font-size: 0.68rem;
     font-weight: 800;
-    letter-spacing: 0.04em;
-    line-height: 1.6;
+    letter-spacing: 0.03em;
+    line-height: 1.55;
   }
 
   .lp-detail {
-    position: relative;
-    overflow: hidden;
-    padding: 28px 30px;
-    min-height: 318px;
+    padding: 26px 28px;
     display: flex;
     align-items: center;
   }
 
   .detail-body {
-    position: relative;
-    z-index: 1;
     width: 100%;
-    animation: detail-in 0.32s ease both;
+    animation: detail-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   @keyframes detail-in {
     from {
-      opacity: 0;
-      transform: translateY(8px);
+      opacity: 0.4;
+      transform: translateY(4px);
     }
     to {
       opacity: 1;
@@ -199,40 +228,46 @@
   .detail-icon {
     display: grid;
     place-items: center;
-    width: 54px;
-    height: 54px;
-    border-radius: 18px;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
     background: var(--terracotta-soft);
     color: var(--terracotta);
     flex: none;
   }
 
-  .detail-index {
+  .detail-titles {
+    min-width: 0;
+  }
+
+  .detail-title-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    color: var(--muted);
-    letter-spacing: 0.03em;
+    gap: 10px;
   }
 
   .detail-head h3 {
-    margin-top: 2px;
-    font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+    font-size: clamp(1.3rem, 2.2vw, 1.65rem);
     font-weight: 800;
+  }
+
+  .detail-tagline {
+    margin-top: 3px;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--muted);
   }
 
   .ascii-stage {
     margin: 20px 0 0;
     padding: 24px 20px;
-    border-radius: 18px;
-    border: 1px dashed color-mix(in srgb, var(--terracotta) 36%, var(--border));
+    border-radius: 14px;
+    border: 1px solid var(--border);
     background: var(--bg-soft);
     color: var(--heading);
-    font-family: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', 'Liberation Mono', ui-monospace, monospace;
-    font-size: clamp(0.76rem, 1.2vw, 0.92rem);
-    line-height: 1.34;
+    font-family: var(--font-mono);
+    font-size: clamp(0.76rem, 1.15vw, 0.9rem);
+    line-height: 1.36;
     white-space: pre;
     overflow-x: auto;
     min-height: 204px;
@@ -242,31 +277,24 @@
     font-variant-ligatures: none;
   }
 
-  .detail-tagline {
-    margin-top: 16px;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--terracotta);
-  }
-
   .detail-meta {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: 16px;
   }
 
   .detail-meta li {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 4px 11px;
+    gap: 6px;
+    padding: 5px 12px;
     border-radius: 999px;
     border: 1px solid var(--border);
-    background: var(--surface-2);
+    background: var(--bg-soft);
     font-size: 0.8rem;
     font-weight: 600;
-    color: var(--muted);
+    color: var(--text);
   }
 
   .detail-meta :global(svg) {
@@ -283,26 +311,25 @@
     }
 
     .lp-item {
-      padding: 9px 10px;
+      padding: 8px 10px;
       border-color: var(--border);
-      background: color-mix(in srgb, var(--surface) 45%, transparent);
+      background: color-mix(in srgb, var(--surface) 55%, transparent);
     }
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 600px) {
     .lp-list {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .lp-detail {
-      padding: 22px 18px;
-      min-height: 0;
+      padding: 20px 16px;
     }
 
     .ascii-stage {
-      padding: 16px 12px;
-      font-size: 0.72rem;
-      min-height: 120px;
+      padding: 16px 10px;
+      font-size: 0.7rem;
+      min-height: 136px;
     }
   }
 </style>

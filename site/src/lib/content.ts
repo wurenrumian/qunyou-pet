@@ -21,6 +21,9 @@ export type IconName =
   | 'sparkle'
   | 'heart'
   | 'devices'
+  | 'windows'
+  | 'apple'
+  | 'linux'
   | 'download'
   | 'github'
   | 'sun'
@@ -28,7 +31,37 @@ export type IconName =
   | 'arrow'
   | 'music'
   | 'cursor'
-  | 'check';
+  | 'check'
+  | 'wave'
+  | 'shuffle';
+
+export const HERO_BUBBLES: readonly string[] = [
+  '群友你好呀！',
+  '别戳啦，再戳要生气了！',
+  'kskbl? zdjd?',
+  '全民制作人们，大家好',
+  '我证明了ABC猜想，只是这里地方太小，写不下',
+  '你和AI比起来，不也是猪吗',
+  '哼哼，摸鱼中~',
+  '太阳升起来啦！'
+];
+
+export interface TitleTierItem {
+  range: string;
+  title: string;
+}
+
+export const TITLE_TIERS: readonly TitleTierItem[] = [
+  { range: 'Lv.1–4', title: '小猪仔' },
+  { range: 'Lv.5–9', title: '小猪历' },
+  { range: 'Lv.10–19', title: '实习猪' },
+  { range: 'Lv.20–34', title: '打工猪' },
+  { range: 'Lv.35–49', title: '老猪历' },
+  { range: 'Lv.50–64', title: '退休猪' },
+  { range: 'Lv.65–79', title: '猪管家' },
+  { range: 'Lv.80–94', title: '圈主' },
+  { range: 'Lv.95+', title: '猪神' }
+];
 
 export const FEATURES: Feature[] = [
   {
@@ -43,7 +76,7 @@ export const FEATURES: Feature[] = [
       '└────┬────┬────┘',
       '    ╰──────╯    '
     ].join('\n'),
-    meta: '呼吸眨眼 · 散步 · 探头 · 镜像'
+    meta: '呼吸眨眼 · 散步 · 侧边探头 · 镜像'
   },
   {
     icon: 'bolt',
@@ -57,7 +90,7 @@ export const FEATURES: Feature[] = [
       '  · · · · · · · · · · ',
       '   [ring] + [combo]   '
     ].join('\n'),
-    meta: '动图 / 程序化 · 圆环 · 组合'
+    meta: '动图 / 程序动作 · 环形菜单 · 自定义组合'
   },
   {
     icon: 'flame',
@@ -71,7 +104,7 @@ export const FEATURES: Feature[] = [
       '  · · · · · · · · · ',
       '  HOLD -> AIM -> FIRE'
     ].join('\n'),
-    meta: '9 种桌面演出 · 参数可调'
+    meta: '蓄力瞄准释放 · 参数可调'
   },
   {
     icon: 'sparkle',
@@ -85,7 +118,7 @@ export const FEATURES: Feature[] = [
       '  · · · · · · · · ·',
       '  5 items · 18 tracks'
     ].join('\n'),
-    meta: '全曲律动 · 彩蛋自动触发'
+    meta: '5 件饰品 · 18 首跟着拍子摇'
   },
   {
     icon: 'heart',
@@ -99,7 +132,7 @@ export const FEATURES: Feature[] = [
       '     ( ● ● )     ',
       '      (oo)       '
     ].join('\n'),
-    meta: '9 档称号 · 投喂 · 9 段猪叫'
+    meta: '9 档称号 · 拖字图投喂 · 9 段猪叫'
   },
   {
     icon: 'devices',
@@ -113,7 +146,7 @@ export const FEATURES: Feature[] = [
       '│ ( ● ● ) ( ● ● ) │',
       '└─────────────────┘'
     ].join('\n'),
-    meta: '三端同源 · 猪猪锁屏 · 低占用'
+    meta: 'Win / macOS / Linux · 猪猪锁屏'
   }
 ];
 
@@ -278,11 +311,11 @@ export interface Accessory {
 }
 
 export const ACCESSORIES: Accessory[] = [
-  { id: 'halo', name: '光环', hint: '头顶正上方，戴耳机自动抬高。' },
-  { id: 'wings', name: '小翅膀', hint: '背上前 / 后一对小翅膀。' },
-  { id: 'sunglasses', name: '墨镜', hint: '播放《赌神》自动戴上。' },
-  { id: 'scarf', name: '围巾', hint: '暖红针织围巾。' },
-  { id: 'guitar', name: '吉他', hint: '播放 Freebird 自动背上。' }
+  { id: 'halo', name: '光环', hint: '头顶正上方，戴耳机时自动抬高。' },
+  { id: 'wings', name: '小翅膀', hint: '背上一对小翅膀。' },
+  { id: 'sunglasses', name: '墨镜', hint: '播《赌神》自动戴上。' },
+  { id: 'scarf', name: '围巾', hint: '红白条纹围巾。' },
+  { id: 'guitar', name: '电吉他', hint: '播 Freebird 自动背上。' }
 ];
 
 export type TrackTag = '彩蛋' | '华语' | '经典' | '古典·纯音乐' | '日系' | '电子';
@@ -291,6 +324,8 @@ export interface Track {
   id: string;
   title: string;
   artist: string;
+  duration: string;
+  bpm: number;
   tags: TrackTag[];
   note?: string;
   egg?: string;
@@ -302,121 +337,157 @@ export const TRACKS: Track[] = [
   {
     id: 'yun-genshin',
     title: '云原神',
-    artist: '内置曲目',
+    artist: '鹿喑、多多poi',
+    duration: '0:47',
+    bpm: 115,
     tags: ['华语']
   },
   {
     id: 'bangyou',
     title: '邦友的酒',
-    artist: '内置曲目',
+    artist: '活跃黑江乐、弦卷心',
+    duration: '2:43',
+    bpm: 130,
     tags: ['彩蛋', '华语'],
-    note: '实测 129.95 BPM 踩点 Q 弹。',
+    note: '129.95 BPM，小猪会踩着鼓点蹦跳。',
     egg: '踩点 Q 弹'
   },
   {
     id: 'nocturne',
     title: '降E大调夜曲 Op.9 No.2',
-    artist: '肖邦',
+    artist: '肖邦 · Rousseau',
+    duration: '4:27',
+    bpm: 101,
     tags: ['古典·纯音乐']
   },
   {
     id: 'never-gonna',
     title: 'Never Gonna Give You Up',
     artist: 'Rick Astley',
+    duration: '3:31',
+    bpm: 113,
     tags: ['经典']
   },
   {
     id: 'see-you-again',
     title: 'See You Again',
-    artist: 'Wiz Khalifa feat. Charlie Puth',
+    artist: 'Wiz Khalifa、Charlie Puth',
+    duration: '3:45',
+    bpm: 80,
     tags: ['经典']
   },
   {
     id: 'kuxing',
     title: '苦行东南山（2倍速版）',
-    artist: '内置曲目',
+    artist: '殷正洋',
+    duration: '1:45',
+    bpm: 100,
     tags: ['华语']
   },
   {
     id: 'hengshan',
     title: '衡山路宛平路',
-    artist: '内置曲目',
+    artist: 'ChiliChill',
+    duration: '3:54',
+    bpm: 98,
     tags: ['华语']
   },
   {
     id: 'music',
     title: 'music',
-    artist: '内置曲目',
+    artist: 'Peterparker69、Jeter',
+    duration: '2:17',
+    bpm: 70,
     tags: ['古典·纯音乐']
   },
   {
     id: 'queen-road',
     title: '皇后大道东（伴奏）',
-    artist: '内置曲目',
+    artist: '罗大佑',
+    duration: '3:55',
+    bpm: 121,
     tags: ['彩蛋', '华语'],
-    note: '52 句时间戳歌词气泡同步滚动。',
+    note: '带 52 句时间戳歌词，播到哪句冒哪句气泡。',
     egg: '时间戳歌词气泡'
   },
   {
     id: 'doudizhu',
     title: '欢乐斗地主',
-    artist: '内置曲目',
+    artist: '腾讯游戏',
+    duration: '0:32',
+    bpm: 130,
     tags: ['华语']
   },
   {
     id: 'max-verstappen',
     title: '33 Max Verstappen',
-    artist: '内置曲目',
+    artist: 'Carte Blanq, Nils Van Zandt',
+    duration: '2:35',
+    bpm: 128,
     tags: ['彩蛋', '经典'],
-    note: '从「嘟嘟嘟嘟」起播并连拱四下。',
+    note: '从「嘟嘟嘟嘟」直接起播，开头自动连拱四下。',
     egg: '嘟嘟嘟嘟 + 拱四下'
   },
   {
     id: 'you-got-to-move',
-    title: 'You got to move',
-    artist: '内置曲目',
+    title: 'You Got to Move',
+    artist: 'Mississippi Fred McDowell',
+    duration: '3:18',
+    bpm: 74,
     tags: ['经典']
   },
   {
     id: 'freebird',
     title: 'Freebird (Solo)',
     artist: 'Lynyrd Skynyrd',
+    duration: '4:17',
+    bpm: 152,
     tags: ['彩蛋', '经典'],
-    note: '播放时自动背上电吉他。',
+    note: '播放期间自动背上复古蓝绿电吉他。',
     egg: '自动背吉他'
   },
   {
     id: 'umibozu',
     title: '海百合海底谭',
-    artist: '内置曲目',
+    artist: 'n-buna feat. 初音ミク',
+    duration: '3:54',
+    bpm: 120,
     tags: ['日系']
   },
   {
     id: 'god-of-gamblers',
     title: '赌神',
-    artist: '内置曲目',
+    artist: '卢冠廷',
+    duration: '1:26',
+    bpm: 73,
     tags: ['彩蛋', '华语'],
-    note: '播放时自动戴上墨镜。',
+    note: '播放期间自动戴上墨镜，停播恢复原样。',
     egg: '自动戴墨镜'
   },
   {
     id: 'animal',
     title: 'Animal (deadmau5 Remix)',
-    artist: 'deadmau5',
+    artist: 'Martin Garrix · deadmau5',
+    duration: '4:46',
+    bpm: 128,
     tags: ['电子']
   },
   {
     id: 'ymca',
     title: 'YMCA',
     artist: 'Village People',
+    duration: '4:42',
+    bpm: 128,
     tags: ['经典']
   },
   {
     id: 'haruhikage',
     title: '春日影',
-    artist: 'MyGO!!!!!',
+    artist: 'MyGO!!!!!（原曲 CRYCHIC）',
+    duration: '4:13',
+    bpm: 194,
     tags: ['彩蛋', '日系'],
-    note: '起播弹出「なんで「春日影」やったの！？」。',
+    note: '一开头就弹「なんで「春日影」やったの！？」。',
     egg: '专属台词气泡'
   }
 ];
@@ -435,24 +506,24 @@ export const PLATFORMS: Platform[] = [
     id: 'windows',
     name: 'Windows',
     badge: 'x64',
-    icon: 'devices',
+    icon: 'windows',
     formats: ['安装版 .exe（推荐）', '便携版 .exe'],
-    note: '开机自启请用安装版。'
+    note: '开机自启与键盘跟随建议使用安装版。'
   },
   {
     id: 'macos',
     name: 'macOS',
     badge: 'arm64 / x64',
-    icon: 'devices',
-    formats: ['arm64 .dmg / .zip', 'x64 .dmg / .zip'],
-    note: 'M 系列选 arm64，Intel 选 x64。'
+    icon: 'apple',
+    formats: ['Apple Silicon .dmg / .zip', 'Intel x64 .dmg / .zip'],
+    note: 'M 系列芯片选 arm64，Intel 选 x64。'
   },
   {
     id: 'linux',
     name: 'Linux',
     badge: 'x64',
-    icon: 'devices',
-    formats: ['AppImage', '.deb'],
+    icon: 'linux',
+    formats: ['AppImage', '.deb 安装包'],
     note: '暂不支持自动注册开机自启。'
   }
 ];
