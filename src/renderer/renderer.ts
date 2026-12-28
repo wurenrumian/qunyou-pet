@@ -245,6 +245,13 @@ let actionRounds: ActionRounds = {};
 let tapAnimations: Animation[] = [];
 let shakeAnimations: Animation[] = [];
 let hopAnimations: Animation[] = [];
+interface ActiveHop {
+  anim: Animation;
+  shadow: Animation;
+  totalIterations: number;
+  finish: () => void;
+}
+let activeHop: ActiveHop | null = null;
 let pulseShadowAnimations: Animation[] = [];
 let overlayShadowAnimations: Animation[] = [];
 let heartAnimations: Animation[] = [];
@@ -1488,7 +1495,7 @@ function startSpinShadow(rounds: number): void {
 
 /* ---------- 蹦跳: procedural anticipation -> stretch leap -> landing squash -> rebound ---------- */
 
-function startHop(rounds: number): Animation {
+function startHop(rounds: number): { sway: Animation; shadow: Animation } {
   petEl.classList.add('hopping');
   const dir = mirrored ? 1 : -1;
   const frames: Keyframe[] = [
@@ -1583,11 +1590,12 @@ function startHop(rounds: number): Animation {
     }),
   );
   shadowAnim.id = 'shadow-hop';
-  return hopAnim;
+  return { sway: hopAnim, shadow: shadowAnim };
 }
 
 function stopHop(): void {
   petEl.classList.remove('hopping');
+  activeHop = null;
   cancelAnimations(hopAnimations);
 }
 
@@ -2888,6 +2896,21 @@ function clearTransient(): void {
 
 function runTransient(name: TransientAction, roundsOverride?: number): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
+  // Re-triggering hop mid-flight extends the running animation instead of snapping back to the ground.
+  if (name === 'hop' && transient === 'hop' && activeHop && activeHop.anim.playState === 'running') {
+    const addRounds = roundsOverride ?? roundsFor(name);
+    const total = Math.min(ACTION_ROUND_MAX * 4, activeHop.totalIterations + addRounds);
+    if (total > activeHop.totalIterations) {
+      activeHop.totalIterations = total;
+      activeHop.anim.effect?.updateTiming({ iterations: total });
+      activeHop.shadow.effect?.updateTiming({ iterations: total });
+      clearTransientTimer();
+      const elapsed = Number(activeHop.anim.currentTime ?? 0);
+      const remaining = Math.max(0, total * HOP_CYCLE_MS - elapsed);
+      transientTimer = window.setTimeout(activeHop.finish, remaining + 140);
+    }
+    return;
+  }
   clearTransient();
   if (dancing) applyDancing(false);
   interruptWalk();
@@ -2897,7 +2920,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   updateTitleBubble();
   if (name === 'roll') bubbleVoice?.trigger('roll');
 
-  let hopAnim: Animation | null = null;
+  let hopParts: { sway: Animation; shadow: Animation } | null = null;
   if (name === 'bounce') {
     clearSpinState();
     void swayEl.offsetWidth; // restart the Q-bounce on repeated triggers
@@ -2913,7 +2936,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     swayEl.classList.add(name === 'spin' ? 'spin' : 'spin-reverse');
     startSpinShadow(rounds);
   } else if (name === 'hop') {
-    hopAnim = startHop(roundsFor(name));
+    hopParts = startHop(roundsOverride ?? roundsFor(name));
   } else if (name === 'heart') {
     startHeart(roundsFor(name));
   } else if (name === 'sun') {
@@ -2980,9 +3003,16 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     settleTransient();
     randomIdleScheduler.sync();
   };
-  if (hopAnim) {
-    // Let the compositor WAAPI finish its exact last frame (never clipped early by setTimeout).
-    void hopAnim.finished.then(finishTransient, () => {});
+  if (hopParts) {
+    // The compositor WAAPI finish event marks the exact last frame; re-triggered hops extend the
+    // same animation so the fallback timer is reset inside the extension branch above.
+    activeHop = {
+      anim: hopParts.sway,
+      shadow: hopParts.shadow,
+      totalIterations: roundsOverride ?? roundsFor(name),
+      finish: finishTransient,
+    };
+    hopParts.sway.addEventListener('finish', finishTransient, { once: true });
     transientTimer = window.setTimeout(finishTransient, delay + 140);
   } else {
     transientTimer = window.setTimeout(finishTransient, delay);
