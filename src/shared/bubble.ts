@@ -8,6 +8,7 @@ export const BUBBLE_TRIGGERS = [
   'levelUp',
   'sleep',
   'drag',
+  'walk',
 ] as const;
 export type BubbleTrigger = (typeof BUBBLE_TRIGGERS)[number];
 
@@ -19,6 +20,7 @@ export const BUBBLE_TRIGGER_LABELS: Record<BubbleTrigger, string> = {
   levelUp: '升级',
   sleep: '睡觉',
   drag: '拖拽',
+  walk: '跑动',
 };
 
 /** Custom lines replace built-in small-talk triggers; milestone lines stay specific. */
@@ -28,6 +30,7 @@ export const CUSTOM_BUBBLE_TRIGGERS: readonly BubbleTrigger[] = [
   'action',
   'longPress',
   'drag',
+  'walk',
 ];
 
 export const BUBBLE_LINES_MAX = 12;
@@ -90,13 +93,14 @@ export function voiceClipsForTrigger(trigger: BubbleTrigger): Array<(typeof VOIC
 }
 
 export const BUILTIN_BUBBLE_LINES: Record<BubbleTrigger, readonly string[]> = {
-  click: ['别戳啦，再戳要生气了！', '群友你好呀！', '干嘛呀，群友？', '哼哼，摸鱼中~'],
-  feed: ['谢谢投喂，真好吃！', '啊呜一口，好香！', '还有吗？再来点！'],
+  click: ['别戳啦，再戳要生气了！', '群友你好呀！', '干嘛呀，群友？', '哼哼，摸鱼中~', 'kskbl? zdjd?'],
+  feed: ['谢谢投喂，真好吃！', '啊呜一口，好香！', '还有吗？再来点！', '没胖，真没胖'],
   action: ['看我给你表演一个！', '群友看好了！', '这波操作不错吧？'],
-  longPress: ['蓄力中，别松手哦！', '准备放大招！', '再按一会儿……', '要爆啦要爆啦！'],
+  longPress: ['蓄力中，别松手哦！', '准备放大招！', '再按一会儿……', '要爆啦要爆啦！', '你才是挑战者'],
   levelUp: ['升级啦！我又变强了！', '称号换了，看到没？'],
   sleep: ['好困呀，晚安……', '先睡一会儿，别吵我。', '梦中也要摸鱼……'],
   drag: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
+  walk: ["Let's GO"],
 };
 
 export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]> = {
@@ -213,8 +217,8 @@ function pickNonRepeating<T>(items: readonly T[], last: T | null, rng: () => num
 
 /**
  * Pick a bubble line for a trigger. Custom lines replace the generic small-talk triggers
- * (click/feed/action/longPress/drag) but keep level-up/sleep milestone lines. Never repeats
- * the previous line when another candidate exists.
+ * (click/feed/action/longPress/drag/walk) but keep level-up/sleep milestone lines. Never
+ * repeats the previous line when another candidate exists.
  */
 export function pickBubbleLine(
   trigger: BubbleTrigger,

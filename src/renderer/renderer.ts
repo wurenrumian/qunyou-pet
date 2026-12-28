@@ -3031,7 +3031,7 @@ function handleActionCommand(action: PetAction): void {
   expandFromDockImmediately();
   cancelActionSequence();
   api.awardXp('action');
-  bubbleVoice?.trigger('action');
+  bubbleVoice?.trigger(action === 'wiggle' ? 'walk' : 'action');
   if (sleeping) api.wake();
   if (action === 'dance') {
     toggleDance();
@@ -3075,6 +3075,7 @@ api.onCommand((command) => {
     stopWalking();
     walking = true;
     petEl.classList.add('walking', command.direction === 'left' ? 'walk-left' : 'walk-right');
+    bubbleVoice?.trigger('walk');
     updateTitleBubble();
     scheduleIdleWalk();
     randomIdleScheduler.sync();
