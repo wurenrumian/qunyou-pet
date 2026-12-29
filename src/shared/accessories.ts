@@ -17,6 +17,7 @@ export const ACCESSORY_IDS = [
   'rbcap',
   'caishenhat',
   'fusticker',
+  'piggybank',
 ] as const;
 export type AccessoryId = (typeof ACCESSORY_IDS)[number];
 
@@ -81,6 +82,12 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
     label: '福字贴',
     hint: '红底金边菱形福字贴',
     glyph: '福',
+  },
+  piggybank: {
+    id: 'piggybank',
+    label: '存钱缝',
+    hint: '猪背上的投币口 · cosplay 存钱罐',
+    glyph: '▭',
   },
 };
 

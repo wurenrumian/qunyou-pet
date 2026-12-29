@@ -112,6 +112,12 @@ const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
     '<path d="M12 2.6L21.4 12 12 21.4 2.6 12z" />' +
     '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="central" fill="currentColor" stroke="none" font-size="9.5" font-weight="800" font-family="KaiTi, STKaiti, Microsoft YaHei, serif">福</text>' +
     '</svg>',
+  piggybank:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="3.2" y="9.4" width="17.6" height="5.2" rx="2.6" />' +
+    '<path d="M7.4 12h9.2" />' +
+    '<circle cx="15.4" cy="6.2" r="2.4" />' +
+    '</svg>',
 };
 const penPig = el<HTMLElement | null>('penPig');
 const versionText = el<HTMLSpanElement>('versionText');

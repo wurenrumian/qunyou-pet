@@ -293,7 +293,8 @@ body.window-hidden *::after {
 .acc-on-mic .acc-mic,
 .acc-on-rbcap .acc-rbcap,
 .acc-on-caishenhat .acc-caishenhat,
-.acc-on-fusticker .acc-fusticker {
+.acc-on-fusticker .acc-fusticker,
+.acc-on-piggybank .acc-piggybank {
   opacity: 1;
 }
 
