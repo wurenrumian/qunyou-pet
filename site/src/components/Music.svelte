@@ -31,7 +31,7 @@
 <section class="section music-section" id="music">
   <div class="container">
     <div class="section-head">
-      <h2 class="section-title">内置 20 首曲子</h2>
+      <h2 class="section-title">内置 21 首曲子</h2>
       <ul class="perks">
         {#each musicPerks as perk (perk)}
           <li>

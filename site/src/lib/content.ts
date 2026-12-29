@@ -11,6 +11,7 @@ export interface Feature {
   tone: Tone;
   title: string;
   ascii: string;
+  asciiMask?: string;
   meta: string;
 }
 
@@ -83,12 +84,22 @@ export const FEATURES: Feature[] = [
     tone: 'rose',
     title: '桌面常驻',
     ascii: [
-      '┌──────────────┐',
-      '│   ╱╲___╱╲    │',
-      '│  (  ● ●  )   │',
-      '│   ╰─(oo)─╯   │',
-      '└────┬────┬────┘',
-      '    ╰──────╯    '
+      '┌─ • • • ──────────────────┐',
+      '│       ╭─╮─────╭─╮        │',
+      '│       ╰╮ •   • ╭╯   ~    │',
+      '│        │ (ooo) │         │',
+      '│        ╰─u───u─╯         │',
+      '└───────┬────────┬─────────┘',
+      '       ╰──────────╯         '
+    ].join('\n'),
+    asciiMask: [
+      'mmmammgmsmmmmmmmmmmmmmmmmmmm',
+      'm       ppp     ppp        m',
+      'm       pp       pp   m    m',
+      'm          ppppp           m',
+      'm                          m',
+      'mmmmmmmmmmmmmmmmmmmmmmmmmmmm',
+      '       mmmmmmmmmmmm         '
     ].join('\n'),
     meta: '呼吸眨眼 · 散步 · 侧边探头 · 镜像'
   },
@@ -97,26 +108,46 @@ export const FEATURES: Feature[] = [
     tone: 'gold',
     title: '21 动作 + 3 宏',
     ascii: [
-      '  ╲ │ ╱   ╭↻╮   ╱╲_╱╲ ',
-      ' ─(● ●)─ (oo )  (● ●) ',
-      '  ╱(oo)╲  ╰─╯   ═════ ',
-      '   SUN    SPIN   HOP  ',
-      '  · · · · · · · · · · ',
-      '   [ring] + [combo]   '
+      '  \\ | /    ╭─╮   ╭╮───╭╮  ',
+      ' ─(• •)─ ((• •)) ╰ • • ╯  ',
+      '  /(oo)\\  ╰(oo)╯  ╰(oo)╯  ',
+      '                   ····   ',
+      '   SUN     SPIN     HOP   ',
+      '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄',
+      '  [ ring ]  +  [ combo ]  '
+    ].join('\n'),
+    asciiMask: [
+      '  ggggg    sss   pp   pp  ',
+      ' g     g ss   ss          ',
+      '  gppppg   pppp    pppp   ',
+      '                   mmmm   ',
+      '   ggg     ssss     aaa   ',
+      'mmmmmmmmmmmmmmmmmmmmmmmmmm',
+      '  mmmmmmmm  a  mmmmmmmmm  '
     ].join('\n'),
     meta: '动图 / 程序动作 · 环形菜单 · 自定义组合'
   },
   {
     icon: 'flame',
     tone: 'terracotta',
-    title: '10 种长按',
+    title: '13 种长按',
     ascii: [
-      '              ╲ │ ╱ ',
-      '  ╱╲_╱╲  HOLD ─ ★ ─ ',
-      ' ( ● ● )══════▸╱ │ ╲',
-      '  (oo)              ',
-      '  · · · · · · · · · ',
-      '  HOLD -> AIM -> FIRE'
+      '                       \\ | /',
+      '   ╭───────╮           ─ ┼ ─',
+      '@~(  ╰╯  • ╲  · · · >  / | \\',
+      '  │     (oo)                ',
+      '  ╰─u────u─╯                ',
+      '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄',
+      '  HOLD  ──>  AIM  ──>  FIRE '
+    ].join('\n'),
+    asciiMask: [
+      '                       aaaaa',
+      '                       aaaaa',
+      'pp   pp       g g g a  aaaaa',
+      '        pppp                ',
+      '                            ',
+      'mmmmmmmmmmmmmmmmmmmmmmmmmmmm',
+      '  mmmm  mmm  ggg  mmm  aaaa '
     ].join('\n'),
     meta: '蓄力瞄准释放 · 参数可调'
   },
@@ -125,26 +156,46 @@ export const FEATURES: Feature[] = [
     tone: 'sage',
     title: '饰品与音乐',
     ascii: [
-      '   (───)     ♪   ♫ ',
-      '   ╱╲_╱╲   ♪       ',
-      '  [(● ●)]  │  │  │ ',
-      '   ╰(oo)╯  ▁▃▅▃▆▂▁ ',
-      '  · · · · · · · · ·',
-      '  5 items · 20 tracks'
+      '    ╭───╮              ▄    ',
+      '  ╭─╮───╭─╮       ▆    █    ',
+      '  ╰╮[█─█]╭╯     ▄ █  ▅ █ ▃  ',
+      '   │ (oo)│    ▂ █ █  █ █ █  ',
+      '   ╰u───u╯    ▀ ▀ ▀  ▀ ▀ ▀  ',
+      '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄',
+      '   9 items  ·  21 tracks    '
     ].join('\n'),
-    meta: '5 件饰品 · 20 首跟着拍子摇'
+    asciiMask: [
+      '    ggggg              g    ',
+      '  ppp   ppp       g    s    ',
+      '  pp     pp     s s  s s s  ',
+      '     pppp     s s s  s s s  ',
+      '              m m m  m m m  ',
+      'mmmmmmmmmmmmmmmmmmmmmmmmmmmm',
+      '   mmmmmmmmmmmmmmmmmmmmm    '
+    ].join('\n'),
+    meta: '9 件饰品 · 21 首跟着拍子摇'
   },
   {
     icon: 'heart',
     tone: 'rose',
     title: '养成与气泡',
     ascii: [
-      '╭───────────────╮',
-      '│ Lv.5 ██████░░ │',
-      '╰──╮ ───────────╯',
-      '   ╰─ ╱╲_╱╲      ',
-      '     ( ● ● )     ',
-      '      (oo)       '
+      '  ╭───────────────────╮     ',
+      '  │ Lv.5  ███████░░░░ │     ',
+      '  ╰───╮───────────────╯     ',
+      '      ╰─  ╭─╮─────╭─╮       ',
+      '          ╰╮ •   • ╭╯       ',
+      '           │ (ooo) │        ',
+      '           ╰─u───u─╯        '
+    ].join('\n'),
+    asciiMask: [
+      '  mmmmmmmmmmmmmmmmmmmmm     ',
+      '  m aaaa  sssssssmmmm m     ',
+      '  mmmmmmmmmmmmmmmmmmmmm     ',
+      '      mm  ppp     ppp       ',
+      '          pp       pp       ',
+      '             ppppp          ',
+      '                            '
     ].join('\n'),
     meta: '9 档称号 · 拖字图投喂 · 9 段猪叫'
   },
@@ -153,12 +204,22 @@ export const FEATURES: Feature[] = [
     tone: 'terracotta',
     title: '轻量跨平台',
     ascii: [
-      '┌─────┬─────┬─────┐',
-      '│ Win │ Mac │ Lin │',
-      '├─────┴─────┴─────┤',
-      '│  ╱╲_╱╲   ╱╲_╱╲  │',
-      '│ ( ● ● ) ( ● ● ) │',
-      '└─────────────────┘'
+      '   ┌──────┬──────┬──────┐   ',
+      '   │ Win  │ Mac  │ Lin  │   ',
+      '   ├──────┴──────┴──────┤   ',
+      '   │     ╭───────╮      │   ',
+      '   │  @~(  ╰╯  • ╲      │   ',
+      '   │    │     (oo)      │   ',
+      '   └────┴─u────u─┴──────┘   '
+    ].join('\n'),
+    asciiMask: [
+      '   mmmmmmmmmmmmmmmmmmmmmm   ',
+      '   m aaa  m ggg  m sss  m   ',
+      '   mmmmmmmmmmmmmmmmmmmmmm   ',
+      '   m                    m   ',
+      '   m  pp   pp           m   ',
+      '   m          pppp      m   ',
+      '   mmmmmm m    m mmmmmmmm   '
     ].join('\n'),
     meta: 'Win / macOS / Linux · 猪猪锁屏'
   }
@@ -169,6 +230,8 @@ export interface LongPressMode {
   name: string;
   tagline: string;
   ascii: string;
+  asciiMask?: string;
+  asciiTag?: string;
   meta: string[];
   isNew?: boolean;
 }
@@ -178,15 +241,32 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'burst',
     name: '蓄力爆猪',
     tagline: '炸出 32–44 只小猪 + 零食',
+    asciiTag: '01 / BURST',
     ascii: [
-      '     ╱╲_╱╲       ★       ╱╲_╱╲     ',
-      '    ( o o )    ╲ │ ╱    ( o o )    ',
-      '       ╲        ╲│╱        ╱       ',
-      '        ╲  ╭─╱╲___╱╲─╮    ╱        ',
-      '   ★ ────  │( >   < )│  ──── ★     ',
-      '        ╱  ╰──( oo )─╯    ╲        ',
-      '       ╱        ╱│╲        ╲       ',
-      '     ╱╲_╱╲     ╱ │ ╲     ╱╲_╱╲     '
+      '  ╭╮───╭╮        \\   |   /        ╭╮───╭╮   ',
+      '  ╰ • • ╯    *    \\  |  /    +    ╰ • • ╯   ',
+      '   ╰(oo)╯    ╲     ╲ | ╱     ╱     ╰(oo)╯   ',
+      '              ╲  ╭─╮───╭─╮  ╱               ',
+      '  ><o><  ───────╰╮ >   < ╭╯───────  (o)     ',
+      '             *   │  (oo) │   +              ',
+      '  <3     ─────── ╰─u───u─╯ ───────  [=]     ',
+      '              ╱     ╱|╲     ╲               ',
+      '  ╭╮───╭╮    ╱    ╱  |  ╲    ╲    ╭╮───╭╮   ',
+      '  ╰ • • ╯    +   /   |   \\   *    ╰ • • ╯   ',
+      '   ╰(oo)╯       /    |    \\        ╰(oo)╯   '
+    ].join('\n'),
+    asciiMask: [
+      '  pp   pp        g   a   g        pp   pp   ',
+      '             a    g  a  g    g              ',
+      '    pppp     a     g a g     a      pppp    ',
+      '              a  ppp   ppp  a               ',
+      '  ggggg  aaaaaaa pp     pp aaaaaaa  ggg     ',
+      '             g      pppp     a              ',
+      '  pp     aaaaaaa           aaaaaaa  sss     ',
+      '              a     gag     a               ',
+      '  pp   pp    a    g  a  g    a    pp   pp   ',
+      '             g   g   a   g   a              ',
+      '    pppp        g    a    g         pppp    '
     ].join('\n'),
     meta: ['四散 / 喷泉 / 定向', '混入食物比例可调']
   },
@@ -194,16 +274,32 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'sonic',
     name: '旋转冲撞',
     tagline: '加速自旋，四边反弹后归位',
+    asciiTag: '02 / SONIC',
     ascii: [
-      '┌──────────────────────────────┐',
-      '│      ╭─*──────╮              │',
-      '│     ╱          ╲    ╭───╮    │',
-      '│   ╱             ╲  ( o o )   │',
-      '│  *    (start)    ╲  ╰(oo)╯   │',
-      '│   ╲     ╱╲_╱╲     ╲  ╱       │',
-      '│    ╲   ( > < )     *         │',
-      '│     ╰─────────────╱          │',
-      '└──────────────────────────────┘'
+      '┌──────────────────────────────────────────┐',
+      '│             *                            │',
+      '│           ╱   ╲                          │',
+      '│         ╱       ╲            ╭───╮       │',
+      '│       ╱           ╲      ((( > o < )))   │',
+      '│     ╱               ╲        ╰───╯       │',
+      '│    *                 ╲        ╱          │',
+      '│     ╲    ╭╮───╭╮      ╲     ╱            │',
+      '│       ╲  ╰ • • ╯       ╲  ╱              │',
+      '│         ╲ ╰(oo)╯        *                │',
+      '└──────────────────────────────────────────┘'
+    ].join('\n'),
+    asciiMask: [
+      'mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm',
+      'm             a                            m',
+      'm           g   g                          m',
+      'm         g       g                        m',
+      'm       g           g      ccc       ccc   m',
+      'm     g               g                    m',
+      'm    a                 g        g          m',
+      'm     g    pp   pp      g     g            m',
+      'm       g                g  g              m',
+      'm         g  pppp         a                m',
+      'mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm'
     ].join('\n'),
     meta: ['重力 / 反弹次数可调']
   },
@@ -211,16 +307,30 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'laser',
     name: '镭射眼',
     tagline: '双眼蓄光，双束汇聚灼烧',
+    asciiTag: '03 / LASER',
     ascii: [
-      '  ╱╲_______╱╲  ',
-      ' (  ●     ●  ) ',
-      ' │  ╲     ╱  │ ',
-      ' │   ╲(oo)╱  │ ',
-      ' ╰─u──╲─╱──u─╯ ',
-      '       v       ',
-      '     ╲ │ ╱     ',
-      '     ─ * ─     ',
-      '     ╱ │ ╲     '
+      '       ╭─╮─────────────╭─╮         ',
+      '       ╰╮  (█)     (█)  ╭╯         ',
+      '        │    ╲     ╱    │          ',
+      '        │     ╲(oo)╱    │          ',
+      '        ╰─u────╲─╱────u─╯          ',
+      '                ╳                  ',
+      '           *   ╱ ╲   +             ',
+      '        ┄┄┄ ═══███═══ ┄┄┄          ',
+      '              ╱ │ ╲                ',
+      '            *   │   +              '
+    ].join('\n'),
+    asciiMask: [
+      '       ppp             ppp         ',
+      '       pp  aaa     aaa  pp         ',
+      '             a     a               ',
+      '              appppa               ',
+      '               a a                 ',
+      '                a                  ',
+      '           g   g g   g             ',
+      '        mmm gggaaaggg mmm          ',
+      '              g a g                ',
+      '            g   a   g              '
     ].join('\n'),
     meta: ['精准瞄准 · 冲击环']
   },
@@ -228,14 +338,26 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'ram',
     name: '碎屏冲撞',
     tagline: '轻 / 中 / 满三档裂纹与震屏',
+    asciiTag: '04 / RAM',
     ascii: [
-      '                           ┌───────────────┐',
-      '  ╱╲___╱╲                  │  ╲    │    ╱  │',
-      ' (  > <  ) ═ ═ ═ ═ ═ ═ ═ > │────╲──┼──╱────│',
-      ' │ (oo)  │ ─ ─ ─ ─ ─ ─ ─ > │ ─ ─ ─ * ─ ─ ─ │',
-      ' ╰─u───u─╯                 │────╱──┼──╲────│',
-      '   RUN         DASH        │  ╱    │    ╲  │',
-      '                           └───────────────┘'
+      '                           ┌────────────────┐',
+      '    ╭───────╮              │   ╲    │    ╱  │',
+      ' @~(  ╰╯  > ╲  ═════════>  │ ───╲───┼───╱── │',
+      '   │     (oo)  ─────────>  │ ───────█────── │',
+      '   ╰─/────\\─╯  ┄┄┄┄┄┄┄┄┄>  │ ───╱───┼───╲── │',
+      '  · ·  DASH                │   ╱    │    ╲  │',
+      '                           │  ╱  CRACK!  ╲  │',
+      '                           └────────────────┘'
+    ].join('\n'),
+    asciiMask: [
+      '                           mmmmmmmmmmmmmmmmmm',
+      '                           m   g    a    g  m',
+      ' pp   pp       aaaaaaaaaa  m ggggaaaaggggga m',
+      '         pppp  gggggggggg  m aaaaaaaagaaaaa m',
+      '               mmmmmmmmmm  m ggggaaaaggggga m',
+      '  m m  mmmm                m   g    a    g  m',
+      '                           m  g  aaaaaa  g  m',
+      '                           mmmmmmmmmmmmmmmmmm'
     ].join('\n'),
     meta: ['2 / 3 / 4 圈冲击环']
   },
@@ -243,14 +365,32 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'blessing',
     name: '贴㊗️',
     tagline: '抛物线扔出大号 ㊗️ 贴住',
+    asciiTag: '05 / BLESSING',
     ascii: [
-      '           · ─ ─ ─ ─ ─ ·         ',
-      '        ·                 ·      ',
-      '      ·                     ▼    ',
-      '    ╱╲_╱╲                ╔═════╗ ',
-      '   ( ● ● )               ║  *  ║ ',
-      '    (oo)                 ║ +++ ║ ',
-      '   ╰u──u╯                ╚═════╝ '
+      '          · ┄┄┄┄┄┄┄┄┄┄┄ ·                   ',
+      '       ·                   ·                ',
+      '     ·                       ╲     ╱╲       ',
+      '                              v   ╱  ╲   *  ',
+      '   ╭───────╮                     ╱ ▓▓ ╲     ',
+      '@~(  ╰╯  • ╲                    ╱ ▓┼┼▓ ╲    ',
+      '  │     (oo)                    ╲ ▓┼┼▓ ╱    ',
+      '  ╰─u────u─╯                     ╲ ▓▓ ╱  +  ',
+      '                                  ╲  ╱      ',
+      '   TOSS                            ╲╱       ',
+      '                                   ││       '
+    ].join('\n'),
+    asciiMask: [
+      '          m mmmmmmmmmmm m                   ',
+      '       m                   m                ',
+      '     m                       m     aa       ',
+      '                              a   a  a   g  ',
+      '                                 a gg a     ',
+      'pp   pp                         a gaaag a   ',
+      '        pppp                    a gaaag a   ',
+      '                                 a gg a  g  ',
+      '                                  a  a      ',
+      '   mmmm                            aa       ',
+      '                                   gg       '
     ].join('\n'),
     meta: ['停留时长可调']
   },
@@ -258,13 +398,28 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'herd',
     name: '猪群洪水',
     tagline: '4 列错位纵队，蹄下扬尘',
+    asciiTag: '06 / HERD',
     ascii: [
-      ' · ·   ╱╲_╱╲    ╱╲_╱╲    ╱╲_╱╲  ',
-      ' ··   ( ● ● )  ( ● ● )  ( ● ● ) ',
-      '    · ·   ╱╲_╱╲    ╱╲_╱╲    ╱╲_╱╲',
-      '    ··   ( ● ● )  ( ● ● )  ( ● ● )',
-      ' · ·   ╱╲_╱╲    ╱╲_╱╲    ╱╲_╱╲  ',
-      ' ··   ( ● ● )  ( ● ● )  ( ● ● ) '
+      ' ░ ·  ╭────╮       ╭────╮       ╭────╮      ',
+      ' · @~( • (oo)   @~( • (oo)   @~( • (oo)     ',
+      '      ╰/──\\╯       ╰/──\\╯       ╰/──\\╯      ',
+      '      ░ ·  ╭────╮       ╭────╮       ╭────╮ ',
+      '      · @~( • (oo)   @~( • (oo)   @~( • (oo)',
+      '           ╰/──\\╯       ╰/──\\╯       ╰/──\\╯ ',
+      ' ░ ·  ╭────╮       ╭────╮       ╭────╮      ',
+      ' · @~( • (oo)   @~( • (oo)   @~( • (oo)     ',
+      '      ╰/──\\╯       ╰/──\\╯       ╰/──\\╯      '
+    ].join('\n'),
+    asciiMask: [
+      ' m m                                        ',
+      ' m pp    pppp   pp    pppp   pp    pppp     ',
+      '                                            ',
+      '      m m                                   ',
+      '      m pp    pppp   pp    pppp   pp    pppp',
+      '                                            ',
+      ' m m                                        ',
+      ' m pp    pppp   pp    pppp   pp    pppp     ',
+      '                                            '
     ].join('\n'),
     meta: ['16–60 只可调']
   },
@@ -272,13 +427,26 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'walk',
     name: '走过去',
     tagline: '指哪走哪，并记住新位置',
+    asciiTag: '07 / WALK',
     ascii: [
-      '                                 ╭───╮',
-      '                                 │ ▶ │',
-      '  ╱╲___╱╲                        ╰─┬─╯',
-      ' (  ● ●  )                         │  ',
-      ' │ (oo)  │  ·  ·  ·  ·  ·  ·  ▸    ●  ',
-      ' ╰─u───u─╯                      target'
+      '                                  ╭──────╮  ',
+      '                                  │ GOAL │  ',
+      '   ╭───────╮                      ╰──┬───╯  ',
+      '@~(  ╰╯  • ╲                         │      ',
+      '  │     (oo)                         │      ',
+      '  ╰─/────\\─╯   ·  ·  ·  ·  ·  ·  >   ┼      ',
+      '  ~        ~                       ╰───╯    ',
+      '    STROLL                         TARGET   '
+    ].join('\n'),
+    asciiMask: [
+      '                                  ssssssss  ',
+      '                                  s ssss s  ',
+      '                                  ssssssss  ',
+      'pp   pp                              s      ',
+      '        pppp                         s      ',
+      '               m  m  m  m  m  m  s   a      ',
+      '  m        m                       mmmmm    ',
+      '    mmmmmm                         ssssss   '
     ].join('\n'),
     meta: ['散步步态 · 位置持久化']
   },
@@ -286,13 +454,26 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'fire',
     name: '喷火',
     tagline: '举🕯️喷出🔥，减速聚堆淡出',
+    asciiTag: '08 / FIRE',
     ascii: [
-      '             )                    ▲      ',
-      '  ╱╲___╱╲   ( )        ▲     ▲   ▲▲▲   ▲ ',
-      ' (  ● ●  )  ╭─╮  · ·▸ ▲▲▲   ▲▲▲ ▲▲▲▲▲ ▲▲▲',
-      ' │ (oo)  │  │ │  · ·▸  ▲   ▲▲▲▲  ▲▲▲   ▲ ',
-      ' ╰─u───u─╯  │ │                  · ·     ',
-      '            ╰─╯ CANDLE ─────▸  SETTLE    '
+      '                  )                 ░       ',
+      '                 ( )            ░  ▒ ░      ',
+      '   ╭───────╮     ╭─╮      ·  ░ ▒ ▓ ▓ ▒ ░    ',
+      '@~(  ╰╯  • ╲     │ │  ──> ░ ▒ ▓ █ █ ▓ ▒ ░   ',
+      '  │     (oo)     │ │  ──>  ░ ▒ ▓ ▓ ▒ ░ ·    ',
+      '  ╰─u────u─╯     │ │         ░  ▒  ░   ·    ',
+      '                 ╰─╯                        ',
+      '                 CANDLE        FLAME        '
+    ].join('\n'),
+    asciiMask: [
+      '                  g                 g       ',
+      '                 gag            g  a g      ',
+      '                 mmm      g  g a a a a g    ',
+      'pp   pp          m m  ggg g a a a a a a g   ',
+      '        pppp     m m  ggg  g a a a a g g    ',
+      '                 m m         g  a  g   m    ',
+      '                 mmm                        ',
+      '                 mmmmmm        aaaaa        '
     ].join('\n'),
     meta: ['约 30% 蓝蜡烛彩蛋'],
     isNew: true
@@ -301,30 +482,151 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
     id: 'squeal',
     name: '猪叫',
     tagline: 'QoP 同款声波扇面轰到屏边',
+    asciiTag: '09 / SQUEAL',
     ascii: [
-      '                                 ╭─────╮ ',
-      '                       ╭────╮   ╱  ···  ╲',
-      '  ╱╲___╱╲      ╭──╮   ╱  ..  ╲ │  ╭───╮  │',
-      ' ( > O < ) ──> │()│  │  ╭──╮  ││  │   │  │',
-      ' │(     )│ ──> │()│  │  ╰──╯  ││  │   │  │',
-      ' ╰─u───u─╯     ╰──╯   ╲  ..  ╱ │  ╰───╯  │',
-      '                       ╰────╯   ╲  ···  ╱',
-      '                                 ╰─────╯ '
+      '                                    ╲       ',
+      '                               ╲   · ╲      ',
+      '                          ╲  ·  ╲     │     ',
+      '   ╭───────╮         ╲     ╲     │  · │     ',
+      '@~(  ╰╯  > ╲  ──>  ·  │  ·  │    │    │     ',
+      '  │     (O)   ──>  ·  │  ·  │    │    │     ',
+      '  ╰─u────u─╯         ╱     ╱     │  · │     ',
+      '                          ╱  ·  ╱     │     ',
+      '                               ╱   · ╱      ',
+      '                                    ╱       '
+    ].join('\n'),
+    asciiMask: [
+      '                                    m       ',
+      '                               g   m m      ',
+      '                          a  m  g     m     ',
+      '                     a     a     g  m m     ',
+      'pp   pp       aaa  m  a  m  a    g    m     ',
+      '        ppp   aaa  m  a  m  a    g    m     ',
+      '                     a     a     g  m m     ',
+      '                          a  m  g     m     ',
+      '                               g   m m      ',
+      '                                    m       '
     ].join('\n'),
     meta: ['先快后慢 · 合成猪叫']
   },
   {
     id: 'railgun',
     name: '超电磁炮',
-    tagline: '抛硬币蓄电，蓝白电磁炮轰向指针',
+    tagline: '抛硬币蓄电，橙金电磁炮伴蓝白电弧轰向指针',
+    asciiTag: '10 / RAILGUN',
     ascii: [
-      '                            ╲│╱   ⚡       ',
-      '  ╱╲___╱╲        ◉  ◉       ╲│╱           ',
-      ' (  ● ●  ) ════════════════════════▸  ✦  ',
-      ' ╰─o───o─╯   COIN  →  ══════════  IMPACT   ',
-      '              TOSS    RAILGUN              '
+      '          (o)      ╱  \\     ╱    \\     *    ',
+      '           ^      /    \\   /      \\   ╱     ',
+      '   ╭───────╮     ╱  ╲   ╲ ╱   ╲    ╲ ╱      ',
+      '@~(  ╰╯  > ╲  ═══█████████████████████╳──   ',
+      '  │     (oo)  ═══█████████████████████╳──   ',
+      '  ╰─u────u─╯     ╲  ╱   ╱ ╲   ╱    ╱ ╲      ',
+      '                  \\    /   \\      /   ╲     ',
+      '          COIN     ╲  /     ╲    /     +    ',
+      '          FLIP        RAILGUN       IMPACT  '
+    ].join('\n'),
+    asciiMask: [
+      '          ggg      c  c     c    c     a    ',
+      '           g      c    c   c      c   g     ',
+      '                 c  c   c c   c    c g      ',
+      'pp   pp       gggaaaaaaaaaaaaaaaaaaaaagaa   ',
+      '        pppp  gggaaaaaaaaaaaaaaaaaaaaagaa   ',
+      '                 c  c   c c   c    c g      ',
+      '                  c    c   c      c   g     ',
+      '          gggg     c  c     c    c     a    ',
+      '          mmmm        aaaaaaa       gggggg  '
     ].join('\n'),
     meta: ['抛硬币 + 电磁炮 · 合成音效'],
+    isNew: true
+  },
+  {
+    id: 'firework',
+    name: '放烟花',
+    tagline: '抛物线升空绽放，菊花垂柳双环齐鸣',
+    asciiTag: '11 / FIREWORK',
+    ascii: [
+      '                            \\    |    /     ',
+      '                         *   ╲   │   ╱   +  ',
+      '                       ┄┄┄ ───╲  ╳  ╱─── ┄┄┄',
+      '              ·               ╱  │  ╲       ',
+      '           ·       \\ | /     ╱ * │ + ╲      ',
+      '         ·         ─ ╳ ─    /    |    \\     ',
+      '   ╭───────╮       / | \\      ·  ·  ·       ',
+      '@~(  ╰╯  • ╲     ·   ·                      ',
+      '  │     (oo)                                ',
+      '  ╰─u────u─╯       SPARK       FIREWORK!    '
+    ].join('\n'),
+    asciiMask: [
+      '                            g    a    g     ',
+      '                         c   a   g   a   p  ',
+      '                       ggg aaaagggaaaa   ggg',
+      '              g               a  g  a       ',
+      '           g       c p c     g c a p g      ',
+      '         g         p g p    g    a    g     ',
+      '                   c p c      g  m  g       ',
+      'pp   pp          m   m                      ',
+      '        pppp                                ',
+      '                   ggggg       aaaaaaaaa    '
+    ].join('\n'),
+    meta: ['多形态礼花 · 合成烟花音效'],
+    isNew: true
+  },
+  {
+    id: 'sandevistan',
+    name: '斯安维斯坦',
+    tagline: '2077 时停闪现，边缘行者彩虹残影拖尾',
+    asciiTag: '12 / SANDEVISTAN',
+    ascii: [
+      '         ╭───╮    ╭───╮      ╭───────╮      ',
+      '   ┄┄   ╭╯ • ╲   ╭╯ • ╲   @~(  ╰╯  > ╲  >>> ',
+      '       (  (oo)  (  (oo)     │     (oo)  >>> ',
+      '        ╰─/──\\   ╰─/──\\     ╰─/────\\─╯      ',
+      '                                            ',
+      '  ┄┄ ═════════════════════════════════════> ',
+      '         │        │            │            ',
+      '       NEON ──> CYAN ──>  HYPER-BLITZ!      '
+    ].join('\n'),
+    asciiMask: [
+      '         sssss    ccccc                     ',
+      '   mm   ssssss   cccccc   pp   pp       aaa ',
+      '       sssssss  ccccccc           pppp  ggg ',
+      '        ssssss   cccccc                     ',
+      '                                            ',
+      '  mm sssssssccccccccppppppppaaaaaaaaaaaaaaa ',
+      '         s        c            p            ',
+      '       ssss mmm cccc mmm  aaaaaaaaaaaa      '
+    ].join('\n'),
+    meta: ['彩虹残影 + 故障扫描线 · 时停音效'],
+    isNew: true
+  },
+  {
+    id: 'purple',
+    name: '虚式茈',
+    tagline: '长按气泡完整吟唱后苍赫融合，打出虚式「茈」',
+    asciiTag: '13 / HOLLOW PURPLE',
+    ascii: [
+      '   ╭────────────╮     (o) ──╲               ',
+      '   │ CHANT 100% │            ╲  ╭────╮  *   ',
+      '   ╰──╮─────────╯             ╲╱▓▓▓▓▓▓╲──   ',
+      '      ╰─ ╭───────╮   ════════ ╳▓██████▓╳ ══>',
+      '      @~(  ╰╯  > ╲            ╱╲▓▓▓▓▓▓╱──   ',
+      '        │     (oo)           ╱  ╰────╯  +   ',
+      '        ╰─u────u─╯    (o) ──╱               ',
+      '                     BLUE+RED   HOLLOW      ',
+      '                      FUSE!     PURPLE      '
+    ].join('\n'),
+    asciiMask: [
+      '   mmmmmmmmmmmmmm     ccc ccc               ',
+      '   m pppppppppp m            c  pppppp  c   ',
+      '   mmmmmmmmmmmmmm             pppppppppaa   ',
+      '      mm             pppppppp pppppppppp aaa',
+      '      pp   pp                 pppppppppaa   ',
+      '              pppp           a  pppppp  a   ',
+      '                      aaa aaa               ',
+      '                     ccccaaaa   pppppp      ',
+      '                      ggggg     pppppp      '
+    ].join('\n'),
+    meta: ['四段气泡吟唱 · 未吟唱完无效'],
     isNew: true
   }
 ];
@@ -367,7 +669,9 @@ export const TRACKS: Track[] = [
     artist: '鹿喑、多多poi',
     duration: '0:47',
     bpm: 115,
-    tags: ['华语']
+    tags: ['彩蛋', '华语'],
+    note: '播放期间小猪脚下浮现一朵软蓬蓬的云朵。',
+    egg: '脚踩云朵'
   },
   {
     id: 'bangyou',
@@ -393,7 +697,9 @@ export const TRACKS: Track[] = [
     artist: 'Rick Astley',
     duration: '3:31',
     bpm: 113,
-    tags: ['经典']
+    tags: ['彩蛋', '经典'],
+    note: '播放期间自动手持麦克风并跟着鼓点交替踩踏。',
+    egg: '持麦 + 双蹄踩踏'
   },
   {
     id: 'see-you-again',
@@ -401,7 +707,9 @@ export const TRACKS: Track[] = [
     artist: 'Wiz Khalifa、Charlie Puth',
     duration: '3:45',
     bpm: 80,
-    tags: ['经典']
+    tags: ['彩蛋', '经典'],
+    note: '播放期间自动换上 24 号紫金球衣。',
+    egg: '自动穿 24 号球衣'
   },
   {
     id: 'kuxing',
@@ -443,7 +751,9 @@ export const TRACKS: Track[] = [
     artist: '腾讯游戏',
     duration: '0:32',
     bpm: 130,
-    tags: ['华语']
+    tags: ['彩蛋', '华语'],
+    note: '播放期间自动手持扑克牌。',
+    egg: '自动持扑克牌'
   },
   {
     id: 'max-verstappen',
@@ -452,8 +762,8 @@ export const TRACKS: Track[] = [
     duration: '2:35',
     bpm: 128,
     tags: ['彩蛋', '经典'],
-    note: '从「嘟嘟嘟嘟」直接起播，开头自动连拱四下。',
-    egg: '嘟嘟嘟嘟 + 拱四下'
+    note: '从「嘟嘟嘟嘟」起播连拱四下，播放期间自动戴上红牛赛车帽。',
+    egg: '四连拱 + 红牛帽'
   },
   {
     id: 'you-got-to-move',
@@ -505,7 +815,9 @@ export const TRACKS: Track[] = [
     artist: 'Village People',
     duration: '4:42',
     bpm: 128,
-    tags: ['经典']
+    tags: ['彩蛋', '经典'],
+    note: '播放期间跟着节拍交替抬蹄与双蹄齐跺。',
+    egg: '双蹄跺脚舞'
   },
   {
     id: 'haruhikage',
@@ -536,6 +848,16 @@ export const TRACKS: Track[] = [
     tags: ['彩蛋'],
     note: '播放期间自动保持金太阳动作：戴墨镜的纯金神猪 + 感恩观众 +「太阳升起来啦！」气泡。',
     egg: '播放全程 · 金太阳动作'
+  },
+  {
+    id: 'i-really-want-to-stay-at-your-house',
+    title: 'I Really Want to Stay at Your House',
+    artist: 'Rosa Walton & Hallie Coggins',
+    duration: '4:04',
+    bpm: 125,
+    tags: ['电子', '经典', '彩蛋'],
+    note: '《赛博朋克：边缘行者》最经典主题曲，搭配长按「斯安维斯坦」风味更佳。',
+    egg: '边缘行者主题曲'
   }
 ];
 

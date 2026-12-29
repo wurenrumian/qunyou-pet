@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import AsciiArt from './AsciiArt.svelte';
   import { LONG_PRESS_MODES, type IconName } from '../lib/content';
 
   let selectedId = $state(LONG_PRESS_MODES[0].id);
@@ -18,7 +19,10 @@
     walk: 'cursor',
     fire: 'flame',
     squeal: 'wave',
-    railgun: 'bolt'
+    railgun: 'bolt',
+    firework: 'sparkle',
+    sandevistan: 'bolt',
+    purple: 'sparkle'
   };
 
   function onListKeydown(event: KeyboardEvent): void {
@@ -46,7 +50,7 @@
   <div class="container">
     <div class="section-head">
       <h2 class="section-title">长按玩法</h2>
-      <p class="section-lead">按住 0.26 秒开始蓄力，移动鼠标瞄准，松手触发，一共 10 种。</p>
+      <p class="section-lead">按住 0.26 秒开始蓄力，移动鼠标瞄准，松手触发，一共 13 种。</p>
     </div>
 
     <div class="lp-layout">
@@ -97,7 +101,12 @@
               </div>
             </div>
 
-            <pre class="ascii-stage" aria-hidden="true">{selected.ascii}</pre>
+            <AsciiArt
+              art={selected.ascii}
+              mask={selected.asciiMask}
+              label={selected.asciiTag}
+              class="ascii-stage"
+            />
 
             <ul class="detail-meta">
               {#each selected.meta as item (item)}
@@ -259,23 +268,16 @@
     color: var(--muted);
   }
 
-  .ascii-stage {
+  :global(.ascii-stage) {
     margin: 20px 0 0;
-    padding: 24px 20px;
+    padding: 28px 20px 24px;
     border-radius: 14px;
-    border: 1px solid var(--border);
-    background: var(--bg-soft);
-    color: var(--heading);
-    font-family: var(--font-mono);
-    font-size: clamp(0.76rem, 1.15vw, 0.9rem);
-    line-height: 1.36;
-    white-space: pre;
-    overflow-x: auto;
-    min-height: 204px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-variant-ligatures: none;
+    min-height: 236px;
+  }
+
+  :global(.ascii-stage .ascii-pre) {
+    font-size: clamp(0.74rem, 1.08vw, 0.88rem);
+    line-height: 1.34;
   }
 
   .detail-meta {
@@ -327,10 +329,13 @@
       padding: 20px 16px;
     }
 
-    .ascii-stage {
-      padding: 16px 10px;
-      font-size: 0.7rem;
-      min-height: 136px;
+    :global(.ascii-stage) {
+      padding: 22px 10px 16px;
+      min-height: 164px;
+    }
+
+    :global(.ascii-stage .ascii-pre) {
+      font-size: 0.66rem;
     }
   }
 </style>

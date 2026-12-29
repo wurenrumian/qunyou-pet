@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import AsciiArt from './AsciiArt.svelte';
   import { FEATURES, TITLE_TIERS, tierRangeLabel } from '../lib/content';
 
   let activeTierIndex = $state(1);
@@ -23,7 +24,7 @@
             </span>
             <h3>{feature.title}</h3>
           </div>
-          <pre class="feature-ascii" aria-hidden="true">{feature.ascii}</pre>
+          <AsciiArt art={feature.ascii} mask={feature.asciiMask} class="feature-ascii" />
           <p class="feature-meta">{feature.meta}</p>
         </article>
       {/each}
@@ -100,23 +101,14 @@
     font-weight: 800;
   }
 
-  .feature-ascii {
-    margin: 0;
+  :global(.feature-ascii) {
     padding: 15px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background: var(--bg-soft);
-    color: color-mix(in srgb, var(--tone) 32%, var(--heading));
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    line-height: 1.34;
-    white-space: pre;
-    overflow-x: auto;
-    min-height: 126px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-variant-ligatures: none;
+    min-height: 138px;
+  }
+
+  :global(.feature-ascii .ascii-pre) {
+    font-size: 0.75rem;
+    line-height: 1.32;
   }
 
   .feature-meta {
