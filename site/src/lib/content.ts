@@ -535,7 +535,7 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
       '                               g   m m      ',
       '                                    m       '
     ].join('\n'),
-    meta: ['先快后慢 · 声波扇面']
+    meta: ['先快后慢 · 新合成猪叫音效']
   },
   {
     id: 'railgun',

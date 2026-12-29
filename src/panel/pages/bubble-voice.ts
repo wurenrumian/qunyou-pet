@@ -35,6 +35,7 @@ const voiceVolumeControl = bindSliderDebounced(voiceVolumeSlider, {
 
 function auditionItemTag(item: AuditionItem): string {
   if (item.id === 'burp') return '投喂彩蛋';
+  if (item.id === 'long-squeal') return '长按特效';
   return item.triggers.map((t) => BUBBLE_MOUNTS[t].label).join('·');
 }
 

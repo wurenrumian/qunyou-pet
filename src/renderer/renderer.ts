@@ -87,6 +87,7 @@ import {
   playRamImpactSound,
   playSandevistanSound,
   playSonicDashSound,
+  playSquealSound,
   playUpgradeChime,
   stopFireSound,
   stopFireworkSound,
@@ -96,6 +97,7 @@ import {
   stopRamImpactSound,
   stopSandevistanSound,
   stopSonicDashSound,
+  stopSquealSound,
 } from './synth-sfx';
 
 declare global {
@@ -3049,6 +3051,7 @@ function releaseCharge(): void {
     mode === 'sonic' ||
     mode === 'laser' ||
     mode === 'ram' ||
+    mode === 'squeal' ||
     mode === 'railgun' ||
     mode === 'firebreath' ||
     mode === 'firework' ||
@@ -3059,7 +3062,8 @@ function releaseCharge(): void {
     if (percent > 0) {
       if (mode === 'sonic') {
         playSonicDashSound(LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs, charge, percent);
-      } else if (mode === 'laser') {
+      } else if (mode === 'squeal') playSquealSound(squealDurationMs, percent);
+      else if (mode === 'laser') {
         playLaserSound(LONG_PRESS_TUNING_DEFAULTS.laserDurationMs, charge, percent);
       } else if (mode === 'ram') {
         if (ramImpactSfxTimer !== null) window.clearTimeout(ramImpactSfxTimer);
@@ -4170,6 +4174,7 @@ api.onCommand((command) => {
         ramImpactSfxTimer = null;
       }
       stopSonicDashSound();
+      stopSquealSound();
       stopFireSound();
       stopLaserSound();
       stopRamImpactSound();
@@ -4344,7 +4349,11 @@ api.onCommand((command) => {
   } else if (command.type === 'music') {
     musicAudio?.handleCommand(command.command);
   } else if (command.type === 'preview-voice') {
-    bubbleVoice?.previewVoice(command.clipId);
+    if (command.clipId === 'long-squeal') {
+      playSquealSound(squealDurationMs, bubbleVoice?.previewVolumePercent() ?? 0);
+    } else {
+      bubbleVoice?.previewVoice(command.clipId);
+    }
   } else if (command.type === 'preview-bubble') {
     bubbleVoice?.previewBubble(command.mount, command.text);
   } else if (command.type === 'preview-expression') {
@@ -4711,6 +4720,7 @@ window.addEventListener('pagehide', () => {
     ramImpactSfxTimer = null;
   }
   stopSonicDashSound();
+  stopSquealSound();
   stopLaserSound();
   stopRamImpactSound();
   stopRailgunSound();

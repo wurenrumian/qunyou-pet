@@ -60,7 +60,7 @@
 | `walk` | 走过去 | 无光环、无抖动，仅瞄准 | 真猪窗口用散步 waddle 动画直线走到指针落点并保存位置（距猪 ≤26 px 不兜底远走） |
 | `fire` | 红蜡烛 | 猪嘴举起红色 🕯️ | 离线 DOM 粒子：🕯️ + 随包 emoji 🔥 从烛芯喷出，散布并减速停在落点周围淡出（无音效） |
 | `firebreath` | 喷火 | 猪嘴举起 🕯️（约 27% 蓝蜡烛/蓝火） | `fire-fx.ts` 60fps Canvas 体积龙息火焰喷射（热白核心、分层火焰舌、热烟与余烬火星；蓝蜡烛变体释放靛青电浆龙息与闪电弧）+ 火焰合成音效 |
-| `squeal` | 猪叫 | 吸气后仰蓄力 + 声波扇面瞄准预览 | `squeal-fx.ts` 60fps Canvas Dota 2 痛苦女王超声波风格多层立体月牙震荡波 + 嘶吼后坐力（时长随 `squealDurationMs`；本版无音效） |
+| `squeal` | 猪叫 | 吸气后仰蓄力 + 声波扇面瞄准预览 | `squeal-fx.ts` 60fps Canvas Dota 2 痛苦女王超声波风格多层立体月牙震荡波 + 嘶吼后坐力 + 新合成猪叫声波音效（吸气 + 鼻音猪叫 + 气浪 whoosh，时长随 `squealDurationMs`） |
 | `railgun` | 超电磁炮 | 下蹲前倾蓄电姿态 + 矢量街机硬币电弧瞄准预览 | 还原《某科学的超电磁炮》四幕演出：硬币抛起旋转电磁锁定 → `longpress.ts` 60fps Canvas 炽白橙金主炮光束 + 蓝白分叉闪电 + 3D 马赫环 + 命中点电流扩散与炮身侧向电弧 + 后坐力，伴随软限幅硬币叮响、充能嗡鸣与电磁炮击音效（时长随 `railgunDurationMs`） |
 | `firework` | 放烟花 | 抛物线弹道瞄准 + 八芒星准星 + 小猪仰头点火姿态 | 60fps Canvas 多形态礼花升空绽放（菊花、垂柳、双层牡丹+噼啪裂星及隐藏小猪脸彩蛋）+ 升空哨音/闷响/爆裂合成音效（时长 `fireworkDurationMs`、发数 `fireworkCount`） |
 | `sandevistan` | 斯安维斯坦 | 冲刺蓄势姿态 + 赛博瞄准准星 | `sandevistan-fx.ts` 60fps Canvas《赛博朋克：边缘行者》风格四幕演出：七色彩虹光谱残影带 + 故障扫描线 + HUD 角标 + 时停定格与级联消散 + 时停合成音效（时长 `sandevistanDurationMs`） |
@@ -127,7 +127,7 @@
 - **气泡文字**：默认开启，触发概率可调 **10–100%**（步进 5%，默认 35%）；升级、睡觉、起床与太阳必显。自定义台词 1–24 个用户感知字符（按 grapheme 计数，ZWJ 组合 emoji / 国旗算 1 字；允许 ZWJ、拒绝控制/格式字符）、上限 **24** 条，可挂单个或多个场景标签（缺省 = 全部场景；旧版 `string[]` 自动迁移），按池加权混用内置梗（专属场景 75% 自定义 / 通用 60%，关闭「混用内置梗」即纯自定义），防紧邻重复，停留 1.8–4.8 s，最多 3 行，打开菜单/设置自动收起；设置页顶部表单只负责新增，我的台词列表每行独立「试说」按钮，点铅笔在行内原地编辑（保存/取消/Enter 保存/Esc 取消，场景徽章弹层独立编辑）。
 - **内置台词局部禁用**：内置词典（51 条，含拖拽喂食变体）可按场景整体停用（`bubbleDisabledMounts`）或逐条停用（`bubbleDisabledLines`，稳定 key 为 `mount|pool|text`）；被停用的内置台词不进入抽取池，自定义台词仍生效；某场景全部停用且无可用自定义台词时不弹气泡。
 - **气泡归属**：每次显示记录来源并按优先级 `preview > milestone（升级/睡觉/太阳） > lyric / easterEgg（歌词、春日影） > interaction` 防抢断；停歌/切歌只关闭 `owner === 'lyric'` 的气泡。
-- **小猪声音**：双开关 + 统一音量/静音（`0–100`，默认 75，统一曲线 `volumeToGain(v) = (v/100)^1.7`）：**日常叫声** `voiceEnabled` 默认关（8 段本地合成触发叫声，见 [`assets/voice/README.md`](../assets/voice/README.md)）、**特效音效** `sfxEnabled` 默认开（喷火/超电磁炮/碎屏/激光/烟花/斯安维斯坦/虚式茈合成声、升级提示音、投喂吃完小嗝 `burp.mp3`；猪叫音效已移除）。短叫声与 `burp` 通过主进程 IPC `readVoiceAsset` 读取并由 WebAudio 预解码播放（`decodeAudioData`，失败回退 `<audio>`），以活跃 `AudioBufferSourceNode` 计数驱动 `onVoiceStart/onVoiceEnd`，消除连续啃咬的 `pause()` 硬切与 BGM 闪避计数抖动；另含合成 SFX（升级 C–E–G–C 琶音、喷火带通噪声+爆裂点）与里程碑播放保护（升级叫声不被普通触发 450 ms 后硬打断）。
+- **小猪声音**：双开关 + 统一音量/静音（`0–100`，默认 75，统一曲线 `volumeToGain(v) = (v/100)^1.7`）：**日常叫声** `voiceEnabled` 默认关（8 段本地合成触发叫声，见 [`assets/voice/README.md`](../assets/voice/README.md)）、**特效音效** `sfxEnabled` 默认开（喷火/猪叫声波/超电磁炮/碎屏/激光/烟花/斯安维斯坦/虚式茈合成声、升级提示音、投喂吃完小嗝 `burp.mp3`）。短叫声与 `burp` 通过主进程 IPC `readVoiceAsset` 读取并由 WebAudio 预解码播放（`decodeAudioData`，失败回退 `<audio>`），以活跃 `AudioBufferSourceNode` 计数驱动 `onVoiceStart/onVoiceEnd`，消除连续啃咬的 `pause()` 硬切与 BGM 闪避计数抖动；另含合成 SFX（升级 C–E–G–C 琶音、喷火带通噪声+爆裂点）与里程碑播放保护（升级叫声不被普通触发 450 ms 后硬打断）。
 
 ## 7. 音乐播放、耳机与音符哼唱
 

@@ -42,6 +42,10 @@ let activeSonicMaster: GainNode | null = null;
 let activeSonicCompressor: DynamicsCompressorNode | null = null;
 let activeSonicSources: AudioScheduledSourceNode[] = [];
 let activeSonicTimer: number | null = null;
+let activeSquealMaster: GainNode | null = null;
+let activeSquealCompressor: DynamicsCompressorNode | null = null;
+let activeSquealSources: AudioScheduledSourceNode[] = [];
+let activeSquealTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -2075,5 +2079,233 @@ export function playSonicDashSound(
       }
     },
     Math.ceil((total + 0.45) * 1000),
+  );
+}
+
+/** Stop any active pig-squeal wave sound cleanly. */
+export function stopSquealSound(): void {
+  if (activeSquealTimer !== null) {
+    window.clearTimeout(activeSquealTimer);
+    activeSquealTimer = null;
+  }
+  const master = activeSquealMaster;
+  const compressor = activeSquealCompressor;
+  const sources = activeSquealSources;
+  activeSquealMaster = null;
+  activeSquealCompressor = null;
+  activeSquealSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.015);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 90);
+  }
+}
+
+/**
+ * Pig-squeal sonic wave SFX: quick breath-in, a playful rising pig squeal voice through
+ * nasal formants, and a soft airy wave whoosh riding the visual stream. No sub-bass drop.
+ * Soft-limited through DynamicsCompressorNode; caller applies sfxEnabled/voiceMuted.
+ */
+export function playSquealSound(durationMs: number, volumePercent: number): void {
+  stopSquealSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+
+  const total = Math.min(3.0, Math.max(0.5, durationMs / 1000));
+  const now = context.currentTime + 0.015;
+  const inhaleEnd = now + Math.min(0.15, total * 0.16);
+  const waveEnd = now + total;
+
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -14;
+  compressor.knee.value = 10;
+  compressor.ratio.value = 4;
+  compressor.attack.value = 0.004;
+  compressor.release.value = 0.18;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = 0.24 * level;
+  master.connect(compressor);
+  activeSquealMaster = master;
+  activeSquealCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activeSquealSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(s: T): T => {
+    sources.push(s);
+    return s;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs: number): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(60, Math.round(afterMs)));
+  };
+
+  // 1. Quick breath-in (rising airy noise).
+  {
+    const inLen = Math.max(0.08, inhaleEnd - now);
+    const length = Math.max(1, Math.floor(context.sampleRate * inLen));
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      const t = i / context.sampleRate;
+      const progress = t / inLen;
+      data[i] = (Math.random() * 2 - 1) * Math.sin(progress * Math.PI) * 0.9;
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buffer;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(1320, inhaleEnd);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.exponentialRampToValueAtTime(0.16, inhaleEnd - 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, inhaleEnd + 0.02);
+    src.connect(bp);
+    bp.connect(env);
+    env.connect(master);
+    src.start(now);
+    src.stop(inhaleEnd + 0.04);
+    src.onended = () => cleanupLater([src, bp, env], 20);
+  }
+
+  // 2. Playful pig squeal voice: rising chirp with light vibrato through nasal formants.
+  {
+    const voice = track(context.createOscillator());
+    voice.type = 'triangle';
+    const peakAt = Math.min(waveEnd - 0.12, inhaleEnd + 0.09);
+    voice.frequency.setValueAtTime(330, inhaleEnd);
+    voice.frequency.exponentialRampToValueAtTime(640, peakAt);
+    voice.frequency.exponentialRampToValueAtTime(520, peakAt + Math.max(0.12, (waveEnd - peakAt) * 0.55));
+    voice.frequency.exponentialRampToValueAtTime(360, waveEnd);
+
+    const lfo = track(context.createOscillator());
+    lfo.type = 'sine';
+    lfo.frequency.value = 17;
+    const lfoGain = context.createGain();
+    lfoGain.gain.value = 14;
+    lfo.connect(lfoGain);
+    lfoGain.connect(voice.frequency);
+
+    const nasal = context.createBiquadFilter();
+    nasal.type = 'bandpass';
+    nasal.Q.value = 1.4;
+    nasal.frequency.setValueAtTime(760, inhaleEnd);
+    nasal.frequency.exponentialRampToValueAtTime(1180, peakAt);
+    nasal.frequency.exponentialRampToValueAtTime(820, waveEnd);
+
+    const harm = track(context.createOscillator());
+    harm.type = 'sawtooth';
+    harm.frequency.setValueAtTime(660, inhaleEnd);
+    harm.frequency.exponentialRampToValueAtTime(1280, peakAt);
+    harm.frequency.exponentialRampToValueAtTime(1040, peakAt + Math.max(0.12, (waveEnd - peakAt) * 0.55));
+    harm.frequency.exponentialRampToValueAtTime(720, waveEnd);
+    const harmGain = context.createGain();
+    harmGain.gain.value = 0.22;
+    const harmFilter = context.createBiquadFilter();
+    harmFilter.type = 'bandpass';
+    harmFilter.Q.value = 2.0;
+    harmFilter.frequency.value = 1900;
+    harm.connect(harmFilter);
+    harmFilter.connect(harmGain);
+    harmGain.connect(nasal);
+
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, inhaleEnd);
+    env.gain.exponentialRampToValueAtTime(0.34, inhaleEnd + 0.035);
+    env.gain.setValueAtTime(0.3, peakAt);
+    env.gain.exponentialRampToValueAtTime(0.18, waveEnd - 0.16);
+    env.gain.exponentialRampToValueAtTime(0.0001, waveEnd);
+
+    voice.connect(nasal);
+    nasal.connect(env);
+    env.connect(master);
+    voice.start(inhaleEnd);
+    voice.stop(waveEnd + 0.03);
+    harm.start(inhaleEnd);
+    harm.stop(waveEnd + 0.03);
+    lfo.start(inhaleEnd);
+    lfo.stop(waveEnd + 0.03);
+    voice.onended = () => cleanupLater([voice, lfo, lfoGain, nasal, harm, harmFilter, harmGain, env], 30);
+  }
+
+  // 3. Sonic wave whoosh: bandpassed air stream with a gentle swell and fade.
+  {
+    const waveLen = Math.max(0.3, waveEnd - inhaleEnd);
+    const length = Math.max(1, Math.floor(context.sampleRate * waveLen));
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      const t = i / context.sampleRate;
+      const attack = Math.min(1, t / 0.06);
+      const decay = Math.min(1, (waveLen - t) / 0.22);
+      const pulse = 0.82 + Math.sin(t * 44) * 0.1;
+      data[i] = (Math.random() * 2 - 1) * attack * decay * pulse * 0.85;
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buffer;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.0;
+    bp.frequency.setValueAtTime(1550, inhaleEnd);
+    bp.frequency.exponentialRampToValueAtTime(560, waveEnd);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, inhaleEnd);
+    env.gain.exponentialRampToValueAtTime(0.2, inhaleEnd + 0.05);
+    env.gain.exponentialRampToValueAtTime(0.09, waveEnd - 0.18);
+    env.gain.exponentialRampToValueAtTime(0.0001, waveEnd);
+    src.connect(bp);
+    bp.connect(env);
+    env.connect(master);
+    src.start(inhaleEnd);
+    src.stop(waveEnd + 0.04);
+    src.onended = () => cleanupLater([src, bp, env], 20);
+  }
+
+  activeSquealTimer = window.setTimeout(
+    () => {
+      activeSquealTimer = null;
+      if (activeSquealMaster === master) {
+        activeSquealMaster = null;
+        activeSquealCompressor = null;
+        activeSquealSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((total + 0.4) * 1000),
   );
 }
