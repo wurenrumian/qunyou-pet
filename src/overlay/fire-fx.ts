@@ -603,6 +603,8 @@ export function runFireCanvas(
     puffs.length = 0;
     sparks.length = 0;
     smoke.length = 0;
+    canvas.width = 0;
+    canvas.height = 0;
     canvas.remove();
     candle.remove();
     layer.remove();

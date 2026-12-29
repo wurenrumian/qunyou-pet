@@ -615,6 +615,8 @@ export function runRamCanvas(
     dusts.length = 0;
     sparks.length = 0;
     speedLines.length = 0;
+    canvas.width = 0;
+    canvas.height = 0;
     canvas.remove();
     layer.remove();
   };

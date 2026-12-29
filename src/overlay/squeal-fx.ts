@@ -789,6 +789,8 @@ export function runSquealCanvas(
     waves.length = 0;
     particles.length = 0;
     ribbons.length = 0;
+    canvas.width = 0;
+    canvas.height = 0;
     canvas.remove();
     layer.remove();
     if (typeof unregister === 'function') {

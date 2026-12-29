@@ -648,6 +648,8 @@ export function runSonicCanvas(
     sparks.length = 0;
     rings.length = 0;
     trail.length = 0;
+    canvas.width = 0;
+    canvas.height = 0;
     canvas.remove();
     layer.remove();
   };

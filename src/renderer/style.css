@@ -2883,7 +2883,6 @@ body.drop-hover .edge-peek .peek-pig {
     transform-origin: 50% 50%;
     transform: scaleX(var(--flip, 1));
     transition: opacity 280ms ease;
-    will-change: opacity;
 }
 
 .music-cloud-main,
@@ -2900,23 +2899,25 @@ body.drop-hover .edge-peek .peek-pig {
 
 .pet.music-cloud-on:not(.sleeping):not(.sandevistan-hidden) .music-cloud {
   opacity: 1;
+  will-change: opacity;
 }
 
 /* Continuous ambient life while 云原神 plays: every layer floats on its own clock,
-   independent of the pig's rhythm sway. Action bursts (WAAPI) temporarily take over. */
-.music-cloud-main {
+   independent of the pig's rhythm sway. Action bursts (WAAPI) temporarily take over.
+   Paused while hidden so idle pet renders zero extra compositor frames. */
+.pet.music-cloud-on:not(.sleeping):not(.sandevistan-hidden) .music-cloud-main {
   animation: cloudFloat 2.8s ease-in-out infinite alternate;
 }
 
-.music-cloud-front-group {
+.pet.music-cloud-on:not(.sleeping):not(.sandevistan-hidden) .music-cloud-front-group {
   animation: cloudDrift 2.2s ease-in-out -0.6s infinite alternate;
 }
 
-.music-cloud-wisp {
+.pet.music-cloud-on:not(.sleeping):not(.sandevistan-hidden) .music-cloud-wisp {
   animation: cloudWispFloat 2.4s ease-in-out -0.9s infinite alternate;
 }
 
-.music-cloud-stars {
+.pet.music-cloud-on:not(.sleeping):not(.sandevistan-hidden) .music-cloud-stars {
   animation: cloudStarTwinkle 1.6s ease-in-out -0.3s infinite alternate;
 }
 
