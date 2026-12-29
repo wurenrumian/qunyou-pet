@@ -7,12 +7,14 @@ import {
   MUSIC_TRACKS,
   MUSIC_TRACK_DEFAULT,
   MUSIC_VOLUME_DEFAULT,
+  firstUnlockedTrackId,
   isMusicLoopMode,
   isMusicTrackId,
+  isTrackUnlocked,
   musicTrackById,
-  musicTrackIndex,
   normalizeMusicRandomPool,
   normalizeMusicVolume,
+  normalizeUnlockedTracks,
   type MusicAudioCommand,
   type MusicAudioEvent,
   type MusicLoopMode,
@@ -27,6 +29,7 @@ export interface MusicPersisted {
   musicMuted: boolean;
   musicLoop: MusicLoopMode;
   musicRandomPool: MusicTrackId[];
+  unlockedTracks?: MusicTrackId[];
 }
 
 export interface MusicControllerOptions {
@@ -63,6 +66,8 @@ export interface MusicController {
   resyncRenderer(): void;
   /** Replace persisted music preferences on save-slot switch and stop active playback. */
   reload(next: MusicPersisted): void;
+  /** Update the active save slot's unlocked track list; stops playback if current track becomes locked. */
+  setUnlockedTracks(ids: readonly string[]): void;
   dispose(): void;
 }
 
@@ -79,24 +84,46 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
   let muted = false;
   let loop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
   let randomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
+  let unlockedTracks: MusicTrackId[] = [];
   let error: string | null = null;
   let desiredPlaying = false;
   let disposed = false;
   let progressTimer: NodeJS.Timeout | null = null;
   let lastProgressPushAt = 0;
 
-  function loadInitial(): void {
-    trackId = isMusicTrackId(options.initial.musicTrack)
-      ? options.initial.musicTrack
-      : MUSIC_TRACK_DEFAULT;
-    volume = normalizeMusicVolume(options.initial.musicVolume) ?? MUSIC_VOLUME_DEFAULT;
-    muted = options.initial.musicMuted === true;
-    loop = isMusicLoopMode(options.initial.musicLoop) ? options.initial.musicLoop : MUSIC_LOOP_DEFAULT;
-    randomPool = normalizeMusicRandomPool(options.initial.musicRandomPool) ?? [
+  function playableTracks() {
+    const allowed = MUSIC_TRACKS.filter((track) => isTrackUnlocked(track.id, unlockedTracks));
+    return allowed.length > 0 ? allowed : [MUSIC_TRACKS[0]];
+  }
+
+  function sanitizeRandomPool(pool: readonly MusicTrackId[]): MusicTrackId[] {
+    const filtered = pool.filter((id) => isTrackUnlocked(id, unlockedTracks));
+    if (filtered.length > 0) return filtered;
+    const defaultUnlocked = MUSIC_RANDOM_POOL_DEFAULT.filter((id) =>
+      isTrackUnlocked(id, unlockedTracks),
+    );
+    return defaultUnlocked.length > 0 ? defaultUnlocked : [firstUnlockedTrackId(unlockedTracks)];
+  }
+
+  function applyPreferences(source: MusicPersisted): void {
+    unlockedTracks = normalizeUnlockedTracks(source.unlockedTracks ?? []);
+    const candidate = isMusicTrackId(source.musicTrack) ? source.musicTrack : MUSIC_TRACK_DEFAULT;
+    trackId = isTrackUnlocked(candidate, unlockedTracks)
+      ? candidate
+      : firstUnlockedTrackId(unlockedTracks);
+    volume = normalizeMusicVolume(source.musicVolume) ?? MUSIC_VOLUME_DEFAULT;
+    muted = source.musicMuted === true;
+    loop = isMusicLoopMode(source.musicLoop) ? source.musicLoop : MUSIC_LOOP_DEFAULT;
+    const rawPool = normalizeMusicRandomPool(source.musicRandomPool) ?? [
       ...MUSIC_RANDOM_POOL_DEFAULT,
     ];
+    randomPool = sanitizeRandomPool(rawPool);
     positionMs = 0;
     durationMs = musicTrackById(trackId).durationMs;
+  }
+
+  function loadInitial(): void {
+    applyPreferences(options.initial);
   }
   loadInitial();
 
@@ -113,7 +140,8 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
       volume,
       muted,
       loop,
-      randomPool: [...randomPool],
+      randomPool: sanitizeRandomPool(randomPool),
+      unlockedTracks: [...unlockedTracks],
       error,
     };
   }
@@ -191,6 +219,11 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
 
   function play(): void {
     if (disposed) return;
+    if (!isTrackUnlocked(trackId, unlockedTracks)) {
+      const fallback = firstUnlockedTrackId(unlockedTracks);
+      switchTrack(fallback, false);
+      return;
+    }
     if (status === 'playing' || status === 'loading') return;
     desiredPlaying = true;
     const retry = status === 'error';
@@ -220,11 +253,13 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
 
   function step(delta: number): void {
     if (disposed) return;
+    const playable = playableTracks();
     // From a failed track, skipping tries playback on the next one instead of going silent.
     const keepPlaying = status === 'playing' || status === 'loading' || status === 'error';
-    const index = musicTrackIndex(trackId);
-    const nextIndex = (index + delta + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
-    switchTrack(MUSIC_TRACKS[nextIndex].id, keepPlaying);
+    const currentIndex = playable.findIndex((track) => track.id === trackId);
+    const baseIndex = currentIndex < 0 ? 0 : currentIndex;
+    const nextIndex = (baseIndex + delta + playable.length) % playable.length;
+    switchTrack(playable[nextIndex].id, keepPlaying);
   }
 
   function toggleRandom(): void {
@@ -233,8 +268,10 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
       pause();
       return;
     }
-    const allowed = MUSIC_TRACKS.filter((track) => randomPool.includes(track.id));
-    const candidates = allowed.length > 0 ? allowed : MUSIC_TRACKS;
+    const playable = playableTracks();
+    const activePool = sanitizeRandomPool(randomPool);
+    const allowed = playable.filter((track) => activePool.includes(track.id));
+    const candidates = allowed.length > 0 ? allowed : playable;
     const others = candidates.filter((track) => track.id !== trackId);
     const pool = others.length > 0 ? others : candidates;
     const next = pool[Math.min(pool.length - 1, Math.floor(Math.random() * pool.length))];
@@ -242,7 +279,7 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
   }
 
   function select(nextId: MusicTrackId): void {
-    if (disposed || !isMusicTrackId(nextId)) return;
+    if (disposed || !isMusicTrackId(nextId) || !isTrackUnlocked(nextId, unlockedTracks)) return;
     if (nextId === trackId) {
       if (status !== 'playing' && status !== 'loading') play();
       return;
@@ -288,7 +325,8 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
 
   function setRandomTrack(targetId: MusicTrackId, enabled: boolean): void {
     if (disposed || !isMusicTrackId(targetId)) return;
-    const nextSet = new Set<MusicTrackId>(randomPool);
+    if (enabled && !isTrackUnlocked(targetId, unlockedTracks)) return;
+    const nextSet = new Set<MusicTrackId>(sanitizeRandomPool(randomPool));
     if (enabled) {
       if (nextSet.has(targetId)) return;
       nextSet.add(targetId);
@@ -303,7 +341,7 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
 
   function handleEnded(): void {
     clearProgressTimer();
-    if (loop === 'one') {
+    if (loop === 'one' && isTrackUnlocked(trackId, unlockedTracks)) {
       desiredPlaying = true;
       status = 'loading';
       positionMs = 0;
@@ -312,13 +350,15 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
       notifyTrayState();
       return;
     }
-    let nextId = trackId;
+    const playable = playableTracks();
+    let nextId = playable[0].id;
     if (loop === 'shuffle') {
-      const others = MUSIC_TRACKS.filter((track) => track.id !== trackId);
-      nextId = others.length > 0 ? others[Math.floor(Math.random() * others.length)].id : trackId;
+      const others = playable.filter((track) => track.id !== trackId);
+      nextId = others.length > 0 ? others[Math.floor(Math.random() * others.length)].id : playable[0].id;
     } else {
-      const index = musicTrackIndex(trackId);
-      nextId = MUSIC_TRACKS[(index + 1) % MUSIC_TRACKS.length].id;
+      const currentIndex = playable.findIndex((track) => track.id === trackId);
+      const baseIndex = currentIndex < 0 ? 0 : currentIndex;
+      nextId = playable[(baseIndex + 1) % playable.length].id;
     }
     switchTrack(nextId, true);
   }
@@ -397,7 +437,8 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
       musicVolume: volume,
       musicMuted: muted,
       musicLoop: loop,
-      musicRandomPool: [...randomPool],
+      musicRandomPool: sanitizeRandomPool(randomPool),
+      unlockedTracks: [...unlockedTracks],
     }),
     play,
     pause,
@@ -414,6 +455,15 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
     handleEvent,
     resyncRenderer: () => {
       if (disposed) return;
+      if (!isTrackUnlocked(trackId, unlockedTracks)) {
+        options.send({ type: 'stop' });
+        trackId = firstUnlockedTrackId(unlockedTracks);
+        status = 'idle';
+        positionMs = 0;
+        durationMs = musicTrackById(trackId).durationMs;
+        notifyTrayState();
+        return;
+      }
       if (status === 'loading' || status === 'playing') sendPlay(positionMs);
     },
     reload: (next: MusicPersisted) => {
@@ -422,18 +472,31 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
       clearProgressTimer();
       lastProgressPushAt = 0;
       options.send({ type: 'stop' });
-      trackId = isMusicTrackId(next.musicTrack) ? next.musicTrack : MUSIC_TRACK_DEFAULT;
-      volume = normalizeMusicVolume(next.musicVolume) ?? MUSIC_VOLUME_DEFAULT;
-      muted = next.musicMuted === true;
-      loop = isMusicLoopMode(next.musicLoop) ? next.musicLoop : MUSIC_LOOP_DEFAULT;
-      randomPool = normalizeMusicRandomPool(next.musicRandomPool) ?? [
-        ...MUSIC_RANDOM_POOL_DEFAULT,
-      ];
+      applyPreferences(next);
       status = 'idle';
-      positionMs = 0;
-      durationMs = musicTrackById(trackId).durationMs;
       error = null;
       options.send({ type: 'volume', volume, muted });
+      notifyTrayState();
+    },
+    setUnlockedTracks: (ids: readonly string[]) => {
+      if (disposed) return;
+      const next = normalizeUnlockedTracks(ids);
+      const changed =
+        next.length !== unlockedTracks.length ||
+        next.some((id, idx) => id !== unlockedTracks[idx]);
+      if (!changed) return;
+      unlockedTracks = next;
+      randomPool = sanitizeRandomPool(randomPool);
+      if (!isTrackUnlocked(trackId, unlockedTracks)) {
+        desiredPlaying = false;
+        clearProgressTimer();
+        options.send({ type: 'stop' });
+        trackId = firstUnlockedTrackId(unlockedTracks);
+        status = 'idle';
+        positionMs = 0;
+        durationMs = musicTrackById(trackId).durationMs;
+        error = null;
+      }
       notifyTrayState();
     },
     dispose: () => {

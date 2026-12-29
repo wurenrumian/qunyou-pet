@@ -82,6 +82,8 @@ export interface PanelController {
   refresh(): void;
   /** Push a music-only state update to every live panel window (no full re-render). */
   pushMusic(music: MusicState): void;
+  /** Push a transient toast message to the active settings window. */
+  pushToast(message: string): void;
 }
 
 interface PanelEntry {
@@ -857,6 +859,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     }
   }
 
+  function pushToast(message: string): void {
+    if (destroying || !message) return;
+    if (active && active.view === 'settings' && !active.window.isDestroyed()) {
+      sendToEntry(active, IPC.panelToast, message);
+    }
+  }
+
   ipcMain.handle(IPC.panelModel, (event) => {
     const entry = entries.get(event.sender.id);
     if (!entry || entry.window.isDestroyed()) return null;
@@ -955,5 +964,6 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     isOpen: () => active !== null && !active.window.isDestroyed(),
     refresh,
     pushMusic,
+    pushToast,
   };
 }

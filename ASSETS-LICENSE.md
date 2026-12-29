@@ -15,6 +15,7 @@
   - **不授予任何商业使用许可**；请勿转售、付费分发、用于商业产品/广告/服务，或将其作为素材包再次公开发布/商用。
   - 本项目对上述素材不主张所有权；如你是权利人并希望更正署名或移除，请通过仓库 Issue 联系，我们会尽快处理。
 - `assets/music/gongxi-facai.mp3`（刘德华《恭喜发财》）与其余内置示例曲目同口径：仅作个人非商业本地演示，版权归原作者、演唱者与权利人所有，不授予商业使用许可；来源与处理记录见 [`assets/music/README.md`](./assets/music/README.md)。
+- `assets/music/queen-road-east.mp3`（罗大佑、蒋志光《皇后大道东》原版人声）、`assets/music/chopin-fantaisie-impromptu.mp3`（肖邦《幻想即兴曲 Op.66》，Rousseau 钢琴演奏录音）、`assets/music/chopin-minute-waltz.mp3`（肖邦《小狗圆舞曲 Op.64 No.1》，Rousseau 钢琴演奏录音）同口径：肖邦乐曲作品本身属公有领域，上述录音/视频音轨版权仍归各自原作者、演奏者与权利人所有，仅作个人非商业本地演示，不授予商业使用许可；来源与处理记录见 [`assets/music/README.md`](./assets/music/README.md)。
 
 ## 3. Noto Emoji（例外保留 Apache-2.0）
 
@@ -31,6 +32,6 @@
 
 ## 5. 其他
 
-- `assets/music/queen-road-east-instrumental.lrc` 与 `src/shared/lyrics.ts` 中的《皇后大道东》歌词原文（词：林夕，曲/原唱：罗大佑等）版权归原作者及权利人所有，仅作个人非商业播放演示，不授予商业使用许可。
+- `assets/music/queen-road-east-instrumental.lrc` 与 `src/shared/lyrics.ts` 中的《皇后大道东》歌词原文（词：林夕，曲/原唱：罗大佑、蒋志光等）版权归原作者及权利人所有，仅作个人非商业播放演示，不授予商业使用许可。
 - README 列出的 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) 仅作实现思路参考（其自身为 MIT），未复制其代码与素材。
 - 本说明不构成法律意见；如用于商业发行，请替换全部第三方表情包素材并自行取得相应授权。

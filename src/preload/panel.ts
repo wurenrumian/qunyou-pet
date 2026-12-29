@@ -24,6 +24,11 @@ const api: PanelApi = {
     ipcRenderer.on(IPC.panelMusic, wrapped);
     return () => ipcRenderer.removeListener(IPC.panelMusic, wrapped);
   },
+  onToast: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, message: string) => listener(message);
+    ipcRenderer.on(IPC.panelToast, wrapped);
+    return () => ipcRenderer.removeListener(IPC.panelToast, wrapped);
+  },
   viewReady: () => ipcRenderer.send(IPC.panelViewReady),
   openExternal: (url: string) => ipcRenderer.invoke(IPC.panelOpenExternal, url) as Promise<boolean>,
   checkUpdate: () => ipcRenderer.invoke(IPC.panelCheckUpdate) as Promise<UpdateCheckResult>,

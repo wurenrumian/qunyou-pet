@@ -91,6 +91,7 @@ import {
   applyXpAward,
   clampLevelModifierXp,
   isXpSource,
+  levelForXp,
   localDateKey,
   validateCustomTitle,
   xpGainedToday,
@@ -121,6 +122,8 @@ import {
   isMusicHeadphonesMode,
   isMusicLoopMode,
   isMusicTrackId,
+  isTrackUnlocked,
+  syncUnlockedTracks,
   type MusicHeadphonesMode,
   type MusicLoopMode,
   type MusicTrackId,
@@ -201,6 +204,7 @@ let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
 let quickMusicMode: QuickMusicMode = QUICK_MUSIC_MODE_DEFAULT;
 let musicHeadphones: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
+let unlockedTracks: MusicTrackId[] = [];
 let accessories: AccessoryId[] = [];
 let isQuitting = false;
 let petWindowHidden = false;
@@ -369,6 +373,7 @@ function buildDefaultSaveState(): SaveableAppState {
     quickMusicMode: QUICK_MUSIC_MODE_DEFAULT,
     musicHeadphones: MUSIC_HEADPHONES_DEFAULT,
     musicRandomPool: [...MUSIC_RANDOM_POOL_DEFAULT],
+    unlockedTracks: [],
     accessories: [],
     expressionEnabled: EXPRESSION_ENABLED_DEFAULT,
     bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
@@ -392,6 +397,7 @@ function snapshotSaveableState(): SaveableAppState {
     musicMuted = savedMusic.musicMuted;
     musicLoop = savedMusic.musicLoop;
     musicRandomPool = [...savedMusic.musicRandomPool];
+    if (savedMusic.unlockedTracks) unlockedTracks = [...savedMusic.unlockedTracks];
   }
   return {
     position: { ...currentPosition },
@@ -438,6 +444,7 @@ function snapshotSaveableState(): SaveableAppState {
     quickMusicMode,
     musicHeadphones,
     musicRandomPool: [...musicRandomPool],
+    unlockedTracks: [...unlockedTracks],
     accessories: [...accessories],
     expressionEnabled,
     bubbleEnabled,
@@ -513,6 +520,9 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
   musicRandomPool = savedState.musicRandomPool
     ? [...savedState.musicRandomPool]
     : [...MUSIC_RANDOM_POOL_DEFAULT];
+  const syncedUnlocks = syncUnlockedTracks(savedState.unlockedTracks, levelForXp(petXp));
+  unlockedTracks = syncedUnlocks.next;
+  const unlocksBackfilled = syncedUnlocks.newlyUnlocked.length > 0;
   accessories = savedState.accessories ? [...savedState.accessories] : [];
   expressionEnabled = savedState.expressionEnabled ?? EXPRESSION_ENABLED_DEFAULT;
   bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
@@ -527,7 +537,10 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
   voiceMuted = savedState.voiceMuted ?? VOICE_MUTED_DEFAULT;
   edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
 
-  if (!hotReload) return;
+  if (!hotReload) {
+    if (unlocksBackfilled) persistAppState();
+    return;
+  }
   mouseClickWatcher?.setEnabled(followClick);
   keyboardPressWatcher?.setEnabled(followKeyboard);
   pet?.setScale(petScale);
@@ -542,7 +555,9 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
     musicMuted,
     musicLoop,
     musicRandomPool: [...musicRandomPool],
+    unlockedTracks: [...unlockedTracks],
   });
+  if (unlocksBackfilled) persistAppState();
   pushPetConfig();
   pushIdleBlockers();
 }
@@ -616,6 +631,27 @@ function currentPetConfig(): PetConfig {
   };
 }
 
+/** Sync `unlockedTracks` against current real level; notify only for milestone tracks. */
+function syncTracksForCurrentLevel(notify: boolean): boolean {
+  const synced = syncUnlockedTracks(unlockedTracks, levelForXp(petXp));
+  if (synced.newlyUnlocked.length === 0) return false;
+  unlockedTracks = synced.next;
+  music?.setUnlockedTracks(unlockedTracks);
+  if (notify) {
+    const milestones = synced.newlyUnlocked.filter((track) => track.unlock?.mode === 'milestone');
+    if (milestones.length > 0) {
+      const names = milestones.map((track) => `《${track.title}》`).join('、');
+      const message = `解锁新曲目：${names}！`;
+      if (panel?.isOpen() && panelViewOpen === 'settings') {
+        panel.pushToast(message);
+      } else {
+        pet?.sendPreviewBubble(undefined, message);
+      }
+    }
+  }
+  return true;
+}
+
 /** Award growth XP for one interaction; cooldown + daily cap live in shared/progression. */
 function awardXp(source: unknown, now = Date.now()): void {
   if (!isXpSource(source)) return;
@@ -634,10 +670,12 @@ function awardXp(source: unknown, now = Date.now()): void {
   xpDailyDate = result.dailyDate;
   xpDailyGain = result.dailyGain;
   xpCooldowns = { ...result.cooldowns };
+  const unlockedAny = result.awarded ? syncTracksForCurrentLevel(true) : false;
   persistAppState();
-  if (result.awarded) {
+  if (result.awarded || unlockedAny) {
     pushPetConfig();
     panel?.refresh();
+    if (unlockedAny) tray?.refresh();
   }
 }
 
@@ -945,7 +983,14 @@ function start(): void {
 
   music = createMusicController({
     assetsDir,
-    initial: { musicTrack, musicVolume, musicMuted, musicLoop, musicRandomPool },
+    initial: {
+      musicTrack,
+      musicVolume,
+      musicMuted,
+      musicLoop,
+      musicRandomPool,
+      unlockedTracks: [...unlockedTracks],
+    },
     send: (command) => pet?.sendMusic(command),
     onPanel: (state) => panel?.pushMusic(state),
     onTray: () => {
@@ -1671,6 +1716,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     savesError: savesSnap?.lastError ?? null,
     levelModifierUnlocked: savesSnap?.levelModifierUnlocked ?? levelModifierUnlocked,
     music: music?.getState() ?? defaultMusicState(),
+    unlockedTracks: [...unlockedTracks],
     edgeDocked,
     bubbleEnabled,
     bubbleChance,
@@ -2033,7 +2079,9 @@ function handlePanelCommand(
       music?.next();
       return {};
     case 'music-select':
-      if (!isMusicTrackId(command.trackId)) return {};
+      if (!isMusicTrackId(command.trackId) || !isTrackUnlocked(command.trackId, unlockedTracks)) {
+        return {};
+      }
       music?.select(command.trackId);
       return {};
     case 'music-seek':
@@ -2053,6 +2101,7 @@ function handlePanelCommand(
       return {};
     case 'music-random-track':
       if (!isMusicTrackId(command.trackId) || typeof command.enabled !== 'boolean') return {};
+      if (command.enabled && !isTrackUnlocked(command.trackId, unlockedTracks)) return {};
       music?.setRandomTrack(command.trackId, command.enabled);
       return {};
     case 'set-music-notes': {
@@ -2251,6 +2300,7 @@ function handlePanelCommand(
       const nextXp = clampLevelModifierXp(command.xp);
       if (nextXp === petXp) return {};
       petXp = nextXp;
+      syncTracksForCurrentLevel(true);
       persistAppState(true);
       pushPetConfig();
       tray?.refresh();

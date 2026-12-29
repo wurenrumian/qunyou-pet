@@ -6,11 +6,14 @@ import {
   MUSIC_LOOP_LABELS,
   MUSIC_RANDOM_POOL_DEFAULT,
   MUSIC_STATUS_LABELS,
-  MUSIC_TRACKS,
   defaultMusicState,
+  isTrackUnlocked,
   musicTrackById,
   nextHeadphonesMode,
   nextLoopMode,
+  trackUnlockLabel,
+  unlockedTracksCount,
+  visibleTracksFor,
 } from '../../shared/music';
 import { bindSliderDebounced, el, setRangeFill, setPressed } from '../core/dom';
 import { state } from '../core/model';
@@ -50,6 +53,7 @@ const musicPoolButtons = new Map<MusicTrackId, HTMLButtonElement>();
 let musicState: MusicState | null = null;
 let musicScrollTrackId: MusicTrackId | null = null;
 let musicSeeking = false;
+let renderedPlaylistKey = '';
 
 const musicVolumeControl = bindSliderDebounced(musicVolumeSlider, {
   delay: 60,
@@ -72,19 +76,37 @@ function formatClock(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-function buildMusicPlaylist(): void {
+function buildMusicPlaylist(unlockedTracks: readonly string[]): void {
+  const visible = visibleTracksFor(unlockedTracks);
+  renderedPlaylistKey = visible
+    .map((track) => `${track.id}:${isTrackUnlocked(track.id, unlockedTracks) ? 1 : 0}`)
+    .join(',');
   musicPlaylist.replaceChildren();
   musicTrackRows.clear();
   musicPoolButtons.clear();
-  MUSIC_TRACKS.forEach((track, index) => {
+  visible.forEach((track, index) => {
+    const unlocked = isTrackUnlocked(track.id, unlockedTracks);
+    const unlockLabel = !unlocked && track.unlock?.mode === 'milestone'
+      ? trackUnlockLabel(track)
+      : null;
+
     const item = document.createElement('div');
-    item.className = 'music-track-item';
+    item.className = unlocked ? 'music-track-item' : 'music-track-item is-locked';
 
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'music-track';
     row.dataset.trackId = track.id;
-    row.title = `${track.title} · ${track.artist}`;
+    row.dataset.locked = String(!unlocked);
+    row.disabled = !unlocked;
+    if (!unlocked) {
+      row.setAttribute('aria-disabled', 'true');
+      row.title = unlockLabel
+        ? `${track.title} · ${track.artist}（${unlockLabel}）`
+        : `${track.title} · ${track.artist}`;
+    } else {
+      row.title = `${track.title} · ${track.artist}`;
+    }
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', 'false');
 
@@ -96,19 +118,30 @@ function buildMusicPlaylist(): void {
     copy.className = 'music-track-copy';
     const titleRow = document.createElement('span');
     titleRow.className = 'music-track-title-row';
+    if (!unlocked) {
+      const lockIcon = document.createElement('span');
+      lockIcon.className = 'music-track-lock';
+      lockIcon.setAttribute('aria-hidden', 'true');
+      lockIcon.innerHTML =
+        '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<rect x="5" y="11" width="14" height="9.5" rx="2.2" />' +
+        '<path d="M8 11V8a4 4 0 0 1 8 0v3" />' +
+        '</svg>';
+      titleRow.appendChild(lockIcon);
+    }
     const title = document.createElement('strong');
     title.textContent = track.title;
     titleRow.appendChild(title);
-    if (track.rhythm) {
+    if (unlocked && track.rhythm) {
       const badge = document.createElement('span');
       badge.className = 'music-rhythm-badge';
       badge.textContent = '踩点律动';
       badge.title = '踩点律动';
       titleRow.appendChild(badge);
     }
-    const artist = document.createElement('span');
-    artist.textContent = track.artist;
-    copy.append(titleRow, artist);
+    const subtitle = document.createElement('span');
+    subtitle.textContent = !unlocked && unlockLabel ? unlockLabel : track.artist;
+    copy.append(titleRow, subtitle);
 
     const bars = document.createElement('span');
     bars.className = 'music-track-bars';
@@ -121,7 +154,7 @@ function buildMusicPlaylist(): void {
 
     row.append(indexEl, copy, bars, duration);
     row.addEventListener('click', () => {
-      if (!musicState) return;
+      if (!musicState || !isTrackUnlocked(track.id, musicState.unlockedTracks)) return;
       if (musicState.trackId === track.id) invokeMusic({ type: 'music-toggle' });
       else invokeMusic({ type: 'music-select', trackId: track.id });
     });
@@ -130,7 +163,8 @@ function buildMusicPlaylist(): void {
     poolBtn.type = 'button';
     poolBtn.className = 'music-pool-btn';
     poolBtn.dataset.trackId = track.id;
-    poolBtn.setAttribute('aria-pressed', 'true');
+    poolBtn.disabled = !unlocked;
+    poolBtn.setAttribute('aria-pressed', 'false');
     poolBtn.innerHTML =
       '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<path d="M4.5 7.5h3.2c1.4 0 2.3.8 3.1 2l2.4 3.5c.8 1.2 1.7 2 3.1 2h3.4" />' +
@@ -140,7 +174,8 @@ function buildMusicPlaylist(): void {
       '<path d="m17.3 4.9 2.5 2.6-2.5 2.6" />' +
       '</svg>';
     poolBtn.addEventListener('click', () => {
-      const currentPool = musicState?.randomPool ?? [];
+      if (!musicState || !isTrackUnlocked(track.id, musicState.unlockedTracks)) return;
+      const currentPool = musicState.randomPool ?? [];
       const enabled = !currentPool.includes(track.id);
       if (!enabled && currentPool.length <= 1) return;
       invokeMusic({ type: 'music-random-track', trackId: track.id, enabled });
@@ -154,10 +189,17 @@ function buildMusicPlaylist(): void {
 }
 
 export function applyMusic(next: MusicState): void {
-  musicState = next;
+  const unlockedTracks = Array.isArray(next.unlockedTracks) ? next.unlockedTracks : [];
+  musicState = { ...next, unlockedTracks };
   if (state.model) {
-    state.model = { ...state.model, music: next };
+    state.model = { ...state.model, music: musicState, unlockedTracks: [...unlockedTracks] };
     syncStatusChip(state.model);
+  }
+  const nextKey = visibleTracksFor(unlockedTracks)
+    .map((track) => `${track.id}:${isTrackUnlocked(track.id, unlockedTracks) ? 1 : 0}`)
+    .join(',');
+  if (renderedPlaylistKey !== nextKey) {
+    buildMusicPlaylist(unlockedTracks);
   }
   const track = musicTrackById(next.trackId);
   musicNow.dataset.playing = String(next.status === 'playing');
@@ -205,9 +247,10 @@ export function applyMusic(next: MusicState): void {
   }
 
   const pool = Array.isArray(next.randomPool) && next.randomPool.length > 0
-    ? next.randomPool
-    : [...MUSIC_RANDOM_POOL_DEFAULT];
-  const poolHint = `小按钮随机范围 ${pool.length}/${MUSIC_TRACKS.length}`;
+    ? next.randomPool.filter((id) => isTrackUnlocked(id, unlockedTracks))
+    : MUSIC_RANDOM_POOL_DEFAULT.filter((id) => isTrackUnlocked(id, unlockedTracks));
+  const playableTotal = unlockedTracksCount(unlockedTracks);
+  const poolHint = `小按钮随机范围 ${pool.length}/${playableTotal}`;
   if (musicRandomHint.textContent !== poolHint) musicRandomHint.textContent = poolHint;
 
   if (musicScrollTrackId !== next.trackId) {
@@ -215,16 +258,38 @@ export function applyMusic(next: MusicState): void {
     musicTrackRows.get(next.trackId)?.scrollIntoView({ block: 'nearest' });
   }
   for (const [id, row] of musicTrackRows) {
-    const selected = id === next.trackId;
+    const unlocked = isTrackUnlocked(id, unlockedTracks);
+    const selected = unlocked && id === next.trackId;
     const meta = musicTrackById(id);
+    const unlockLabel = !unlocked && meta.unlock?.mode === 'milestone'
+      ? trackUnlockLabel(meta)
+      : null;
+    row.disabled = !unlocked;
+    row.dataset.locked = String(!unlocked);
     row.setAttribute('aria-selected', String(selected));
     row.dataset.playing = String(selected && next.status === 'playing');
-    row.setAttribute('aria-label', `${selected ? '当前曲目' : '播放'}：${meta.title} — ${meta.artist}`);
-    row.title = selected
-      ? `当前曲目：${meta.title}（点击${next.status === 'playing' ? '暂停' : '播放'}）`
-      : `点击切歌：${meta.title}`;
+    if (!unlocked) {
+      row.setAttribute('aria-disabled', 'true');
+      row.setAttribute('aria-label', `${meta.title}（${unlockLabel ?? '未解锁'}）`);
+      row.title = unlockLabel
+        ? `${meta.title} · ${meta.artist}（${unlockLabel}）`
+        : `${meta.title} · ${meta.artist}（未解锁）`;
+    } else {
+      row.removeAttribute('aria-disabled');
+      row.setAttribute('aria-label', `${selected ? '当前曲目' : '播放'}：${meta.title} — ${meta.artist}`);
+      row.title = selected
+        ? `当前曲目：${meta.title}（点击${next.status === 'playing' ? '暂停' : '播放'}）`
+        : `点击切歌：${meta.title}`;
+    }
     const poolBtn = musicPoolButtons.get(id);
     if (poolBtn) {
+      if (!unlocked) {
+        poolBtn.disabled = true;
+        poolBtn.setAttribute('aria-pressed', 'false');
+        poolBtn.setAttribute('aria-label', `${meta.title}：未解锁，暂不可加入随机范围`);
+        poolBtn.title = unlockLabel ? `${unlockLabel}后可加入随机范围` : '未解锁';
+        continue;
+      }
       const inPool = pool.includes(id);
       const isLast = inPool && pool.length <= 1;
       poolBtn.setAttribute('aria-pressed', String(inPool));
@@ -287,7 +352,7 @@ export function syncMusic(next: PanelModel): void {
 }
 
 export function prepareMusicContent(): void {
-  buildMusicPlaylist();
+  buildMusicPlaylist([]);
   applyMusic(defaultMusicState());
 }
 

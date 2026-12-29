@@ -1,6 +1,6 @@
 # 内置音乐来源与处理
 
-本目录收录 22 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
+本目录收录 25 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
 
 | 文件 | 标题 / 作者 | 时长 | 来源 |
 |---|---|---|---|
@@ -26,6 +26,9 @@
 | `ni-cong-dan-dong-lai.mp3` | 你从丹东来 / 将军の交响曲 | 4:18.87 | YouTube [enZIAc_u7SA](https://www.youtube.com/watch?v=enZIAc_u7SA)（《将军の交响曲《你从丹东来》—80周年阅兵版一『恩情回归』》，上传者 sfd liu；按主人指定使用该版本） |
 | `i-really-want-to-stay-at-your-house.mp3` | I Really Want to Stay at Your House / Rosa Walton & Hallie Coggins | 4:04.82 | YouTube [gzbLODUb1sA](https://www.youtube.com/watch?v=gzbLODUb1sA)（Lakeshore Records 官方音频，《Cyberpunk 2077》电台原声 / 《赛博朋克：边缘行者》主题曲） |
 | `gongxi-facai.mp3` | 恭喜发财 / 刘德华 | 3:19.83 | Bilibili [BV1Ut421W72Y](https://www.bilibili.com/video/BV1Ut421W72Y)（【春节快乐】刘德华《恭喜发财》MV (CD音轨)；原曲发行：2005 东亚唱片） |
+| `queen-road-east.mp3` | 皇后大道东 / 罗大佑、蒋志光 | 4:08.04 | YouTube [m9v6VIj500I](https://www.youtube.com/watch?v=m9v6VIj500I)（羅大佑 蔣志光 - 皇后大道東 MV；原曲发行：1991 滚石/音乐工厂） |
+| `chopin-fantaisie-impromptu.mp3` | 幻想即兴曲 Op.66（英雄） / 肖邦 · Rousseau | 5:33.25 | YouTube [Gus4dnQuiGk](https://www.youtube.com/watch?v=Gus4dnQuiGk)（Chopin - Fantaisie-Impromptu (Op. 66)，演奏：Rousseau） |
+| `chopin-minute-waltz.mp3` | 小狗圆舞曲 Op.64 No.1 / 肖邦 · Rousseau | 1:48.52 | YouTube [3H0SRv8QNwk](https://www.youtube.com/watch?v=3H0SRv8QNwk)（Chopin - Minute Waltz (Op. 64 No. 1)，演奏：Rousseau） |
 
 ## 处理记录（2026-12-27 原 9 首；2026-12-28 追加 11 首）
 
@@ -67,6 +70,16 @@
 - 节拍测量：10–190s 稳态 **132.00 BPM / 454.55 ms / 首拍 350 ms**（半速 66.00 BPM 亦吻合；后半段 100–185s 复测 132.01 BPM / 356.0 ms，中段 30–150s 复测 131.99 BPM / 346.2 ms）。
 - 播放行为：仅在该曲 `playing` 期间由全屏 `effects` overlay 显示轻量红包 + 金元宝雨；暂停/停止/切歌/播完/窗口隐藏/退出时立即停止并清理 DOM。
 
+### 2026-12-29 追加 3 首：`queen-road-east.mp3`、`chopin-fantaisie-impromptu.mp3`、`chopin-minute-waltz.mp3`
+
+- `queen-road-east.mp3`：源 YouTube `m9v6VIj500I`（音频流 `140`，AAC 44.1 kHz stereo ≈129 kbps，251.31s）；仅下载音频流后转码 MP3 192 kbps（`libmp3lame`，44.1k），剥离原容器无关元数据并写入 `title=皇后大道东` / `artist=罗大佑、蒋志光`。开头 0.61s、结尾约 2.58s 为静音；裁取 0.56s–248.60s（`-t 248.04`，成片 248.04s / 4:08.04），加 40ms 淡入 / 350ms 淡出（响度 -11.3 LUFS）。
+  - 节拍测量：15–220s 稳态 **117.89 BPM / 508.93 ms / 首拍 180.2 ms**（前半段 117.87 / 后半段 117.89，色度对齐反推 117.92 BPM）。
+  - 歌词对齐：在 `src/shared/lyrics.ts` 复用既有 52 句繁体歌词，对随包伴奏与原版人声提取 18 个色度锚点（余弦相似度 0.969–0.984），线性拟合 `t_orig = 1.026638 × t_inst + 0.0905s`（RMSE 34 ms，最大误差 85 ms），并与人声频带能量跳变复核。
+- `chopin-fantaisie-impromptu.mp3`：源 YouTube `Gus4dnQuiGk`（Rousseau 钢琴演奏，Opus 48 kHz stereo ≈147 kbps，363.22s）；仅下载音频流后转码 MP3 192 kbps（`libmp3lame`，48k），写入 `title=幻想即兴曲 Op.66（英雄）` / `artist=肖邦 · Rousseau`。裁去开头 5.00s 静音及结尾 338.25s 后的静音与片尾卡片音乐（`-t 333.25`，成片 333.25s / 5:33.25），加 50ms 淡入 / 450ms 淡出（响度 -16.3 LUFS）。
+  - 节拍测量：自由速度 Allegro agitato（4 对 3 交错节奏），取代表段 20–90s 自相关主峰 **148.81 BPM / 403.2 ms / 首拍 322.5 ms**（用于柔和自然摇动）。
+- `chopin-minute-waltz.mp3`：源 YouTube `3H0SRv8QNwk`（Rousseau 钢琴演奏，Opus 48 kHz stereo ≈145 kbps，137.26s）；仅下载音频流后适度增益 +3 dB（峰值约 -2.2 dB，无削波，响度约 -17.3 LUFS）转码 MP3 192 kbps（`libmp3lame`，48k），写入 `title=小狗圆舞曲 Op.64 No.1` / `artist=肖邦 · Rousseau`。裁去开头 5.08s 静音及结尾 113.60s 后的静音与片尾卡片音乐（`-t 108.52`，成片 108.52s / 1:48.52），加 50ms 淡入 / 450ms 淡出。
+  - 节拍测量：自由速度 3/4 圆舞曲，取代表段 5–45s A 段自相关主峰 **140.06 BPM / 428.4 ms / 首拍 86.6 ms**（用于柔和自然摇动）。
+
 ### 2026-12-28 追加 9 首
 
 - 同样仅下载音频流（YouTube `-f bestaudio/best` 取 Opus/WebM @48k；Bilibili `-f 30280/30232/30216` 取最高 AAC），ffmpeg 统一转 MP3 192 kbps（`libmp3lame`，保留源采样率 48k / 44.1k），写入 title/artist 标签；源文件与 cookie 未入库、未提交。
@@ -97,6 +110,6 @@
 ## 版权与移除
 
 - 仅作个人桌面宠物功能中的非商业播放演示；请勿转售、付费分发、用于商业产品/服务或再打包公开发布。
-- 肖邦《降E大调夜曲 Op.9 No.2》作品本身已进入公有领域；本文件收录的是上述录音/视频的音轨，录音版权仍归其权利人。
+- 肖邦《降E大调夜曲 Op.9 No.2》《幻想即兴曲 Op.66》《小狗圆舞曲 Op.64 No.1》作品本身已进入公有领域；本文件收录的是上述录音/视频的音轨，录音版权仍归其权利人。
 - 若你是权利人并希望更正署名或移除对应文件，请通过仓库 Issue 联系。
-- 2026-12-28 新增的 11 首（含《only my railgun》《你从丹东来》）以及 2026-12-29 新增的《I Really Want to Stay at Your House》《恭喜发财》同样仅作个人桌面宠物功能中的非商业播放演示，不授予任何商业使用许可；版权归各原作者、演奏者、发行方与权利人所有。
+- 2026-12-28 新增的 11 首（含《only my railgun》《你从丹东来》）以及 2026-12-29 新增的《I Really Want to Stay at Your House》《恭喜发财》《皇后大道东》《幻想即兴曲 Op.66（英雄）》《小狗圆舞曲 Op.64 No.1》同样仅作个人桌面宠物功能中的非商业播放演示，不授予任何商业使用许可；版权归各原作者、演奏者、发行方与权利人所有。

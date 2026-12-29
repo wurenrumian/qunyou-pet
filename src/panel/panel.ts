@@ -44,8 +44,22 @@ const pageMusic = el<HTMLElement>('pageMusic');
 const tabMusic = el<HTMLButtonElement>('tabMusic');
 const pageBubble = el<HTMLElement>('pageBubble');
 const tabBubble = el<HTMLButtonElement>('tabBubble');
+const panelToast = el<HTMLDivElement>('panelToast');
 const navIndicator = el<HTMLSpanElement>('navIndicator');
 const navItemsEl = navIndicator.parentElement as HTMLDivElement;
+
+let panelToastTimer: number | null = null;
+
+function showPanelToast(message: string): void {
+  if (!message) return;
+  if (panelToastTimer !== null) window.clearTimeout(panelToastTimer);
+  panelToast.textContent = message;
+  panelToast.hidden = false;
+  panelToastTimer = window.setTimeout(() => {
+    panelToastTimer = null;
+    panelToast.hidden = true;
+  }, 4200);
+}
 
 const tabButtons: Record<SettingsTab, HTMLButtonElement> = {
   actions: tabActions,
@@ -245,6 +259,10 @@ api.onMusic((next) => {
   if (state.model?.view !== 'settings') return;
   applyMusic(next);
   syncMusicTheme('settings', next);
+});
+api.onToast((message) => {
+  if (state.model?.view !== 'settings') return;
+  showPanelToast(message);
 });
 startThemeSync();
 void api.getModel().then((initial) => {
