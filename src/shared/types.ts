@@ -65,6 +65,7 @@ export const IPC = {
   panelModelChanged: 'panel:model-changed',
   panelViewReady: 'panel:view-ready',
   panelMusic: 'panel:music',
+  panelToast: 'panel:toast',
   panelOpenExternal: 'panel:open-external',
   panelCheckUpdate: 'panel:check-update',
   panelDownloadUpdate: 'panel:download-update',
@@ -758,6 +759,8 @@ export interface PanelModel {
   levelModifierUnlocked: boolean;
   /** Built-in music player state (track, play status, progress, volume, loop). */
   music: MusicState;
+  /** Persisted unlockable music track IDs earned by the active save slot. */
+  unlockedTracks: MusicTrackId[];
   /** Current side-docked state (null when free on desktop). */
   edgeDocked: EdgeDockSide | null;
   /** Monotonic open counter incremented each time the menu window opens (replays entrance). */
@@ -950,6 +953,8 @@ export interface PanelApi {
   onModel(listener: (model: PanelModel) => void): () => void;
   /** Lightweight music-only push (progress/state) that never rebuilds other pages. */
   onMusic(listener: (music: MusicState) => void): () => void;
+  /** Transient toast notification pushed from main (e.g. milestone track unlocked). */
+  onToast(listener: (message: string) => void): () => void;
   viewReady(): void;
   /** Open a whitelisted project URL (GitHub repo / releases) in the system browser. */
   openExternal(url: string): Promise<boolean>;

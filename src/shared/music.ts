@@ -1,6 +1,7 @@
 /** Built-in music library, rhythm grids and playback IPC types shared across processes. */
 
 import type { ExpressionId } from './expressions';
+import { defaultTitleForLevel } from './progression';
 
 export type MusicTrackId =
   | 'yun-genshin'
@@ -24,7 +25,10 @@ export type MusicTrackId =
   | 'only-my-railgun'
   | 'ni-cong-dan-dong-lai'
   | 'i-really-want-to-stay-at-your-house'
-  | 'gongxi-facai';
+  | 'gongxi-facai'
+  | 'queen-road-east'
+  | 'chopin-fantaisie-impromptu'
+  | 'chopin-minute-waltz';
 
 /** 'bounce' = strong Q-bounce (邦友的酒); omitted = gentle natural sway. */
 export type MusicRhythmStyle = 'bounce' | 'gentle';
@@ -65,6 +69,15 @@ export interface MusicTrackBehavior {
   hoofDance?: MusicHoofDance;
 }
 
+export type MusicUnlockMode = 'silent' | 'milestone';
+
+export interface MusicTrackUnlock {
+  /** Minimum real level (derived from XP, never custom title) required to unlock. */
+  level: number;
+  /** 'silent' hides the track completely until unlocked; 'milestone' shows a locked card. */
+  mode: MusicUnlockMode;
+}
+
 export interface MusicTrack {
   id: MusicTrackId;
   title: string;
@@ -73,6 +86,8 @@ export interface MusicTrack {
   durationMs: number;
   rhythm: MusicRhythmSpec | null;
   behavior?: MusicTrackBehavior;
+  /** Optional level unlock rule; omitted means unlocked from Lv.1. */
+  unlock?: MusicTrackUnlock;
 }
 
 /**
@@ -299,6 +314,36 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     // 10-190s: steady 132.00 BPM / 454.55 ms / first beat ~350 ms (half-time 66.00 BPM also fits).
     rhythm: { bpm: 132, beatMs: 454.55, beatOffsetMs: 350 },
   },
+  {
+    id: 'queen-road-east',
+    title: '皇后大道东',
+    artist: '罗大佑、蒋志光',
+    file: 'queen-road-east.mp3',
+    durationMs: 248040,
+    // 15-220s: steady 117.89 BPM / 508.93 ms / first beat ~180 ms.
+    rhythm: { bpm: 117.89, beatMs: 508.9, beatOffsetMs: 180 },
+    unlock: { level: 10, mode: 'silent' },
+  },
+  {
+    id: 'chopin-fantaisie-impromptu',
+    title: '幻想即兴曲 Op.66（英雄）',
+    artist: '肖邦 · Rousseau',
+    file: 'chopin-fantaisie-impromptu.mp3',
+    durationMs: 333250,
+    // Free rubato; representative 20-90s Allegro agitato pulse: 148.81 BPM / 403.2 ms / ~323 ms.
+    rhythm: { bpm: 148.8, beatMs: 403.2, beatOffsetMs: 323 },
+    unlock: { level: 35, mode: 'milestone' },
+  },
+  {
+    id: 'chopin-minute-waltz',
+    title: '小狗圆舞曲 Op.64 No.1',
+    artist: '肖邦 · Rousseau',
+    file: 'chopin-minute-waltz.mp3',
+    durationMs: 108520,
+    // Free rubato 3/4 waltz; representative 5-45s A-section pulse: 140.06 BPM / 428.4 ms / ~87 ms.
+    rhythm: { bpm: 140.1, beatMs: 428.4, beatOffsetMs: 87 },
+    unlock: { level: 95, mode: 'milestone' },
+  },
 ];
 
 export const MUSIC_TRACK_DEFAULT: MusicTrackId = 'yun-genshin';
@@ -366,6 +411,8 @@ export interface MusicState {
   loop: MusicLoopMode;
   /** Tracks eligible when clicking the quick music note button on the pet. */
   randomPool: MusicTrackId[];
+  /** Persisted unlockable track IDs earned by this save slot. */
+  unlockedTracks: MusicTrackId[];
   error: string | null;
 }
 
@@ -490,6 +537,89 @@ export function nextLoopMode(loop: MusicLoopMode): MusicLoopMode {
   return MUSIC_LOOP_MODES[(index + 1) % MUSIC_LOOP_MODES.length];
 }
 
+/** Keep only valid trackIds that have `unlock` metadata, deduplicated in order. */
+export function normalizeUnlockedTracks(value: unknown): MusicTrackId[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<MusicTrackId>();
+  const result: MusicTrackId[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !isMusicTrackId(item) || seen.has(item)) continue;
+    const track = MUSIC_TRACKS.find((entry) => entry.id === item);
+    if (!track?.unlock) continue;
+    seen.add(item);
+    result.push(track.id);
+  }
+  return result;
+}
+
+/** Whether a track is playable given the save slot's persisted `unlockedTracks`. */
+export function isTrackUnlocked(
+  trackId: MusicTrackId,
+  unlockedTracks: readonly string[],
+): boolean {
+  const track = MUSIC_TRACKS.find((entry) => entry.id === trackId);
+  if (!track) return false;
+  if (!track.unlock) return true;
+  return unlockedTracks.includes(track.id);
+}
+
+/**
+ * Idempotently grant every track whose `unlock.level <= level`.
+ * Never revokes already-unlocked tracks when level drops.
+ */
+export function syncUnlockedTracks(
+  currentUnlocked: readonly string[],
+  level: number,
+): { next: MusicTrackId[]; newlyUnlocked: MusicTrack[] } {
+  const safeLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
+  const next = normalizeUnlockedTracks(currentUnlocked);
+  const seen = new Set<MusicTrackId>(next);
+  const newlyUnlocked: MusicTrack[] = [];
+  for (const track of MUSIC_TRACKS) {
+    if (!track.unlock || track.unlock.level > safeLevel || seen.has(track.id)) continue;
+    seen.add(track.id);
+    next.push(track.id);
+    newlyUnlocked.push(track);
+  }
+  return { next, newlyUnlocked };
+}
+
+/**
+ * Tracks visible in UI lists/menus: hides locked `silent` easter-egg tracks while
+ * keeping normal tracks, unlocked easter eggs, and all `milestone` tracks.
+ */
+export function visibleTracksFor(unlockedTracks: readonly string[]): MusicTrack[] {
+  const unlockedSet = new Set(unlockedTracks);
+  return MUSIC_TRACKS.filter((track) => {
+    if (!track.unlock) return true;
+    if (track.unlock.mode === 'milestone') return true;
+    return unlockedSet.has(track.id);
+  });
+}
+
+/** Number of playable tracks given the save slot's persisted `unlockedTracks`. */
+export function unlockedTracksCount(unlockedTracks: readonly string[]): number {
+  let count = 0;
+  for (const track of MUSIC_TRACKS) {
+    if (isTrackUnlocked(track.id, unlockedTracks)) count += 1;
+  }
+  return count;
+}
+
+/** First playable track id (prefers MUSIC_TRACK_DEFAULT when unlocked). */
+export function firstUnlockedTrackId(unlockedTracks: readonly string[]): MusicTrackId {
+  if (isTrackUnlocked(MUSIC_TRACK_DEFAULT, unlockedTracks)) return MUSIC_TRACK_DEFAULT;
+  const first = MUSIC_TRACKS.find((track) => isTrackUnlocked(track.id, unlockedTracks));
+  return first?.id ?? MUSIC_TRACKS[0].id;
+}
+
+/** Human-readable unlock condition derived dynamically from `TITLE_TIERS`. */
+export function trackUnlockLabel(track: MusicTrack): string | null {
+  if (!track.unlock) return null;
+  const tierTitle = defaultTitleForLevel(track.unlock.level);
+  return `${tierTitle}（Lv.${track.unlock.level}）解锁`;
+}
+
 export function defaultMusicState(): MusicState {
   return {
     trackId: MUSIC_TRACK_DEFAULT,
@@ -500,6 +630,7 @@ export function defaultMusicState(): MusicState {
     muted: false,
     loop: MUSIC_LOOP_DEFAULT,
     randomPool: [...MUSIC_RANDOM_POOL_DEFAULT],
+    unlockedTracks: [],
     error: null,
   };
 }

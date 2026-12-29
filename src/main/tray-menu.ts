@@ -3,8 +3,10 @@ import {
   MUSIC_LOOP_LABELS,
   MUSIC_LOOP_MODES,
   MUSIC_STATUS_LABELS,
-  MUSIC_TRACKS,
+  isTrackUnlocked,
   musicTrackById,
+  trackUnlockLabel,
+  visibleTracksFor,
   type MusicLoopMode,
   type MusicState,
   type MusicTrackId,
@@ -71,17 +73,26 @@ export function buildTrayTemplate(
         },
       },
       { type: 'separator' },
-      ...MUSIC_TRACKS.map(
-        (track): MenuItemConstructorOptions => ({
+      ...visibleTracksFor(music.unlockedTracks).map((track): MenuItemConstructorOptions => {
+        const unlocked = isTrackUnlocked(track.id, music.unlockedTracks);
+        if (!unlocked) {
+          const hint = trackUnlockLabel(track);
+          return {
+            label: hint ? `🔒 ${track.title} — ${hint}` : `🔒 ${track.title}`,
+            enabled: false,
+          };
+        }
+        return {
           label: `${track.title} — ${track.artist}`,
           type: 'checkbox',
           checked: track.id === music.trackId,
           click: () => {
+            if (!isTrackUnlocked(track.id, options.getMusicState().unlockedTracks)) return;
             options.onMusicSelect(track.id);
             requestRefresh();
           },
-        }),
-      ),
+        };
+      }),
       { type: 'separator' },
       {
         label: `循环：${MUSIC_LOOP_LABELS[music.loop]}`,

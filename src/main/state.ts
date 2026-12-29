@@ -112,6 +112,7 @@ import {
   normalizeMusicRandomPool,
   normalizeMusicTrackId,
   normalizeMusicVolume,
+  normalizeUnlockedTracks,
   type MusicHeadphonesMode,
   type MusicLoopMode,
   type MusicTrackId,
@@ -194,6 +195,7 @@ export interface PersistedState {
   quickMusicMode: QuickMusicMode | null;
   musicHeadphones: MusicHeadphonesMode | null;
   musicRandomPool: MusicTrackId[] | null;
+  unlockedTracks: MusicTrackId[];
   accessories: AccessoryId[] | null;
   expressionEnabled: boolean | null;
   bubbleEnabled: boolean | null;
@@ -543,6 +545,7 @@ export interface SaveableAppState {
   quickMusicMode?: QuickMusicMode;
   musicHeadphones?: MusicHeadphonesMode;
   musicRandomPool?: readonly MusicTrackId[];
+  unlockedTracks?: readonly string[];
   accessories?: readonly AccessoryId[];
   expressionEnabled?: boolean;
   bubbleEnabled?: boolean;
@@ -606,6 +609,7 @@ export function defaultPersistedState(): PersistedState {
     quickMusicMode: null,
     musicHeadphones: null,
     musicRandomPool: null,
+    unlockedTracks: [],
     accessories: null,
     expressionEnabled: null,
     bubbleEnabled: null,
@@ -683,6 +687,7 @@ export function normalizeStateRecord(input: unknown): PersistedState | null {
     quickMusicMode: isQuickMusicMode(raw.quickMusicMode) ? raw.quickMusicMode : null,
     musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
     musicRandomPool,
+    unlockedTracks: normalizeUnlockedTracks(raw.unlockedTracks),
     accessories: normalizeAccessories(raw.accessories),
     expressionEnabled: normalizeExpressionEnabled(raw.expressionEnabled),
     bubbleEnabled: normalizeBubbleEnabled(raw.bubbleEnabled),
@@ -902,6 +907,7 @@ export function serializeAppState(state: SaveableAppState): string {
         normalizeMusicHeadphones(state.musicHeadphones) ?? MUSIC_HEADPHONES_DEFAULT,
       musicRandomPool:
         normalizeMusicRandomPool(state.musicRandomPool) ?? [...MUSIC_RANDOM_POOL_DEFAULT],
+      unlockedTracks: normalizeUnlockedTracks(state.unlockedTracks),
       accessories: normalizeAccessories(state.accessories) ?? [],
       expressionEnabled:
         normalizeExpressionEnabled(state.expressionEnabled) ?? EXPRESSION_ENABLED_DEFAULT,
