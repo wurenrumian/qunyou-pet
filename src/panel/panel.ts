@@ -3,8 +3,8 @@ import { PET_BASE_SIZE, petWindowPixels } from '../shared/types';
 import { el } from './core/dom';
 import { state } from './core/model';
 import { api, invoke, onModelApplied } from './core/invoke';
-import { startSkyUpdates } from './core/sky';
-import { startThemeSync } from './core/theme';
+import { setForcedDaySky, startSkyUpdates } from './core/sky';
+import { setForcedLightTheme, startThemeSync } from './core/theme';
 import { initActions, renderActions, syncActions } from './pages/actions';
 import {
   handleBubbleEscape,
@@ -44,8 +44,49 @@ const pageMusic = el<HTMLElement>('pageMusic');
 const tabMusic = el<HTMLButtonElement>('tabMusic');
 const pageBubble = el<HTMLElement>('pageBubble');
 const tabBubble = el<HTMLButtonElement>('tabBubble');
+const navIndicator = el<HTMLSpanElement>('navIndicator');
+const navItemsEl = navIndicator.parentElement as HTMLDivElement;
 
-function setSettingsTab(tab: SettingsTab): void {
+const tabButtons: Record<SettingsTab, HTMLButtonElement> = {
+  actions: tabActions,
+  living: tabLiving,
+  interact: tabInteract,
+  bubble: tabBubble,
+  music: tabMusic,
+};
+
+let currentTab: SettingsTab = 'actions';
+let navIndicatorTimer: number | null = null;
+
+function positionNavIndicator(immediate = false): void {
+  const active = tabButtons[currentTab];
+  if (!active || active.offsetWidth <= 0) return;
+  const width = Math.min(active.offsetWidth, 92);
+  const x = active.offsetLeft + (active.offsetWidth - width) / 2;
+  if (immediate || !navIndicator.classList.contains('is-ready')) {
+    navIndicator.classList.add('is-instant');
+    navIndicator.style.width = `${width}px`;
+    navIndicator.style.setProperty('--nav-indicator-x', `${x}px`);
+    navIndicator.classList.add('is-ready');
+    void navIndicator.offsetWidth;
+    navIndicator.classList.remove('is-instant');
+    return;
+  }
+  navIndicator.style.width = `${width}px`;
+  navIndicator.style.setProperty('--nav-indicator-x', `${x}px`);
+}
+
+function syncMusicTheme(view: PanelModel['view'], music: PanelModel['music']): void {
+  const forceLight =
+    view === 'settings' &&
+    music.trackId === 'ni-cong-dan-dong-lai' &&
+    music.status === 'playing';
+  setForcedLightTheme(forceLight);
+  setForcedDaySky(forceLight);
+}
+
+function setSettingsTab(tab: SettingsTab, immediate = false): void {
+  currentTab = tab;
   app.dataset.tab = tab;
   if (tab !== 'bubble') closeBubbleMountMenu();
   pageActions.hidden = tab !== 'actions';
@@ -65,13 +106,14 @@ function setSettingsTab(tab: SettingsTab): void {
     if (current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
+  positionNavIndicator(immediate);
 }
 
 function renderSettings(next: PanelModel): void {
   renderActions(next);
   resyncBubblePane();
   resyncInteractPane();
-  setSettingsTab('actions');
+  setSettingsTab('actions', true);
 }
 
 let settingsInitialized = false;
@@ -99,6 +141,7 @@ function applyModel(next: PanelModel): void {
   const viewChanged = !state.model || state.model.view !== next.view;
   state.model = next;
   app.dataset.view = next.view;
+  syncMusicTheme(next.view, next.music);
   setRadialVisible(next.view === 'menu');
   settingsView.hidden = next.view !== 'settings';
   if (next.view === 'menu') {
@@ -107,6 +150,13 @@ function applyModel(next: PanelModel): void {
     ensureSettingsInitialized();
     if (viewChanged) renderSettings(next);
     syncSettings(next);
+    if (viewChanged) {
+      if (navIndicatorTimer !== null) window.cancelAnimationFrame(navIndicatorTimer);
+      navIndicatorTimer = window.requestAnimationFrame(() => {
+        navIndicatorTimer = null;
+        positionNavIndicator(true);
+      });
+    }
   }
   if (viewChanged) api.viewReady();
 }
@@ -172,6 +222,14 @@ tabInteract.addEventListener('click', () => setSettingsTab('interact'));
 tabBubble.addEventListener('click', () => setSettingsTab('bubble'));
 tabMusic.addEventListener('click', () => setSettingsTab('music'));
 
+if (typeof ResizeObserver !== 'undefined') {
+  const navResizeObserver = new ResizeObserver(() => {
+    if (app.dataset.view === 'settings') positionNavIndicator(true);
+  });
+  navResizeObserver.observe(navItemsEl);
+  window.addEventListener('pagehide', () => navResizeObserver.disconnect(), { once: true });
+}
+
 initLiving();
 initInteract();
 initActions();
@@ -184,6 +242,7 @@ api.onModel(applyModel);
 api.onMusic((next) => {
   if (state.model?.view !== 'settings') return;
   applyMusic(next);
+  syncMusicTheme('settings', next);
 });
 startThemeSync();
 void api.getModel().then((initial) => {
