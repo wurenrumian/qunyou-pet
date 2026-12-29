@@ -2054,7 +2054,7 @@ export function playMeepoApproachSteps(approachMs: number, volumePercent: number
 
 /**
  * Synchronized WebAudio SFX for the "群殴（米波）" gang fight phase.
- * Strictly follows `schedule`: emerge pops -> net whooshes + 1 land slap ->
+ * Strictly follows `schedule`: emerge pops -> round-robin net whooshes + first land slap ->
  * 4-pitch cycling short bonks (<= 80ms each) -> tighten swoosh + deflate pop.
  */
 export function playMeepoSound(schedule: MeepoSchedule, volumePercent: number): void {
@@ -2111,19 +2111,21 @@ export function playMeepoSound(schedule: MeepoSchedule, volumePercent: number): 
     src.onended = () => disconnectLater([src, bp, env], 30);
   };
 
-  // 1. Clone emerge "噗" pops (capped gently).
-  for (let i = 0; i < schedule.cloneCount; i += 1) {
+  // 1. Clone emerge "噗" pops (actor 0 is the real pig window; clones emerge from mounds).
+  for (let i = 0; i < Math.max(0, schedule.cloneCount - 1); i += 1) {
     const at = now + (schedule.moundMs + i * schedule.emergeStaggerMs) / 1000;
     popAt(at, 190 + i * 28, 360 + i * 32, 0.068, 0.24);
   }
 
-  // 2. Rope net throws ("嗖") + 1 soft landing slap ("啪").
-  for (let i = 0; i < schedule.cloneCount; i += 1) {
-    const at = now + (schedule.netStartMs + i * schedule.netStaggerMs) / 1000;
+  // 2. Round-robin rope net throws ("嗖") in the same cadence as the overlay.
+  for (const net of schedule.netEvents) {
+    const at = now + net.atMs / 1000;
     whooshAt(at, 1400, 3200, 0.075, 0.18);
+    // Only the first landing gets the full slap; later nets land softly under the pile.
+    if (net.index === 0) {
+      popAt(now + (net.atMs + schedule.netFlightMs) / 1000, 260, 120, 0.052, 0.24);
+    }
   }
-  const firstLandAt = now + (schedule.netStartMs + schedule.netFlightMs) / 1000;
-  popAt(firstLandAt, 260, 120, 0.052, 0.24);
 
   // 3. Synchronized playful hit bonks cycling 4 pitches by actorIndex (<= 80ms each).
   const bonkPitches = [

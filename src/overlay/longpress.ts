@@ -9,6 +9,7 @@ import {
   railgunCoinLift,
   railgunCoinMs,
 } from '../shared/sonic';
+import { MEEPO_DEFAULT_CLONES } from '../shared/meepo';
 import type { ResolvedLongPressMode } from '../shared/types';
 import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 import { runSquealCanvas } from './squeal-fx';
@@ -881,7 +882,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       tipX,
       tipY,
       ringRadius,
-      payload.count ?? 3,
+      payload.count ?? MEEPO_DEFAULT_CLONES,
       charge,
       charge >= 0.99,
     );

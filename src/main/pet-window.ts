@@ -37,10 +37,11 @@ import {
 } from '../shared/types';
 import { clampToDisplay } from './state';
 import {
-  meepoApproachMs,
+  MEEPO_HIT_JUMP_MS,
   MEEPO_RETURN_MS,
-  MEEPO_SAFE_MARGIN_PX,
-  MEEPO_STANDOFF_Y_PX,
+  meepoApproachMs,
+  meepoFightLayout,
+  meepoHitSchedule,
 } from '../shared/meepo';
 import {
   sonicChargeOmega,
@@ -143,6 +144,7 @@ export interface PetWindowController {
   playMeepoApproach(options: {
     target: { x: number; y: number };
     facing: WalkDirection;
+    unit: number;
     fightMs: number;
     cloneCount: number;
     charge: number;
@@ -1335,20 +1337,23 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   }
 
   /**
-   * Meepo gang relay: the real pig runs to a safe standoff slightly above/behind the aim point
-   * (skipping movement when distance <= 40px), keeps the Gopher eyes+teeth pose while supervising
-   * for `fightMs`, then glides back home and clears the temporary pose.
+   * Meepo gang relay: the real pig runs to its slot in the shared fight ring around the target
+   * (skipping movement when distance <= 40px), keeps the Gopher eyes+teeth pose, takes its turns
+   * lunging/throwing nets with the clones for `fightMs`, then glides back home.
    */
   function playMeepoApproach(meepoOptions: {
     target: { x: number; y: number };
     facing: WalkDirection;
+    unit: number;
     fightMs: number;
     cloneCount: number;
     charge: number;
     onArrive: (safeTarget: { x: number; y: number }, approachMs: number) => void;
     onCancel?: () => void;
   }): void {
-    if (win.isDestroyed() || flying || docking || dragging || sleeping || menuOpen) return;
+    // Matches sonic/ram: the settings panel deliberately stays open while the user tests
+    // long-press modes directly on the pet, so `menuOpen` must not silently veto the gang fight.
+    if (win.isDestroyed() || flying || docking) return;
     finishWalk();
     const home = win.getBounds();
     const width = home.width;
@@ -1361,30 +1366,28 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       x: Math.round(homeX),
       y: Math.round(homeY),
     });
-    const wa = display.workArea;
-    const safeMarginX = Math.min(Math.max(MEEPO_SAFE_MARGIN_PX, Math.ceil(halfW * 0.65)), Math.floor(wa.width / 2) - 4);
-    const safeMarginY = Math.min(Math.max(MEEPO_SAFE_MARGIN_PX, Math.ceil(halfH * 0.65)), Math.floor(wa.height / 2) - 4);
-    const minTargetX = wa.x + Math.max(0, safeMarginX);
-    const maxTargetX = Math.max(minTargetX, wa.x + wa.width - Math.max(0, safeMarginX));
-    const minTargetY = wa.y + Math.max(0, safeMarginY);
-    const maxTargetY = Math.max(minTargetY, wa.y + wa.height - Math.max(0, safeMarginY));
-    const safeTargetX = Math.round(Math.min(maxTargetX, Math.max(minTargetX, meepoOptions.target.x)));
-    const safeTargetY = Math.round(Math.min(maxTargetY, Math.max(minTargetY, meepoOptions.target.y)));
-
-    const minWinCenterX = wa.x + halfW;
-    const maxWinCenterX = Math.max(minWinCenterX, wa.x + wa.width - halfW);
-    const minWinCenterY = wa.y + halfH;
-    const maxWinCenterY = Math.max(minWinCenterY, wa.y + wa.height - halfH);
-    const standoffX = Math.round(Math.min(maxWinCenterX, Math.max(minWinCenterX, safeTargetX)));
-    const standoffY = Math.round(
-      Math.min(maxWinCenterY, Math.max(minWinCenterY, safeTargetY - MEEPO_STANDOFF_Y_PX)),
+    const layout = meepoFightLayout(
+      meepoOptions.cloneCount,
+      meepoOptions.unit,
+      display.bounds,
+      meepoOptions.target,
     );
-    const dx = safeTargetX - homeX;
-    const dy = safeTargetY - homeY;
+    const schedule = meepoHitSchedule(
+      layout.actors.length,
+      meepoOptions.charge,
+      meepoOptions.fightMs,
+    );
+    const safeFightMs = schedule.fightMs;
+    const { cloneSize, ringRadius } = layout;
+    const realSlot = layout.actors[0];
+    const standoffX = Math.round(realSlot.x);
+    const standoffY = Math.round(realSlot.y);
+    const dx = standoffX - homeX;
+    const dy = standoffY - homeY;
     const distance = Math.hypot(dx, dy);
     const approachMs = meepoApproachMs(distance);
-    const runFacing: WalkDirection = Math.abs(dx) > 8 ? (dx >= 0 ? 'right' : 'left') : meepoOptions.facing;
-    const safeFightMs = Math.max(400, Math.round(meepoOptions.fightMs));
+    const runFacing: WalkDirection = realSlot.faceRight ? 'right' : 'left';
+    const realHits = schedule.hits.filter((hit) => hit.actorIndex === 0);
 
     let phase: 'run' | 'supervise' | 'return' = approachMs > 0 ? 'run' : 'supervise';
     let phaseStart = performance.now();
@@ -1392,6 +1395,17 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     let returnFromY = standoffY;
     let arrivedOnce = false;
     let finishedCleanly = false;
+    let appliedCenterX = Math.round(homeX);
+    let appliedCenterY = Math.round(homeY);
+
+    const setCenter = (x: number, y: number): void => {
+      const rx = Math.round(x);
+      const ry = Math.round(y);
+      if (rx === appliedCenterX && ry === appliedCenterY) return;
+      appliedCenterX = rx;
+      appliedCenterY = ry;
+      win.setBounds({ x: Math.round(rx - halfW), y: Math.round(ry - halfH), width, height }, false);
+    };
 
     flightHome = home;
     flightKind = 'meepo';
@@ -1427,7 +1441,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         facing: runFacing,
       });
       try {
-        meepoOptions.onArrive({ x: safeTargetX, y: safeTargetY }, approachMs);
+        meepoOptions.onArrive({ x: meepoOptions.target.x, y: meepoOptions.target.y }, approachMs);
       } catch (error) {
         console.error('[qunyou-pet] meepo arrive failed:', error);
       }
@@ -1444,12 +1458,9 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         const bob = Math.sin(u * Math.PI * bounces) * 2.5 * (1 - u * 0.25);
         const x = homeX + (standoffX - homeX) * ease;
         const y = homeY + (standoffY - homeY) * ease - Math.abs(bob);
-        win.setBounds({ x: Math.round(x - halfW), y: Math.round(y - halfH), width, height }, false);
+        setCenter(x, y);
         if (u >= 1) {
-          win.setBounds(
-            { x: Math.round(standoffX - halfW), y: Math.round(standoffY - halfH), width, height },
-            false,
-          );
+          setCenter(standoffX, standoffY);
           phase = 'supervise';
           phaseStart = now;
           emitArrive();
@@ -1459,6 +1470,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         const elapsed = now - phaseStart;
         const remaining = safeFightMs + 30 - elapsed;
         if (remaining <= 0) {
+          setCenter(standoffX, standoffY);
           phase = 'return';
           phaseStart = now;
           returnFromX = standoffX;
@@ -1466,14 +1478,34 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
           sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: runFacing });
           flightTimer = setTimeout(step, 16);
         } else {
-          flightTimer = setTimeout(step, Math.min(120, Math.max(16, remaining)));
+          // Real pig lunges on its own turns (actorIndex 0), matching the overlay clones' beat.
+          let lx = 0;
+          let ly = 0;
+          for (const hit of realHits) {
+            const u = (elapsed - hit.atMs) / MEEPO_HIT_JUMP_MS;
+            if (u <= 0 || u >= 1) continue;
+            const dist = ringRadius * 0.28 + (hit.index % 3) * cloneSize * 0.045;
+            let k: number;
+            if (u <= 0.42) {
+              const t = u / 0.42;
+              k = 1 - Math.pow(1 - t, 3);
+            } else {
+              const t = (u - 0.42) / 0.58;
+              k = 1 - t * t * (3 - 2 * t);
+            }
+            lx = realSlot.dirX * dist * k;
+            ly = realSlot.dirY * dist * k - 4 * k;
+            break;
+          }
+          setCenter(standoffX + lx, standoffY + ly);
+          flightTimer = setTimeout(step, 16);
         }
       } else {
         const u = Math.min(1, (now - phaseStart) / MEEPO_RETURN_MS);
         const ease = u * u * (3 - 2 * u);
         const x = returnFromX + (homeX - returnFromX) * ease;
         const y = returnFromY + (homeY - returnFromY) * ease;
-        win.setBounds({ x: Math.round(x - halfW), y: Math.round(y - halfH), width, height }, false);
+        setCenter(x, y);
         if (u >= 1) {
           finishedCleanly = true;
           abortFlight();
@@ -1484,6 +1516,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     };
 
     if (approachMs === 0) {
+      setCenter(standoffX, standoffY);
       sendCommand({
         type: 'long-press-flight',
         mode: 'meepo',
@@ -1495,7 +1528,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         facing: runFacing,
       });
       emitArrive();
-      flightTimer = setTimeout(step, Math.min(120, safeFightMs + 30));
+      flightTimer = setTimeout(step, 16);
     } else {
       sendCommand({
         type: 'long-press-flight',

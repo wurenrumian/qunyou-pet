@@ -21,7 +21,7 @@ const WEB_SPOKE_COUNT = 10;
 /** Slight per-spoke length variation so the spread edge reads as a thrown net, not a perfect circle. */
 const WEB_SPOKE_FACTORS = [1, 0.95, 1.03, 0.98, 1.02, 0.94, 1.01, 1.04, 0.96, 0.99] as const;
 /** Concentric ring radii as fractions of each spoke's length (outer rim is always 1). */
-const WEB_RINGS_FULL = [0.28, 0.5, 0.7, 0.86] as const;
+export const WEB_RINGS_FULL = [0.28, 0.5, 0.7, 0.86] as const;
 const WEB_RINGS_SMALL = [0.44, 0.74] as const;
 
 interface Point {
@@ -88,7 +88,7 @@ function resolveNetDurationMs(baseMs: number, charge: number): number {
  * Build flat spider-web geometry: radial spokes from the hub plus concentric polygonal
  * rings (straight chords between spokes), closed by the outer rim outline.
  */
-function buildWebGeometry(
+export function buildWebGeometry(
   radius: number,
   ringFractions: readonly number[],
 ): { outline: string; lattice: string } {
@@ -215,7 +215,7 @@ function buildFlatTarget(): SVGGElement {
  * spokes + concentric polygonal rings, braided dual-stroke rope rim with stitched highlight.
  * Single plane, front-facing, no shading.
  */
-function buildSpiderWeb(radius: number, rings: readonly number[], className: string): SVGGElement {
+export function buildSpiderWeb(radius: number, rings: readonly number[], className: string): SVGGElement {
   const g = svgEl('g', { class: className });
   const { outline, lattice } = buildWebGeometry(radius, rings);
   g.append(

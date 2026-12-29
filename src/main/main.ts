@@ -1262,6 +1262,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
       petController.playMeepoApproach({
         target,
         facing: request.facing,
+        unit: petScale / 100,
         fightMs: durationMs,
         cloneCount,
         charge: request.charge,

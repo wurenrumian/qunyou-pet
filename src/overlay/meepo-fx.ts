@@ -2,7 +2,8 @@
  * Pure DOM/SVG overlay engine for the "群殴（米波）" (`meepo`) long-press mode.
  *
  * Strict constraints:
- * - Clones existing pig SVG template (1..5 clones max), no Canvas/particle rain, no bitmaps.
+ * - Clones existing pig SVG template at the real pig's on-screen size (1..5 clones), no bitmaps.
+ * - Actor 0 is the real pig window (animated by main); actors 1..N are the summoned clones.
  * - Clones show Gopher white eyes + buck teeth only (`.lp-meepo-gopher`); `.expr-symbol-gopher`
  *   is never emitted and explicitly hidden via CSS.
  * - Exact timing driven by shared `meepoHitSchedule` so audio and visuals stay on-beat.
@@ -11,12 +12,13 @@
  */
 
 import type { EffectsExecutePayload } from '../preload/effects';
+import { WEB_RINGS_FULL, buildSpiderWeb } from './net-fx';
 import {
   MEEPO_HIT_FX_MS,
   MEEPO_HIT_JUMP_MS,
   MEEPO_NET_TIGHTEN_MS,
-  MEEPO_SAFE_MARGIN_PX,
   clampMeepoClones,
+  meepoFightLayout,
   meepoHitSchedule,
 } from '../shared/meepo';
 
@@ -40,19 +42,6 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
-}
-
-function cloneAngles(count: number): number[] {
-  if (count <= 1) return [Math.PI / 2];
-  if (count === 2) return [Math.PI, 0];
-  if (count === 4) {
-    return [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
-  }
-  const angles: number[] = [];
-  for (let i = 0; i < count; i += 1) {
-    angles.push(Math.PI / 2 + (i * Math.PI * 2) / count);
-  }
-  return angles;
 }
 
 /** Update or hide the `meepoClones` orbiting dots inside the aim reticle ring. */
@@ -255,46 +244,21 @@ function createSandbagSvg(heightPx: number): SVGSVGElement {
   return svg;
 }
 
-/** Lightweight SVG rope net (~58px diameter) with dark underlay for light/dark desktops. */
-function createRopeNetSvg(diameterPx: number, rotateDeg: number): SVGSVGElement {
+/** Flat open spider-web net: radial spokes + polygonal rings + braided rope rim (shared with net mode). */
+function createSpiderWebNetSvg(diameterPx: number, rotateDeg: number): SVGSVGElement {
+  const size = Math.max(56, Math.round(diameterPx));
   const svg = svgEl('svg', {
     class: 'lp-meepo-net',
-    viewBox: '0 0 64 64',
+    viewBox: `0 0 ${size} ${size}`,
     'aria-hidden': 'true',
   });
-  svg.style.width = `${diameterPx.toFixed(1)}px`;
-  svg.style.height = `${diameterPx.toFixed(1)}px`;
+  svg.style.width = `${size}px`;
+  svg.style.height = `${size}px`;
   svg.style.setProperty('--net-rot', `${rotateDeg.toFixed(1)}deg`);
-
-  const meshD =
-    'M 10 22 Q 32 16 54 22 ' +
-    'M 6 32 Q 32 27 58 32 ' +
-    'M 10 42 Q 32 38 54 42 ' +
-    'M 22 10 Q 16 32 22 54 ' +
-    'M 32 6 Q 27 32 32 58 ' +
-    'M 42 10 Q 38 32 42 54';
-
-  const gUnder = svgEl('g', {
-    fill: 'none',
-    stroke: 'rgba(28, 18, 10, 0.52)',
-    'stroke-linecap': 'round',
-  });
-  gUnder.append(
-    svgEl('path', { d: meshD, 'stroke-width': 3.2 }),
-    svgEl('circle', { cx: 32, cy: 32, r: 27, 'stroke-width': 4.4 }),
-  );
-
-  const gRope = svgEl('g', {
-    fill: 'none',
-    stroke: '#ead4b0',
-    'stroke-linecap': 'round',
-  });
-  gRope.append(
-    svgEl('path', { d: meshD, 'stroke-width': 1.5, opacity: 0.92 }),
-    svgEl('circle', { cx: 32, cy: 32, r: 27, 'stroke-width': 2.5, opacity: 0.96 }),
-  );
-
-  svg.append(gUnder, gRope);
+  const radius = Math.max(16, size / 2 - 5);
+  const web = buildSpiderWeb(radius, WEB_RINGS_FULL, 'lp-meepo-web');
+  web.setAttribute('transform', `translate(${(size / 2).toFixed(1)} ${(size / 2).toFixed(1)})`);
+  svg.appendChild(web);
   return svg;
 }
 
@@ -345,14 +309,17 @@ export function runMeepoFx(
   // Single active session guarantee: wipe any previous meepo DOM before starting a new one.
   clearMeepoFx();
 
-  const unit = clamp(payload.unit, 0.7, 1.3);
   const cloneCount = clampMeepoClones(payload.count);
-  const schedule = meepoHitSchedule(cloneCount, payload.charge, payload.durationMs);
-  const safeMargin = Math.min(MEEPO_SAFE_MARGIN_PX, Math.min(payload.width, payload.height) * 0.25);
-  const center: Point = {
-    x: clamp(payload.target.x, safeMargin, Math.max(safeMargin, payload.width - safeMargin)),
-    y: clamp(payload.target.y, safeMargin, Math.max(safeMargin, payload.height - safeMargin)),
-  };
+  // Shared arena layout: actor 0 is the real pig window, actors 1..cloneCount are the clones.
+  const layout = meepoFightLayout(
+    cloneCount,
+    payload.unit,
+    { x: 0, y: 0, width: payload.width, height: payload.height },
+    payload.target,
+  );
+  const { center, cloneSize, ringRadius } = layout;
+  const attackerCount = layout.actors.length;
+  const schedule = meepoHitSchedule(attackerCount, payload.charge, payload.durationMs);
 
   const layer = document.createElement('div');
   layer.className = 'lp-layer lp-meepo';
@@ -404,7 +371,7 @@ export function runMeepoFx(
     return anim;
   };
 
-  const spawnDust = (x: number, y: number, sizePx = 28 * unit): void => {
+  const spawnDust = (x: number, y: number, sizePx = cloneSize * 0.2): void => {
     while (activeDusts.length >= MAX_DUSTS) {
       activeDusts.shift()?.remove();
     }
@@ -439,7 +406,7 @@ export function runMeepoFx(
     while (activeStars.length >= MAX_STARBURSTS) {
       activeStars.shift()?.remove();
     }
-    const star = createStarburstSvg(32 * unit);
+    const star = createStarburstSvg(Math.max(32, Math.round(cloneSize * 0.26)));
     star.style.left = `${x.toFixed(1)}px`;
     star.style.top = `${y.toFixed(1)}px`;
     topFxLayer.appendChild(star);
@@ -464,8 +431,8 @@ export function runMeepoFx(
     );
   };
 
-  // Sandbag at target point (~46px tall).
-  const bagHeight = Math.round(46 * unit);
+  // Sandbag at target point, scaled with the same-size clones.
+  const bagHeight = Math.max(34, Math.round(cloneSize * 0.3));
   const bag = createSandbagSvg(bagHeight);
   bag.style.left = `${center.x.toFixed(1)}px`;
   bag.style.top = `${center.y.toFixed(1)}px`;
@@ -481,40 +448,35 @@ export function runMeepoFx(
     ),
   );
 
-  // Clone ring geometry clamped inside the safe display margin.
-  const ringRadius = clamp(60 * unit, 54, 68);
-  const cloneSize = clamp(60 * unit, 54, 68);
-  const angles = cloneAngles(cloneCount);
-  interface CloneActor {
+  // Actor ring from the shared layout: index 0 is the real pig (animated in main), 1.. are clones.
+  interface FightActor {
+    index: number;
     pos: Point;
     dirToBag: Point;
-    mound: SVGSVGElement;
-    mover: HTMLDivElement;
-    pig: SVGSVGElement;
     faceRight: boolean;
+    mound?: SVGSVGElement;
+    mover?: HTMLDivElement;
+    pig?: SVGSVGElement;
   }
-  const actors: CloneActor[] = [];
+  const actors: FightActor[] = layout.actors.map((placement) => ({
+    index: placement.index,
+    pos: { x: placement.x, y: placement.y },
+    dirToBag: { x: placement.dirX, y: placement.dirY },
+    faceRight: placement.faceRight,
+  }));
   const landedNets: SVGSVGElement[] = [];
 
-  angles.forEach((angle, i) => {
-    const rawX = center.x + Math.cos(angle) * ringRadius;
-    const rawY = center.y + Math.sin(angle) * ringRadius;
-    const pos: Point = {
-      x: clamp(rawX, safeMargin * 0.55, Math.max(safeMargin * 0.55, payload.width - safeMargin * 0.55)),
-      y: clamp(rawY, safeMargin * 0.55, Math.max(safeMargin * 0.55, payload.height - safeMargin * 0.55)),
-    };
-    const dx = center.x - pos.x;
-    const dy = center.y - pos.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const dirToBag: Point = { x: dx / len, y: dy / len };
-    // Noto pig faces left by default; flip horizontally when standing to the left of the bag.
-    const faceRight = dx > 6;
+  for (let i = 1; i < actors.length; i += 1) {
+    const actor = actors[i];
+    const pos = actor.pos;
+    const faceRight = actor.faceRight;
+    const cloneIndex = i - 1;
 
     const mound = createMoundSvg();
-    mound.style.width = `${(48 * unit).toFixed(1)}px`;
-    mound.style.height = `${(22 * unit).toFixed(1)}px`;
+    mound.style.width = `${(cloneSize * 0.42).toFixed(1)}px`;
+    mound.style.height = `${(cloneSize * 0.2).toFixed(1)}px`;
     mound.style.left = `${pos.x.toFixed(1)}px`;
-    mound.style.top = `${(pos.y + cloneSize * 0.34).toFixed(1)}px`;
+    mound.style.top = `${(pos.y + cloneSize * 0.38).toFixed(1)}px`;
     moundLayer.appendChild(mound);
     trackAnim(
       mound.animate(
@@ -543,10 +505,12 @@ export function runMeepoFx(
     slot.appendChild(mover);
     cloneLayer.appendChild(slot);
 
-    actors.push({ pos, dirToBag, mound, mover, pig, faceRight });
+    actor.mound = mound;
+    actor.mover = mover;
+    actor.pig = pig;
 
     // Staggered emergence from underground.
-    const emergeAt = schedule.moundMs + i * schedule.emergeStaggerMs;
+    const emergeAt = schedule.moundMs + cloneIndex * schedule.emergeStaggerMs;
     scheduleAt(emergeAt, () => {
       const wobble = faceRight ? 3.5 : -3.5;
       trackAnim(
@@ -576,20 +540,28 @@ export function runMeepoFx(
         );
       });
     });
+  }
 
-    // Staggered rope-net throw onto the sandbag.
-    const netAt = schedule.netStartMs + i * schedule.netStaggerMs;
-    const netRot = (i - (cloneCount - 1) / 2) * 18 + (i % 2 === 0 ? -6 : 6);
+  // Round-robin rope-net throws: the real pig and clones take turns tossing nets onto the sandbag.
+  const netDiameter = Math.max(56, Math.round(cloneSize * 0.62));
+  for (const netEvent of schedule.netEvents) {
+    const actor = actors[netEvent.actorIndex];
+    if (!actor) continue;
+    const netAt = netEvent.atMs;
+    const netRot =
+      (netEvent.actorIndex - (attackerCount - 1) / 2) * 18 +
+      (netEvent.index % 2 === 0 ? -6 : 6) +
+      netEvent.round * 12;
     scheduleAt(netAt, () => {
-      const net = createRopeNetSvg(Math.round(58 * unit), netRot);
+      const net = createSpiderWebNetSvg(netDiameter, netRot);
       net.style.left = `${center.x.toFixed(1)}px`;
       net.style.top = `${center.y.toFixed(1)}px`;
       netLayer.appendChild(net);
       landedNets.push(net);
-      const startDx = pos.x - center.x;
-      const startDy = pos.y - center.y;
+      const startDx = actor.pos.x - center.x;
+      const startDy = actor.pos.y - center.y;
       const midDx = startDx * 0.48;
-      const midDy = startDy * 0.48 - 28 * unit;
+      const midDy = startDy * 0.48 - cloneSize * 0.16;
       trackAnim(
         net.animate(
           [
@@ -629,27 +601,30 @@ export function runMeepoFx(
         );
       });
     });
-  });
+  }
 
   // Synchronized beating loop strictly following `meepoHitSchedule`.
   for (const hit of schedule.hits) {
     scheduleAt(hit.atMs, () => {
       const actor = actors[hit.actorIndex];
       if (!actor) return;
-      const lungeDist = (18 + (hit.index % 3) * 4) * unit;
+      const lungeDist = ringRadius * 0.28 + (hit.index % 3) * cloneSize * 0.045;
       const lx = actor.dirToBag.x * lungeDist;
       const ly = actor.dirToBag.y * lungeDist;
-      const tilt = actor.faceRight ? 8 : -8;
-      trackAnim(
-        actor.mover.animate(
-          [
-            { transform: 'translate(0px, 0px) rotate(0deg)' },
-            { transform: `translate(${lx.toFixed(1)}px, ${(ly - 4).toFixed(1)}px) rotate(${tilt}deg)`, offset: 0.42 },
-            { transform: 'translate(0px, 0px) rotate(0deg)' },
-          ],
-          { duration: MEEPO_HIT_JUMP_MS, easing: 'cubic-bezier(0.2, 0.85, 0.35, 1)', fill: 'none' },
-        ),
-      );
+      // The real pig's window lunges in main on the same beat; clones animate here.
+      if (actor.mover) {
+        const tilt = actor.faceRight ? 8 : -8;
+        trackAnim(
+          actor.mover.animate(
+            [
+              { transform: 'translate(0px, 0px) rotate(0deg)' },
+              { transform: `translate(${lx.toFixed(1)}px, ${(ly - 4).toFixed(1)}px) rotate(${tilt}deg)`, offset: 0.42 },
+              { transform: 'translate(0px, 0px) rotate(0deg)' },
+            ],
+            { duration: MEEPO_HIT_JUMP_MS, easing: 'cubic-bezier(0.2, 0.85, 0.35, 1)', fill: 'none' },
+          ),
+        );
+      }
 
       // Impact feedback at lunge apex.
       scheduleAt(55, () => {
@@ -683,10 +658,10 @@ export function runMeepoFx(
             ),
           );
         }
-        const hitX = center.x - actor.dirToBag.x * 12 * unit;
-        const hitY = center.y - actor.dirToBag.y * 6 * unit;
+        const hitX = center.x - actor.dirToBag.x * cloneSize * 0.12;
+        const hitY = center.y - actor.dirToBag.y * cloneSize * 0.06;
         spawnStar(hitX, hitY);
-        spawnDust(center.x + pushX * 1.4, center.y + bagHeight * 0.32, 26 * unit);
+        spawnDust(center.x + pushX * 1.4, center.y + bagHeight * 0.32, cloneSize * 0.18);
       });
     });
   }
@@ -715,13 +690,17 @@ export function runMeepoFx(
         { duration: Math.min(180, schedule.cleanupMs), easing: 'ease-in', fill: 'forwards' },
       ),
     );
-    spawnDust(center.x, center.y + bagHeight * 0.18, 40 * unit);
+    spawnDust(center.x, center.y + bagHeight * 0.18, cloneSize * 0.28);
 
-    actors.forEach((actor, i) => {
-      const slot = actor.mover.parentElement;
+    let cloneIndex = 0;
+    for (const actor of actors) {
+      const mover = actor.mover;
+      const mound = actor.mound;
+      if (!mover || !mound) continue;
+      const slot = mover.parentElement;
       if (slot) slot.style.overflow = 'hidden';
       trackAnim(
-        actor.mound.animate(
+        mound.animate(
           [
             { transform: 'translate(-50%, -50%) scale(0.35, 0.15)', opacity: 0 },
             { transform: 'translate(-50%, -50%) scale(1, 1)', opacity: 0.95, offset: 0.3 },
@@ -730,18 +709,20 @@ export function runMeepoFx(
           { duration: schedule.cleanupMs, easing: 'ease-in-out', fill: 'forwards' },
         ),
       );
-      scheduleAt(i * 18, () => {
+      const delay = cloneIndex * 18;
+      scheduleAt(delay, () => {
         trackAnim(
-          actor.mover.animate(
+          mover.animate(
             [
               { transform: 'translateY(0%)', opacity: 1 },
               { transform: 'translateY(100%)', opacity: 0 },
             ],
-            { duration: Math.max(120, schedule.cleanupMs - i * 18), easing: 'ease-in', fill: 'forwards' },
+            { duration: Math.max(120, schedule.cleanupMs - delay), easing: 'ease-in', fill: 'forwards' },
           ),
         );
       });
-    });
+      cloneIndex += 1;
+    }
 
     scheduleAt(schedule.cleanupMs + 20, () => {
       cleanup();

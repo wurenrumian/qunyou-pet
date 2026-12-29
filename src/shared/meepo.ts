@@ -59,6 +59,101 @@ export function clampMeepoDurationMs(durationMs: unknown): number {
   );
 }
 
+export interface MeepoPoint {
+  x: number;
+  y: number;
+}
+
+export interface MeepoBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface MeepoActorPlacement {
+  index: number;
+  /** Actor centre in the same coordinate space as the layout bounds. */
+  x: number;
+  y: number;
+  /** Unit vector from the actor toward the sandbag centre. */
+  dirX: number;
+  dirY: number;
+  faceRight: boolean;
+}
+
+export interface MeepoFightLayout {
+  center: MeepoPoint;
+  cloneSize: number;
+  ringRadius: number;
+  /** Index 0 is the real pig; indices 1..cloneCount are the summoned clones. */
+  actors: MeepoActorPlacement[];
+}
+
+/** Ring angles around the sandbag: actor 0 (real pig) starts at the top-left corner when 4+ surround. */
+export function meepoRingAngles(actorCount: number): number[] {
+  const count = Math.max(1, Math.round(actorCount));
+  if (count === 1) return [Math.PI / 2];
+  if (count === 2) return [Math.PI, 0];
+  if (count === 4) return [-Math.PI * 0.75, -Math.PI * 0.25, Math.PI * 0.25, Math.PI * 0.75];
+  const angles: number[] = [];
+  for (let i = 0; i < count; i += 1) {
+    angles.push(-Math.PI / 2 + (i * Math.PI * 2) / count);
+  }
+  return angles;
+}
+
+/**
+ * Deterministic arena layout shared by main (real pig window placement/lunges) and the
+ * overlay (same-size clone ring), so the real pig and its clones surround the exact same
+ * point. `cloneCount` is the number of summoned clones; the real pig adds one more actor.
+ */
+export function meepoFightLayout(
+  cloneCount: unknown,
+  unitRaw: number,
+  bounds: MeepoBounds,
+  target: MeepoPoint,
+): MeepoFightLayout {
+  const clones = clampMeepoClones(cloneCount);
+  const actorCount = clones + 1;
+  const unit = clamp(Number.isFinite(unitRaw) ? unitRaw : 1, 0.7, 1.3);
+  // Clones match the real pig's on-screen size (the pet stage draws the pig at 188px @100%).
+  const cloneSize = clamp(Math.round(188 * unit), 120, 250);
+  const ringRadius = Math.round(cloneSize * 0.72);
+  // Keep the whole ring of same-size pigs inside the display around the target point.
+  const padX = Math.max(70, ringRadius * 0.9 + cloneSize * 0.5);
+  const padY = Math.max(70, ringRadius + cloneSize * 0.5);
+  const safePadX = Math.min(padX, Math.max(4, bounds.width / 2 - 4));
+  const safePadY = Math.min(padY, Math.max(4, bounds.height / 2 - 4));
+  const center: MeepoPoint = {
+    x: clamp(
+      target.x,
+      bounds.x + safePadX,
+      Math.max(bounds.x + safePadX, bounds.x + bounds.width - safePadX),
+    ),
+    y: clamp(
+      target.y,
+      bounds.y + safePadY,
+      Math.max(bounds.y + safePadY, bounds.y + bounds.height - safePadY),
+    ),
+  };
+  const angles = meepoRingAngles(actorCount);
+  const edge = cloneSize * 0.42;
+  const minX = bounds.x + Math.min(edge, bounds.width / 2);
+  const maxX = Math.max(minX, bounds.x + bounds.width - edge);
+  const minY = bounds.y + Math.min(edge, bounds.height / 2);
+  const maxY = Math.max(minY, bounds.y + bounds.height - edge);
+  const actors: MeepoActorPlacement[] = angles.map((angle, index) => {
+    const x = clamp(center.x + Math.cos(angle) * ringRadius, minX, maxX);
+    const y = clamp(center.y + Math.sin(angle) * ringRadius, minY, maxY);
+    const dx = center.x - x;
+    const dy = center.y - y;
+    const len = Math.hypot(dx, dy) || 1;
+    return { index, x, y, dirX: dx / len, dirY: dy / len, faceRight: dx > 6 };
+  });
+  return { center, cloneSize, ringRadius, actors };
+}
+
 /** Approach run duration (ms): 0 when distance <= 40px, otherwise eased within 140..360ms. */
 export function meepoApproachMs(distancePx: number): number {
   if (!Number.isFinite(distancePx) || distancePx <= MEEPO_SKIP_APPROACH_PX) return 0;
@@ -89,6 +184,14 @@ export interface MeepoHitEvent {
   atMs: number;
 }
 
+export interface MeepoNetEvent {
+  index: number;
+  round: number;
+  actorIndex: number;
+  /** Time from start of gang-fight phase (ms) when the net is thrown. */
+  atMs: number;
+}
+
 export interface MeepoSchedule {
   cloneCount: number;
   charge: number;
@@ -105,6 +208,8 @@ export interface MeepoSchedule {
   hitIntervalMs: number;
   plannedHits: number;
   hits: MeepoHitEvent[];
+  /** Round-robin net throws (one per clone) spread across the fight before cleanup. */
+  netEvents: MeepoNetEvent[];
   cleanupMs: number;
   finishAtMs: number;
   totalMs: number;
@@ -112,9 +217,13 @@ export interface MeepoSchedule {
 
 /**
  * Deterministic choreography schedule shared by overlay rendering and WebAudio SFX.
+ * `cloneCount` is the number of fighters sharing the ring; callers that include the real pig
+ * pass the total attacker count (real pig + summoned clones).
  * `charge >= 0.66` -> 3 rounds, `>= 0.33` -> 2 rounds, else 1 round.
  * Each round hits once per clone; interval is `max(100, availableWindow / hitCount)`,
  * and hits beyond the available window are truncated cleanly before cleanup.
+ * Each clone takes its turn throwing one net (`netEvents`, round-robin actor order),
+ * spread evenly between `netStartMs` and the last moment a net can land before cleanup.
  */
 export function meepoHitSchedule(
   cloneCount: number,
@@ -159,6 +268,23 @@ export function meepoHitSchedule(
     });
   }
 
+  const netEvents: MeepoNetEvent[] = [];
+  const netSpacingWindow = Math.max(0, finishAtMs - netFlightMs - netStartMs);
+  const netCount = safeClones;
+  for (let i = 0; i < netCount; i += 1) {
+    const atMs =
+      netCount <= 1
+        ? netStartMs
+        : netStartMs + Math.round((netSpacingWindow * i) / (netCount - 1));
+    if (atMs + netFlightMs > finishAtMs) break;
+    netEvents.push({
+      index: i,
+      round: 0,
+      actorIndex: i % safeClones,
+      atMs,
+    });
+  }
+
   return {
     cloneCount: safeClones,
     charge: safeCharge,
@@ -175,6 +301,7 @@ export function meepoHitSchedule(
     hitIntervalMs,
     plannedHits,
     hits,
+    netEvents,
     cleanupMs,
     finishAtMs,
     totalMs: safeFightMs,
