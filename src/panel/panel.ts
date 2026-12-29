@@ -3,7 +3,7 @@ import { PET_BASE_SIZE, petWindowPixels } from '../shared/types';
 import { el } from './core/dom';
 import { state } from './core/model';
 import { api, invoke, onModelApplied } from './core/invoke';
-import { startSkyUpdates } from './core/sky';
+import { setForcedDaySky, startSkyUpdates } from './core/sky';
 import { setForcedLightTheme, startThemeSync } from './core/theme';
 import { initActions, renderActions, syncActions } from './pages/actions';
 import {
@@ -82,6 +82,7 @@ function syncMusicTheme(view: PanelModel['view'], music: PanelModel['music']): v
     music.trackId === 'ni-cong-dan-dong-lai' &&
     music.status === 'playing';
   setForcedLightTheme(forceLight);
+  setForcedDaySky(forceLight);
 }
 
 function setSettingsTab(tab: SettingsTab, immediate = false): void {

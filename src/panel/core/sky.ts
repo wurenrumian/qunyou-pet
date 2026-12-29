@@ -11,6 +11,7 @@ const moonPhasePathEl = penScene.querySelector<SVGPathElement>('#moonPhasePath')
 let skyTimer: number | null = null;
 let skyInterval: number | null = null;
 let lastMoonKey = '';
+let forcedDay = false;
 
 function sunPosition(state: SkyState): { x: number; y: number } {
   if (state.kind === 'day') {
@@ -20,6 +21,12 @@ function sunPosition(state: SkyState): { x: number; y: number } {
   if (state.kind === 'dawn') return { x: 104, y: 96 };
   if (state.kind === 'dusk') return { x: 490, y: 96 };
   return state.nightProgress < 0.5 ? { x: 490, y: 104 } : { x: 104, y: 104 };
+}
+
+function applyForcedDaySky(): void {
+  penScene.dataset.sky = 'day';
+  const sun = sunPosition({ kind: 'day', dayProgress: 0.5 } as SkyState);
+  sceneSun.style.transform = `translate(${sun.x.toFixed(1)}px, ${sun.y.toFixed(1)}px)`;
 }
 
 function moonPosition(state: SkyState): { x: number; y: number } {
@@ -46,6 +53,11 @@ function updateSkyScene(): void {
     console.error('[panel] sky update failed', error);
     return;
   }
+  if (forcedDay) {
+    applyForcedDaySky();
+    scheduleSkyUpdate(now, state);
+    return;
+  }
   penScene.dataset.sky = state.kind;
   penScene.dataset.moon = state.moon.key;
   penScene.dataset.locationSource = state.locationSource;
@@ -66,6 +78,19 @@ function updateSkyScene(): void {
   }
 
   scheduleSkyUpdate(now, state);
+}
+
+export function setForcedDaySky(forced: boolean): void {
+  if (forcedDay === forced) {
+    if (forced) applyForcedDaySky();
+    return;
+  }
+  forcedDay = forced;
+  if (forced) {
+    applyForcedDaySky();
+    return;
+  }
+  updateSkyScene();
 }
 
 export function stopSkyUpdates(): void {
