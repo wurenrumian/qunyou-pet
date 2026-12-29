@@ -2480,6 +2480,90 @@ body.edge-expanding .speech-bubble {
   display: none;
 }
 
+/* ---------- Stacked lyric callouts (T-0147): independent of #speechBubble ---------- */
+.lyric-stack {
+  --lb-bg: rgba(255, 250, 240, 0.96);
+  --lb-border: rgba(173, 128, 72, 0.44);
+  --lb-ink: #3a2c1c;
+  --lb-shadow: rgba(74, 46, 22, 0.2);
+  --lb-step: 18px;
+  position: fixed;
+  top: 60px;
+  left: 4px;
+  z-index: 28;
+  width: 0;
+  height: 18px;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: top 180ms cubic-bezier(0.22, 0.85, 0.32, 1);
+}
+
+/* Reserve clear space below #speechBubble while a main/chorus bubble is visible. */
+body.speech-visible .lyric-stack {
+  top: 76px;
+}
+
+/* Mirror anchor side only — never horizontally flip the text itself. */
+body.pet-mirrored .lyric-stack {
+  left: auto;
+  right: 4px;
+}
+
+.lyric-burst-item {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform: translateY(calc(var(--stack-index, 0) * var(--lb-step) * -1));
+  transition: transform 180ms cubic-bezier(0.22, 0.85, 0.32, 1);
+  pointer-events: none;
+  will-change: transform;
+}
+
+body.pet-mirrored .lyric-stack .lyric-burst-item {
+  left: auto;
+  right: 0;
+}
+
+.lyric-burst-pill {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 18px;
+  padding: 1px 7px 2px;
+  border-radius: 9px 9px 9px 3px;
+  border: 1px solid var(--lb-border);
+  background: var(--lb-bg);
+  box-shadow: 0 2px 5px var(--lb-shadow);
+  color: var(--lb-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transform-origin: left bottom;
+}
+
+body.pet-mirrored .lyric-stack .lyric-burst-pill {
+  border-radius: 9px 9px 3px 9px;
+  transform-origin: right bottom;
+}
+
+.lyric-burst-item.is-pop .lyric-burst-pill {
+  animation: lyric-burst-in 140ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+
+.lyric-burst-item.is-leaving .lyric-burst-pill {
+  animation: lyric-burst-out 200ms ease-in forwards;
+}
+
+body.edge-docked .lyric-stack,
+body.edge-docking .lyric-stack,
+body.edge-expanding .lyric-stack {
+  display: none;
+}
+
 @media (prefers-color-scheme: dark) {
   .quick-music {
     border-color: rgba(243, 220, 180, 0.3);
@@ -2521,6 +2605,13 @@ body.edge-expanding .speech-bubble {
     --sb-ink: #f7efe1;
     --sb-shadow: rgba(0, 0, 0, 0.45);
   }
+
+  .lyric-stack {
+    --lb-bg: rgba(43, 36, 29, 0.96);
+    --lb-border: rgba(243, 220, 180, 0.3);
+    --lb-ink: #f7efe1;
+    --lb-shadow: rgba(0, 0, 0, 0.42);
+  }
 }
 
 @keyframes speech-bubble-in {
@@ -2545,6 +2636,28 @@ body.edge-expanding .speech-bubble {
   }
 }
 
+@keyframes lyric-burst-in {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lyric-burst-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .quick-music,
   .quick-music svg,
@@ -2552,9 +2665,18 @@ body.edge-expanding .speech-bubble {
   .quick-media-btn,
   .speech-bubble,
   .speech-bubble.is-pop,
-  .speech-bubble.is-leaving {
+  .speech-bubble.is-leaving,
+  .lyric-stack,
+  .lyric-burst-item,
+  .lyric-burst-pill,
+  .lyric-burst-item.is-pop .lyric-burst-pill,
+  .lyric-burst-item.is-leaving .lyric-burst-pill {
     animation: none;
     transition: none;
+  }
+
+  .lyric-burst-item.is-leaving .lyric-burst-pill {
+    opacity: 0;
   }
 }
 
