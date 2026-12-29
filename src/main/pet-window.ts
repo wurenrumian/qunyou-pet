@@ -23,6 +23,7 @@ import {
   type FoodId,
   type HeartStyle,
   type HitEllipse,
+  type LongPressEffectMode,
   type LongPressMode,
   type MusicAudioCommand,
   type MusicHeadphonesMode,
@@ -67,6 +68,7 @@ export interface PetConfig {
   heartCount: number;
   actionRounds: ActionRounds;
   longPressMode: LongPressMode;
+  longPressPool: LongPressEffectMode[];
   sonicDurationMs: number;
   laserDurationMs: number;
   squealDurationMs: number;
@@ -724,6 +726,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       heartCount: config.heartCount,
       actionRounds: config.actionRounds,
       longPressMode: config.longPressMode,
+      longPressPool: [...config.longPressPool],
       sonicDurationMs: config.sonicDurationMs,
       laserDurationMs: config.laserDurationMs,
       squealDurationMs: config.squealDurationMs,

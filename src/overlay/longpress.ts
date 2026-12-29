@@ -9,7 +9,7 @@ import {
   railgunCoinLift,
   railgunCoinMs,
 } from '../shared/sonic';
-import type { LongPressMode } from '../shared/types';
+import type { ResolvedLongPressMode } from '../shared/types';
 import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 import { runSquealCanvas } from './squeal-fx';
 import { prewarmSandevistanPig, runSandevistanCanvas } from './sandevistan-fx';
@@ -33,7 +33,7 @@ import { prewarmSonicPig, runSonicCanvas } from './sonic-fx';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Aim accents per long-press mode; every stroke is backed by a dark underlay for light/dark walls. */
-const AIM_ACCENTS: Record<LongPressMode, string> = {
+const AIM_ACCENTS: Record<ResolvedLongPressMode, string> = {
   burst: '#ffd27a',
   sonic: '#6fe6ff',
   laser: '#ff6350',

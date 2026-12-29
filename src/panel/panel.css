@@ -2891,11 +2891,11 @@ button:focus-visible {
   row-gap: 4px;
 }
 
-/* Long-press mode picker: compact 2-row grid (6 + 5) for 11 modes above the interact subpages. */
+/* Long-press mode picker: compact 3-row x 6-column grid for 17 modes above the interact subpages. */
 .longpress-card {
   flex: none;
   margin-bottom: 0;
-  padding: 6px 9px 7px;
+  padding: 6px 8px 7px;
   border-radius: 14px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-card);
@@ -2922,22 +2922,22 @@ button:focus-visible {
 .longpress-modes {
   display: grid;
   flex: 1;
-  /* Compact 5-column grid: cleanly fits 13–15 modes across 3 rows with zero overflow. */
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* Compact 6-column grid: cleanly fits 17 modes across 3 rows (6+6+5) with zero overflow. */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 3px;
   min-width: 0;
 }
 
 .longpress-btn {
   min-width: 0;
-  height: 27px;
-  padding: 0 3px;
+  height: 26px;
+  padding: 0 2px;
   overflow: hidden;
   border-radius: 8px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-soft);
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -2967,7 +2967,8 @@ button:focus-visible {
 }
 
 .longpress-tuning[hidden],
-.longpress-walk-hint[hidden] {
+.longpress-walk-hint[hidden],
+.longpress-pool-card[hidden] {
   display: none;
 }
 
@@ -2977,6 +2978,134 @@ button:focus-visible {
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.45;
+}
+
+.longpress-pool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 0;
+  padding: 10px 12px;
+}
+
+.longpress-pool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.longpress-pool-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.longpress-pool-label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.longpress-pool-hint {
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.longpress-pool-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.longpress-pool-count {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.longpress-pool-all {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.longpress-pool-all:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.longpress-pool-all:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.longpress-pool-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+
+.longpress-pool-chip {
+  min-width: 0;
+  height: 27px;
+  padding: 0 4px;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.longpress-pool-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.longpress-pool-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 0.5px var(--accent);
+}
+
+.longpress-pool-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.longpress-pool-chip[aria-pressed="true"]:disabled {
+  opacity: 1;
 }
 
 .tuning-row {

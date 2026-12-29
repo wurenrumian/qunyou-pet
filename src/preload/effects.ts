@@ -6,13 +6,13 @@ import {
   isChargeBurstEdgeMode,
   isFoodId,
   isLongPressEffectMode,
-  isLongPressMode,
   isResolvedChargeBurstMode,
+  isResolvedLongPressMode,
   type ChargeBurstEdgeMode,
   type FoodId,
   type LongPressEffectMode,
-  type LongPressMode,
   type ResolvedChargeBurstMode,
+  type ResolvedLongPressMode,
   type WalkDirection,
 } from '../shared/types';
 
@@ -37,7 +37,7 @@ export interface EffectsBurstPayload {
 
 /** Long-press aim preview sent to a display's overlay; `null` clears the arrow. */
 export interface EffectsAimPayload {
-  mode: LongPressMode;
+  mode: ResolvedLongPressMode;
   charge: number;
   facing: WalkDirection;
   /** Pet body centre in overlay CSS px. */
@@ -125,7 +125,7 @@ function parseAimPayload(value: unknown): EffectsAimPayload | null {
   if (typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   if (
-    !isLongPressMode(raw.mode) ||
+    !isResolvedLongPressMode(raw.mode) ||
     !finite(raw.charge) ||
     (raw.facing !== 'left' && raw.facing !== 'right') ||
     !finite(raw.unit) ||

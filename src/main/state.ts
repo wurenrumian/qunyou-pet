@@ -26,6 +26,7 @@ import {
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
   LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_POOL_DEFAULT,
   LONG_PRESS_TUNING_DEFAULTS,
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
@@ -45,6 +46,7 @@ import {
   isQuickMusicMode,
   isRandomIdleAction,
   isRoundAction,
+  normalizeLongPressPool,
   normalizeLongPressTuning,
   PET_ACTIONS,
   PET_SCALE_DEFAULT,
@@ -73,6 +75,7 @@ import {
   type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
+  type LongPressEffectMode,
   type LongPressMode,
   type LongPressTuning,
   type MenuAction,
@@ -163,6 +166,7 @@ export interface PersistedState {
   heartCount: number | null;
   actionRounds: ActionRounds | null;
   longPressMode: LongPressMode | null;
+  longPressPool: LongPressEffectMode[];
   longPressTuning: LongPressTuning | null;
   chargeBurstMode: ChargeBurstMode | null;
   chargeBurstFoods: FoodId[] | null;
@@ -207,6 +211,8 @@ export interface PersistedState {
   voiceVolume: number | null;
   voiceMuted: boolean | null;
 }
+
+export { normalizeLongPressPool };
 
 export function normalizeLongPressMode(value: unknown): LongPressMode | null {
   return isLongPressMode(value) ? value : null;
@@ -513,6 +519,7 @@ export interface SaveableAppState {
   heartCount: number;
   actionRounds: ActionRounds;
   longPressMode: LongPressMode;
+  longPressPool: readonly LongPressEffectMode[];
   longPressTuning: LongPressTuning;
   chargeBurstMode: ChargeBurstMode;
   chargeBurstFoods: readonly FoodId[];
@@ -576,6 +583,7 @@ export function defaultPersistedState(): PersistedState {
     heartCount: null,
     actionRounds: null,
     longPressMode: null,
+    longPressPool: [...LONG_PRESS_POOL_DEFAULT],
     longPressTuning: null,
     chargeBurstMode: null,
     chargeBurstFoods: null,
@@ -653,6 +661,7 @@ export function normalizeStateRecord(input: unknown): PersistedState | null {
     heartCount: normalizeHeartCount(raw.heartCount),
     actionRounds: normalizeActionRounds(raw.actionRounds),
     longPressMode: isLongPressMode(raw.longPressMode) ? raw.longPressMode : null,
+    longPressPool: normalizeLongPressPool(raw.longPressPool),
     longPressTuning: normalizeLongPressTuning(raw.longPressTuning),
     chargeBurstMode: isChargeBurstMode(raw.chargeBurstMode) ? raw.chargeBurstMode : null,
     chargeBurstFoods: normalizeChargeBurstFoods(raw.chargeBurstFoods),
@@ -860,6 +869,7 @@ export function serializeAppState(state: SaveableAppState): string {
       longPressMode: isLongPressMode(state.longPressMode)
         ? state.longPressMode
         : LONG_PRESS_MODE_DEFAULT,
+      longPressPool: normalizeLongPressPool(state.longPressPool),
       longPressTuning: normalizeLongPressTuning(state.longPressTuning) ?? {
         ...LONG_PRESS_TUNING_DEFAULTS,
       },

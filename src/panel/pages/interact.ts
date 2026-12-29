@@ -4,6 +4,7 @@ import type {
   FeedFoodChoice,
   FoodId,
   HeartStyle,
+  LongPressEffectMode,
   LongPressMode,
   LongPressTuning,
   LongPressTuningKey,
@@ -19,7 +20,9 @@ import {
   FOOD_IDS,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
+  LONG_PRESS_EFFECT_MODES,
   LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_POOL_DEFAULT,
   LONG_PRESS_TUNING_RANGES,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
@@ -31,6 +34,7 @@ import {
   isChargeBurstMode,
   isHeartStyle,
   isLongPressMode,
+  normalizeLongPressPool,
 } from '../../shared/types';
 import { FOOD_META, renderFoodSvg } from '../../shared/foods';
 import {
@@ -61,7 +65,7 @@ const INTERACT_PANES: readonly InteractPane[] = [
   'expression',
 ];
 
-type TuningMode = Exclude<LongPressMode, 'burst'>;
+type TuningMode = LongPressEffectMode;
 
 interface TuningFieldDef {
   key: LongPressTuningKey;
@@ -202,6 +206,11 @@ const interactBurstModes = el<HTMLDivElement>('interactBurstModes');
 const interactBurstOptions = el<HTMLDivElement>('interactBurstOptions');
 const longPressTuningEl = el<HTMLDivElement>('longPressTuning');
 const longPressWalkHint = el<HTMLDivElement>('longPressWalkHint');
+const longPressPoolCard = el<HTMLDivElement>('longPressPoolCard');
+const longPressPoolCount = el<HTMLSpanElement>('longPressPoolCount');
+const longPressPoolAll = el<HTMLButtonElement>('longPressPoolAll');
+const longPressPoolChipsEl = el<HTMLDivElement>('longPressPoolChips');
+const longPressPoolChips = new Map<LongPressEffectMode, { chip: HTMLButtonElement; label: string }>();
 const burstFoodPicker = el<HTMLDivElement>('burstFoodPicker');
 const burstFoodMinus = el<HTMLButtonElement>('burstFoodMinus');
 const burstFoodPlus = el<HTMLButtonElement>('burstFoodPlus');
@@ -260,6 +269,42 @@ function chooseLongPressMode(mode: LongPressMode): void {
   invoke({ type: 'set-long-press-mode', mode });
 }
 
+function toggleLongPressPoolMode(mode: LongPressEffectMode): void {
+  if (state.busy || !state.model) return;
+  const current = normalizeLongPressPool(state.model.longPressPool);
+  const selected = current.includes(mode);
+  if (selected && current.length <= 1) return;
+  const nextSet = new Set(current);
+  if (selected) nextSet.delete(mode);
+  else nextSet.add(mode);
+  const next = LONG_PRESS_EFFECT_MODES.filter((item) => nextSet.has(item));
+  invoke({ type: 'set-long-press-pool', pool: next });
+}
+
+function selectAllLongPressPool(): void {
+  if (state.busy || !state.model) return;
+  const current = normalizeLongPressPool(state.model.longPressPool);
+  if (current.length === LONG_PRESS_POOL_DEFAULT.length) return;
+  invoke({ type: 'set-long-press-pool', pool: [...LONG_PRESS_POOL_DEFAULT] });
+}
+
+function initLongPressPoolPicker(): void {
+  for (const mode of LONG_PRESS_EFFECT_MODES) {
+    const modeBtn = longPressModeButtons.get(mode);
+    const label = modeBtn?.textContent?.trim() || mode;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'longpress-pool-chip';
+    chip.dataset.longPressPoolMode = mode;
+    chip.textContent = label;
+    chip.setAttribute('aria-pressed', 'true');
+    chip.addEventListener('click', () => toggleLongPressPoolMode(mode));
+    longPressPoolChipsEl.appendChild(chip);
+    longPressPoolChips.set(mode, { chip, label });
+  }
+  longPressPoolAll.addEventListener('click', selectAllLongPressPool);
+}
+
 function changeLongPressTuning(key: LongPressTuningKey, delta: number): void {
   if (state.busy || !state.model) return;
   const range = LONG_PRESS_TUNING_RANGES[key];
@@ -274,7 +319,7 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
     renderedTuningMode = mode;
     tuningRows.clear();
     longPressTuningEl.replaceChildren();
-    const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
+    const fields = mode === 'burst' || mode === 'random' ? [] : TUNING_FIELDS[mode];
     longPressTuningEl.hidden = fields.length === 0;
     for (const field of fields) {
       const row = document.createElement('div');
@@ -312,7 +357,7 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
       });
     }
   }
-  const fields = mode === 'burst' ? [] : TUNING_FIELDS[mode];
+  const fields = mode === 'burst' || mode === 'random' ? [] : TUNING_FIELDS[mode];
   longPressTuningEl.hidden = fields.length === 0;
   longPressWalkHint.hidden = mode !== 'walk';
   for (const field of fields) {
@@ -850,8 +895,26 @@ export function syncInteract(next: PanelModel): void {
     : LONG_PRESS_MODE_DEFAULT;
   setSegmented(longPressModeButtons, longPressMode);
   const burstSelected = longPressMode === 'burst';
+  const randomSelected = longPressMode === 'random';
   interactBurstModes.hidden = !burstSelected;
   interactBurstOptions.hidden = !burstSelected;
+  longPressPoolCard.hidden = !randomSelected;
+  const pool = normalizeLongPressPool(next.longPressPool);
+  const poolCount = pool.length;
+  const poolTotal = LONG_PRESS_POOL_DEFAULT.length;
+  longPressPoolCount.textContent = `${poolCount}/${poolTotal}`;
+  longPressPoolAll.disabled = poolCount >= poolTotal;
+  for (const [mode, refs] of longPressPoolChips) {
+    const selected = pool.includes(mode);
+    refs.chip.setAttribute('aria-pressed', String(selected));
+    refs.chip.disabled = selected && poolCount <= 1;
+    refs.chip.title =
+      selected && poolCount <= 1
+        ? `${refs.label}：至少保留一个招式`
+        : selected
+          ? `${refs.label}：已加入随机招式池`
+          : `${refs.label}：点击加入随机招式池`;
+  }
   renderLongPressTuning(longPressMode, next.longPressTuning);
   setSegmented(burstModeButtons, next.chargeBurstMode);
   for (const [food, chip] of burstFoodChips) {
@@ -896,6 +959,7 @@ export function initInteract(): void {
   bindStepper(lockCountMinus, lockCountPlus, changeLockScreenCount);
   initFoodPicker();
   initBurstFoodPicker();
+  initLongPressPoolPicker();
   initTitleLadder();
   titleInput.addEventListener('input', onTitleInput);
   titleInput.addEventListener('keydown', (event) => {

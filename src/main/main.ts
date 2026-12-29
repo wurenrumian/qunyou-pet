@@ -26,7 +26,9 @@ import {
   HEART_COUNT_DEFAULT,
   IPC,
   LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_POOL_DEFAULT,
   LONG_PRESS_TUNING_DEFAULTS,
+  normalizeLongPressPool,
   normalizeLongPressTuningValue,
   LOCK_SCREEN_COUNT_DEFAULT,
   LOCK_SCREEN_COUNT_MAX,
@@ -47,11 +49,12 @@ import {
   edgePeekLayout,
   isBuiltinMacroId,
   isFollowKeyboardStyle,
-  isLongPressMode,
+  isLongPressEffectMode,
   isMediaKeyAction,
   isMenuAction,
   isQuickMusicMode,
   isResolvedChargeBurstMode,
+  isResolvedLongPressMode,
   isRoundAction,
   isSaveSlotId,
   petWindowPixels,
@@ -218,6 +221,7 @@ let heartStyle: HeartStyle = 'eyes';
 let heartCount = HEART_COUNT_DEFAULT;
 let actionRounds: ActionRounds = {};
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
+let longPressPool: LongPressEffectMode[] = [...LONG_PRESS_POOL_DEFAULT];
 let longPressTuning: LongPressTuning = { ...LONG_PRESS_TUNING_DEFAULTS };
 let chargeBurstMode: ChargeBurstMode = 'random';
 let chargeBurstFoods: FoodId[] = [...CHARGE_BURST_FOODS_DEFAULT];
@@ -334,6 +338,7 @@ function buildDefaultSaveState(): SaveableAppState {
     heartCount: HEART_COUNT_DEFAULT,
     actionRounds: {},
     longPressMode: LONG_PRESS_MODE_DEFAULT,
+    longPressPool: [...LONG_PRESS_POOL_DEFAULT],
     longPressTuning: { ...LONG_PRESS_TUNING_DEFAULTS },
     chargeBurstMode: 'random',
     chargeBurstFoods: [...CHARGE_BURST_FOODS_DEFAULT],
@@ -402,6 +407,7 @@ function snapshotSaveableState(): SaveableAppState {
     heartCount,
     actionRounds: { ...actionRounds },
     longPressMode,
+    longPressPool: [...longPressPool],
     longPressTuning: { ...longPressTuning },
     chargeBurstMode,
     chargeBurstFoods: [...chargeBurstFoods],
@@ -465,6 +471,7 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
   heartCount = savedState.heartCount ?? HEART_COUNT_DEFAULT;
   actionRounds = savedState.actionRounds ? { ...savedState.actionRounds } : {};
   longPressMode = normalizeLongPressMode(savedState.longPressMode) ?? LONG_PRESS_MODE_DEFAULT;
+  longPressPool = normalizeLongPressPool(savedState.longPressPool);
   longPressTuning = savedState.longPressTuning
     ? { ...savedState.longPressTuning }
     : { ...LONG_PRESS_TUNING_DEFAULTS };
@@ -566,6 +573,7 @@ function currentPetConfig(): PetConfig {
     heartCount,
     actionRounds: { ...actionRounds },
     longPressMode,
+    longPressPool: [...longPressPool],
     sonicDurationMs: longPressTuning.sonicDurationMs,
     laserDurationMs: longPressTuning.laserDurationMs,
     squealDurationMs: longPressTuning.squealDurationMs,
@@ -1340,7 +1348,7 @@ function isLongPressAimRequest(value: unknown): value is LongPressAimRequest {
   if (typeof value !== 'object' || value === null) return false;
   const request = value as Record<string, unknown>;
   return (
-    isLongPressMode(request.mode) &&
+    isResolvedLongPressMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right') &&
     isFiniteNumber(request.charge) &&
     isScreenPoint(request.target)
@@ -1351,8 +1359,7 @@ function isLongPressExecuteRequest(value: unknown): value is LongPressExecuteReq
   if (typeof value !== 'object' || value === null) return false;
   const request = value as Record<string, unknown>;
   return (
-    isLongPressMode(request.mode) &&
-    request.mode !== 'burst' &&
+    isLongPressEffectMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right') &&
     isFiniteNumber(request.charge) &&
     isScreenPoint(request.target)
@@ -1639,6 +1646,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     heartStyle,
     heartCount,
     longPressMode,
+    longPressPool: [...longPressPool],
     longPressTuning: { ...longPressTuning },
     chargeBurstMode,
     chargeBurstFoods: [...chargeBurstFoods],
@@ -1868,6 +1876,19 @@ function handlePanelCommand(
         effects?.clearMeepo();
       }
       longPressMode = next;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-long-press-pool': {
+      const next = normalizeLongPressPool(command.pool);
+      if (
+        next.length === longPressPool.length &&
+        next.every((mode, index) => mode === longPressPool[index])
+      ) {
+        return {};
+      }
+      longPressPool = next;
       persistAppState();
       pushPetConfig();
       return {};

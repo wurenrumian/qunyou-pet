@@ -344,9 +344,8 @@ export interface ChargeBurstRequest {
   facing: WalkDirection;
 }
 
-/** What a long press on the pig does when the button is held past the threshold. */
-export const LONG_PRESS_MODES = [
-  'burst',
+/** Concrete non-burst, non-random long-press effect modes eligible for the random pool. */
+export const LONG_PRESS_EFFECT_MODES = [
   'sonic',
   'laser',
   'ram',
@@ -363,8 +362,18 @@ export const LONG_PRESS_MODES = [
   'meepo',
   'net',
 ] as const;
+export type LongPressEffectMode = (typeof LONG_PRESS_EFFECT_MODES)[number];
+export const LONG_PRESS_POOL_DEFAULT: readonly LongPressEffectMode[] = LONG_PRESS_EFFECT_MODES;
+
+/** What a long press on the pig does when the button is held past the threshold. */
+export const LONG_PRESS_MODES = [
+  'burst',
+  ...LONG_PRESS_EFFECT_MODES,
+  'random',
+] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
-export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
+/** Concrete runtime long-press mode after resolving `'random'`. */
+export type ResolvedLongPressMode = Exclude<LongPressMode, 'random'>;
 export const LONG_PRESS_MODE_DEFAULT: LongPressMode = 'burst';
 
 export function isLongPressMode(value: unknown): value is LongPressMode {
@@ -372,7 +381,40 @@ export function isLongPressMode(value: unknown): value is LongPressMode {
 }
 
 export function isLongPressEffectMode(value: unknown): value is LongPressEffectMode {
-  return isLongPressMode(value) && value !== 'burst';
+  return isOneOf(LONG_PRESS_EFFECT_MODES, value);
+}
+
+export function isResolvedLongPressMode(value: unknown): value is ResolvedLongPressMode {
+  return value === 'burst' || isLongPressEffectMode(value);
+}
+
+/** Deduplicate and order a random long-press pool; empty or invalid pools fall back to all effect modes. */
+export function normalizeLongPressPool(value: unknown): LongPressEffectMode[] {
+  if (!Array.isArray(value)) return [...LONG_PRESS_POOL_DEFAULT];
+  const picked = new Set(value.filter(isLongPressEffectMode));
+  const ordered = LONG_PRESS_EFFECT_MODES.filter((mode) => picked.has(mode));
+  return ordered.length > 0 ? ordered : [...LONG_PRESS_POOL_DEFAULT];
+}
+
+/**
+ * Pick one concrete long-press effect mode uniformly from `pool`.
+ * Invalid/empty pools fall back to the full default pool; pools with >=2 entries avoid repeating `lastPicked`.
+ */
+export function pickRandomLongPressMode(
+  pool: readonly LongPressEffectMode[] | null | undefined,
+  lastPicked: LongPressEffectMode | null | undefined = null,
+  rng: () => number = Math.random,
+): LongPressEffectMode {
+  const normalized = normalizeLongPressPool(pool);
+  if (normalized.length === 1) return normalized[0];
+  const candidates =
+    lastPicked && normalized.includes(lastPicked)
+      ? normalized.filter((mode) => mode !== lastPicked)
+      : normalized;
+  const raw = rng();
+  const unit = Number.isFinite(raw) ? raw : 0;
+  const index = Math.min(candidates.length - 1, Math.max(0, Math.floor(unit * candidates.length)));
+  return candidates[index] ?? normalized[0];
 }
 
 /** Tunable effect parameters per non-burst long-press mode, persisted in state.json. */
@@ -481,7 +523,7 @@ export function normalizeLongPressTuning(raw: unknown): LongPressTuning | null {
 
 /** Screen-space aim request sent while charging; target is the pointer's screen position. */
 export interface LongPressAimRequest {
-  mode: LongPressMode;
+  mode: ResolvedLongPressMode;
   /** 0..1 accumulated charge. */
   charge: number;
   facing: WalkDirection;
@@ -723,6 +765,7 @@ export interface PanelModel {
   heartStyle: HeartStyle;
   heartCount: number;
   longPressMode: LongPressMode;
+  longPressPool: LongPressEffectMode[];
   longPressTuning: LongPressTuning;
   chargeBurstMode: ChargeBurstMode;
   chargeBurstFoods: FoodId[];
@@ -822,6 +865,7 @@ export type PanelCommand =
   | { type: 'set-action-round'; action: RoundAction; rounds: number }
   | { type: 'reset-action-rounds' }
   | { type: 'set-long-press-mode'; mode: LongPressMode }
+  | { type: 'set-long-press-pool'; pool: LongPressEffectMode[] }
   | { type: 'set-long-press-tuning'; key: LongPressTuningKey; value: number }
   | { type: 'set-charge-burst-mode'; mode: ChargeBurstMode }
   | { type: 'set-charge-burst-food'; food: FoodId; enabled: boolean }
@@ -985,6 +1029,7 @@ export type PetCommand =
       heartCount: number;
       actionRounds: ActionRounds;
       longPressMode: LongPressMode;
+      longPressPool: LongPressEffectMode[];
       /** Tuned 旋转冲撞 flight duration so the dash + bounce WebAudio matches the loop. */
       sonicDurationMs: number;
       /** Tuned 镭射眼 beam duration so the synth tail matches the visual beam. */

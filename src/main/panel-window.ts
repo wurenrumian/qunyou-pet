@@ -23,6 +23,7 @@ import {
   isRandomIdleAction,
   isRoundAction,
   isSaveSlotId,
+  normalizeLongPressPool,
   normalizeLongPressTuningValue,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
@@ -194,6 +195,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-long-press-mode':
       if (!isLongPressMode(command.mode)) return null;
       return { type: 'set-long-press-mode', mode: command.mode };
+    case 'set-long-press-pool':
+      if (!Array.isArray(command.pool)) return null;
+      return { type: 'set-long-press-pool', pool: normalizeLongPressPool(command.pool) };
     case 'set-long-press-tuning': {
       if (!isLongPressTuningKey(command.key)) return null;
       const value = normalizeLongPressTuningValue(command.key, command.value);

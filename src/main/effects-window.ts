@@ -5,8 +5,8 @@ import {
   IPC,
   isChargeBurstEdgeMode,
   isLongPressEffectMode,
-  isLongPressMode,
   isResolvedChargeBurstMode,
+  isResolvedLongPressMode,
   type ChargeBurstEdgeMode,
   type ChargeBurstRequest,
   type FoodId,
@@ -129,7 +129,7 @@ function isValidAimRequest(request: LongPressAimRequest): boolean {
   return (
     typeof request === 'object' &&
     request !== null &&
-    isLongPressMode(request.mode) &&
+    isResolvedLongPressMode(request.mode) &&
     (request.facing === 'left' || request.facing === 'right') &&
     typeof request.charge === 'number' &&
     Number.isFinite(request.charge) &&

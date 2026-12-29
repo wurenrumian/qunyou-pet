@@ -9,8 +9,9 @@ import {
   HEART_COUNT_DEFAULT,
   HEART_COUNT_MAX,
   HEART_COUNT_MIN,
-  LONG_PRESS_MODES,
+  LONG_PRESS_EFFECT_MODES,
   LONG_PRESS_MODE_DEFAULT,
+  LONG_PRESS_POOL_DEFAULT,
   LONG_PRESS_TUNING_DEFAULTS,
   PET_BASE_SIZE,
   PET_SCALE_DEFAULT,
@@ -19,7 +20,9 @@ import {
   isFollowKeyboardStyle,
   isLongPressMode,
   isQuickMusicMode,
+  normalizeLongPressPool,
   petWindowPixels,
+  pickRandomLongPressMode,
   type ActionRounds,
   type ChargeBurstMode,
   type ComboEffect,
@@ -39,6 +42,7 @@ import {
   type QuickMusicMode,
   type PetApi,
   type ResolvedChargeBurstMode,
+  type ResolvedLongPressMode,
   type WalkResult,
 } from '../shared/types';
 import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
@@ -403,6 +407,8 @@ let chargeStartedAt = 0;
 let chargeAnimations: Animation[] = [];
 let burstAnimations: Animation[] = [];
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
+let longPressPool: LongPressEffectMode[] = [...LONG_PRESS_POOL_DEFAULT];
+let lastRandomLongPressMode: LongPressEffectMode | null = null;
 let sonicDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs;
 let laserDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.laserDurationMs;
 let squealDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
@@ -429,7 +435,7 @@ let lastRenderedXp = -1;
 let lastRenderedTitle: string | null = null;
 let lastAppliedScale = -1;
 let lastAppliedScaleMode = '';
-let chargeMode: LongPressMode = 'burst';
+let chargeMode: ResolvedLongPressMode = 'burst';
 let chargeAim = false;
 let chargeProgress = 0;
 let chargeTarget = { x: 0, y: 0 };
@@ -457,7 +463,9 @@ const hoofTapAnimations = new Map<Element, Animation>();
 let chargeSeed = 0;
 let chargeLastTs = 0;
 let pointerScreen = { x: 0, y: 0 };
-const CHARGE_MODE_CLASSES = LONG_PRESS_MODES.map((mode) => `lp-${mode}`);
+const CHARGE_MODE_CLASSES = (['burst', ...LONG_PRESS_EFFECT_MODES] as const).map(
+  (mode) => `lp-${mode}`,
+);
 
 let feeding = false;
 let feedToken = 0;
@@ -2714,7 +2722,10 @@ function fireBurst(): void {
  * old auto-fire-at-full semantics; other modes wait for release); programmatic charge macros
  * always use the original burst behaviour.
  */
-function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): Promise<boolean> {
+function startCharging(
+  requirePointer: boolean,
+  mode: ResolvedLongPressMode = 'burst',
+): Promise<boolean> {
   if (requirePointer) {
     chargeHoldTimer = null;
     if (activePointerId === null || dragStarted || charging) return Promise.resolve(false);
@@ -2822,9 +2833,18 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
 
 function beginCharge(): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
+  // Pick the concrete mode immediately on press so pose, aim, chant, voice and execute all match it.
+  let resolvedMode: ResolvedLongPressMode;
+  if (longPressMode === 'random') {
+    const picked = pickRandomLongPressMode(longPressPool, lastRandomLongPressMode);
+    lastRandomLongPressMode = picked;
+    resolvedMode = picked;
+  } else {
+    resolvedMode = longPressMode;
+  }
   // 猪叫 / 虚式茈 supply their own synthesized audio/chant bubbles; skip the generic voice clip.
-  if (longPressMode !== 'squeal' && longPressMode !== 'purple') bubbleVoice?.trigger('longPress');
-  void startCharging(true, longPressMode);
+  if (resolvedMode !== 'squeal' && resolvedMode !== 'purple') bubbleVoice?.trigger('longPress');
+  void startCharging(true, resolvedMode);
 }
 
 function playRailgunRecoil(direction: number, coinMs: number): void {
@@ -4497,8 +4517,14 @@ api.onCommand((command) => {
     const nextLongPressMode = isLongPressMode(command.longPressMode)
       ? command.longPressMode
       : LONG_PRESS_MODE_DEFAULT;
-    if (nextLongPressMode !== longPressMode && longPressMode === 'net') stopNetSound();
+    if (
+      nextLongPressMode !== longPressMode &&
+      (longPressMode === 'net' || (longPressMode === 'random' && lastRandomLongPressMode === 'net'))
+    ) {
+      stopNetSound();
+    }
     longPressMode = nextLongPressMode;
+    longPressPool = normalizeLongPressPool(command.longPressPool);
     chargeBurstMode = command.chargeBurstMode;
     peekScalePercent = Number.isFinite(command.peekScale)
       ? Math.min(EDGE_PEEK_SCALE_MAX, Math.max(EDGE_PEEK_SCALE_MIN, Math.round(command.peekScale)))
