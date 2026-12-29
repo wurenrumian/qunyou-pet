@@ -673,6 +673,7 @@ function start(): void {
     preloadPath: path.join(__dirname, '../preload/effects.js'),
     htmlPath: path.join(__dirname, '../overlay/overlay.html'),
     iconPath: path.join(assetsDir, 'tray.png'),
+    onRaised: () => panel?.raise(),
   });
   lockScreen = createLockScreenController({
     preloadPath: path.join(__dirname, '../preload/lockscreen.js'),
@@ -755,6 +756,15 @@ function start(): void {
       pushIdleBlockers();
     },
   });
+
+  // Deterministic layer order: settings/menu panel > effect overlay > pet window.
+  // Clicking/focusing the pet while settings are open must not lift the pet above either.
+  const reassertLayers = (): void => {
+    effects?.raiseVisible();
+    panel?.raise();
+  };
+  pet.window.on('focus', reassertLayers);
+  pet.window.on('show', reassertLayers);
 }
 
 function registerIpcHandlers(petController: PetWindowController): void {

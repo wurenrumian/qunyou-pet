@@ -65,6 +65,8 @@ export interface EffectsController {
   sun(origin: { x: number; y: number }, unit: number, durationMs: number): void;
   /** Clear the golden-sun overlay early (interrupted action). */
   clearSun(): void;
+  /** Re-raise any currently visible overlay above the pet window (layering coordinator). */
+  raiseVisible(): void;
   close(): void;
 }
 
@@ -74,6 +76,8 @@ export interface EffectsControllerOptions {
   /** dist/overlay/overlay.html */
   htmlPath: string;
   iconPath: string;
+  /** Called after an overlay is raised so higher UI layers (settings panel) can re-assert above it. */
+  onRaised?: () => void;
 }
 
 type Outbound =
@@ -256,6 +260,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     entry.win.setAlwaysOnTop(true, 'screen-saver');
     if (!entry.win.isVisible()) entry.win.showInactive();
     entry.win.moveTop();
+    options.onRaised?.();
   }
 
   function showEntry(entry: OverlayEntry): void {
@@ -627,6 +632,13 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       entry.effectUntil = Math.max(entry.effectUntil, Date.now() + duration + 500);
       deliverSun(entry, payload);
       armIdle(entry);
+    },
+
+    raiseVisible() {
+      if (closed) return;
+      for (const entry of overlays.values()) {
+        if (entry.shown && !entry.win.isDestroyed() && entry.win.isVisible()) raiseEntry(entry);
+      }
     },
 
     clearSun() {

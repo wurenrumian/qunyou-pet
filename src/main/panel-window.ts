@@ -75,6 +75,8 @@ export interface PanelController {
   /** Tear down every panel window (app quit). */
   destroy(): void;
   isOpen(): boolean;
+  /** Re-assert the visible panel above lower always-on-top layers (pet / effect overlay). */
+  raise(): void;
   refresh(): void;
   /** Push a music-only state update to every live panel window (no full re-render). */
   pushMusic(music: MusicState): void;
@@ -611,6 +613,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     if (!entry.window.isVisible()) {
       entry.window.show();
     }
+    entry.window.moveTop();
     entry.window.focus();
     ensureSettingsPreload();
   }
@@ -628,6 +631,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     if (!to.window.isDestroyed()) {
       to.window.setBounds(boundsFor('settings'), false);
       to.window.show();
+      to.window.moveTop();
       to.window.focus();
       to.window.webContents.send(IPC.panelModelChanged, options.buildModel('settings'));
     }
@@ -750,6 +754,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       }
     });
     return entry;
+  }
+
+  function raise(): void {
+    const entry = active;
+    if (destroying || !entry || entry.window.isDestroyed() || !entry.window.isVisible()) return;
+    entry.window.setAlwaysOnTop(true, 'screen-saver');
+    entry.window.moveTop();
   }
 
   function open(): void {
@@ -883,6 +894,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     close,
     destroy,
     isOpen: () => active !== null && !active.window.isDestroyed(),
+    raise,
     refresh,
     pushMusic,
   };
