@@ -12,6 +12,7 @@
  */
 
 import type { EffectsExecutePayload } from '../preload/effects';
+import { WEB_RINGS_FULL, buildSpiderWeb } from './net-fx';
 import {
   MEEPO_HIT_FX_MS,
   MEEPO_HIT_JUMP_MS,
@@ -243,46 +244,21 @@ function createSandbagSvg(heightPx: number): SVGSVGElement {
   return svg;
 }
 
-/** Lightweight SVG rope net (~58px diameter) with dark underlay for light/dark desktops. */
-function createRopeNetSvg(diameterPx: number, rotateDeg: number): SVGSVGElement {
+/** Flat open spider-web net: radial spokes + polygonal rings + braided rope rim (shared with net mode). */
+function createSpiderWebNetSvg(diameterPx: number, rotateDeg: number): SVGSVGElement {
+  const size = Math.max(56, Math.round(diameterPx));
   const svg = svgEl('svg', {
     class: 'lp-meepo-net',
-    viewBox: '0 0 64 64',
+    viewBox: `0 0 ${size} ${size}`,
     'aria-hidden': 'true',
   });
-  svg.style.width = `${diameterPx.toFixed(1)}px`;
-  svg.style.height = `${diameterPx.toFixed(1)}px`;
+  svg.style.width = `${size}px`;
+  svg.style.height = `${size}px`;
   svg.style.setProperty('--net-rot', `${rotateDeg.toFixed(1)}deg`);
-
-  const meshD =
-    'M 10 22 Q 32 16 54 22 ' +
-    'M 6 32 Q 32 27 58 32 ' +
-    'M 10 42 Q 32 38 54 42 ' +
-    'M 22 10 Q 16 32 22 54 ' +
-    'M 32 6 Q 27 32 32 58 ' +
-    'M 42 10 Q 38 32 42 54';
-
-  const gUnder = svgEl('g', {
-    fill: 'none',
-    stroke: 'rgba(28, 18, 10, 0.52)',
-    'stroke-linecap': 'round',
-  });
-  gUnder.append(
-    svgEl('path', { d: meshD, 'stroke-width': 3.2 }),
-    svgEl('circle', { cx: 32, cy: 32, r: 27, 'stroke-width': 4.4 }),
-  );
-
-  const gRope = svgEl('g', {
-    fill: 'none',
-    stroke: '#ead4b0',
-    'stroke-linecap': 'round',
-  });
-  gRope.append(
-    svgEl('path', { d: meshD, 'stroke-width': 1.5, opacity: 0.92 }),
-    svgEl('circle', { cx: 32, cy: 32, r: 27, 'stroke-width': 2.5, opacity: 0.96 }),
-  );
-
-  svg.append(gUnder, gRope);
+  const radius = Math.max(16, size / 2 - 5);
+  const web = buildSpiderWeb(radius, WEB_RINGS_FULL, 'lp-meepo-web');
+  web.setAttribute('transform', `translate(${(size / 2).toFixed(1)} ${(size / 2).toFixed(1)})`);
+  svg.appendChild(web);
   return svg;
 }
 
@@ -567,7 +543,7 @@ export function runMeepoFx(
   }
 
   // Round-robin rope-net throws: the real pig and clones take turns tossing nets onto the sandbag.
-  const netDiameter = Math.max(44, Math.round(cloneSize * 0.48));
+  const netDiameter = Math.max(56, Math.round(cloneSize * 0.62));
   for (const netEvent of schedule.netEvents) {
     const actor = actors[netEvent.actorIndex];
     if (!actor) continue;
@@ -577,7 +553,7 @@ export function runMeepoFx(
       (netEvent.index % 2 === 0 ? -6 : 6) +
       netEvent.round * 12;
     scheduleAt(netAt, () => {
-      const net = createRopeNetSvg(netDiameter, netRot);
+      const net = createSpiderWebNetSvg(netDiameter, netRot);
       net.style.left = `${center.x.toFixed(1)}px`;
       net.style.top = `${center.y.toFixed(1)}px`;
       netLayer.appendChild(net);
