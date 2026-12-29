@@ -57,6 +57,7 @@ import {
   fireworkShellSchedule,
   purpleChantState,
   railgunCoinMs,
+  railgunDurationMsForCharge,
   sonicChargeOmega,
 } from '../shared/sonic';
 import { AccessoryController } from './accessories';
@@ -3094,6 +3095,7 @@ function releaseCharge(): void {
   }
   const mode = chargeMode as LongPressEffectMode;
   const charge = chargeProgress;
+  const railgunHoldMs = railgunDurationMsForCharge(railgunDurationMs, charge);
   const target = { x: chargeTarget.x, y: chargeTarget.y };
   if (mode === 'purple' && !purpleChantState(charge).ready) {
     // STRICT GUARD: releasing before 100% chant completion cancels Hollow Purple cleanly.
@@ -3136,7 +3138,7 @@ function releaseCharge(): void {
               ? sandevistanDurationMs
               : mode === 'purple'
                 ? purpleDurationMs
-            : railgunDurationMs;
+            : railgunHoldMs;
     holdAimFacing(facing, holdMs);
   }
   if (mode === 'sonic') {
@@ -3179,7 +3181,7 @@ function releaseCharge(): void {
           const livePercent = bubbleVoice?.effectGainPercent() ?? 0;
           if (livePercent > 0) playRamImpactSound(charge, livePercent);
         }, 120);
-      } else if (mode === 'railgun') playRailgunSound(railgunDurationMs, percent);
+      } else if (mode === 'railgun') playRailgunSound(railgunHoldMs, percent);
       else if (mode === 'firework') {
         playFireworkSound(
           fireworkShellSchedule(fireworkCount, charge, fireworkDurationMs),
@@ -3195,7 +3197,7 @@ function releaseCharge(): void {
   else if (mode === 'laser') playLaserRecoil(mirrored ? 1 : -1);
   else if (mode === 'squeal') playSquealRecoil(facing === 'right' ? 1 : -1, squealDurationMs);
   else if (mode === 'railgun') {
-    playRailgunRecoil(facing === 'right' ? 1 : -1, railgunCoinMs(railgunDurationMs));
+    playRailgunRecoil(facing === 'right' ? 1 : -1, railgunCoinMs(railgunHoldMs));
   } else if (mode === 'firework') {
     playFireworkLaunch(facing === 'right' ? 1 : -1);
     expressionController?.show('happy', { source: 'auto', durationMs: 1200 });

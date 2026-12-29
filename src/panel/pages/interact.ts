@@ -89,7 +89,7 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
   fire: [{ key: 'fireDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
   firebreath: [{ key: 'firebreathDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
   squeal: [{ key: 'squealDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
-  railgun: [{ key: 'railgunDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
+  railgun: [{ key: 'railgunDurationMs', label: '满蓄时长', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
   firework: [
     { key: 'fireworkDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
     { key: 'fireworkCount', label: '礼花数量', format: (v) => `${v} 枚` },

@@ -2,6 +2,7 @@ import { app, ipcMain, Notification, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { railgunDurationMsForCharge } from '../shared/sonic';
 import {
   cancelUpdateDownload,
   checkForUpdate,
@@ -1008,7 +1009,10 @@ function registerIpcHandlers(petController: PetWindowController): void {
       sandevistan: longPressTuning.sandevistanDurationMs,
       purple: longPressTuning.purpleDurationMs,
     };
-    const durationMs = durationByMode[request.mode];
+    const durationMs =
+      request.mode === 'railgun'
+        ? railgunDurationMsForCharge(durationByMode.railgun, request.charge)
+        : durationByMode[request.mode];
     if (request.mode === 'sonic') {
       // The real pet window flies: spin + gravity + bounces, then returns home untouched;
       // emit a launch sonic ring and cyan bounce shockwaves scaled by actual launch/impact speed.
