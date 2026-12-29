@@ -1100,7 +1100,7 @@ function buildPanelItems(): PanelItem[] {
       id: 'heart',
       action: 'heart',
       label: '红心',
-      hint: '眼冒红心或周身飘起红心',
+      hint: '眼冒红心或周身飘起红心，还会蹦跳两下',
       icon: 'heart',
       tone: 'rose',
     },

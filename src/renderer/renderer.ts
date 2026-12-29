@@ -1939,6 +1939,9 @@ function spawnFloatingHearts(
 }
 
 function startHeart(rounds: number): void {
+  // The heart ACTION hops twice per round alongside the hearts/eyes. Combo heart particles go
+  // through spawnFloatingHearts() directly and never reach this hop.
+  startHop(Math.max(1, rounds) * 2);
   const resolved: HeartStyle =
     heartStyle === 'random' ? (Math.random() < 0.5 ? 'eyes' : 'around') : heartStyle;
   if (resolved === 'eyes') {
@@ -5073,7 +5076,6 @@ applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE
 renderTitleBubbleContent();
 dragFeed = createDragFeed({
   petEl,
-  swayEl,
   getMirrored: () => mirrored,
   getDocked: () => edgeDocked !== null,
   getPeekRect: () => {

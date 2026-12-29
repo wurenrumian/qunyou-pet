@@ -18,7 +18,8 @@ const MAX_DATA_URL_CHARS = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 512;
 const THUMB_MAX = 112;
 
 /** Head drop ellipse, in unscaled 220px stage coordinates (unmirrored pig faces left). */
-const HEAD = { cx: 76, cy: 112, rx: 50, ry: 48 } as const;
+// Generous around the whole head + torso so drag-hover drool and the drop target trigger easily.
+const HEAD = { cx: 98, cy: 112, rx: 82, ry: 64 } as const;
 const STAGE_SIZE = 220;
 
 export type DragFeedPayload =
@@ -547,7 +548,6 @@ export async function extractFeedPayload(data: DataTransfer): Promise<DragFeedRe
 
 export interface DragFeedOptions {
   petEl: HTMLElement;
-  swayEl: HTMLElement;
   getMirrored: () => boolean;
   getDocked: () => boolean;
   getPeekRect?: () => PeekRect | null;
@@ -572,11 +572,7 @@ export interface DragFeedController {
 const NOTE_MS = 1900;
 
 export function createDragFeed(options: DragFeedOptions): DragFeedController {
-  const { petEl, swayEl } = options;
-  const mouthEl = document.createElement('div');
-  mouthEl.className = 'drop-mouth';
-  mouthEl.setAttribute('aria-hidden', 'true');
-  swayEl.appendChild(mouthEl);
+  const { petEl } = options;
 
   const hintEl = document.createElement('div');
   hintEl.className = 'drop-hint';
