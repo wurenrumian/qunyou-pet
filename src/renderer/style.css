@@ -298,11 +298,13 @@ body.window-hidden *::after {
   opacity: 1;
 }
 
-/* Counter-flip the Lakers #24 flank number, Red Bull cap front wordmark and 福 sticker glyph
-   when the pig SVG is mirrored horizontally so text always reads forwards left or right. */
+/* Counter-flip the Lakers #24 flank number, Red Bull cap front wordmark, 福 sticker glyph
+   and 财神帽 财 badge glyph when the pig SVG is mirrored horizontally so text always reads
+   forwards left or right. */
 .acc-jersey24-num,
 .acc-rbcap-front,
-.acc-fusticker-char {
+.acc-fusticker-char,
+.acc-caishenhat-char {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -312,7 +314,9 @@ body.window-hidden *::after {
 .pet.mirrored .acc-rbcap-front,
 .edge-peek[data-side="left"] .acc-rbcap-front,
 .pet.mirrored .acc-fusticker-char,
-.edge-peek[data-side="left"] .acc-fusticker-char {
+.edge-peek[data-side="left"] .acc-fusticker-char,
+.pet.mirrored .acc-caishenhat-char,
+.edge-peek[data-side="left"] .acc-caishenhat-char {
   transform: scaleX(-1);
 }
 
@@ -430,12 +434,12 @@ body.window-hidden *::after {
 
 .acc-on-caishenhat .acc-halo,
 .acc-on-caishenhat.acc-on-halo .acc-halo {
-  translate: 0 -13px;
+  translate: 0 -12.5px;
 }
 
 .pet.headphones-on .acc-on-caishenhat .acc-halo,
 .pet.headphones-on.acc-on-caishenhat .acc-halo {
-  translate: 0 -13.6px;
+  translate: 0 -13.1px;
 }
 
 @keyframes accHaloFloat {
