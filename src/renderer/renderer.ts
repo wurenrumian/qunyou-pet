@@ -2387,6 +2387,7 @@ function sendAim(force = false): void {
     chargeMode === 'firework' ||
     chargeMode === 'sandevistan' ||
     chargeMode === 'purple' ||
+    chargeMode === 'meepo' ||
     chargeMode === 'net';
   const facing = directional ? resolveDirectionalFacing(chargeTarget.x) : mirrored ? 'right' : 'left';
   if (directional) applyAimFacing(facing);
@@ -4639,7 +4640,7 @@ api.onCommand((command) => {
         playMeepoApproachSteps(command.approachMs, percent);
       } else if (command.phase === 'supervise' && percent > 0) {
         const schedule = meepoHitSchedule(
-          command.cloneCount ?? meepoClones,
+          (command.cloneCount ?? meepoClones) + 1,
           command.charge ?? 1,
           command.fightMs ?? meepoDurationMs,
         );
