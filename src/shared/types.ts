@@ -351,6 +351,7 @@ export const LONG_PRESS_MODES = [
   'fire',
   'squeal',
   'railgun',
+  'firework',
 ] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
@@ -377,6 +378,8 @@ export const LONG_PRESS_TUNING_KEYS = [
   'fireDurationMs',
   'squealDurationMs',
   'railgunDurationMs',
+  'fireworkDurationMs',
+  'fireworkCount',
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
@@ -403,6 +406,8 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   fireDurationMs: { min: 600, max: 3600, step: 200 },
   squealDurationMs: { min: 500, max: 3000, step: 100 },
   railgunDurationMs: { min: 1200, max: 4000, step: 200 },
+  fireworkDurationMs: { min: 1600, max: 4600, step: 200 },
+  fireworkCount: { min: 1, max: 5, step: 1 },
 };
 
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
@@ -417,6 +422,8 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   fireDurationMs: 1600,
   squealDurationMs: 1400,
   railgunDurationMs: 2200,
+  fireworkDurationMs: 2800,
+  fireworkCount: 3,
 };
 
 /** Snap a tuning value to its step and reject values outside the range. */
@@ -870,6 +877,9 @@ export type PetCommand =
       fireDurationMs: number;
       /** 超电磁炮 total effect duration (coin toss + electromagnetic blast + fade). */
       railgunDurationMs: number;
+      /** 放烟花 total salvo duration and shell count. */
+      fireworkDurationMs: number;
+      fireworkCount: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];

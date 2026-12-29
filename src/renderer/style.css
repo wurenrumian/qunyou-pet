@@ -1199,6 +1199,48 @@ body.window-hidden *::after {
   transform: scale(calc(1 + 0.05 * var(--charge)), 1);
 }
 
+/* 放烟花 (firework): warm festive golden-coral rim aura around the excited crouched pig. */
+.pet.lp-firework.charging .charge-aura {
+  filter: blur(1px);
+  opacity: calc(0.68 * var(--charge));
+  transform: scale(calc(0.78 + 0.24 * var(--charge)));
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 246, 206, 0.54) 0%,
+    rgba(255, 178, 92, 0.34) 36%,
+    rgba(255, 102, 118, 0.16) 62%,
+    rgba(255, 102, 118, 0) 80%
+  );
+}
+
+.pet.lp-firework.charging.charge-ready .charge-aura {
+  animation: lp-firework-aura-pulse 0.38s ease-in-out infinite alternate;
+}
+
+@keyframes lp-firework-aura-pulse {
+  from {
+    transform: scale(0.98);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+}
+
+.pet.lp-firework.charging .pig-svg {
+  filter:
+    drop-shadow(0 0 calc(1.2px + 1.8px * var(--charge)) rgba(255, 248, 220, calc(0.45 + 0.5 * var(--charge))))
+    drop-shadow(0 0 calc(3.2px + 5px * var(--charge)) rgba(255, 184, 72, calc(0.32 + 0.55 * var(--charge))))
+    drop-shadow(0 0 calc(6.5px + 8.5px * var(--charge)) rgba(255, 108, 104, calc(0.16 + 0.34 * var(--charge))))
+    saturate(calc(1 + 0.1 * var(--charge)));
+}
+
+.pet.lp-firework.charging .shadow {
+  opacity: calc(1 - 0.06 * var(--charge));
+  transform: scale(calc(1 + 0.06 * var(--charge)), 1);
+}
+
 /* T-0063: sonic / ram drive the real pet window (main process moves it); these pose the real pig.
    Sonic spin rotation is driven dynamically by renderer rAF from live speed + charge telemetry. */
 .pet.flight-sonic .sway {

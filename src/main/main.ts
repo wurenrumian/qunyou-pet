@@ -334,6 +334,8 @@ function currentPetConfig(): PetConfig {
     squealDurationMs: longPressTuning.squealDurationMs,
     fireDurationMs: longPressTuning.fireDurationMs,
     railgunDurationMs: longPressTuning.railgunDurationMs,
+    fireworkDurationMs: longPressTuning.fireworkDurationMs,
+    fireworkCount: longPressTuning.fireworkCount,
     chargeBurstMode,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
@@ -921,6 +923,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
       fire: longPressTuning.fireDurationMs,
       squeal: longPressTuning.squealDurationMs,
       railgun: longPressTuning.railgunDurationMs,
+      firework: longPressTuning.fireworkDurationMs,
     };
     const durationMs = durationByMode[request.mode];
     if (request.mode === 'sonic') {
@@ -970,13 +973,23 @@ function registerIpcHandlers(petController: PetWindowController): void {
       });
       return;
     }
-    if (request.mode === 'fire' || request.mode === 'squeal' || request.mode === 'railgun') {
+    if (
+      request.mode === 'fire' ||
+      request.mode === 'squeal' ||
+      request.mode === 'railgun' ||
+      request.mode === 'firework'
+    ) {
       effects?.clearAim();
     }
     effects?.execute(request, origin, petScale / 100, {
       durationMs,
       maxBounces: 0,
-      count: request.mode === 'herd' ? longPressTuning.herdCount : 0,
+      count:
+        request.mode === 'herd'
+          ? longPressTuning.herdCount
+          : request.mode === 'firework'
+            ? longPressTuning.fireworkCount
+            : 0,
     });
   });
   ipcMain.handle(IPC.requestWalk, (event) => {

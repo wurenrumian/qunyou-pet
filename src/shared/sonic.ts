@@ -76,3 +76,62 @@ export function railgunCoinMs(durationMs: number): number {
   const total = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 2200;
   return Math.round(clamp(total * 0.36, RAILGUN_COIN_MIN_MS, RAILGUN_COIN_MAX_MS));
 }
+
+/** Firework salvo timing shared by renderer WebAudio SFX and the overlay canvas engine. */
+export const FIREWORK_ASCENT_MIN_MS = 380;
+export const FIREWORK_ASCENT_MAX_MS = 560;
+export const FIREWORK_STAGGER_MIN_MS = 160;
+export const FIREWORK_STAGGER_MAX_MS = 230;
+
+export interface FireworkShellTiming {
+  delayMs: number;
+  ascentMs: number;
+}
+
+/**
+ * How many shells launch for a given configured count (1..5) and release charge (0..1).
+ * Full charge always fires all configured shells; a quick tap still fires at least 35% (min 1).
+ */
+export function fireworkSalvoCount(configuredCount: number, charge: number): number {
+  const safeCount = Number.isFinite(configuredCount)
+    ? Math.round(clamp(configuredCount, 1, 5))
+    : 3;
+  const safeCharge = Number.isFinite(charge) ? clamp(charge, 0, 1) : 1;
+  if (safeCharge >= 0.99) return safeCount;
+  return Math.min(safeCount, Math.max(1, Math.ceil(safeCount * Math.max(0.35, safeCharge))));
+}
+
+/**
+ * Deterministic launch delay + ascent duration per shell so the visual comets and synthesized
+ * whistle/boom/crackle audio stay aligned across any `fireworkDurationMs` and `fireworkCount`.
+ */
+export function fireworkShellSchedule(
+  configuredCount: number,
+  charge: number,
+  durationMs: number,
+): FireworkShellTiming[] {
+  const count = fireworkSalvoCount(configuredCount, charge);
+  const totalMs = Number.isFinite(durationMs) ? clamp(durationMs, 1600, 4600) : 2800;
+  // Leave ample room after the final burst for the willow/chrysanthemum fade tail.
+  const tailReserveMs = Math.max(950, totalMs * 0.44);
+  const maxLaunchSpanMs = Math.max(0, totalMs - tailReserveMs - FIREWORK_ASCENT_MAX_MS);
+  const idealStepMs = count <= 1 ? 0 : clamp(maxLaunchSpanMs / (count - 1), FIREWORK_STAGGER_MIN_MS, FIREWORK_STAGGER_MAX_MS);
+  const stepMs = count <= 1 ? 0 : Math.min(idealStepMs, maxLaunchSpanMs / (count - 1));
+  const schedule: FireworkShellTiming[] = [];
+  for (let i = 0; i < count; i += 1) {
+    // Alternating gentle ascent variance makes multi-shell salvos feel organic yet synchronized.
+    const ascentT = count <= 1 ? 0.45 : (i % 3) * 0.35;
+    const ascentMs = Math.round(
+      clamp(
+        FIREWORK_ASCENT_MIN_MS + (FIREWORK_ASCENT_MAX_MS - FIREWORK_ASCENT_MIN_MS) * ascentT * (totalMs >= 2200 ? 1 : 0.6),
+        FIREWORK_ASCENT_MIN_MS,
+        FIREWORK_ASCENT_MAX_MS,
+      ),
+    );
+    schedule.push({
+      delayMs: Math.round(i * stepMs),
+      ascentMs,
+    });
+  }
+  return schedule;
+}

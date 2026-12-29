@@ -589,6 +589,71 @@ body {
   pointer-events: none;
 }
 
+/* Firework — warm parabolic sightline, festive starburst reticle, and high-DPI canvas sky. */
+.lp-firework-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-arc-under {
+  fill: none;
+  stroke: rgba(42, 18, 10, 0.48);
+  stroke-linecap: round;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-arc-dash {
+  fill: none;
+  stroke-linecap: round;
+  animation: lp-aim-march 0.68s linear infinite;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-burst-under {
+  fill: none;
+  stroke: rgba(42, 18, 10, 0.56);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-fw-reticle-spin 6s linear infinite;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-burst-top {
+  fill: none;
+  stroke: #ffd266;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-fw-reticle-spin 6s linear infinite;
+}
+
+.lp-aim[data-mode="firework"][data-ready="true"] .aim-fw-burst-top {
+  stroke: #fff6c8;
+  filter: drop-shadow(0 0 4px rgba(255, 168, 56, 0.85));
+}
+
+.lp-aim[data-mode="firework"] .aim-ring-under {
+  fill: rgba(48, 18, 10, 0.14);
+  stroke: rgba(42, 18, 10, 0.46);
+}
+
+.lp-aim[data-mode="firework"] .aim-ring {
+  stroke: #ff9c54;
+  stroke-dasharray: 5 5;
+  animation-duration: 3.2s;
+}
+
+@keyframes lp-fw-reticle-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .lp-aim[data-mode="railgun"] .aim-under {
   stroke: rgba(12, 34, 78, 0.56);
 }

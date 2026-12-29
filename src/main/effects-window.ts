@@ -228,10 +228,11 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
 
   function armIdle(entry: OverlayEntry): void {
     disarmIdle(entry);
+    const delayMs = Math.max(IDLE_CLOSE_MS, entry.effectUntil - Date.now() + 400);
     entry.idleTimer = setTimeout(() => {
       entry.idleTimer = null;
       destroyOverlay(entry.displayId);
-    }, IDLE_CLOSE_MS);
+    }, delayMs);
   }
 
   function destroyOverlay(displayId: number): void {

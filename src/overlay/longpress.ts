@@ -5,6 +5,7 @@ import type {
 import {
   RAILGUN_COIN_TOSS_RATIO,
   RAILGUN_IGNITE_FREEZE_MS,
+  fireworkShellSchedule,
   railgunCoinMs,
 } from '../shared/sonic';
 import type { LongPressMode } from '../shared/types';
@@ -25,6 +26,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   fire: '#ff9640',
   squeal: '#ff4f97',
   railgun: '#52d8ff',
+  firework: '#ffb84d',
 };
 
 const BLESSING_FADE_MS = 340;
@@ -268,6 +270,11 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimSquealEdgeTop: SVGLineElement | null = null;
   let aimSquealEdgeBot: SVGLineElement | null = null;
   let aimSquealArcs: { under: SVGPathElement; top: SVGPathElement }[] = [];
+  let aimFwArcUnder: SVGPathElement | null = null;
+  let aimFwArcDash: SVGPathElement | null = null;
+  let aimFwBurst: SVGGElement | null = null;
+  let aimFwBurstUnder: SVGPathElement | null = null;
+  let aimFwBurstTop: SVGPathElement | null = null;
   let aimRgState: {
     origin: Point;
     coin: Point;
@@ -639,7 +646,29 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       aimRgTicks.append(under, top);
       aimRgTickLines.push({ under, top });
     }
-    svg.append(defs, aimSquealFan, aimUnder, aimDash, aimRingUnder, aimRing, aimRgTicks, aimHead, aimDot);
+    aimFwArcUnder = svgNode('path', { class: 'aim-fw-arc-under' });
+    aimFwArcDash = svgNode('path', { class: 'aim-fw-arc-dash', stroke: 'url(#lp-aim-stroke)' });
+    aimFwArcUnder.style.display = 'none';
+    aimFwArcDash.style.display = 'none';
+    aimFwBurst = svgNode('g', { class: 'aim-fw-burst' });
+    aimFwBurst.style.display = 'none';
+    aimFwBurstUnder = svgNode('path', { class: 'aim-fw-burst-under' });
+    aimFwBurstTop = svgNode('path', { class: 'aim-fw-burst-top' });
+    aimFwBurst.append(aimFwBurstUnder, aimFwBurstTop);
+    svg.append(
+      defs,
+      aimSquealFan,
+      aimUnder,
+      aimDash,
+      aimFwArcUnder,
+      aimFwArcDash,
+      aimRingUnder,
+      aimRing,
+      aimRgTicks,
+      aimFwBurst,
+      aimHead,
+      aimDot,
+    );
     aimLayer.appendChild(svg);
     aimSvg = svg;
   }
@@ -688,6 +717,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const isWalk = payload.mode === 'walk';
     const isRailgun = payload.mode === 'railgun';
     const isSqueal = payload.mode === 'squeal';
+    const isFirework = payload.mode === 'firework';
     const accent = AIM_ACCENTS[payload.mode];
     const headLength = 14 + 3 * charge + 4 * unit;
     const headHalf = 7 + 1.8 * charge + 2.4 * unit;
@@ -741,10 +771,50 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       line.setAttribute('y1', sy.toFixed(1));
       line.setAttribute('x2', lineEndX.toFixed(1));
       line.setAttribute('y2', lineEndY.toFixed(1));
+      line.style.display = isFirework ? 'none' : '';
     }
     aimUnder.setAttribute('stroke-width', String(isWalk ? 5.2 : isRailgun ? 3.8 + 0.8 * charge : 6.0 + 1.4 * charge));
     aimDash.setAttribute('stroke-width', String(isWalk ? 2.8 : isRailgun ? 1.85 + 0.65 * charge : 3.0 + 1.1 * charge));
     aimDash.setAttribute('stroke-dasharray', isWalk ? '7 9' : isRailgun ? '7 7' : '10 9');
+
+    if (aimFwArcUnder && aimFwArcDash && aimFwBurst && aimFwBurstUnder && aimFwBurstTop) {
+      if (isFirework) {
+        const fwOrigin = { x: origin.x, y: origin.y - 6 * unit };
+        const ctrl = fireworkArcControl(fwOrigin, { x: tipX, y: tipY }, length);
+        const arcPath =
+          `M ${fwOrigin.x.toFixed(1)} ${fwOrigin.y.toFixed(1)} ` +
+          `Q ${ctrl.x.toFixed(1)} ${ctrl.y.toFixed(1)} ${tipX.toFixed(1)} ${tipY.toFixed(1)}`;
+        aimFwArcUnder.setAttribute('d', arcPath);
+        aimFwArcDash.setAttribute('d', arcPath);
+        aimFwArcUnder.setAttribute('stroke-width', String((4.6 + 1.1 * charge).toFixed(2)));
+        aimFwArcDash.setAttribute('stroke-width', String((2.4 + 0.9 * charge).toFixed(2)));
+        aimFwArcDash.setAttribute('stroke-dasharray', '9 8');
+        aimFwArcUnder.style.display = '';
+        aimFwArcDash.style.display = '';
+
+        // Festive 8-ray starburst reticle centered on the target point.
+        const rays = 8;
+        const innerR = Math.max(5.5, (7.5 - 1.5 * charge) * unit);
+        const outerLong = (19 + 4.5 * charge) * unit;
+        const outerShort = (13.5 + 3 * charge) * unit;
+        let rayD = '';
+        for (let i = 0; i < rays; i += 1) {
+          const a = (i * Math.PI * 2) / rays - Math.PI / 2;
+          const rOut = i % 2 === 0 ? outerLong : outerShort;
+          rayD +=
+            `M ${(Math.cos(a) * innerR).toFixed(1)} ${(Math.sin(a) * innerR).toFixed(1)} ` +
+            `L ${(Math.cos(a) * rOut).toFixed(1)} ${(Math.sin(a) * rOut).toFixed(1)} `;
+        }
+        aimFwBurst.setAttribute('transform', `translate(${tipX.toFixed(1)} ${tipY.toFixed(1)})`);
+        aimFwBurstUnder.setAttribute('d', rayD);
+        aimFwBurstTop.setAttribute('d', rayD);
+        aimFwBurst.style.display = '';
+      } else {
+        aimFwArcUnder.style.display = 'none';
+        aimFwArcDash.style.display = 'none';
+        aimFwBurst.style.display = 'none';
+      }
+    }
 
     // Target reticle ring + center dot (focuses tighter as charge builds; walk shows gentle drop-ring).
     for (const circle of [aimRingUnder, aimRing]) {
@@ -857,7 +927,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       }
     }
 
-    if (isWalk) {
+    if (isWalk || isFirework) {
       aimHead.style.display = 'none';
     } else {
       aimHead.style.display = '';
@@ -3269,6 +3339,794 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     );
   }
 
+  /* ---------- Fireworks: 60fps high-DPI multi-shell canvas engine ---------- */
+
+  function fireworkArcControl(origin: Point, target: Point, dist: number): Point {
+    const safeDist = Number.isFinite(dist) ? dist : Math.hypot(target.x - origin.x, target.y - origin.y);
+    const lift = clamp(safeDist * 0.28 + 44, 68, 220);
+    return {
+      x: origin.x + (target.x - origin.x) * 0.42,
+      y: Math.min(origin.y, target.y) - lift,
+    };
+  }
+
+  type FwStyle = 'chrysanthemum' | 'willow' | 'peonyCrackle' | 'easterEgg';
+
+  interface FwRgb {
+    r: number;
+    g: number;
+    b: number;
+  }
+
+  interface FwPalette {
+    a: FwRgb;
+    b: FwRgb;
+  }
+
+  const FW_CHRYS_PALETTES: readonly FwPalette[] = [
+    { a: { r: 255, g: 82, b: 102 }, b: { r: 255, g: 214, b: 102 } }, // coral-red -> gold
+    { a: { r: 255, g: 122, b: 192 }, b: { r: 226, g: 242, b: 255 } }, // sakura-pink -> silver
+    { a: { r: 54, g: 222, b: 255 }, b: { r: 176, g: 118, b: 255 } }, // cyan -> violet
+    { a: { r: 62, g: 236, b: 152 }, b: { r: 255, g: 208, b: 92 } }, // jade -> warm gold
+    { a: { r: 255, g: 144, b: 56 }, b: { r: 255, g: 238, b: 152 } }, // tangerine -> pale gold
+  ];
+
+  const FW_PEONY_PALETTES: readonly FwPalette[] = [
+    { a: { r: 255, g: 72, b: 138 }, b: { r: 255, g: 214, b: 98 } }, // magenta inner + gold outer
+    { a: { r: 58, g: 198, b: 255 }, b: { r: 255, g: 232, b: 146 } }, // azure inner + gold outer
+    { a: { r: 255, g: 112, b: 68 }, b: { r: 232, g: 246, b: 255 } }, // vermilion inner + silver outer
+    { a: { r: 168, g: 104, b: 255 }, b: { r: 255, g: 204, b: 86 } }, // amethyst inner + gold outer
+  ];
+
+  const FW_WILLOW_GOLD: FwRgb = { r: 255, g: 208, b: 92 };
+  const FW_WILLOW_AMBER: FwRgb = { r: 240, g: 138, b: 42 };
+  const FW_HEART_PINK: FwRgb = { r: 255, g: 94, b: 148 };
+  const FW_HEART_GOLD: FwRgb = { r: 255, g: 216, b: 118 };
+  const FW_PIG_PINK: FwRgb = { r: 255, g: 142, b: 168 };
+  const FW_PIG_SNOUT: FwRgb = { r: 255, g: 102, b: 122 };
+  const FW_PIG_DARK: FwRgb = { r: 92, g: 52, b: 60 };
+
+  function lerpRgb(c1: FwRgb, c2: FwRgb, t: number): FwRgb {
+    const u = clamp(t, 0, 1);
+    return {
+      r: Math.round(c1.r + (c2.r - c1.r) * u),
+      g: Math.round(c1.g + (c2.g - c1.g) * u),
+      b: Math.round(c1.b + (c2.b - c1.b) * u),
+    };
+  }
+
+  function rgbStr(c: FwRgb, a: number): string {
+    return `rgba(${c.r},${c.g},${c.b},${clamp(a, 0, 1).toFixed(3)})`;
+  }
+
+  interface FwStar {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    age: number;
+    life: number;
+    drag: number;
+    gravity: number;
+    size: number;
+    cStart: FwRgb;
+    cEnd: FwRgb;
+    colorShift: boolean;
+    depth: number; // 0.65..1.18 for subtle 3D sphere shading
+    twinkleFreq: number;
+    twinklePhase: number;
+    willowDust: boolean;
+    dustCooldown: number;
+    crackleAt: number; // >0 pops into secondary micro-sparks
+    crackled: boolean;
+    maxTrail: number;
+    trail: Point[];
+    darkCore: boolean;
+  }
+
+  interface FwEmber {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    age: number;
+    life: number;
+    size: number;
+    color: FwRgb;
+    gravity: number;
+    strobe: boolean;
+    phase: number;
+  }
+
+  interface FwRing {
+    x: number;
+    y: number;
+    age: number;
+    life: number;
+    maxRadius: number;
+    color: FwRgb;
+  }
+
+  interface FwShell {
+    delay: number;
+    ascent: number;
+    start: Point;
+    ctrl: Point;
+    burst: Point;
+    style: FwStyle;
+    paletteIdx: number;
+    burstScale: number;
+    eggKind: 'heart' | 'pig';
+    detonated: boolean;
+    detonateAt: number;
+    emberCooldown: number;
+  }
+
+  function bezierPt(p0: Point, p1: Point, p2: Point, t: number): Point {
+    const u = 1 - t;
+    return {
+      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
+    };
+  }
+
+  function runFirework(payload: EffectsExecutePayload): void {
+    const layer = createLayer('firework');
+    const unit = clamp(payload.unit, 0.55, 1.4);
+    const charge = clamp(payload.charge, 0, 1);
+    const totalMs = clamp(payload.durationMs, 1600, 4600);
+    const configuredCount = payload.count > 0 ? payload.count : 3;
+    const schedule = fireworkShellSchedule(configuredCount, charge, totalMs);
+    const width = payload.width;
+    const height = payload.height;
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'lp-firework-canvas';
+    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    layer.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      layer.remove();
+      return;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const side = payload.facing === 'left' ? -1 : 1;
+    const launchOrigin: Point = {
+      x: payload.origin.x + side * 24 * unit,
+      y: payload.origin.y - 12 * unit,
+    };
+
+    const padX = Math.min(90, Math.max(24, width * 0.08));
+    const padTop = Math.min(96, Math.max(28, height * 0.09));
+    const padBottom = Math.min(110, Math.max(40, height * 0.14));
+    const clampBurst = (p: Point): Point => ({
+      x: clamp(p.x, padX, Math.max(padX, width - padX)),
+      y: clamp(p.y, padTop, Math.max(padTop, height - padBottom)),
+    });
+
+    const primaryTarget = clampBurst(payload.target);
+    const baseStyles: FwStyle[] = ['chrysanthemum', 'peonyCrackle', 'willow'];
+    // Shuffle the starting style slightly while keeping salvos richly varied.
+    const styleOffset = Math.floor(Math.random() * baseStyles.length);
+    const hasEasterEgg = schedule.length >= 2 && Math.random() < 0.22;
+    const eggSlot = hasEasterEgg ? 1 + Math.floor(Math.random() * (schedule.length - 1)) : -1;
+    const paletteSeed = Math.floor(Math.random() * FW_CHRYS_PALETTES.length);
+
+    const shells: FwShell[] = schedule.map((timing, i) => {
+      let burst: Point;
+      if (i === 0) {
+        burst = primaryTarget;
+      } else {
+        const ringDir = i % 2 === 1 ? -1 : 1;
+        const tier = Math.ceil(i / 2);
+        const spreadX = ringDir * (105 + tier * 58 + rand(-22, 28)) * clamp(width / 1280, 0.72, 1.35);
+        const spreadY = (-42 + (tier - 1) * 26 + rand(-34, 48)) * clamp(height / 720, 0.72, 1.25);
+        burst = clampBurst({ x: primaryTarget.x + spreadX, y: primaryTarget.y + spreadY });
+      }
+      const dist = Math.hypot(burst.x - launchOrigin.x, burst.y - launchOrigin.y);
+      const ctrl = fireworkArcControl(launchOrigin, burst, dist);
+      const style: FwStyle =
+        i === eggSlot ? 'easterEgg' : baseStyles[(styleOffset + i) % baseStyles.length];
+      return {
+        delay: timing.delayMs / 1000,
+        ascent: timing.ascentMs / 1000,
+        start: launchOrigin,
+        ctrl,
+        burst,
+        style,
+        paletteIdx: (paletteSeed + i) % FW_CHRYS_PALETTES.length,
+        burstScale: (i === 0 ? 1.0 : rand(0.84, 0.96)) * clamp(unit, 0.85, 1.25),
+        eggKind: Math.random() < 0.55 ? 'heart' : 'pig',
+        detonated: false,
+        detonateAt: -1,
+        emberCooldown: 0,
+      };
+    });
+
+    const stars: FwStar[] = [];
+    const embers: FwEmber[] = [];
+    const rings: FwRing[] = [];
+    const totalSec = totalMs / 1000;
+    const maxEndSec = Math.max(
+      totalSec + 0.35,
+      ...shells.map((s) => s.delay + s.ascent + (s.style === 'willow' ? 2.05 : 1.65)),
+    );
+
+    const pushStar = (star: FwStar): void => {
+      star.trail.push({ x: star.x, y: star.y });
+      stars.push(star);
+    };
+
+    const detonateShell = (shell: FwShell, elapsed: number): void => {
+      shell.detonated = true;
+      shell.detonateAt = elapsed;
+      const bx = shell.burst.x;
+      const by = shell.burst.y;
+      const scale = shell.burstScale * (0.9 + 0.16 * charge);
+
+      const palette =
+        shell.style === 'peonyCrackle'
+          ? FW_PEONY_PALETTES[shell.paletteIdx % FW_PEONY_PALETTES.length]
+          : FW_CHRYS_PALETTES[shell.paletteIdx % FW_CHRYS_PALETTES.length];
+      const ringColor =
+        shell.style === 'willow'
+          ? FW_WILLOW_GOLD
+          : shell.style === 'easterEgg'
+            ? FW_HEART_PINK
+            : palette.a;
+
+      rings.push({
+        x: bx,
+        y: by,
+        age: 0,
+        life: 0.28,
+        maxRadius: (shell.style === 'willow' ? 86 : 96) * scale,
+        color: ringColor,
+      });
+
+      // Tiny crisp core spark scatter on detonation.
+      for (let k = 0; k < 14; k += 1) {
+        const a = rand(0, Math.PI * 2);
+        const spd = rand(40, 145) * scale;
+        embers.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          age: 0,
+          life: rand(0.24, 0.48),
+          size: rand(1.6, 2.8) * scale,
+          color: k % 2 === 0 ? { r: 255, g: 244, b: 196 } : ringColor,
+          gravity: 90,
+          strobe: true,
+          phase: rand(0, Math.PI * 2),
+        });
+      }
+
+      if (shell.style === 'chrysanthemum') {
+        const n = 62 + Math.floor(Math.random() * 14); // 62..75 stars
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        const baseSpeed = 295 * scale;
+        for (let i = 0; i < n; i += 1) {
+          // Fibonacci sphere projection for crisp 3D fullness.
+          const z = 1 - ((i + 0.5) / n) * 2;
+          const rad = Math.sqrt(Math.max(0, 1 - z * z));
+          const theta = goldenAngle * i + rand(-0.08, 0.08);
+          const dirX = Math.cos(theta) * rad;
+          const dirY = Math.sin(theta) * rad;
+          const speedJitter = rand(0.88, 1.08);
+          const depth = clamp(0.72 + (z + 1) * 0.22, 0.68, 1.16);
+          pushStar({
+            x: bx,
+            y: by,
+            vx: dirX * baseSpeed * speedJitter,
+            vy: dirY * baseSpeed * speedJitter,
+            age: 0,
+            life: rand(1.22, 1.56),
+            drag: 0.964,
+            gravity: rand(104, 128),
+            size: rand(2.1, 3.0) * scale * depth,
+            cStart: palette.a,
+            cEnd: palette.b,
+            colorShift: true,
+            depth,
+            twinkleFreq: rand(18, 30),
+            twinklePhase: rand(0, Math.PI * 2),
+            willowDust: false,
+            dustCooldown: 0,
+            crackleAt: 0,
+            crackled: false,
+            maxTrail: 16,
+            trail: [],
+            darkCore: false,
+          });
+        }
+      } else if (shell.style === 'willow') {
+        const n = 46 + Math.floor(Math.random() * 10); // 46..55 long drooping gold filaments
+        const baseSpeed = 242 * scale;
+        for (let i = 0; i < n; i += 1) {
+          const angle = (i / n) * Math.PI * 2 + rand(-0.09, 0.09);
+          // Slight hemispherical fullness with gentle variation.
+          const ringFactor = i % 3 === 0 ? rand(0.58, 0.82) : rand(0.88, 1.12);
+          const spd = baseSpeed * ringFactor;
+          pushStar({
+            x: bx,
+            y: by,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd - 28 * scale,
+            age: 0,
+            life: rand(1.55, 2.02),
+            drag: 0.956,
+            gravity: rand(168, 200),
+            size: rand(1.9, 2.7) * scale,
+            cStart: FW_WILLOW_GOLD,
+            cEnd: FW_WILLOW_AMBER,
+            colorShift: true,
+            depth: rand(0.82, 1.12),
+            twinkleFreq: rand(14, 24),
+            twinklePhase: rand(0, Math.PI * 2),
+            willowDust: true,
+            dustCooldown: rand(0.03, 0.08),
+            crackleAt: 0,
+            crackled: false,
+            maxTrail: 22,
+            trail: [],
+            darkCore: false,
+          });
+        }
+      } else if (shell.style === 'peonyCrackle') {
+        // Inner vivid ring.
+        const innerN = 26;
+        const innerSpd = 178 * scale;
+        for (let i = 0; i < innerN; i += 1) {
+          const a = (i / innerN) * Math.PI * 2 + rand(-0.04, 0.04);
+          pushStar({
+            x: bx,
+            y: by,
+            vx: Math.cos(a) * innerSpd * rand(0.92, 1.06),
+            vy: Math.sin(a) * innerSpd * rand(0.92, 1.06),
+            age: 0,
+            life: rand(1.06, 1.32),
+            drag: 0.96,
+            gravity: 96,
+            size: rand(2.2, 2.9) * scale,
+            cStart: palette.a,
+            cEnd: lerpRgb(palette.a, { r: 255, g: 245, b: 220 }, 0.45),
+            colorShift: true,
+            depth: 1.0,
+            twinkleFreq: rand(16, 26),
+            twinklePhase: rand(0, Math.PI * 2),
+            willowDust: false,
+            dustCooldown: 0,
+            crackleAt: 0,
+            crackled: false,
+            maxTrail: 12,
+            trail: [],
+            darkCore: false,
+          });
+        }
+        // Outer contrasting gold/silver ring with crackling secondary micro-sparks.
+        const outerN = 36;
+        const outerSpd = 312 * scale;
+        for (let i = 0; i < outerN; i += 1) {
+          const a = (i / outerN) * Math.PI * 2 + rand(-0.035, 0.035);
+          const life = rand(1.26, 1.52);
+          pushStar({
+            x: bx,
+            y: by,
+            vx: Math.cos(a) * outerSpd * rand(0.94, 1.06),
+            vy: Math.sin(a) * outerSpd * rand(0.94, 1.06),
+            age: 0,
+            life,
+            drag: 0.963,
+            gravity: 112,
+            size: rand(2.1, 2.8) * scale,
+            cStart: palette.b,
+            cEnd: palette.a,
+            colorShift: true,
+            depth: 1.06,
+            twinkleFreq: rand(22, 34),
+            twinklePhase: rand(0, Math.PI * 2),
+            willowDust: false,
+            dustCooldown: 0,
+            crackleAt: life * rand(0.62, 0.78),
+            crackled: false,
+            maxTrail: 14,
+            trail: [],
+            darkCore: false,
+          });
+        }
+      } else {
+        // Easter egg: crisp recognizable heart OR cute pig silhouette ring!
+        const tilt = rand(-0.14, 0.14);
+        const cosT = Math.cos(tilt);
+        const sinT = Math.sin(tilt);
+        const rot = (x: number, y: number): Point => ({
+          x: x * cosT - y * sinT,
+          y: x * sinT + y * cosT,
+        });
+        const emitShape = (
+          x: number,
+          y: number,
+          cStart: FwRgb,
+          cEnd: FwRgb,
+          size: number,
+          darkCore = false,
+        ): void => {
+          const r = rot(x, y);
+          pushStar({
+            x: bx,
+            y: by,
+            vx: r.x * scale,
+            vy: r.y * scale,
+            age: 0,
+            life: rand(1.38, 1.56),
+            drag: 0.948,
+            gravity: 34,
+            size: size * scale,
+            cStart,
+            cEnd,
+            colorShift: false,
+            depth: 1.05,
+            twinkleFreq: rand(16, 24),
+            twinklePhase: rand(0, Math.PI * 2),
+            willowDust: false,
+            dustCooldown: 0,
+            crackleAt: 0,
+            crackled: false,
+            maxTrail: 7,
+            trail: [],
+            darkCore,
+          });
+        };
+
+        if (shell.eggKind === 'heart') {
+          const pts = 34;
+          for (let i = 0; i < pts; i += 1) {
+            const t = (i / pts) * Math.PI * 2;
+            const hx = 16 * Math.pow(Math.sin(t), 3) * 14.5;
+            const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 14.5;
+            emitShape(hx, hy, i % 2 === 0 ? FW_HEART_PINK : FW_HEART_GOLD, FW_HEART_GOLD, 3.6);
+          }
+          // Subtle inner sparkle echo.
+          for (let i = 0; i < 12; i += 1) {
+            const t = (i / 12) * Math.PI * 2;
+            const hx = 16 * Math.pow(Math.sin(t), 3) * 7.8;
+            const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 7.8;
+            emitShape(hx, hy, FW_HEART_GOLD, FW_HEART_PINK, 2.5);
+          }
+        } else {
+          // Cute piggy face: head circle + 2 perky ears + snout oval + 2 eyes.
+          for (let i = 0; i < 24; i += 1) {
+            const a = (i / 24) * Math.PI * 2;
+            emitShape(Math.cos(a) * 170, Math.sin(a) * 146, FW_PIG_PINK, FW_HEART_GOLD, 3.5);
+          }
+          // Left & right ears.
+          for (const ex of [-1, 1]) {
+            const earPts: [number, number][] = [
+              [ex * 82, -132],
+              [ex * 124, -196],
+              [ex * 158, -162],
+              [ex * 148, -104],
+            ];
+            for (const [px, py] of earPts) {
+              emitShape(px, py, FW_PIG_PINK, FW_PIG_SNOUT, 3.4);
+            }
+          }
+          // Snout oval + two cute nostrils.
+          for (let i = 0; i < 10; i += 1) {
+            const a = (i / 10) * Math.PI * 2;
+            emitShape(Math.cos(a) * 60, 38 + Math.sin(a) * 40, FW_PIG_SNOUT, FW_HEART_PINK, 3.2);
+          }
+          emitShape(-22, 38, FW_PIG_DARK, FW_PIG_DARK, 3.2, true);
+          emitShape(22, 38, FW_PIG_DARK, FW_PIG_DARK, 3.2, true);
+          // Eyes.
+          emitShape(-68, -28, FW_PIG_DARK, FW_PIG_DARK, 4.0, true);
+          emitShape(68, -28, FW_PIG_DARK, FW_PIG_DARK, 4.0, true);
+        }
+      }
+    };
+
+    addTask(
+      performance.now(),
+      (elapsed, dt) => {
+        ctx.clearRect(0, 0, width, height);
+
+        // 1. Update & render ascending shells.
+        let pendingShells = 0;
+        for (const shell of shells) {
+          if (elapsed < shell.delay) {
+            pendingShells += 1;
+            continue;
+          }
+          if (!shell.detonated) {
+            pendingShells += 1;
+            const u = clamp((elapsed - shell.delay) / shell.ascent, 0, 1);
+            // Smooth ease-out ballistic feel: zips fast from the pig, decelerates at apex.
+            const eased = 1 - Math.pow(1 - u, 2.05);
+            const pos = bezierPt(shell.start, shell.ctrl, shell.burst, eased);
+            // Sample comet ribbon directly along the analytical quadratic Bézier arc so it stays
+            // silky-smooth even if a frame hiccups.
+            const trailSpan = Math.min(eased, 0.38);
+            const trailSteps = 18;
+            let prevPt = bezierPt(shell.start, shell.ctrl, shell.burst, eased - trailSpan);
+            for (let i = 1; i <= trailSteps; i += 1) {
+              const frac = i / trailSteps;
+              const sampleT = eased - trailSpan * (1 - frac);
+              const curPt = bezierPt(shell.start, shell.ctrl, shell.burst, sampleT);
+              ctx.beginPath();
+              ctx.moveTo(prevPt.x, prevPt.y);
+              ctx.lineTo(curPt.x, curPt.y);
+              ctx.strokeStyle = `rgba(42,18,10,${(frac * 0.24).toFixed(3)})`;
+              ctx.lineWidth = 1.8 + frac * 4.0;
+              ctx.stroke();
+
+              ctx.strokeStyle = `rgba(255,${Math.round(168 + 72 * frac)},${Math.round(52 + 132 * frac)},${(frac * 0.95).toFixed(3)})`;
+              ctx.lineWidth = 1.0 + frac * 3.0;
+              ctx.stroke();
+              prevPt = curPt;
+            }
+            // Drifting golden embers trailing behind the rocket.
+            shell.emberCooldown -= dt;
+            if (shell.emberCooldown <= 0 && u < 0.94) {
+              shell.emberCooldown = 0.011;
+              embers.push({
+                x: pos.x + rand(-2.5, 2.5),
+                y: pos.y + rand(-2.5, 2.5),
+                vx: rand(-22, 22),
+                vy: rand(10, 42),
+                age: 0,
+                life: rand(0.22, 0.44),
+                size: rand(1.1, 2.0),
+                color: Math.random() < 0.45 ? { r: 255, g: 242, b: 190 } : FW_WILLOW_GOLD,
+                gravity: 115,
+                strobe: true,
+                phase: rand(0, Math.PI * 2),
+              });
+            }
+
+            // Glowing comet head.
+            const headR = 11 * unit;
+            const headGrad = ctx.createRadialGradient(pos.x, pos.y, 0.5, pos.x, pos.y, headR);
+            headGrad.addColorStop(0, 'rgba(255,254,244,0.98)');
+            headGrad.addColorStop(0.28, 'rgba(255,220,122,0.88)');
+            headGrad.addColorStop(0.68, 'rgba(255,144,48,0.28)');
+            headGrad.addColorStop(1, 'rgba(255,120,40,0)');
+            ctx.fillStyle = headGrad;
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, headR, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (u >= 1) {
+              detonateShell(shell, elapsed);
+            }
+          }
+        }
+
+        // 2. Render brief detonation core flashes (white-gold radial bloom + crisp star glint).
+        for (const shell of shells) {
+          if (!shell.detonated) continue;
+          const dtBurst = elapsed - shell.detonateAt;
+          if (dtBurst < 0 || dtBurst > 0.28) continue;
+          const u = dtBurst / 0.28;
+          const alpha = Math.pow(1 - u, 1.9);
+          const radius = (42 + 78 * Math.pow(u, 0.55)) * shell.burstScale;
+          const g = ctx.createRadialGradient(shell.burst.x, shell.burst.y, 1, shell.burst.x, shell.burst.y, radius);
+          g.addColorStop(0, `rgba(255,255,248,${(alpha * 0.96).toFixed(3)})`);
+          g.addColorStop(0.24, `rgba(255,232,148,${(alpha * 0.72).toFixed(3)})`);
+          g.addColorStop(0.58, `rgba(255,148,72,${(alpha * 0.24).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(255,120,48,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(shell.burst.x, shell.burst.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle 6-point flare glint during the first 140ms.
+          if (dtBurst < 0.14) {
+            const gu = 1 - dtBurst / 0.14;
+            const len = (24 + 44 * gu) * shell.burstScale;
+            ctx.strokeStyle = `rgba(255,252,232,${(gu * 0.9).toFixed(3)})`;
+            ctx.lineWidth = 2.0 * gu;
+            for (let k = 0; k < 3; k += 1) {
+              const a = (k * Math.PI) / 3 + 0.2;
+              ctx.beginPath();
+              ctx.moveTo(shell.burst.x - Math.cos(a) * len, shell.burst.y - Math.sin(a) * len);
+              ctx.lineTo(shell.burst.x + Math.cos(a) * len, shell.burst.y + Math.sin(a) * len);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // 3. Update & render expanding shock rings (with refined dark-warm edge for white wallpapers).
+        for (let i = rings.length - 1; i >= 0; i -= 1) {
+          const ring = rings[i];
+          ring.age += dt;
+          if (ring.age >= ring.life) {
+            rings.splice(i, 1);
+            continue;
+          }
+          const u = ring.age / ring.life;
+          const r = ring.maxRadius * (1 - Math.pow(1 - u, 2.4));
+          const a = Math.pow(1 - u, 1.8);
+          ctx.beginPath();
+          ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(42,18,10,${(a * 0.14).toFixed(3)})`;
+          ctx.lineWidth = 3.2 * (1 - u * 0.55);
+          ctx.stroke();
+          ctx.strokeStyle = rgbStr(ring.color, a * 0.42);
+          ctx.lineWidth = 1.5 * (1 - u * 0.55);
+          ctx.stroke();
+        }
+
+        // 4. Update & render stars with silky trails, drag, gravity, color shift, willow dust & crackle.
+        const dtDragFactor = dt * 60;
+        for (let i = stars.length - 1; i >= 0; i -= 1) {
+          const s = stars[i];
+          s.age += dt;
+          if (s.age >= s.life) {
+            stars.splice(i, 1);
+            continue;
+          }
+          const dragMul = Math.pow(s.drag, dtDragFactor);
+          s.vx *= dragMul;
+          s.vy = s.vy * dragMul + s.gravity * dt;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.trail.push({ x: s.x, y: s.y });
+          if (s.trail.length > s.maxTrail) s.trail.shift();
+
+          const lifeU = s.age / s.life;
+          // Willow filament dust embers.
+          if (s.willowDust && lifeU > 0.14 && lifeU < 0.88) {
+            s.dustCooldown -= dt;
+            if (s.dustCooldown <= 0) {
+              s.dustCooldown = rand(0.055, 0.11);
+              embers.push({
+                x: s.x + rand(-1.5, 1.5),
+                y: s.y + rand(-1.5, 1.5),
+                vx: s.vx * 0.08 + rand(-12, 12),
+                vy: rand(6, 30),
+                age: 0,
+                life: rand(0.28, 0.52),
+                size: rand(1.1, 1.9),
+                color: Math.random() < 0.35 ? { r: 255, g: 244, b: 196 } : FW_WILLOW_GOLD,
+                gravity: 68,
+                strobe: true,
+                phase: rand(0, Math.PI * 2),
+              });
+            }
+          }
+
+          // Peony outer crackle secondary micro-sparks.
+          if (s.crackleAt > 0 && !s.crackled && s.age >= s.crackleAt) {
+            s.crackled = true;
+            for (let k = 0; k < 3; k += 1) {
+              const a = rand(0, Math.PI * 2);
+              const spd = rand(38, 92);
+              embers.push({
+                x: s.x,
+                y: s.y,
+                vx: s.vx * 0.25 + Math.cos(a) * spd,
+                vy: s.vy * 0.25 + Math.sin(a) * spd,
+                age: 0,
+                life: rand(0.22, 0.4),
+                size: rand(1.5, 2.5),
+                color: k === 0 ? { r: 255, g: 250, b: 224 } : s.cStart,
+                gravity: 115,
+                strobe: true,
+                phase: rand(0, Math.PI * 2),
+              });
+            }
+          }
+
+          // Smooth fade + gentle strobe sparkle near the end of life.
+          const baseFade = lifeU < 0.62 ? 1 : Math.pow(1 - (lifeU - 0.62) / 0.38, 1.45);
+          const twinkle =
+            lifeU > 0.45
+              ? 0.68 + 0.32 * Math.sin(s.age * s.twinkleFreq + s.twinklePhase)
+              : 0.92 + 0.08 * Math.sin(s.age * s.twinkleFreq + s.twinklePhase);
+          const alpha = clamp(baseFade * twinkle * (s.depth > 1 ? 1 : 0.94), 0, 1);
+          const col = s.colorShift ? lerpRgb(s.cStart, s.cEnd, smoothstep(0.18, 0.78, lifeU)) : s.cStart;
+
+          // Pass 1: refined dark-warm halo backing (keeps colors jewel-bright on white desktops).
+          const tLen = s.trail.length;
+          if (tLen > 1 && !s.darkCore) {
+            for (let j = 1; j < tLen; j += 1) {
+              const p0 = s.trail[j - 1];
+              const p1 = s.trail[j];
+              const frac = j / tLen;
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.strokeStyle = `rgba(38,16,10,${(alpha * frac * 0.19).toFixed(3)})`;
+              ctx.lineWidth = s.size * (0.45 + frac * 1.0) + 0.9;
+              ctx.stroke();
+            }
+            // Pass 2: rich saturated color trail.
+            for (let j = 1; j < tLen; j += 1) {
+              const p0 = s.trail[j - 1];
+              const p1 = s.trail[j];
+              const frac = j / tLen;
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.strokeStyle = rgbStr(col, alpha * frac * 0.96);
+              ctx.lineWidth = s.size * (0.22 + frac * 0.88);
+              ctx.stroke();
+            }
+          }
+
+          // Pass 3: star head (refined halo + vivid glow + crisp incandescent tip).
+          if (s.darkCore) {
+            ctx.fillStyle = rgbStr({ r: 255, g: 242, b: 224 }, alpha * 0.65);
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size + 1.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = rgbStr(col, alpha * 0.95);
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size * 0.88, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = `rgba(38,16,10,${(alpha * 0.2).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size * 1.06 + 0.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = rgbStr(col, alpha * 0.98);
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size * 0.86, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = `rgba(255,253,242,${(alpha * 0.95).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, Math.max(0.85, s.size * 0.42), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // 5. Update & render drifting embers & crackling micro-sparks.
+        for (let i = embers.length - 1; i >= 0; i -= 1) {
+          const e = embers[i];
+          e.age += dt;
+          if (e.age >= e.life) {
+            embers.splice(i, 1);
+            continue;
+          }
+          e.vx *= Math.pow(0.95, dtDragFactor);
+          e.vy = e.vy * Math.pow(0.95, dtDragFactor) + e.gravity * dt;
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          const u = e.age / e.life;
+          const strobe = e.strobe ? 0.45 + 0.55 * Math.abs(Math.sin(e.age * 36 + e.phase)) : 1;
+          const a = clamp((1 - u) * strobe, 0, 1);
+          ctx.fillStyle = `rgba(38,16,10,${(a * 0.28).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.size + 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = rgbStr(e.color, a * 0.95);
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const alive = pendingShells > 0 || stars.length > 0 || embers.length > 0 || rings.length > 0;
+        return alive && elapsed < maxEndSec;
+      },
+      () => {
+        stars.length = 0;
+        embers.length = 0;
+        rings.length = 0;
+        canvas.remove();
+        layer.remove();
+      },
+    );
+  }
+
     function execute(payload: EffectsExecutePayload): void {
     if (payload.mode === 'sonic') runSonic(payload);
     else if (payload.mode === 'laser') runLaser(payload);
@@ -3280,6 +4138,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     else if (payload.mode === 'fire') runFire(payload);
     else if (payload.mode === 'squeal') runSqueal(payload);
     else if (payload.mode === 'railgun') runRailgun(payload);
+    else if (payload.mode === 'firework') runFirework(payload);
   }
 
   function dispose(): void {
@@ -3316,6 +4175,11 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimSquealEdgeTop = null;
     aimSquealEdgeBot = null;
     aimSquealArcs = [];
+    aimFwArcUnder = null;
+    aimFwArcDash = null;
+    aimFwBurst = null;
+    aimFwBurstUnder = null;
+    aimFwBurstTop = null;
     aimRgState = null;
     aimRgTask = null;
     fireTintBlue = null;

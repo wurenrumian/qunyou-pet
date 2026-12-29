@@ -52,7 +52,7 @@ import {
 } from '../shared/music';
 import { activeLyricIndex, lyricLinesForTrack } from '../shared/lyrics';
 import { progressionFor } from '../shared/progression';
-import { railgunCoinMs, sonicChargeOmega } from '../shared/sonic';
+import { fireworkShellSchedule, railgunCoinMs, sonicChargeOmega } from '../shared/sonic';
 import { AccessoryController } from './accessories';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { ExpressionController } from './expressions';
@@ -73,9 +73,11 @@ import { BubbleVoiceController } from './bubble-voice';
 import { playSqueal, stopSqueal } from './squeal-audio';
 import {
   playFireSound,
+  playFireworkSound,
   playRailgunSound,
   playUpgradeChime,
   stopFireSound,
+  stopFireworkSound,
   stopRailgunSound,
 } from './synth-sfx';
 
@@ -362,6 +364,8 @@ let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
 let squealDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
 let fireDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
 let railgunDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
+let fireworkDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireworkDurationMs;
+let fireworkCount: number = LONG_PRESS_TUNING_DEFAULTS.fireworkCount;
 let aimFacing: 'left' | 'right' | null = null;
 let aimFacingTimer: number | null = null;
 let lastRenderedXp = -1;
@@ -2131,7 +2135,11 @@ function sendAim(force = false): void {
   const now = performance.now();
   if (!force && now - lastAimSentAt < AIM_SEND_INTERVAL_MS) return;
   lastAimSentAt = now;
-  const directional = chargeMode === 'fire' || chargeMode === 'squeal' || chargeMode === 'railgun';
+  const directional =
+    chargeMode === 'fire' ||
+    chargeMode === 'squeal' ||
+    chargeMode === 'railgun' ||
+    chargeMode === 'firework';
   const facing = directional ? resolveDirectionalFacing(chargeTarget.x) : mirrored ? 'right' : 'left';
   if (directional) applyAimFacing(facing);
   api.longPressAim({
@@ -2256,6 +2264,27 @@ function applyProceduralCharge(dt: number): void {
     const sy = 1 - 0.042 * coil;
     transform =
       `translate(${(baseX + jx).toFixed(2)}px, ${(baseY + jy).toFixed(2)}px) ` +
+      `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  } else if (chargeMode === 'firework') {
+    // 放烟花: excitedly crouch with a joyful bounce and lean toward the launch angle.
+    const cx = window.screenX + window.innerWidth / 2;
+    const cy = window.screenY + window.innerHeight / 2;
+    const aimDx = chargeTarget.x - cx;
+    const aimDy = chargeTarget.y - cy;
+    const aimDist = Math.hypot(aimDx, aimDy);
+    const aimDir = resolveDirectionalFacing(chargeTarget.x) === 'right' ? 1 : -1;
+    const aimLean = aimDist > 20 ? Math.max(-1, Math.min(1, aimDx / aimDist)) : aimDir;
+    const aimUp = aimDist > 20 ? Math.max(-1, Math.min(1, -aimDy / aimDist)) : 0.4;
+    const crouch = Math.pow(p, 0.85);
+    const hopFreq = 11 + 7 * p;
+    const excitedBob = Math.sin(t * hopFreq + seed) * (1.2 + 1.8 * p);
+    const jx = aimLean * (2.6 * crouch) + Math.sin(t * 27 + seed) * 0.65 * p;
+    const jy = 3.6 * crouch + excitedBob * 0.55;
+    const rot = aimDir * (1.8 + 4.0 * crouch + 2.4 * aimUp * crouch) + Math.sin(t * hopFreq * 0.5 + seed) * 1.1 * p;
+    const sx = 1 + 0.045 * crouch - 0.015 * Math.sin(t * hopFreq + seed) * p;
+    const sy = 1 - 0.05 * crouch + 0.02 * Math.sin(t * hopFreq + seed) * p;
+    transform =
+      `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) ` +
       `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
   } else {
     // herd: heavier ground-shaking buildup.
@@ -2655,6 +2684,45 @@ function playSquealRecoil(direction: number, durationMs: number): void {
   );
 }
 
+function playFireworkLaunch(direction: number): void {
+  cancelBurstRecoil();
+  const hop = swayEl.animate(
+    [
+      { offset: 0, transform: 'translate(0px, 3px) rotate(0deg) scale(1.06, 0.92)' },
+      {
+        offset: 0.22,
+        transform: `translate(${(direction * 3.5).toFixed(1)}px, -11px) rotate(${(direction * 5).toFixed(1)}deg) scale(0.93, 1.09)`,
+      },
+      {
+        offset: 0.52,
+        transform: `translate(${(direction * 1.5).toFixed(1)}px, 2px) rotate(${(-direction * 2).toFixed(1)}deg) scale(1.04, 0.96)`,
+      },
+      { offset: 0.78, transform: 'translate(0px, -2px) rotate(0.8deg) scale(0.99, 1.015)' },
+      { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+    ],
+    { duration: 500, easing: 'cubic-bezier(0.22, 0.75, 0.3, 1)', fill: 'none' },
+  );
+  trackAnimation(burstAnimations, hop);
+  animateShadow(
+    burstAnimations,
+    'shadow-firework',
+    shadowFrames([
+      { at: 0, scaleX: 1.08, opacity: 1 },
+      { at: 0.22, scaleX: 0.74, opacity: 0.58 },
+      { at: 0.52, scaleX: 1.05, opacity: 0.96 },
+      { at: 0.78, scaleX: 0.96, opacity: 0.92 },
+      { at: 1 },
+    ]),
+    { duration: 500, easing: 'linear', fill: 'none' },
+  );
+  hop.finished.then(
+    () => {
+      if (burstAnimations.includes(hop)) cancelBurstRecoil();
+    },
+    () => {},
+  );
+}
+
 function playLaserRecoil(direction: number): void {
   cancelBurstRecoil();
   const recoil = swayEl.animate(
@@ -2742,7 +2810,8 @@ function releaseCharge(): void {
   const mode = chargeMode as LongPressEffectMode;
   const charge = chargeProgress;
   const target = { x: chargeTarget.x, y: chargeTarget.y };
-  const directional = mode === 'fire' || mode === 'squeal' || mode === 'railgun';
+  const directional =
+    mode === 'fire' || mode === 'squeal' || mode === 'railgun' || mode === 'firework';
   const facing = directional ? resolveDirectionalFacing(target.x) : mirrored ? 'right' : 'left';
   const handoffAngle = sonicAngle;
   const handoffOmega =
@@ -2757,7 +2826,9 @@ function releaseCharge(): void {
         ? fireDurationMs
         : mode === 'squeal'
           ? squealDurationMs
-          : railgunDurationMs;
+          : mode === 'firework'
+            ? fireworkDurationMs
+            : railgunDurationMs;
     holdAimFacing(facing, holdMs);
   }
   if (mode === 'sonic') {
@@ -2771,12 +2842,18 @@ function releaseCharge(): void {
   }
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
-  if (mode === 'squeal' || mode === 'fire' || mode === 'railgun') {
+  if (mode === 'squeal' || mode === 'fire' || mode === 'railgun' || mode === 'firework') {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) {
       if (mode === 'squeal') playSqueal(squealDurationMs, percent);
       else if (mode === 'railgun') playRailgunSound(railgunDurationMs, percent);
-      else playFireSound(fireDurationMs, percent);
+      else if (mode === 'firework') {
+        playFireworkSound(
+          fireworkShellSchedule(fireworkCount, charge, fireworkDurationMs),
+          charge,
+          percent,
+        );
+      } else playFireSound(fireDurationMs, percent);
     }
   }
   if (mode === 'blessing') runTransient('tap');
@@ -2784,6 +2861,9 @@ function releaseCharge(): void {
   else if (mode === 'squeal') playSquealRecoil(facing === 'right' ? 1 : -1, squealDurationMs);
   else if (mode === 'railgun') {
     playRailgunRecoil(facing === 'right' ? 1 : -1, railgunCoinMs(railgunDurationMs));
+  } else if (mode === 'firework') {
+    playFireworkLaunch(facing === 'right' ? 1 : -1);
+    expressionController?.show('happy', { source: 'auto', durationMs: 1200 });
   }
   randomIdleScheduler.sync();
 }
@@ -3860,6 +3940,7 @@ api.onCommand((command) => {
       stopSqueal();
       stopFireSound();
       stopRailgunSound();
+      stopFireworkSound();
     }
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
@@ -3870,6 +3951,12 @@ api.onCommand((command) => {
     railgunDurationMs = Number.isFinite(command.railgunDurationMs)
       ? Math.min(4000, Math.max(1200, command.railgunDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
+    fireworkDurationMs = Number.isFinite(command.fireworkDurationMs)
+      ? Math.min(4600, Math.max(1600, command.fireworkDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.fireworkDurationMs;
+    fireworkCount = Number.isFinite(command.fireworkCount)
+      ? Math.min(5, Math.max(1, Math.round(command.fireworkCount)))
+      : LONG_PRESS_TUNING_DEFAULTS.fireworkCount;
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
@@ -4377,6 +4464,7 @@ window.addEventListener('pagehide', () => {
   musicAudio?.dispose();
   stopSqueal();
   stopRailgunSound();
+  stopFireworkSound();
   bubbleVoice?.dispose();
   expressionReactions?.dispose();
   petEvents.clear();

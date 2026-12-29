@@ -4,7 +4,12 @@
  */
 
 import { volumeToGain } from '../shared/bubble';
-import { RAILGUN_COIN_TOSS_RATIO, RAILGUN_IGNITE_FREEZE_MS, railgunCoinMs } from '../shared/sonic';
+import {
+  RAILGUN_COIN_TOSS_RATIO,
+  RAILGUN_IGNITE_FREEZE_MS,
+  railgunCoinMs,
+  type FireworkShellTiming,
+} from '../shared/sonic';
 
 let ctx: AudioContext | null = null;
 let activeFireSource: AudioBufferSourceNode | null = null;
@@ -13,6 +18,10 @@ let activeRailgunMaster: GainNode | null = null;
 let activeRailgunCompressor: DynamicsCompressorNode | null = null;
 let activeRailgunSources: AudioScheduledSourceNode[] = [];
 let activeRailgunTimer: number | null = null;
+let activeFireworkMaster: GainNode | null = null;
+let activeFireworkCompressor: DynamicsCompressorNode | null = null;
+let activeFireworkSources: AudioScheduledSourceNode[] = [];
+let activeFireworkTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -512,5 +521,293 @@ export function playRailgunSound(durationMs: number, volumePercent: number): voi
       }
     },
     Math.ceil((total + 0.6) * 1000),
+  );
+}
+
+/** Silences a running firework salvo immediately (new cast, mute, sfx off, dispose). */
+export function stopFireworkSound(): void {
+  if (activeFireworkTimer !== null) {
+    window.clearTimeout(activeFireworkTimer);
+    activeFireworkTimer = null;
+  }
+  const master = activeFireworkMaster;
+  const compressor = activeFireworkCompressor;
+  const sources = activeFireworkSources;
+  activeFireworkMaster = null;
+  activeFireworkCompressor = null;
+  activeFireworkSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.015);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 100);
+  }
+}
+
+/**
+ * Synthesized multi-shell fireworks SFX synced to `fireworkShellSchedule`:
+ * per shell: (1) rising bottle-rocket whistle/whoosh, (2) punchy aerial mortar boom,
+ * (3) cascading crackle micro-pops & sparkling shimmer glints.
+ * Soft-limited through a `DynamicsCompressorNode` so salvos stay warm and clip-free.
+ */
+export function playFireworkSound(
+  schedule: readonly FireworkShellTiming[],
+  charge: number,
+  volumePercent: number,
+): void {
+  stopFireworkSound();
+  if (schedule.length === 0) return;
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+
+  const safeCharge = Number.isFinite(charge) ? Math.min(1, Math.max(0, charge)) : 1;
+  const now = context.currentTime + 0.02;
+
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 6;
+  compressor.attack.value = 0.002;
+  compressor.release.value = 0.16;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = (0.34 + 0.1 * safeCharge) * level;
+  master.connect(compressor);
+  activeFireworkMaster = master;
+  activeFireworkCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activeFireworkSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(source: T): T => {
+    sources.push(source);
+    return source;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs = 40): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(40, Math.round(afterMs)));
+  };
+
+  let maxEndSec = 0;
+
+  // Shared white-noise buffer reused by crackle micro-pops for low allocation cost.
+  const popLen = Math.max(1, Math.floor(context.sampleRate * 0.045));
+  const popBuf = context.createBuffer(1, popLen, context.sampleRate);
+  const popData = popBuf.getChannelData(0);
+  for (let i = 0; i < popLen; i += 1) {
+    const t = i / popLen;
+    popData[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.2);
+  }
+
+  schedule.forEach((shell, idx) => {
+    const launchAt = now + Math.max(0, shell.delayMs) / 1000;
+    const ascentSec = Math.min(0.65, Math.max(0.32, shell.ascentMs / 1000));
+    const burstAt = launchAt + ascentSec;
+    const shellScale = idx === 0 ? 1.0 : 0.78 + Math.random() * 0.18;
+
+    // 1. Rising whistle + bottle-rocket air whoosh.
+    {
+      const len = Math.max(1, Math.floor(context.sampleRate * ascentSec));
+      const buf = context.createBuffer(1, len, context.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i += 1) {
+        const u = i / len;
+        const env = Math.sin(Math.min(1, u / 0.14) * (Math.PI / 2)) * (0.45 + 0.55 * u) * (1 - Math.max(0, (u - 0.88) / 0.12));
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      const src = track(context.createBufferSource());
+      src.buffer = buf;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 2.0;
+      filter.frequency.setValueAtTime(760 + idx * 70, launchAt);
+      filter.frequency.exponentialRampToValueAtTime(2450 + idx * 140, burstAt);
+      const gain = context.createGain();
+      gain.gain.value = 0.22 * shellScale;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+      src.start(launchAt);
+      src.stop(burstAt + 0.02);
+      src.onended = () => cleanupLater([src, filter, gain]);
+    }
+    {
+      const osc = track(context.createOscillator());
+      osc.type = 'sine';
+      const f0 = 600 + (idx % 3) * 85 + Math.random() * 55;
+      const f1 = f0 * 2.75 + Math.random() * 180;
+      osc.frequency.setValueAtTime(f0, launchAt);
+      osc.frequency.exponentialRampToValueAtTime(f1, burstAt - 0.015);
+      // Light playful rocket wobble.
+      const lfo = track(context.createOscillator());
+      lfo.frequency.value = 18 + Math.random() * 8;
+      const lfoGain = context.createGain();
+      lfoGain.gain.value = 26;
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, launchAt);
+      env.gain.exponentialRampToValueAtTime(0.055 * shellScale, launchAt + 0.06);
+      env.gain.setValueAtTime(0.062 * shellScale, launchAt + ascentSec * 0.72);
+      env.gain.exponentialRampToValueAtTime(0.0001, burstAt);
+      osc.connect(env);
+      env.connect(master);
+      osc.start(launchAt);
+      lfo.start(launchAt);
+      osc.stop(burstAt + 0.02);
+      lfo.stop(burstAt + 0.02);
+      osc.onended = () => cleanupLater([osc, lfo, lfoGain, env]);
+    }
+
+    // 2. Crisp aerial mortar BOOM: sub-bass thump + mid punch + bandpass burst.
+    {
+      const sub = track(context.createOscillator());
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(144 - (idx % 3) * 10, burstAt);
+      sub.frequency.exponentialRampToValueAtTime(36, burstAt + 0.34);
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, burstAt);
+      env.gain.exponentialRampToValueAtTime(0.62 * shellScale, burstAt + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, burstAt + 0.44);
+      sub.connect(env);
+      env.connect(master);
+      sub.start(burstAt);
+      sub.stop(burstAt + 0.46);
+      sub.onended = () => cleanupLater([sub, env]);
+    }
+    {
+      const punch = track(context.createOscillator());
+      punch.type = 'triangle';
+      punch.frequency.setValueAtTime(240 + Math.random() * 40, burstAt);
+      punch.frequency.exponentialRampToValueAtTime(58, burstAt + 0.14);
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, burstAt);
+      env.gain.exponentialRampToValueAtTime(0.28 * shellScale, burstAt + 0.005);
+      env.gain.exponentialRampToValueAtTime(0.0001, burstAt + 0.18);
+      punch.connect(env);
+      env.connect(master);
+      punch.start(burstAt);
+      punch.stop(burstAt + 0.2);
+      punch.onended = () => cleanupLater([punch, env]);
+    }
+    {
+      const boomLen = 0.58 + Math.random() * 0.18;
+      const len = Math.max(1, Math.floor(context.sampleRate * boomLen));
+      const buf = context.createBuffer(1, len, context.sampleRate);
+      const data = buf.getChannelData(0);
+      let lp = 0;
+      for (let i = 0; i < len; i += 1) {
+        const t = i / context.sampleRate;
+        const white = Math.random() * 2 - 1;
+        lp = lp * 0.62 + white * 0.38;
+        const attack = Math.min(1, t / 0.006);
+        const decay = Math.exp(-t * 4.2);
+        data[i] = lp * attack * decay * 1.45;
+      }
+      const src = track(context.createBufferSource());
+      src.buffer = buf;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 0.72;
+      filter.frequency.setValueAtTime(2200, burstAt);
+      filter.frequency.exponentialRampToValueAtTime(340, burstAt + boomLen * 0.78);
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.68 * shellScale, burstAt);
+      gain.gain.exponentialRampToValueAtTime(0.0001, burstAt + boomLen);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+      src.start(burstAt);
+      src.stop(burstAt + boomLen + 0.03);
+      src.onended = () => cleanupLater([src, filter, gain]);
+    }
+
+    // 3. Shimmering multi-grain crackle pops + sparkling chime glints (~600-900ms tail).
+    const crackleSpan = 0.66 + Math.random() * 0.24;
+    const popCount = 11 + Math.floor(Math.random() * 4);
+    for (let p = 0; p < popCount; p += 1) {
+      const frac = p / popCount;
+      const at = burstAt + 0.08 + frac * crackleSpan + Math.random() * 0.045;
+      const taper = (1 - frac * 0.7) * shellScale;
+      const src = track(context.createBufferSource());
+      src.buffer = popBuf;
+      src.playbackRate.value = 0.78 + Math.random() * 0.9;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 2.4 + Math.random() * 2.0;
+      filter.frequency.value = 2300 + Math.random() * 3400;
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, at);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0002, (0.14 + Math.random() * 0.14) * taper), at + 0.003);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + 0.038 + Math.random() * 0.02);
+      src.connect(filter);
+      filter.connect(env);
+      env.connect(master);
+      src.start(at);
+      src.stop(at + 0.065);
+      src.onended = () => cleanupLater([src, filter, env]);
+
+      if (p % 3 === 0) {
+        const glint = track(context.createOscillator());
+        glint.type = 'sine';
+        glint.frequency.setValueAtTime(3000 + Math.random() * 2200, at);
+        const gEnv = context.createGain();
+        gEnv.gain.setValueAtTime(0.0001, at);
+        gEnv.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.022 * taper), at + 0.004);
+        gEnv.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+        glint.connect(gEnv);
+        gEnv.connect(master);
+        glint.start(at);
+        glint.stop(at + 0.11);
+        glint.onended = () => cleanupLater([glint, gEnv]);
+      }
+    }
+
+    const shellEnd = (burstAt - now) + crackleSpan + 0.25;
+    if (shellEnd > maxEndSec) maxEndSec = shellEnd;
+  });
+
+  activeFireworkTimer = window.setTimeout(
+    () => {
+      activeFireworkTimer = null;
+      if (activeFireworkMaster === master) {
+        activeFireworkMaster = null;
+        activeFireworkCompressor = null;
+        activeFireworkSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((maxEndSec + 0.5) * 1000),
   );
 }

@@ -64,6 +64,8 @@ export interface PetConfig {
   squealDurationMs: number;
   fireDurationMs: number;
   railgunDurationMs: number;
+  fireworkDurationMs: number;
+  fireworkCount: number;
   chargeBurstMode: ChargeBurstMode;
   randomIdleEnabled: boolean;
   randomIdleActions: RandomIdleAction[];
@@ -694,6 +696,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       squealDurationMs: config.squealDurationMs,
       fireDurationMs: config.fireDurationMs,
       railgunDurationMs: config.railgunDurationMs,
+      fireworkDurationMs: config.fireworkDurationMs,
+      fireworkCount: config.fireworkCount,
       chargeBurstMode: config.chargeBurstMode,
       randomIdleEnabled: config.randomIdleEnabled,
       randomIdleActions: [...config.randomIdleActions],
