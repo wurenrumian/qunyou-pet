@@ -96,9 +96,9 @@
   --music-muted-bg: #d9d0c1;
 }
 
-/* T-0035: complete dark theme follows the OS light/dark preference live. */
+/* T-0035: dark theme follows OS preference live unless forced light via data-theme="light" (T-0148). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --paper: #1b1814;
     --paper-card: #29241e;
@@ -3368,6 +3368,7 @@ button:focus-visible {
 }
 
 .nav-items {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3376,92 +3377,174 @@ button:focus-visible {
   padding: 0 18px;
 }
 
+.nav-indicator {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 0;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--sage-fill);
+  box-shadow:
+    0 2px 7px var(--nav-active-shadow),
+    inset 0 1px 0 var(--nav-active-highlight);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(var(--nav-indicator-x, 0px), -50%, 0);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    opacity 0.16s ease;
+}
+
+.nav-indicator.is-ready {
+  opacity: 1;
+}
+
+.nav-indicator.is-instant {
+  transition: none;
+}
+
+.nav-items:has(.nav-item.is-current:hover) .nav-indicator {
+  background: var(--nav-active-hover-bg);
+}
+
+.nav-items:has(.nav-item.is-current:active) .nav-indicator {
+  transform: translate3d(var(--nav-indicator-x, 0px), -50%, 0) scale(0.96);
+}
+
 .nav-item {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
-  flex: none;
+  flex: 1 1 0;
+  min-width: 0;
   height: 50px;
   border: 0;
   border-radius: 14px;
   color: var(--ink-muted);
-  transition:
-    color 0.16s ease,
-    transform 0.14s ease;
+  transition: color 0.18s ease;
+}
+
+.nav-item:focus-visible {
+  outline: none;
+}
+
+.nav-item:focus-visible .nav-pill {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .nav-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0;
-  min-width: 38px;
+  gap: 6px;
+  width: 100%;
+  max-width: 92px;
   height: 38px;
-  padding: 0 9px;
+  padding: 0 12px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    color 0.16s ease,
-    padding 0.18s cubic-bezier(0.2, 0.8, 0.3, 1),
-    gap 0.18s ease,
-    transform 0.16s ease;
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-glyph {
   flex: none;
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
+  transform-origin: center center;
 }
 
 .nav-label {
-  display: none;
   font-size: 12.5px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
   white-space: nowrap;
+  opacity: 0.86;
+  transition: opacity 0.18s ease;
 }
 
-.nav-item:hover {
+.nav-item:not(.is-current):hover {
   color: var(--ink);
 }
 
-.nav-item:hover .nav-pill {
+.nav-item:not(.is-current):hover .nav-pill {
   background: var(--nav-hover-bg);
   border-color: var(--nav-hover-border);
   transform: translateY(-1px);
 }
 
-.nav-item:active {
-  transform: scale(0.95);
+.nav-item:not(.is-current):hover .nav-label {
+  opacity: 1;
+}
+
+.nav-item:active .nav-pill {
+  transform: scale(0.96);
 }
 
 .nav-item.is-current {
-  color: var(--sage-deep);
+  color: var(--on-fill);
 }
 
 .nav-item.is-current .nav-pill {
-  gap: 6px;
-  padding: 0 14px 0 12px;
-  background: var(--sage-fill);
+  background: transparent;
   border-color: transparent;
-  color: var(--on-fill);
-  box-shadow:
-    0 2px 7px var(--nav-active-shadow),
-    inset 0 1px 0 var(--nav-active-highlight);
-  transform: none;
+}
+
+.nav-item.is-current .nav-glyph {
+  animation: nav-glyph-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-item.is-current .nav-label {
-  display: inline;
+  font-weight: 800;
+  opacity: 1;
 }
 
 .nav-item.is-current:hover .nav-pill {
-  background: var(--nav-active-hover-bg);
+  background: transparent;
   border-color: transparent;
-  transform: none;
+}
+
+@keyframes nav-glyph-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator,
+  .nav-item,
+  .nav-pill,
+  .nav-glyph,
+  .nav-label {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .nav-item:not(.is-current):hover .nav-pill,
+  .nav-item:active .nav-pill {
+    transform: none;
+  }
+
+  .nav-items:has(.nav-item.is-current:active) .nav-indicator {
+    transform: translate3d(var(--nav-indicator-x, 0px), -50%, 0);
+  }
 }
 
 /* ---------- Music page ---------- */
@@ -4859,7 +4942,7 @@ button:focus-visible {
 }
 
 @media (prefers-color-scheme: dark) {
-  .title-tier[data-tier="8"] .title-tier-name {
+  :root:not([data-theme="light"]) .title-tier[data-tier="8"] .title-tier-name {
     background: linear-gradient(90deg, #ff7b9c, #ffb562, #ffe169, #68eb9c, #70d2ff, #c68dff, #ff7b9c);
     background-size: 220% 100%;
     -webkit-background-clip: text;
