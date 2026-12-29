@@ -46,8 +46,8 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
   },
   jersey24: {
     id: 'jersey24',
-    label: '24号球衣',
-    hint: '紫金 24 号球衣 · 播放《See You Again》时自动穿上',
+    label: '24号',
+    hint: '黄紫 24 号数字印记 · 播放《See You Again》时自动印上',
     glyph: '24',
   },
   cards: {

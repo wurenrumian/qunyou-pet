@@ -74,9 +74,10 @@ const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
     '<circle cx="15.5" cy="15.8" r="2.4" />' +
     '</svg>',
   jersey24:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M7.5 4h2.2a2.3 2.3 0 0 0 4.6 0h2.2l1.4 4.2a2.5 2.5 0 0 1-1.9 3.1V19a1.4 1.4 0 0 1-1.4 1.4H9.4A1.4 1.4 0 0 1 8 19v-7.7a2.5 2.5 0 0 1-1.9-3.1L7.5 4z" />' +
-    '<path d="M10.4 14.8c0-.7.5-1.1 1.1-1.1.5 0 1 .3 1 .9 0 .8-1.1 1.3-2.1 2.2h2.2M14.4 13.7v3.1" />' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="3.2" y="4.5" width="17.6" height="15" rx="3.4" />' +
+    '<path d="M6.8 9.8c0-1.1.9-1.8 2-1.8s2 .7 2 1.7c0 1.4-2.1 2.2-4 4.3h4.2" />' +
+    '<path d="M16.6 14V8l-3.4 4.4h4.4" />' +
     '</svg>',
   cards:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +

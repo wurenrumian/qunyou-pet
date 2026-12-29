@@ -708,8 +708,8 @@ export const TRACKS: Track[] = [
     duration: '3:45',
     bpm: 80,
     tags: ['彩蛋', '经典'],
-    note: '播放期间自动换上 24 号紫金球衣。',
-    egg: '自动穿 24 号球衣'
+    note: '播放期间自动在身侧印上黄紫 24 号数字。',
+    egg: '自动印 24 号'
   },
   {
     id: 'kuxing',
