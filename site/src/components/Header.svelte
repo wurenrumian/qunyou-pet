@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import { REPO_URL } from '../lib/content';
 
-  const faviconUrl = `${import.meta.env.BASE_URL}favicon.svg`;
+  const faviconUrl = `${import.meta.env.BASE_URL}favicon.png`;
   let theme = $state<'light' | 'dark'>('light');
   let activeSection = $state<string>('');
 
