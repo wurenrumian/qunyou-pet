@@ -15,6 +15,9 @@
 
 export const XP_DAILY_CAP = 100;
 export const XP_MAX = 1_000_000;
+export const LEVEL_MOD_MIN_LEVEL = 1;
+export const LEVEL_MOD_MAX_LEVEL = 999;
+export const LEVEL_MOD_MAX_XP = 999_999;
 
 export interface TitleTier {
   /** First level of this tier (inclusive). */
@@ -59,6 +62,19 @@ export function xpToNextLevel(level: number): number {
 export function xpForLevel(level: number): number {
   const l = clampLevel(level);
   return (l - 1) * (l + 8);
+}
+
+/** Clamp a manual XP input to the supported modifier bounds (0..999999). */
+export function clampLevelModifierXp(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(LEVEL_MOD_MAX_XP, Math.max(0, Math.floor(value)));
+}
+
+/** Convert a target level (clamped to 1..999) into its bounded XP (clamped to 0..999999). */
+export function xpForModifierLevel(level: unknown): number {
+  if (typeof level !== 'number' || !Number.isFinite(level)) return 0;
+  const clamped = Math.min(LEVEL_MOD_MAX_LEVEL, Math.max(LEVEL_MOD_MIN_LEVEL, Math.floor(level)));
+  return Math.min(LEVEL_MOD_MAX_XP, xpForLevel(clamped));
 }
 
 /** Largest level whose cumulative requirement fits in `xp`. */

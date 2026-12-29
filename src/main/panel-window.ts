@@ -22,6 +22,7 @@ import {
   isQuickMusicMode,
   isRandomIdleAction,
   isRoundAction,
+  isSaveSlotId,
   normalizeLongPressTuningValue,
   LOCK_SCREEN_COUNT_MAX,
   LOCK_SCREEN_COUNT_MIN,
@@ -378,6 +379,33 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'preview-expression':
       if (!isExpressionId(command.expression)) return null;
       return { type: 'preview-expression', expression: command.expression };
+    case 'save-switch':
+      if (!isSaveSlotId(command.slotId)) return null;
+      return { type: 'save-switch', slotId: command.slotId };
+    case 'save-fork': {
+      if (!isSaveSlotId(command.targetSlotId)) return null;
+      if (command.name !== undefined && (typeof command.name !== 'string' || command.name.length > 128)) {
+        return null;
+      }
+      if (command.switchTo !== undefined && typeof command.switchTo !== 'boolean') return null;
+      return {
+        type: 'save-fork',
+        targetSlotId: command.targetSlotId,
+        name: command.name,
+        switchTo: command.switchTo,
+      };
+    }
+    case 'save-rename':
+      if (!isSaveSlotId(command.slotId) || typeof command.name !== 'string' || command.name.length > 128) {
+        return null;
+      }
+      return { type: 'save-rename', slotId: command.slotId, name: command.name };
+    case 'save-delete':
+      if (!isSaveSlotId(command.slotId)) return null;
+      return { type: 'save-delete', slotId: command.slotId };
+    case 'set-level-xp':
+      if (typeof command.xp !== 'number' || !Number.isFinite(command.xp)) return null;
+      return { type: 'set-level-xp', xp: Math.round(command.xp) };
     case 'view':
       if (command.view !== 'menu' && command.view !== 'settings') return null;
       return { type: 'view', view: command.view };

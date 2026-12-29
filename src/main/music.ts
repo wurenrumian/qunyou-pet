@@ -61,6 +61,8 @@ export interface MusicController {
   handleEvent(event: MusicAudioEvent): void;
   /** Re-send the pending play intent after the pet renderer finishes loading. */
   resyncRenderer(): void;
+  /** Replace persisted music preferences on save-slot switch and stop active playback. */
+  reload(next: MusicPersisted): void;
   dispose(): void;
 }
 
@@ -413,6 +415,26 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
     resyncRenderer: () => {
       if (disposed) return;
       if (status === 'loading' || status === 'playing') sendPlay(positionMs);
+    },
+    reload: (next: MusicPersisted) => {
+      if (disposed) return;
+      desiredPlaying = false;
+      clearProgressTimer();
+      lastProgressPushAt = 0;
+      options.send({ type: 'stop' });
+      trackId = isMusicTrackId(next.musicTrack) ? next.musicTrack : MUSIC_TRACK_DEFAULT;
+      volume = normalizeMusicVolume(next.musicVolume) ?? MUSIC_VOLUME_DEFAULT;
+      muted = next.musicMuted === true;
+      loop = isMusicLoopMode(next.musicLoop) ? next.musicLoop : MUSIC_LOOP_DEFAULT;
+      randomPool = normalizeMusicRandomPool(next.musicRandomPool) ?? [
+        ...MUSIC_RANDOM_POOL_DEFAULT,
+      ];
+      status = 'idle';
+      positionMs = 0;
+      durationMs = musicTrackById(trackId).durationMs;
+      error = null;
+      options.send({ type: 'volume', volume, muted });
+      notifyTrayState();
     },
     dispose: () => {
       if (disposed) return;

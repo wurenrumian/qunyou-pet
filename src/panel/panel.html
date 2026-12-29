@@ -208,11 +208,21 @@
               <div class="living-group">
                 <div class="living-group-head">
                   <span>外观</span>
-                  <div class="head-switch">
-                    <span class="head-switch-label">左右镜像</span>
-                    <button id="mirror" class="switch switch-sm" type="button" role="switch" aria-checked="false" aria-label="左右镜像" title="小猪和所有动图一起左右翻转">
-                      <span class="switch-knob"></span>
+                  <div class="living-head-actions">
+                    <button id="savesOpenBtn" class="saves-trigger-btn" type="button" aria-haspopup="dialog" aria-controls="savesModal" title="管理 4 个本地存档槽与 Fork 副本">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5.5 4.5h10.2L19.5 8.3v11.2a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19.5v-13.5A1.5 1.5 0 0 1 5.5 4.5Z" />
+                        <path d="M8 4.5v5h7v-5" />
+                        <rect x="7.5" y="13.5" width="9" height="5" rx="1" />
+                      </svg>
+                      <span id="savesOpenLabel">存档 1</span>
                     </button>
+                    <div class="head-switch">
+                      <span class="head-switch-label">左右镜像</span>
+                      <button id="mirror" class="switch switch-sm" type="button" role="switch" aria-checked="false" aria-label="左右镜像" title="小猪和所有动图一起左右翻转">
+                        <span class="switch-knob"></span>
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <div class="setting-row">
@@ -668,9 +678,10 @@
                       <span>默认称号表</span>
                       <span id="titleTodayText" class="title-today">今日成长值 0 / 100</span>
                     </div>
-                      <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
-                    </div>
+                    <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
                   </div>
+                  <div id="levelModHost" class="level-mod-card" hidden></div>
+                </div>
 
                   <div id="interactExpressionPanel" class="interact-panel" role="group" aria-label="表情反应" hidden>
                     <div class="expr-toggle-card" role="group" aria-labelledby="expressionTitle">
@@ -1004,6 +1015,27 @@
               </button>
             </div>
           </nav>
+
+          <div id="savesModal" class="saves-modal" role="dialog" aria-modal="true" aria-labelledby="savesModalTitle" hidden>
+            <div id="savesModalBackdrop" class="saves-modal-backdrop" aria-hidden="true"></div>
+            <div class="saves-modal-card">
+              <div class="saves-modal-head">
+                <div class="saves-modal-title-wrap">
+                  <strong id="savesModalTitle">存档槽</strong>
+                  <span id="savesModalBadge" class="saves-active-badge">当前：存档 1</span>
+                </div>
+                <button id="savesModalClose" class="icon-btn saves-close-btn" type="button" aria-label="关闭存档窗口" title="关闭">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />
+                  </svg>
+                </button>
+              </div>
+              <div id="savesModalFeedback" class="saves-modal-feedback" role="status" aria-live="polite" hidden></div>
+              <div id="savesSlotList" class="saves-slot-list" role="list" aria-label="4 个本地存档槽"></div>
+              <div id="savesActionBar" class="saves-action-bar" hidden></div>
+              <p class="saves-modal-note">每个槽位独立保存外观、饰品、圆环、组合、音乐与成长进度；切换时会自动保存当前槽位。</p>
+            </div>
+          </div>
         </div>
       </section>
     </main>

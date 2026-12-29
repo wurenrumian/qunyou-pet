@@ -15,7 +15,7 @@ import {
 } from './pages/bubble';
 import { closeBubbleMountMenu } from './pages/bubble-lines';
 import { initInteract, resyncInteractPane, syncInteract } from './pages/interact';
-import { initLiving, syncLiving, syncStatusChip } from './pages/living';
+import { closeSavesModal, handleSavesModalEscape, initLiving, syncLiving, syncStatusChip } from './pages/living';
 import { applyMusic, initMusic, prepareMusicContent, syncMusic } from './pages/music';
 import {
   clearQuitArm,
@@ -89,6 +89,7 @@ function setSettingsTab(tab: SettingsTab, immediate = false): void {
   currentTab = tab;
   app.dataset.tab = tab;
   if (tab !== 'bubble') closeBubbleMountMenu();
+  if (tab !== 'living') closeSavesModal();
   pageActions.hidden = tab !== 'actions';
   pageLiving.hidden = tab !== 'living';
   pageInteract.hidden = tab !== 'interact';
@@ -170,6 +171,7 @@ backdrop.addEventListener('click', closeFromUser);
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.defaultPrevented) {
     event.preventDefault();
+    if (handleSavesModalEscape()) return;
     if (handleBubbleEscape()) return;
     if (isQuitArmed()) {
       clearQuitArm();

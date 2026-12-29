@@ -34,10 +34,15 @@ import {
 } from '../../shared/types';
 import { FOOD_META, renderFoodSvg } from '../../shared/foods';
 import {
+  LEVEL_MOD_MAX_LEVEL,
+  LEVEL_MOD_MAX_XP,
+  LEVEL_MOD_MIN_LEVEL,
   TITLE_MAX_LENGTH,
   TITLE_TIERS,
+  clampLevelModifierXp,
   progressionFor,
   validateCustomTitle,
+  xpForModifierLevel,
   type CustomTitleError,
 } from '../../shared/progression';
 import { bindStepper, el, setSegmented, setSwitch } from '../core/dom';
@@ -152,6 +157,7 @@ const titleResetButton = el<HTMLButtonElement>('customTitleReset');
 const titleFeedback = el<HTMLDivElement>('customTitleFeedback');
 const titleTodayText = el<HTMLSpanElement>('titleTodayText');
 const titleLadder = el<HTMLDivElement>('titleLadder');
+const levelModHost = el<HTMLDivElement>('levelModHost');
 const heartCountMinus = el<HTMLButtonElement>('heartCountMinus');
 const heartCountPlus = el<HTMLButtonElement>('heartCountPlus');
 const heartCountValue = el<HTMLSpanElement>('heartCountValue');
@@ -218,6 +224,18 @@ let titleDraftDirty = false;
 let titleSavePending = false;
 let pendingTitleNote: { kind: 'saved'; value: string } | { kind: 'reset' } | null = null;
 const titleTierEls: { el: HTMLDivElement; rangeEl: HTMLSpanElement; nameEl: HTMLSpanElement }[] = [];
+
+interface LevelModRefs {
+  levelInput: HTMLInputElement;
+  xpInput: HTMLInputElement;
+  preview: HTMLSpanElement;
+  applyBtn: HTMLButtonElement;
+  feedback: HTMLDivElement;
+}
+
+let levelModRefs: LevelModRefs | null = null;
+let levelModDirty = false;
+let levelModPendingXp = 0;
 const TITLE_ERROR_TEXT: Record<CustomTitleError, string> = {
   empty: '称号不能为空，也不能只有空格',
   invalid: '称号格式无效',
@@ -573,6 +591,144 @@ function syncTitlePanel(next: PanelModel): void {
     }
   }
   updateTitleDraftUi();
+  syncLevelModPanel(next);
+}
+
+function updateLevelModPreview(xp: number): void {
+  if (!levelModRefs) return;
+  const clamped = clampLevelModifierXp(xp);
+  levelModPendingXp = clamped;
+  const info = progressionFor(clamped);
+  levelModRefs.preview.textContent = `预览：Lv.${info.level} · ${info.defaultTitle} · XP ${info.xp}`;
+  levelModRefs.applyBtn.disabled = !state.model || clamped === state.model.petXp;
+}
+
+function ensureLevelModBuilt(initialXp: number): void {
+  if (levelModRefs) return;
+  levelModHost.replaceChildren();
+
+  const head = document.createElement('div');
+  head.className = 'level-mod-head';
+  const heading = document.createElement('strong');
+  heading.textContent = '等级调节';
+  const preview = document.createElement('span');
+  preview.className = 'level-mod-preview';
+  head.append(heading, preview);
+
+  const row = document.createElement('div');
+  row.className = 'level-mod-row';
+
+  const levelField = document.createElement('label');
+  levelField.className = 'level-mod-field';
+  const levelSpan = document.createElement('span');
+  levelSpan.textContent = '等级';
+  const levelInput = document.createElement('input');
+  levelInput.type = 'number';
+  levelInput.className = 'level-mod-input';
+  levelInput.min = String(LEVEL_MOD_MIN_LEVEL);
+  levelInput.max = String(LEVEL_MOD_MAX_LEVEL);
+  levelInput.step = '1';
+  levelInput.id = 'levelModLevelInput';
+  levelInput.setAttribute('aria-label', '目标等级');
+  levelField.append(levelSpan, levelInput);
+
+  const xpField = document.createElement('label');
+  xpField.className = 'level-mod-field';
+  const xpSpan = document.createElement('span');
+  xpSpan.textContent = '成长值';
+  const xpInput = document.createElement('input');
+  xpInput.type = 'number';
+  xpInput.className = 'level-mod-input';
+  xpInput.min = '0';
+  xpInput.max = String(LEVEL_MOD_MAX_XP);
+  xpInput.step = '1';
+  xpInput.id = 'levelModXpInput';
+  xpInput.setAttribute('aria-label', '目标成长值');
+  xpField.append(xpSpan, xpInput);
+
+  const applyBtn = document.createElement('button');
+  applyBtn.type = 'button';
+  applyBtn.id = 'levelModApplyBtn';
+  applyBtn.className = 'level-mod-apply';
+  applyBtn.textContent = '应用修改';
+
+  row.append(levelField, xpField, applyBtn);
+
+  const feedback = document.createElement('div');
+  feedback.className = 'level-mod-feedback';
+  feedback.id = 'levelModFeedback';
+  feedback.setAttribute('role', 'status');
+  feedback.setAttribute('aria-live', 'polite');
+  feedback.textContent = '输入等级（1–999）或成长值（0–999999），点击「应用修改」后生效';
+
+  levelInput.addEventListener('input', () => {
+    const raw = Number(levelInput.value);
+    if (!Number.isFinite(raw)) return;
+    levelModDirty = true;
+    const xp = xpForModifierLevel(raw);
+    xpInput.value = String(xp);
+    feedback.dataset.kind = '';
+    feedback.textContent = '点击「应用修改」后写入当前存档';
+    updateLevelModPreview(xp);
+  });
+
+  xpInput.addEventListener('input', () => {
+    const raw = Number(xpInput.value);
+    if (!Number.isFinite(raw)) return;
+    levelModDirty = true;
+    const clampedXp = clampLevelModifierXp(raw);
+    const info = progressionFor(clampedXp);
+    levelInput.value = String(info.level);
+    feedback.dataset.kind = '';
+    feedback.textContent = '点击「应用修改」后写入当前存档';
+    updateLevelModPreview(clampedXp);
+  });
+
+  applyBtn.addEventListener('click', () => {
+    if (state.busy || !state.model || !state.model.levelModifierUnlocked) return;
+    const targetXp = clampLevelModifierXp(levelModPendingXp);
+    invoke({ type: 'set-level-xp', xp: targetXp }, (next) => {
+      if (!next) return;
+      levelModDirty = false;
+      const info = progressionFor(next.petXp);
+      levelInput.value = String(info.level);
+      xpInput.value = String(info.xp);
+      updateLevelModPreview(info.xp);
+      feedback.dataset.kind = 'ok';
+      feedback.textContent = `已应用：Lv.${info.level} · ${info.defaultTitle}（XP ${info.xp}）`;
+    });
+  });
+
+  levelModHost.append(head, row, feedback);
+  levelModRefs = { levelInput, xpInput, preview, applyBtn, feedback };
+  const initInfo = progressionFor(initialXp);
+  levelInput.value = String(initInfo.level);
+  xpInput.value = String(initInfo.xp);
+  updateLevelModPreview(initInfo.xp);
+}
+
+function syncLevelModPanel(next: PanelModel): void {
+  if (!next.levelModifierUnlocked) {
+    levelModHost.hidden = true;
+    if (levelModRefs) {
+      levelModHost.replaceChildren();
+      levelModRefs = null;
+      levelModDirty = false;
+    }
+    return;
+  }
+  ensureLevelModBuilt(next.petXp);
+  levelModHost.hidden = false;
+  if (!levelModDirty && levelModRefs) {
+    const info = progressionFor(next.petXp);
+    if (document.activeElement !== levelModRefs.levelInput) {
+      levelModRefs.levelInput.value = String(info.level);
+    }
+    if (document.activeElement !== levelModRefs.xpInput) {
+      levelModRefs.xpInput.value = String(info.xp);
+    }
+    updateLevelModPreview(info.xp);
+  }
 }
 
 function saveCustomTitle(): void {

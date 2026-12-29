@@ -44,6 +44,7 @@ const api: PetApi = {
   musicEvent: (event: MusicAudioEvent) => ipcRenderer.send(IPC.musicEvent, event),
   musicRandom: () => ipcRenderer.send(IPC.musicRandom),
   mediaKey: (action) => ipcRenderer.send(IPC.mediaKey, action),
+  unlockLevelModifier: () => ipcRenderer.invoke(IPC.unlockLevelModifier) as Promise<boolean>,
   onCommand: (listener: (command: PetCommand) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, command: PetCommand) => listener(command);
     ipcRenderer.on(IPC.command, wrapped);

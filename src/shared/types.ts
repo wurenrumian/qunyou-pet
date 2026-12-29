@@ -92,6 +92,7 @@ export const IPC = {
   effectsClearMeepo: 'effects:clear-meepo',
   lockScreenState: 'lockscreen:state',
   mediaKey: 'pet:media-key',
+  unlockLevelModifier: 'pet:unlock-level-modifier',
 } as const;
 
 /** Top quick-music slot behavior: built-in random player or OS media keys. */
@@ -624,6 +625,37 @@ export const LOCK_SCREEN_COUNT_MIN = 1;
 export const LOCK_SCREEN_COUNT_MAX = 20;
 export const LOCK_SCREEN_COUNT_DEFAULT = 5;
 
+/** Local save-slot identifiers and naming limits. */
+export const SAVE_SLOT_IDS = [1, 2, 3, 4] as const;
+export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
+export const SAVE_SLOT_NAME_MAX = 16;
+
+export function isSaveSlotId(value: unknown): value is SaveSlotId {
+  return value === 1 || value === 2 || value === 3 || value === 4;
+}
+
+export interface SaveSlotSummary {
+  slotId: SaveSlotId;
+  name: string;
+  occupied: boolean;
+  active: boolean;
+  createdAt: number | null;
+  updatedAt: number | null;
+  summary: {
+    level: number;
+    xp: number;
+    title: string;
+    accessoriesCount: number;
+  } | null;
+}
+
+export interface SavesSnapshot {
+  activeSlotId: SaveSlotId;
+  levelModifierUnlocked: boolean;
+  slots: SaveSlotSummary[];
+  lastError: string | null;
+}
+
 /** Line-icon names available to the pastoral radial menu / settings panel. */
 export type PanelIcon =
   | 'moon'
@@ -717,6 +749,11 @@ export interface PanelModel {
   /** Growth value earned today (resets at local midnight) and the daily cap. */
   xpToday: number;
   xpDailyCap: number;
+  /** Local save slots state. */
+  activeSlotId: SaveSlotId;
+  saveSlots: SaveSlotSummary[];
+  savesError: string | null;
+  levelModifierUnlocked: boolean;
   /** Built-in music player state (track, play status, progress, volume, loop). */
   music: MusicState;
   /** Current side-docked state (null when free on desktop). */
@@ -830,6 +867,11 @@ export type PanelCommand =
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
   | { type: 'set-expression-enabled'; enabled: boolean }
   | { type: 'preview-expression'; expression: ExpressionId }
+  | { type: 'save-switch'; slotId: SaveSlotId }
+  | { type: 'save-fork'; targetSlotId: SaveSlotId; name?: string; switchTo?: boolean }
+  | { type: 'save-rename'; slotId: SaveSlotId; name: string }
+  | { type: 'save-delete'; slotId: SaveSlotId }
+  | { type: 'set-level-xp'; xp: number }
   | { type: 'view'; view: PanelView }
   | { type: 'quit' }
   | { type: 'close' };
@@ -973,6 +1015,7 @@ export type PetCommand =
       randomIdleMaxSec: number;
       petXp: number;
       customTitle: string;
+      levelModifierUnlocked: boolean;
       bubbleEnabled: boolean;
       bubbleChance: number;
       bubbleCustomLines: CustomBubbleLine[];
@@ -1085,5 +1128,6 @@ export interface PetApi {
   musicRandom(): void;
   /** Quick pet capsule: forward one OS media key to the main process. */
   mediaKey(action: MediaKeyAction): void;
+  unlockLevelModifier(): Promise<boolean>;
   onCommand(listener: (command: PetCommand) => void): () => void;
 }
