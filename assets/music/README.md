@@ -1,6 +1,6 @@
 # 内置音乐来源与处理
 
-本目录收录 20 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
+本目录收录 21 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
 
 | 文件 | 标题 / 作者 | 时长 | 来源 |
 |---|---|---|---|
@@ -24,6 +24,7 @@
 | `haruhikage.mp3` | 春日影 / MyGO!!!!!（原曲 CRYCHIC） | 4:13.94 | Bilibili [BV1JHLUz4EUy](https://www.bilibili.com/video/BV1JHLUz4EUy)（【Official Music Video】春日影(MyGO!!!!! ver.) / MyGO!!!!!【原创歌曲】，UP 主：MyGO_AveMujica，BanG Dream! Project 官方账号） |
 | `only-my-railgun.mp3` | only my railgun / fripSide | 4:10.27 | YouTube [ZhIxg6_Femo](https://www.youtube.com/watch?v=ZhIxg6_Femo)（fripSide - only my railgun (Audio)，fripSide 官方频道；TV 动画《とある科学の超電磁砲》OP） |
 | `ni-cong-dan-dong-lai.mp3` | 你从丹东来 / 将军の交响曲 | 4:18.87 | YouTube [enZIAc_u7SA](https://www.youtube.com/watch?v=enZIAc_u7SA)（《将军の交响曲《你从丹东来》—80周年阅兵版一『恩情回归』》，上传者 sfd liu；按主人指定使用该版本） |
+| `i-really-want-to-stay-at-your-house.mp3` | I Really Want to Stay at Your House / Rosa Walton & Hallie Coggins | 4:04.82 | YouTube [gzbLODUb1sA](https://www.youtube.com/watch?v=gzbLODUb1sA)（Lakeshore Records 官方音频，《Cyberpunk 2077》电台原声 / 《赛博朋克：边缘行者》主题曲） |
 
 ## 处理记录（2026-12-27 原 9 首；2026-12-28 追加 11 首）
 
@@ -51,6 +52,12 @@
 - 开头 0.41s 为静音，结尾自约 257s 起自然淡出；裁取 0.38s 至结尾（成片 258.87s / 4:18.87），加 60ms 淡入 / 400ms 淡出。
 - 节拍测量：40–180s 稳态 **124.14 BPM / 483.3ms / 首拍 ≈186ms**（全曲多数段落 123.9–124.6 BPM，个别段落变速，取主段网格）。
 - 播放行为：`behavior.whilePlayingAction = 'sun'`——播放期间保持金太阳动作，暂停/切歌/播完结束。
+
+### 2026-12-29 追加第 21 首：`i-really-want-to-stay-at-your-house.mp3`
+
+- 源 YouTube `gzbLODUb1sA`（Lakeshore Records 官方发行音频，Opus ≈136 kbps @48k，246.70s）；仅下载音频流后转码 MP3 192 kbps（`libmp3lame`，48k），写入 `title=I Really Want to Stay at Your House` / `artist=Rosa Walton & Hallie Coggins`。
+- 开头 0.05s、结尾约 2.0s 为静音；裁取 0.03s–244.85s（`-t 244.82`，成片 244.82s / 4:04.82），加 40ms 淡入 / 400ms 淡出。
+- 节拍测量：30–180s 稳态 **125.00 BPM / 480.00 ms / 首拍 448.2 ms**。
 
 ### 2026-12-28 追加 9 首
 

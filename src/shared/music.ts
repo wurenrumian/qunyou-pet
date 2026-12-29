@@ -20,7 +20,8 @@ export type MusicTrackId =
   | 'ymca'
   | 'haruhikage'
   | 'only-my-railgun'
-  | 'ni-cong-dan-dong-lai';
+  | 'ni-cong-dan-dong-lai'
+  | 'i-really-want-to-stay-at-your-house';
 
 /** 'bounce' = strong Q-bounce (邦友的酒); omitted = gentle natural sway. */
 export type MusicRhythmStyle = 'bounce' | 'gentle';
@@ -272,6 +273,15 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     // 40-180s: 124.14 BPM / 483.3 ms / first beat ~186 ms.
     rhythm: { bpm: 124.14, beatMs: 483.3, beatOffsetMs: 186 },
     behavior: { whilePlayingAction: 'sun' },
+  },
+  {
+    id: 'i-really-want-to-stay-at-your-house',
+    title: 'I Really Want to Stay at Your House',
+    artist: 'Rosa Walton & Hallie Coggins',
+    file: 'i-really-want-to-stay-at-your-house.mp3',
+    durationMs: 244820,
+    // 30-180s: steady 125.00 BPM / 480.00 ms / first beat 448.2 ms.
+    rhythm: { bpm: 125.0, beatMs: 480.0, beatOffsetMs: 448 },
   },
 ];
 
