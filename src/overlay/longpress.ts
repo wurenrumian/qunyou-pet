@@ -9,7 +9,7 @@ import {
   railgunCoinMs,
 } from '../shared/sonic';
 import type { LongPressMode } from '../shared/types';
-import { preloadBundledEmojis } from './emoji';
+import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 import { runSquealCanvas } from './squeal-fx';
 import { prewarmSandevistanPig, runSandevistanCanvas } from './sandevistan-fx';
 import {
@@ -34,6 +34,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   herd: '#a6eb84',
   walk: '#8fd8ff',
   fire: '#ff9640',
+  firebreath: '#ff9640',
   squeal: '#ff4f97',
   railgun: '#52d8ff',
   firework: '#ffb84d',
@@ -536,7 +537,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   function setAimCandle(payload: EffectsAimPayload): void {
     const pose = candlePose(payload, payload.charge);
     if (!aimCandle) {
-      fireTintBlue = pickFireBlue();
+      // 红蜡烛 is always red; 喷火 keeps the ~27% blue-candle plasma variant.
+      fireTintBlue = payload.mode === 'firebreath' ? pickFireBlue() : false;
       aimCandle = buildCandle(pose, fireTintBlue);
       aimLayer.appendChild(aimCandle);
     }
@@ -666,7 +668,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
     clearPurpleAimCanvas();
     ensureAimElements();
-    if (payload.mode === 'fire') setAimCandle(payload);
+    if (payload.mode === 'fire' || payload.mode === 'firebreath') setAimCandle(payload);
     else hideAimCandle();
     if (payload.mode === 'railgun') setAimCoin(payload);
     else hideAimCoin();
@@ -1304,9 +1306,180 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     );
   }
 
-  /* ---------- Fire: 60fps high-DPI volumetric dragon-breath plume (delegated) ---------- */
+  /* ---------- 红蜡烛: 🕯️ candle + 🔥 emoji flames sprayed toward the aim point ---------- */
 
   function runFire(payload: EffectsExecutePayload): void {
+    const layer = createLayer('fire');
+    const unit = clamp(payload.unit, 0.55, 1.4);
+    const charge = clamp(payload.charge, 0, 1);
+    const total = clamp(payload.durationMs, 300, 8000) / 1000;
+    const fadeTail = Math.min(0.22, total * 0.28);
+    const blue = false;
+    fireTintBlue = null;
+    layer.dataset.tint = 'red';
+    const pose = candlePose(payload, charge);
+    const candle = buildCandle(pose, blue);
+
+    const target = payload.target;
+    const targetDist = Math.hypot(target.x - pose.wickX, target.y - pose.wickY);
+    const travelDir = aimDirection({ x: pose.wickX, y: pose.wickY }, payload);
+    const perp = { x: -travelDir.y, y: travelDir.x };
+    const spread = (44 + 42 * charge) * unit;
+    const stopRadius = clamp(targetDist * 0.24, 24 * unit, (72 + 58 * charge) * unit);
+    const spacing = 1 / (11 + 1.5 * charge);
+
+    // Soft wick flare sits behind the candle (gradients only; no blur filters).
+    const wickFlare = document.createElement('div');
+    wickFlare.className = 'lp-fire-wick';
+    const flareSize = (32 + 12 * charge) * unit;
+    wickFlare.style.width = `${flareSize.toFixed(1)}px`;
+    wickFlare.style.height = `${flareSize.toFixed(1)}px`;
+    wickFlare.style.left = `${pose.wickX.toFixed(1)}px`;
+    wickFlare.style.top = `${pose.wickY.toFixed(1)}px`;
+    layer.appendChild(wickFlare);
+    layer.appendChild(candle);
+
+    interface Flame {
+      el: HTMLDivElement;
+      born: number;
+      life: number;
+      flight: number;
+      startX: number;
+      startY: number;
+      ctrlX: number;
+      ctrlY: number;
+      stopX: number;
+      stopY: number;
+      rot0: number;
+      rot1: number;
+      floatAmp: number;
+      floatPhase: number;
+    }
+    const flames: Flame[] = [];
+
+    const spawnFlame = (born: number): void => {
+      const size = clamp((34 + 16 * charge) * unit * rand(0.84, 1.18), 22, 66);
+      const startX = pose.wickX + rand(-5, 5) * unit;
+      const startY = pose.wickY + rand(-5, 5) * unit;
+      const el = document.createElement('div');
+      el.className = 'lp-fire-emoji';
+      el.style.width = `${(size * 1.4).toFixed(1)}px`;
+      el.style.height = `${(size * 1.4).toFixed(1)}px`;
+      el.style.fontSize = `${size.toFixed(1)}px`;
+      // Position at the candle wick and start invisible so delayed companion flames never flash at (0,0).
+      el.style.opacity = '0';
+      el.style.transform = `translate3d(${startX.toFixed(1)}px, ${startY.toFixed(1)}px, 0) translate(-50%, -50%) scale(0.5)`;
+      const glyph = createBundledEmojiNode('fire', 'lp-fire-emoji-glyph');
+      el.appendChild(glyph);
+      layer.appendChild(el);
+
+      // Scatter to rest in a small cluster around the aim point (tightens for close targets).
+      const stopAngle = rand(0, Math.PI * 2);
+      const stopDist = Math.sqrt(Math.random()) * stopRadius;
+      const stopX = target.x + Math.cos(stopAngle) * stopDist;
+      const stopY = target.y + Math.sin(stopAngle) * stopDist;
+      const lateral = rand(-1, 1) * spread;
+      const alongBias = rand(0.42, 0.62);
+      const ctrlX = startX + (stopX - startX) * alongBias + perp.x * lateral;
+      const ctrlY = startY + (stopY - startY) * alongBias + perp.y * lateral;
+      const dist = Math.hypot(stopX - startX, stopY - startY);
+      const speed = (540 + 140 * charge) * unit;
+      const flight = clamp(dist / speed, 0.34, 0.82);
+      const linger = rand(0.55, 0.95);
+      const remaining = Math.max(0.08, total - born);
+      const life = Math.min(flight + linger, remaining);
+      const rot0 = rand(-18, 18);
+      const rot1 = clamp(rot0 + rand(-12, 12), -18, 18);
+      flames.push({
+        el,
+        born,
+        life,
+        flight,
+        startX,
+        startY,
+        ctrlX,
+        ctrlY,
+        stopX,
+        stopY,
+        rot0,
+        rot1,
+        floatAmp: rand(1.5, 4) * unit,
+        floatPhase: rand(0, Math.PI * 2),
+      });
+    };
+
+    const updateFlame = (flame: Flame, elapsed: number): boolean => {
+      const age = elapsed - flame.born;
+      if (age >= flame.life) {
+        flame.el.remove();
+        return false;
+      }
+      if (age < 0) return true;
+      const u = clamp(age / flame.flight, 0, 1);
+      // Ease-out: fast launch, long visible deceleration into the resting cluster.
+      const p = 1 - Math.pow(1 - u, 3);
+      const inv = 1 - p;
+      let x = inv * inv * flame.startX + 2 * inv * p * flame.ctrlX + p * p * flame.stopX;
+      let y = inv * inv * flame.startY + 2 * inv * p * flame.ctrlY + p * p * flame.stopY;
+      if (u >= 1) {
+        const lingerAge = age - flame.flight;
+        x += Math.sin(lingerAge * 2.6 + flame.floatPhase) * flame.floatAmp;
+        y += Math.cos(lingerAge * 2.1 + flame.floatPhase * 1.7) * flame.floatAmp * 0.75 - lingerAge * 5 * unit;
+      }
+      const lifeFrac = clamp(age / flame.life, 0, 1);
+      const fadeIn = clamp(age / 0.05, 0, 1);
+      const fadeOut = 1 - Math.pow(lifeFrac, 1.25);
+      const opacity = fadeIn * fadeOut * (0.94 + 0.06 * Math.sin(age * 19 + flame.floatPhase));
+      const pop = 0.6 + 0.42 * (1 - Math.pow(1 - clamp(age / 0.24, 0, 1), 2));
+      const shrink = 1 - 0.2 * smoothstep(0.55, 1, lifeFrac);
+      const scale = pop * shrink * (1 + 0.03 * Math.sin(age * 14 + flame.floatPhase));
+      const rot = flame.rot0 + (flame.rot1 - flame.rot0) * p + Math.sin(age * 2.4 + flame.floatPhase) * 2.5;
+      flame.el.style.transform =
+        `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) ` +
+        `rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+      flame.el.style.opacity = opacity.toFixed(3);
+      return true;
+    };
+
+    let spawnAcc = spacing;
+    const startTs = performance.now();
+    addTask(
+      startTs,
+      (elapsed, dt) => {
+        if (elapsed >= total) return false;
+        const fade = elapsed > total - fadeTail ? clamp((total - elapsed) / fadeTail, 0, 1) : 1;
+        layer.style.opacity = fade.toFixed(3);
+        const sway = pose.deg + Math.sin(elapsed * 19) * 2.4;
+        const pulse = 1 + 0.035 * Math.sin(elapsed * 23);
+        candle.style.transform =
+          `translate(-50%, -50%) rotate(${sway.toFixed(2)}deg) scale(${((0.94 + 0.12 * charge) * pulse).toFixed(3)})`;
+        const flarePulse = 0.86 + 0.12 * Math.sin(elapsed * 31) + 0.09 * Math.sin(elapsed * 47 + 1.1);
+        wickFlare.style.transform = `translate(-50%, -50%) scale(${flarePulse.toFixed(3)})`;
+        wickFlare.style.opacity = (0.5 + 0.14 * Math.sin(elapsed * 37)).toFixed(3);
+        spawnAcc += dt;
+        while (spawnAcc >= spacing) {
+          spawnAcc -= spacing;
+          if (elapsed <= total - 0.1) {
+            spawnFlame(elapsed);
+            if (Math.random() < 0.18 + 0.22 * charge) spawnFlame(elapsed + 0.02);
+          }
+        }
+        for (let i = flames.length - 1; i >= 0; i -= 1) {
+          if (!updateFlame(flames[i], elapsed)) flames.splice(i, 1);
+        }
+        return true;
+      },
+      () => {
+        for (const flame of flames) flame.el.remove();
+        flames.length = 0;
+        layer.remove();
+      },
+    );
+  }
+
+  /* ---------- 喷火: 60fps high-DPI volumetric dragon-breath plume (delegated) ---------- */
+
+  function runFirebreath(payload: EffectsExecutePayload): void {
     const blue = fireTintBlue ?? pickFireBlue();
     fireTintBlue = null;
     runFireCanvas(fxLayer, payload, blue, registerCleanup);
@@ -1876,6 +2049,27 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     let strayBurst1 = false;
     let strayBurst2 = false;
 
+    interface RgSpreadArc {
+      angle: number;
+      born: number;
+      life: number;
+      reach: number;
+      width: number;
+    }
+    const spreadArcs: RgSpreadArc[] = [];
+    interface RgPathArc {
+      u: number;
+      side: number;
+      born: number;
+      life: number;
+      reach: number;
+      width: number;
+      drift: number;
+    }
+    const pathArcs: RgPathArc[] = [];
+    const shaftArcs: { bolt: RgBolt; born: number; life: number }[] = [];
+    let nextShaftArcAt = 0;
+
     const refreshChargeBolts = (p: number): void => {
       chargeBolts = [];
       const anchors: Point[] = [
@@ -1907,8 +2101,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
     const refreshBeamBolts = (intensity: number): void => {
       beamBolts = [];
-      const count = Math.max(2, Math.round((3 + 1.8 * charge) * Math.max(0.45, intensity)));
-      const spread = (24 + 24 * charge) * unit * shortFactor;
+      const count = Math.max(2, Math.round((3 + 1.3 * charge) * Math.max(0.45, intensity)));
+      const spread = (28 + 22 * charge) * unit * shortFactor;
       for (let i = 0; i < count; i += 1) {
         // Alternate top/bottom edges so blue-white arcs frame the orange-gold core dramatically.
         const sideSign = i % 2 === 0 ? -1 : 1;
@@ -1931,7 +2125,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     };
 
     const spawnBlastParticles = (): void => {
-      const mCount = Math.round(12 + 6 * charge);
+      const mCount = Math.round(7 + 3 * charge);
       for (let i = 0; i < mCount; i += 1) {
         const a = angleRad + rand(-Math.PI * 0.52, Math.PI * 0.52);
         const spd = rand(180, 520) * unit;
@@ -1949,7 +2143,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           kind: i % 4 === 0 ? 'cyan' : 'streak',
         });
       }
-      const iCount = Math.round(30 + 18 * charge);
+      const iCount = Math.round(16 + 8 * charge);
       for (let i = 0; i < iCount; i += 1) {
         const forward = i < iCount * 0.48;
         const a = forward ? angleRad + rand(-0.46, 0.46) : rand(0, Math.PI * 2);
@@ -1968,7 +2162,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           kind: i % 5 === 0 ? 'cyan' : 'streak',
         });
       }
-      const axisCount = Math.round(28 + 18 * charge);
+      const axisCount = Math.round(14 + 8 * charge);
       const px = -dir.y;
       const py = dir.x;
       for (let i = 0; i < axisCount; i += 1) {
@@ -1990,7 +2184,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     };
 
     const spawnCollapseEmbers = (): void => {
-      const count = Math.round(48 + 26 * charge);
+      const count = Math.round(28 + 14 * charge);
       const px = -dir.y;
       const py = dir.x;
       for (let i = 0; i < count; i += 1) {
@@ -2361,6 +2555,36 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           spawnBlastParticles();
           refreshBeamBolts(1);
           nextBeamBoltAt = elapsed + 0.038;
+          spreadArcs.length = 0;
+          pathArcs.length = 0;
+          shaftArcs.length = 0;
+          nextShaftArcAt = elapsed + 0.05;
+          // Seed current diffusion arcs anchored along the whole beam path so lightning
+          // crawls outward across the full length, not only at the impact point.
+          const pathCount = Math.round(6 + 3 * charge);
+          for (let i = 0; i < pathCount; i += 1) {
+            pathArcs.push({
+              u: clamp(0.08 + (i / Math.max(1, pathCount - 1)) * 0.84 + rand(-0.04, 0.04), 0.05, 0.95),
+              side: i % 2 === 0 ? -1 : 1,
+              born: rand(0, 0.3),
+              life: rand(0.42, 0.72),
+              reach: rand(60, 130) * unit * shortFactor * (0.85 + 0.3 * charge),
+              width: rand(1.2, 2.0) * unit * shortFactor,
+              drift: rand(-0.4, 0.4),
+            });
+          }
+          // Seed radial current arcs that crawl outward from the impact point.
+          const spreadCount = Math.round(4 + 2 * charge);
+          const spreadReach = (150 + 110 * charge) * unit * shortFactor;
+          for (let i = 0; i < spreadCount; i += 1) {
+            spreadArcs.push({
+              angle: (i / spreadCount) * Math.PI * 2 + rand(-0.3, 0.3),
+              born: rand(0, 0.22),
+              life: rand(0.38, 0.62),
+              reach: spreadReach * rand(0.72, 1.2),
+              width: rand(1.3, 2.1) * unit * shortFactor,
+            });
+          }
         }
 
         const since = elapsed - coinSec;
@@ -2623,6 +2847,95 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
         ctx.restore();
 
+        // 8) Spreading electric current: radial arcs diffuse from the impact point while
+        //    short fork arcs crawl laterally off the beam shaft.
+        for (const arc of spreadArcs) {
+          const age = since - arc.born;
+          if (age <= 0 || age >= arc.life) continue;
+          const ap = clamp(age / arc.life, 0, 1);
+          const reach = arc.reach * (1 - Math.pow(1 - ap, 2.1));
+          if (reach < 8 * unit) continue;
+          const alpha = Math.min(1, ap / 0.06) * Math.pow(1 - ap, 0.65);
+          const drift = Math.sin(elapsed * 33 + arc.angle * 5) * 0.16;
+          const startR = Math.min(reach * 0.24, 22 * unit);
+          drawRgBolt(
+            ctx,
+            buildRgBolt(
+              hit.x + Math.cos(arc.angle) * startR,
+              hit.y + Math.sin(arc.angle) * startR,
+              hit.x + Math.cos(arc.angle + drift) * reach,
+              hit.y + Math.sin(arc.angle + drift) * reach,
+              4,
+              (9 + 6 * charge) * unit * shortFactor,
+              0.26,
+            ),
+            arc.width,
+            alpha,
+          );
+        }
+        // Diffusing along the whole beam path: arcs anchored at staggered points along
+        // the shaft crawl outward on both sides as the current spreads across the screen.
+        for (const arc of pathArcs) {
+          const age = since - arc.born;
+          if (age <= 0 || age >= arc.life) continue;
+          const ap = clamp(age / arc.life, 0, 1);
+          const baseDist = activeLen * arc.u;
+          if (baseDist < 16 * unit) continue;
+          const reach = arc.reach * (1 - Math.pow(1 - ap, 2.0));
+          if (reach < 8 * unit) continue;
+          const alpha = Math.min(1, ap / 0.08) * Math.pow(1 - ap, 0.6) * clamp(beamAlpha * 1.25, 0, 1);
+          const sx = launch.x + dir.x * baseDist;
+          const sy = launch.y + dir.y * baseDist;
+          const nx = -dir.y * arc.side;
+          const ny = dir.x * arc.side;
+          const startOut = Math.min(reach * 0.18, 14 * unit);
+          drawRgBolt(
+            ctx,
+            buildRgBolt(
+              sx + nx * startOut,
+              sy + ny * startOut,
+              sx + nx * (startOut + reach) + dir.x * arc.drift * reach,
+              sy + ny * (startOut + reach) + dir.y * arc.drift * reach,
+              4,
+              (10 + 6 * charge) * unit * shortFactor,
+              0.28,
+            ),
+            arc.width,
+            alpha,
+          );
+        }
+        if (blastFrac < 0.82 && activeLen > 70 * unit && elapsed >= nextShaftArcAt) {
+          nextShaftArcAt = elapsed + 0.085;
+          const u = rand(0.1, 0.88);
+          const baseX = launch.x + dir.x * activeLen * u;
+          const baseY = launch.y + dir.y * activeLen * u;
+          const sideSign = Math.random() < 0.5 ? 1 : -1;
+          const len = rand(55, 105) * unit * shortFactor * (0.82 + 0.38 * charge);
+          shaftArcs.push({
+            bolt: buildRgBolt(
+              baseX,
+              baseY,
+              baseX - dir.y * sideSign * len + dir.x * rand(-20, 28) * unit,
+              baseY + dir.x * sideSign * len + dir.y * rand(-20, 28) * unit,
+              4,
+              10 * unit * shortFactor,
+              0.32,
+            ),
+            born: elapsed,
+            life: rand(0.14, 0.22),
+          });
+        }
+        for (let i = shaftArcs.length - 1; i >= 0; i -= 1) {
+          const arc = shaftArcs[i];
+          const ap = (elapsed - arc.born) / arc.life;
+          if (ap >= 1) {
+            shaftArcs.splice(i, 1);
+            continue;
+          }
+          if (ap <= 0) continue;
+          drawRgBolt(ctx, arc.bolt, 1.5 * unit * shortFactor, Math.min(1, ap / 0.1) * (1 - ap) * 0.95);
+        }
+
         // Expanding perspective shockwave rings at impact point.
         for (let i = 0; i < 3; i += 1) {
           const lt = since - i * 0.068 - 0.02;
@@ -2693,6 +3006,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         trailHistory.length = 0;
         chargeBolts = [];
         beamBolts = [];
+        spreadArcs.length = 0;
+        pathArcs.length = 0;
+        shaftArcs.length = 0;
         canvas.remove();
         layer.remove();
       },
@@ -3494,6 +3810,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     else if (payload.mode === 'ram') runRam(payload); else if (payload.mode === 'blessing') runBlessing(payload);
     else if (payload.mode === 'herd') runHerd(payload);
     else if (payload.mode === 'fire') runFire(payload);
+    else if (payload.mode === 'firebreath') runFirebreath(payload);
     else if (payload.mode === 'squeal') runSqueal(payload);
     else if (payload.mode === 'railgun') runRailgun(payload);
     else if (payload.mode === 'firework') runFirework(payload);

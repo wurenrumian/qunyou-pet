@@ -63,6 +63,7 @@ export interface PetConfig {
   longPressMode: LongPressMode;
   squealDurationMs: number;
   fireDurationMs: number;
+  firebreathDurationMs: number;
   railgunDurationMs: number;
   fireworkDurationMs: number;
   fireworkCount: number;
@@ -698,6 +699,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       longPressMode: config.longPressMode,
       squealDurationMs: config.squealDurationMs,
       fireDurationMs: config.fireDurationMs,
+      firebreathDurationMs: config.firebreathDurationMs,
       railgunDurationMs: config.railgunDurationMs,
       fireworkDurationMs: config.fireworkDurationMs,
       fireworkCount: config.fireworkCount,

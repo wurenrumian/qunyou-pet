@@ -76,7 +76,6 @@ import { MusicHoofController } from './music-hooves';
 import { MusicNotes } from './music-notes';
 import { RhythmBounce, dampFramesForHalo } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
-import { playSqueal, stopSqueal } from './squeal-audio';
 import {
   playFireSound,
   playFireworkSound,
@@ -381,6 +380,7 @@ let burstAnimations: Animation[] = [];
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
 let squealDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
 let fireDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
+let firebreathDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.firebreathDurationMs;
 let railgunDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
 let fireworkDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireworkDurationMs;
 let fireworkCount: number = LONG_PRESS_TUNING_DEFAULTS.fireworkCount;
@@ -2227,6 +2227,7 @@ function sendAim(force = false): void {
   lastAimSentAt = now;
   const directional =
     chargeMode === 'fire' ||
+    chargeMode === 'firebreath' ||
     chargeMode === 'squeal' ||
     chargeMode === 'railgun' ||
     chargeMode === 'firework' ||
@@ -2302,8 +2303,8 @@ function applyProceduralCharge(dt: number): void {
     const jy = (Math.cos(ph * 2.3 + seed) + 0.5 * Math.sin(ph * 3.3 + seed)) * amp * 0.45;
     const rot = (Math.sin(ph * 2.9 + seed) * 0.7 + 0.3 * Math.sin(ph * 4.7 + seed)) * (0.45 + 2 * p) * dir;
     transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`;
-  } else if (chargeMode === 'fire') {
-    // 喷火: brace and shiver as the flame builds.
+  } else if (chargeMode === 'fire' || chargeMode === 'firebreath') {
+    // 红蜡烛 / 喷火: brace and shiver as the flame builds.
     const amp = 0.4 + 1.7 * Math.pow(p, 1.4);
     const ph = t * (34 + 44 * p);
     const jx = Math.sin(ph) * amp * 0.5;
@@ -2997,6 +2998,7 @@ function releaseCharge(): void {
   }
   const directional =
     mode === 'fire' ||
+    mode === 'firebreath' ||
     mode === 'squeal' ||
     mode === 'railgun' ||
     mode === 'firework' ||
@@ -3016,7 +3018,9 @@ function releaseCharge(): void {
     const holdMs =
       mode === 'fire'
         ? fireDurationMs
-        : mode === 'squeal'
+        : mode === 'firebreath'
+          ? firebreathDurationMs
+          : mode === 'squeal'
           ? squealDurationMs
           : mode === 'firework'
             ? fireworkDurationMs
@@ -3043,11 +3047,10 @@ function releaseCharge(): void {
   api.longPressExecute({ mode, charge: mode === 'purple' ? 1 : charge, facing, target });
   if (
     mode === 'sonic' ||
-    mode === 'squeal' ||
-    mode === 'fire' ||
     mode === 'laser' ||
     mode === 'ram' ||
     mode === 'railgun' ||
+    mode === 'firebreath' ||
     mode === 'firework' ||
     mode === 'sandevistan' ||
     mode === 'purple'
@@ -3056,8 +3059,7 @@ function releaseCharge(): void {
     if (percent > 0) {
       if (mode === 'sonic') {
         playSonicDashSound(LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs, charge, percent);
-      } else if (mode === 'squeal') playSqueal(squealDurationMs, percent);
-      else if (mode === 'laser') {
+      } else if (mode === 'laser') {
         playLaserSound(LONG_PRESS_TUNING_DEFAULTS.laserDurationMs, charge, percent);
       } else if (mode === 'ram') {
         if (ramImpactSfxTimer !== null) window.clearTimeout(ramImpactSfxTimer);
@@ -3073,9 +3075,9 @@ function releaseCharge(): void {
           charge,
           percent,
         );
-      } else if (mode === 'sandevistan') playSandevistanSound(sandevistanDurationMs, percent, charge);
+      } else if (mode === 'firebreath') playFireSound(firebreathDurationMs, percent);
+      else if (mode === 'sandevistan') playSandevistanSound(sandevistanDurationMs, percent, charge);
       else if (mode === 'purple') playPurpleReleaseSound(purpleDurationMs, percent);
-      else playFireSound(fireDurationMs, percent);
     }
   }
   if (mode === 'blessing') runTransient('tap');
@@ -4168,7 +4170,6 @@ api.onCommand((command) => {
         ramImpactSfxTimer = null;
       }
       stopSonicDashSound();
-      stopSqueal();
       stopFireSound();
       stopLaserSound();
       stopRamImpactSound();
@@ -4183,6 +4184,9 @@ api.onCommand((command) => {
     fireDurationMs = Number.isFinite(command.fireDurationMs)
       ? Math.min(3600, Math.max(600, command.fireDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
+    firebreathDurationMs = Number.isFinite(command.firebreathDurationMs)
+      ? Math.min(3600, Math.max(600, command.firebreathDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.firebreathDurationMs;
     railgunDurationMs = Number.isFinite(command.railgunDurationMs)
       ? Math.min(4000, Math.max(1200, command.railgunDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
@@ -4340,11 +4344,7 @@ api.onCommand((command) => {
   } else if (command.type === 'music') {
     musicAudio?.handleCommand(command.command);
   } else if (command.type === 'preview-voice') {
-    if (command.clipId === 'long-squeal') {
-      playSqueal(squealDurationMs, bubbleVoice?.previewVolumePercent() ?? 0);
-    } else {
-      bubbleVoice?.previewVoice(command.clipId);
-    }
+    bubbleVoice?.previewVoice(command.clipId);
   } else if (command.type === 'preview-bubble') {
     bubbleVoice?.previewBubble(command.mount, command.text);
   } else if (command.type === 'preview-expression') {
@@ -4711,7 +4711,6 @@ window.addEventListener('pagehide', () => {
     ramImpactSfxTimer = null;
   }
   stopSonicDashSound();
-  stopSqueal();
   stopLaserSound();
   stopRamImpactSound();
   stopRailgunSound();

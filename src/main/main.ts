@@ -333,6 +333,7 @@ function currentPetConfig(): PetConfig {
     longPressMode,
     squealDurationMs: longPressTuning.squealDurationMs,
     fireDurationMs: longPressTuning.fireDurationMs,
+    firebreathDurationMs: longPressTuning.firebreathDurationMs,
     railgunDurationMs: longPressTuning.railgunDurationMs,
     fireworkDurationMs: longPressTuning.fireworkDurationMs,
     fireworkCount: longPressTuning.fireworkCount,
@@ -924,6 +925,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
       herd: longPressTuning.herdDurationMs,
       walk: 0,
       fire: longPressTuning.fireDurationMs,
+      firebreath: longPressTuning.firebreathDurationMs,
       squeal: longPressTuning.squealDurationMs,
       railgun: longPressTuning.railgunDurationMs,
       firework: longPressTuning.fireworkDurationMs,
@@ -980,6 +982,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
     }
     if (
       request.mode === 'fire' ||
+      request.mode === 'firebreath' ||
       request.mode === 'squeal' ||
       request.mode === 'railgun' ||
       request.mode === 'firework' ||

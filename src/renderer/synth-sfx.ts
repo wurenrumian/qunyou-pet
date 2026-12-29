@@ -1,6 +1,6 @@
 /**
  * Lightweight synthesized SFX (no audio assets): level-up chime and fire-breath noise.
- * Shares the settings volume curve with voice clips / squeal via `volumeToGain`.
+ * Shares the settings volume curve with voice clips via `volumeToGain`.
  */
 
 import { volumeToGain } from '../shared/bubble';

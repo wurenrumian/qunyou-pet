@@ -130,7 +130,7 @@ export const FEATURES: Feature[] = [
   {
     icon: 'flame',
     tone: 'terracotta',
-    title: '13 种长按',
+    title: '14 种长按',
     ascii: [
       '                       \\ | /',
       '   ╭───────╮           ─ ┼ ─',
@@ -452,9 +452,9 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
   },
   {
     id: 'fire',
-    name: '喷火',
+    name: '红蜡烛',
     tagline: '举🕯️喷出🔥，减速聚堆淡出',
-    asciiTag: '08 / FIRE',
+    asciiTag: '08 / RED CANDLE',
     ascii: [
       '                  )                 ░       ',
       '                 ( )            ░  ▒ ░      ',
@@ -475,7 +475,35 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
       '                 mmm                        ',
       '                 mmmmmm        aaaaa        '
     ].join('\n'),
-    meta: ['约 30% 蓝蜡烛彩蛋'],
+    meta: ['emoji 蜡烛火焰 · 无音效'],
+    isNew: true
+  },
+  {
+    id: 'firebreath',
+    name: '喷火',
+    tagline: '🕯️ 喷出体积龙息火焰，红/蓝双形态',
+    asciiTag: '08b / FIREBREATH',
+    ascii: [
+      '                  )                 ░       ',
+      '                 ( )            ░ ░▓▓▓▓▓░   ',
+      '   ╭───────╮     ╭─╮        ░▓██████████▓░  ',
+      '@~(  ╰╯  • ╲     │ │  ──>  ▓██████████████▓ ',
+      '  │     (oo)     │ │  ──>   ░▓██████████▓░  ',
+      '  ╰─u────u─╯     │ │         ░ ░▓▓▓▓▓░ ·    ',
+      '                 ╰─╯                        ',
+      '                 DRAGON     BREATH          '
+    ].join('\n'),
+    asciiMask: [
+      '                  g                 g       ',
+      '                 gag            g g aaaag   ',
+      '                 mmm       g  g a a a a a g ',
+      'pp   pp          m m  ggg g a a a a a a a a ',
+      '        pppp     m m  ggg g a a a a a a a g ',
+      '                 m m         g g a a a g m  ',
+      '                 mmm                        ',
+      '                 aaaaaa     gggggg          '
+    ].join('\n'),
+    meta: ['体积龙息火焰 · 合成音效'],
     isNew: true
   },
   {
@@ -507,7 +535,7 @@ export const LONG_PRESS_MODES: LongPressMode[] = [
       '                               g   m m      ',
       '                                    m       '
     ].join('\n'),
-    meta: ['先快后慢 · 合成猪叫']
+    meta: ['先快后慢 · 声波扇面']
   },
   {
     id: 'railgun',

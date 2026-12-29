@@ -286,9 +286,9 @@ export const VOICE_CLIPS = [
 
 export type VoiceClipId = (typeof VOICE_CLIPS)[number]['id'];
 export type VoiceClipKind = 'voice' | 'sfx';
-export type AuditionItemId = VoiceClipId | 'burp' | 'long-squeal';
-/** One-shot sounds allowed inside combo steps (excludes the continuous long-press squeal stream). */
-export type ComboSoundId = Exclude<AuditionItemId, 'long-squeal'>;
+export type AuditionItemId = VoiceClipId | 'burp';
+/** One-shot sounds allowed inside combo steps. */
+export type ComboSoundId = AuditionItemId;
 
 export interface AuditionItem {
   id: AuditionItemId;
@@ -298,7 +298,7 @@ export interface AuditionItem {
   triggers: readonly BubbleMountId[];
 }
 
-/** 2×5 settings audition grid: 8 ambient voice clips + 2 sound effects. */
+/** Settings audition grid: 8 ambient voice clips + 1 sound effect. */
 export const AUDITION_ITEMS: readonly AuditionItem[] = [
   ...VOICE_CLIPS.map(
     (clip): AuditionItem => ({
@@ -310,14 +310,10 @@ export const AUDITION_ITEMS: readonly AuditionItem[] = [
     }),
   ),
   { id: 'burp', kind: 'sfx', label: '吃完小嗝', text: '呃——嗝~', triggers: ['feed'] },
-  { id: 'long-squeal', kind: 'sfx', label: '连续猪叫', text: '长按连叫特效', triggers: ['longPress'] },
 ];
 
 /** Single source of truth for one-shot combo sounds (shared by validation and combo UI). */
-export const COMBO_SOUND_ITEMS: readonly (AuditionItem & { id: ComboSoundId })[] =
-  AUDITION_ITEMS.filter(
-    (item): item is AuditionItem & { id: ComboSoundId } => item.id !== 'long-squeal',
-  );
+export const COMBO_SOUND_ITEMS: readonly (AuditionItem & { id: ComboSoundId })[] = AUDITION_ITEMS;
 
 export const COMBO_SOUND_IDS: readonly ComboSoundId[] = COMBO_SOUND_ITEMS.map((item) => item.id);
 

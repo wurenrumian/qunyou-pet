@@ -347,7 +347,6 @@ export class BubbleVoiceController {
       this.playByKey('burp', true, false, 'sfx', 'preview');
       return;
     }
-    if (itemId === 'long-squeal') return;
     if (isVoiceClipId(itemId)) this.playClip(itemId, true, false, 'preview');
   }
 

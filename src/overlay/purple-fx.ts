@@ -55,8 +55,6 @@ interface AimRuntime {
   rafId: number;
   startedAt: number;
   lastTs: number;
-  nextBoltAt: number;
-  bolts: Bolt[];
   angle: number;
   dpr: number;
   width: number;
@@ -587,61 +585,6 @@ function renderAimFrame(rt: AimRuntime, now: number): void {
     ctx.restore();
   }
 
-  // Crackling energy bolts bridging Blue & Red or radiating off fused Purple singularity.
-  if (now >= rt.nextBoltAt) {
-    rt.nextBoltAt = now + (ready ? 40 : charge > 0.72 ? 44 : 78);
-    if (ready) {
-      const count = 2;
-      for (let i = 0; i < count; i += 1) {
-        const a = rand(0, Math.PI * 2);
-        const r0 = 20 * unit;
-        const r1 = (50 + rand(0, 32)) * unit;
-        rt.bolts.push({
-          pts: buildFractalBolt(
-            focal.x + Math.cos(a) * r0,
-            focal.y + Math.sin(a) * r0,
-            focal.x + Math.cos(a + rand(-0.45, 0.45)) * r1,
-            focal.y + Math.sin(a + rand(-0.45, 0.45)) * r1,
-            3,
-            12 * unit,
-          ),
-          life: 0,
-          maxLife: rand(0.14, 0.24),
-          width: rand(1.6, 2.6) * unit,
-          color: 'purple',
-        });
-      }
-    } else if (charge >= 0.45) {
-      const bridgeColor: 'blue' | 'red' | 'purple' =
-        charge > 0.78 ? 'purple' : Math.random() < 0.5 ? 'blue' : 'red';
-      rt.bolts.push({
-        pts: buildFractalBolt(bluePos.x, bluePos.y, redPos.x, redPos.y, 3, (12 + 9 * charge) * unit),
-        life: 0,
-        maxLife: rand(0.12, 0.2),
-        width: (1.6 + 1.3 * charge) * unit,
-        color: bridgeColor,
-      });
-    } else if (charge > 0.05) {
-      const src = charge >= 0.25 && Math.random() < 0.5 ? redPos : bluePos;
-      const a = rand(0, Math.PI * 2);
-      const r = rand(18, 34) * unit;
-      rt.bolts.push({
-        pts: buildFractalBolt(src.x, src.y, src.x + Math.cos(a) * r, src.y + Math.sin(a) * r, 2, 7 * unit),
-        life: 0,
-        maxLife: 0.12,
-        width: 1.0 * unit,
-        color: src === redPos ? 'red' : 'blue',
-      });
-    }
-  }
-
-  for (let i = rt.bolts.length - 1; i >= 0; i -= 1) {
-    const b = rt.bolts[i];
-    b.life += dt;
-    if (b.life >= b.maxLife) rt.bolts.splice(i, 1);
-    else strokeBolt(ctx, b, 0.92);
-  }
-
   if (ready) {
     const pulse = 1 + Math.sin(t * 22) * 0.08;
     const tremX = Math.sin(t * 78) * 1.6 * unit;
@@ -692,8 +635,6 @@ export function updatePurpleAimCanvas(aimLayer: HTMLElement, payload: EffectsAim
       rafId: 0,
       startedAt: performance.now(),
       lastTs: 0,
-      nextBoltAt: 0,
-      bolts: [],
       angle: 0,
       dpr,
       width: payload.width,
@@ -709,7 +650,6 @@ export function updatePurpleAimCanvas(aimLayer: HTMLElement, payload: EffectsAim
 export function clearPurpleAimCanvas(): void {
   if (!aimRuntime) return;
   if (aimRuntime.rafId !== 0) cancelAnimationFrame(aimRuntime.rafId);
-  aimRuntime.bolts.length = 0;
   aimRuntime.canvas.remove();
   aimRuntime = null;
 }
@@ -747,7 +687,7 @@ export function runPurpleCanvas(
     x: payload.origin.x + dir.x * 84 * unit,
     y: payload.origin.y + dir.y * 50 * unit - 6 * unit,
   };
-  const baseRadius = clamp(102 * unit, 68, 146);
+  const baseRadius = clamp(88 * unit, 60, 128);
   const exitDist = rayExitDistance(launch, dir, width, height) + baseRadius * 2.4;
 
   const shards: Shard[] = [];
@@ -762,7 +702,7 @@ export function runPurpleCanvas(
   let lastTs = 0;
 
   const spawnDebris = (cx: number, cy: number, radius: number, burst = false): void => {
-    const count = burst ? 18 : 3;
+    const count = burst ? 10 : 2;
     for (let i = 0; i < count; i += 1) {
       const side = Math.random() < 0.5 ? 1 : -1;
       const spread = (Math.random() - 0.5) * radius * 1.45;
@@ -783,7 +723,7 @@ export function runPurpleCanvas(
         tint: Math.random() < 0.45 ? '#e879f9' : Math.random() < 0.5 ? '#c084fc' : '#f43f5e',
       });
     }
-    const emberCount = burst ? 26 : 5;
+    const emberCount = burst ? 14 : 3;
     for (let i = 0; i < emberCount; i += 1) {
       const a = rand(0, Math.PI * 2);
       const r = rand(0, radius * 1.15);
@@ -843,10 +783,10 @@ export function runPurpleCanvas(
     // Subtle dark-violet edge atmospheric pulse during ignition & peak travel (never whites out screen).
     const vigAlpha =
       p < act1End
-        ? smoothstep(0, act1End, p) * 0.28
+        ? smoothstep(0, act1End, p) * 0.18
         : p < act2End
-          ? 0.28 * (1 - 0.3 * ((p - act1End) / (act2End - act1End)))
-          : 0.2 * (1 - (p - act2End) / (1 - act2End));
+          ? 0.18 * (1 - 0.3 * ((p - act1End) / (act2End - act1End)))
+          : 0.13 * (1 - (p - act2End) / (1 - act2End));
     if (vigAlpha > 0.01) {
       const vig = ctx.createRadialGradient(
         width * 0.5,
@@ -884,25 +824,6 @@ export function runPurpleCanvas(
       ctx.restore();
 
       drawHollowPurpleSphere(ctx, launch.x, launch.y, pinchR, elapsed * 2.2, 1, 1.35);
-
-      if (elapsed >= nextBoltAt) {
-        nextBoltAt = elapsed + 0.032;
-        const a = rand(0, Math.PI * 2);
-        bolts.push({
-          pts: buildFractalBolt(
-            launch.x + Math.cos(a) * ringR * 1.15,
-            launch.y + Math.sin(a) * ringR * 1.15,
-            launch.x + Math.cos(a) * pinchR * 0.65,
-            launch.y + Math.sin(a) * pinchR * 0.65,
-            3,
-            14 * unit,
-          ),
-          life: 0,
-          maxLife: 0.1,
-          width: 1.8 * unit,
-          color: 'purple',
-        });
-      }
     } else {
       // ACT 2 & 3: Blazing Hollow Purple annihilation sphere & collapsing void wake.
       if (!ignitionBurstDone) {
@@ -968,8 +889,8 @@ export function runPurpleCanvas(
         ctx.fill();
 
         // Translucent oblique gravity-warp shock rings spaced along the wake.
-        const ringSpacing = 175 * unit;
-        const maxRings = Math.min(8, Math.floor(dist / ringSpacing) + 1);
+        const ringSpacing = 230 * unit;
+        const maxRings = Math.min(5, Math.floor(dist / ringSpacing) + 1);
         for (let r = 0; r < maxRings; r += 1) {
           const rx = Math.max(24 * unit, dist - r * ringSpacing - (elapsed * 110) % ringSpacing);
           if (rx < 0 || rx > dist) continue;
@@ -994,7 +915,7 @@ export function runPurpleCanvas(
       }
 
       // Ignition shockwave rings blooming from launch point.
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 2; i += 1) {
         const lt = elapsed - durationSec * act1End - i * 0.09;
         if (lt <= 0 || lt >= 0.72) continue;
         const rp = lt / 0.72;
@@ -1019,49 +940,28 @@ export function runPurpleCanvas(
         ctx.restore();
       }
 
-      // Spawn crackling tendrils & tumbling space debris along the sphere & wake.
+      // Light rim lightning & sparse debris along the sphere.
       if (p < act2End) {
         if (elapsed >= nextBoltAt) {
-          nextBoltAt = elapsed + 0.036;
-          // Rim lightning lashing off the annihilation sphere.
+          nextBoltAt = elapsed + 0.085;
           const a = rand(0, Math.PI * 2);
           bolts.push({
             pts: buildFractalBolt(
               sx + Math.cos(a) * curRadius * 0.85,
               sy + Math.sin(a) * curRadius * 0.85,
-              sx + Math.cos(a + rand(-0.6, 0.6)) * curRadius * 1.65,
-              sy + Math.sin(a + rand(-0.6, 0.6)) * curRadius * 1.65,
+              sx + Math.cos(a + rand(-0.5, 0.5)) * curRadius * 1.45,
+              sy + Math.sin(a + rand(-0.5, 0.5)) * curRadius * 1.45,
               3,
-              18 * unit,
+              14 * unit,
             ),
             life: 0,
-            maxLife: rand(0.11, 0.2),
-            width: rand(1.8, 3.0) * unit,
+            maxLife: rand(0.1, 0.18),
+            width: rand(1.6, 2.4) * unit,
             color: 'purple',
           });
-          // Longitudinal tendril tearing down the wake.
-          if (dist > 80 * unit) {
-            const t0 = rand(0.1, 0.85) * dist;
-            const t1 = Math.min(dist, t0 + rand(90, 260) * unit);
-            const side = (Math.random() - 0.5) * wakeWidth * 0.85;
-            bolts.push({
-              pts: buildFractalBolt(
-                launch.x + dir.x * t0 + px * side,
-                launch.y + dir.y * t0 + py * side,
-                launch.x + dir.x * t1 + px * side * 0.6,
-                launch.y + dir.y * t1 + py * side * 0.6,
-                3,
-                16 * unit,
-              ),
-              life: 0,
-              maxLife: rand(0.1, 0.17),
-              width: rand(1.4, 2.5) * unit,
-              color: Math.random() < 0.25 ? 'blue' : Math.random() < 0.2 ? 'red' : 'purple',
-            });
-          }
         }
         if (elapsed >= nextDebrisAt) {
-          nextDebrisAt = elapsed + 0.042;
+          nextDebrisAt = elapsed + 0.075;
           if (sx > -curRadius && sx < width + curRadius && sy > -curRadius && sy < height + curRadius) {
             spawnDebris(sx, sy, curRadius * 0.9, false);
           }

@@ -349,6 +349,7 @@ export const LONG_PRESS_MODES = [
   'herd',
   'walk',
   'fire',
+  'firebreath',
   'squeal',
   'railgun',
   'firework',
@@ -378,6 +379,7 @@ export const LONG_PRESS_TUNING_KEYS = [
   'herdDurationMs',
   'herdCount',
   'fireDurationMs',
+  'firebreathDurationMs',
   'squealDurationMs',
   'railgunDurationMs',
   'fireworkDurationMs',
@@ -409,6 +411,7 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   herdDurationMs: { min: 1200, max: 4000, step: 200 },
   herdCount: { min: 16, max: 60, step: 2 },
   fireDurationMs: { min: 600, max: 3600, step: 200 },
+  firebreathDurationMs: { min: 600, max: 3600, step: 200 },
   squealDurationMs: { min: 500, max: 3000, step: 100 },
   railgunDurationMs: { min: 1200, max: 4000, step: 200 },
   fireworkDurationMs: { min: 1600, max: 4600, step: 200 },
@@ -428,6 +431,7 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   herdDurationMs: 2600,
   herdCount: 42,
   fireDurationMs: 1600,
+  firebreathDurationMs: 1600,
   squealDurationMs: 1400,
   railgunDurationMs: 2200,
   fireworkDurationMs: 2800,
@@ -886,6 +890,8 @@ export type PetCommand =
       /** Tuned 猪叫 wave (and WebAudio squeal) duration so the synth matches the visual stream. */
       squealDurationMs: number;
       fireDurationMs: number;
+      /** 喷火（龙息）total duration; 红蜡烛 uses fireDurationMs. */
+      firebreathDurationMs: number;
       /** 超电磁炮 total effect duration (coin toss + electromagnetic blast + fade). */
       railgunDurationMs: number;
       /** 放烟花 total salvo duration and shell count. */

@@ -18,6 +18,7 @@
     herd: 'pig',
     walk: 'cursor',
     fire: 'flame',
+    firebreath: 'flame',
     squeal: 'wave',
     railgun: 'bolt',
     firework: 'sparkle',
@@ -50,7 +51,7 @@
   <div class="container">
     <div class="section-head">
       <h2 class="section-title">长按玩法</h2>
-      <p class="section-lead">按住 0.26 秒开始蓄力，移动鼠标瞄准，松手触发，一共 13 种。</p>
+      <p class="section-lead">按住 0.26 秒开始蓄力，移动鼠标瞄准，松手触发，一共 14 种。</p>
     </div>
 
     <div class="lp-layout">
