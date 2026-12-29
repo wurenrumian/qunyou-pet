@@ -99,6 +99,7 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
     { key: 'purpleChantMs', label: '吟唱时长', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
     { key: 'purpleDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
   ],
+  net: [{ key: 'netDurationMs', label: '持续时长', format: (v) => `${v} ms` }],
 };
 
 interface RandomIdleChipRefs {

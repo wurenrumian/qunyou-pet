@@ -357,6 +357,7 @@ export const LONG_PRESS_MODES = [
   'firework',
   'sandevistan',
   'purple',
+  'net',
 ] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
@@ -389,6 +390,7 @@ export const LONG_PRESS_TUNING_KEYS = [
   'sandevistanDurationMs',
   'purpleDurationMs',
   'purpleChantMs',
+  'netDurationMs',
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
@@ -421,6 +423,7 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   sandevistanDurationMs: { min: 1000, max: 3600, step: 200 },
   purpleDurationMs: { min: 1400, max: 4000, step: 200 },
   purpleChantMs: { min: 1600, max: 4000, step: 200 },
+  netDurationMs: { min: 800, max: 3000, step: 100 },
 };
 
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
@@ -441,6 +444,7 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   sandevistanDurationMs: 2000,
   purpleDurationMs: 2400,
   purpleChantMs: 2400,
+  netDurationMs: 1600,
 };
 
 /** Snap a tuning value to its step and reject values outside the range. */
@@ -949,6 +953,8 @@ export type PetCommand =
       purpleDurationMs: number;
       /** 虚式「茈」 mandatory incantation charge duration. */
       purpleChantMs: number;
+      /** 发射捕获网 total effect duration (throw + capture hold + cinch retract). */
+      netDurationMs: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];

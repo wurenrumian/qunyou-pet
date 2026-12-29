@@ -845,6 +845,104 @@ body {
   stroke: rgba(8, 16, 36, 0.75);
 }
 
+/* Capture net (发射捕获网) — warm hemp rope overlay + crosshatch aim reticle. */
+.lp-net-svg,
+.lp-net-aim-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lp-net-aim-mesh-under {
+  fill: none;
+  stroke: rgba(44, 26, 10, 0.72);
+  stroke-width: 3.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-mesh-top {
+  fill: none;
+  stroke: #f0cf8c;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-svg[data-ready="true"] .lp-net-aim-mesh-top {
+  stroke: #fff3cf;
+}
+
+.lp-net-aim-weight-under {
+  fill: #2b1d0e;
+}
+
+.lp-net-aim-weight {
+  fill: #d4a259;
+}
+
+.lp-aim[data-mode="net"] .aim-under {
+  stroke: rgba(44, 26, 10, 0.56);
+}
+
+.lp-aim[data-mode="net"] .aim-ring-under {
+  fill: rgba(44, 26, 10, 0.14);
+  stroke: rgba(44, 26, 10, 0.62);
+}
+
+.lp-aim[data-mode="net"] .aim-ring {
+  stroke: #d4a259;
+  stroke-dasharray: 6 5;
+}
+
+.lp-aim[data-mode="net"][data-ready="true"] .aim-ring {
+  stroke: #fff0c2;
+}
+
+.lp-net-trail-under,
+.lp-net-trail-top,
+.lp-net-rope-under,
+.lp-net-rope-top,
+.lp-net-ring-under,
+.lp-net-ring-top {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.lp-net-trail-under {
+  stroke: rgba(44, 26, 10, 0.56);
+  stroke-width: 5;
+}
+
+.lp-net-trail-top {
+  stroke: #fae7b8;
+  stroke-width: 2.3;
+  stroke-dasharray: 10 8;
+}
+
+.lp-net-rope-under {
+  stroke: rgba(42, 24, 10, 0.72);
+  stroke-width: 4.8;
+}
+
+.lp-net-rope-top {
+  stroke: #d9a95b;
+  stroke-width: 2.4;
+}
+
+.lp-net-ring-under {
+  stroke: rgba(42, 24, 10, 0.58);
+  stroke-width: 5;
+}
+
+.lp-net-ring-top {
+  stroke: #f6dc9c;
+  stroke-width: 2.4;
+}
 
 /* Hollow Purple (虚式「茈」) high-DPI canvas layers */
 .lp-purple-aim-canvas,

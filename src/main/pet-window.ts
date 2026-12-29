@@ -72,6 +72,7 @@ export interface PetConfig {
   sandevistanDurationMs: number;
   purpleDurationMs: number;
   purpleChantMs: number;
+  netDurationMs: number;
   chargeBurstMode: ChargeBurstMode;
   randomIdleEnabled: boolean;
   randomIdleActions: RandomIdleAction[];
@@ -711,6 +712,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       sandevistanDurationMs: config.sandevistanDurationMs,
       purpleDurationMs: config.purpleDurationMs,
       purpleChantMs: config.purpleChantMs,
+      netDurationMs: config.netDurationMs,
       chargeBurstMode: config.chargeBurstMode,
       randomIdleEnabled: config.randomIdleEnabled,
       randomIdleActions: [...config.randomIdleActions],

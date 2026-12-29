@@ -46,6 +46,10 @@ let activeSquealMaster: GainNode | null = null;
 let activeSquealCompressor: DynamicsCompressorNode | null = null;
 let activeSquealSources: AudioScheduledSourceNode[] = [];
 let activeSquealTimer: number | null = null;
+let activeNetMaster: GainNode | null = null;
+let activeNetCompressor: DynamicsCompressorNode | null = null;
+let activeNetSources: AudioScheduledSourceNode[] = [];
+let activeNetTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -2358,5 +2362,246 @@ export function playSquealSound(durationMs: number, volumePercent: number): void
       }
     },
     Math.ceil((total + 0.4) * 1000),
+  );
+}
+
+/** Silences a running capture-net cast immediately (new cast, mute, sfx off, hide, cancel). */
+export function stopNetSound(): void {
+  if (activeNetTimer !== null) {
+    window.clearTimeout(activeNetTimer);
+    activeNetTimer = null;
+  }
+  const master = activeNetMaster;
+  const compressor = activeNetCompressor;
+  const sources = activeNetSources;
+  activeNetMaster = null;
+  activeNetCompressor = null;
+  activeNetSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.012);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 90);
+  }
+}
+
+/**
+ * Synthesized capture-net SFX (soft-limited, low distortion):
+ * 1. Launch whoosh ("嗖") — upward bandpass noise sweep with light rope snap.
+ * 2. Impact snap/thud ("啪/咚") — low sandbag thud + crisp rope spread snap + tiny sinker clink.
+ * 3. Retract swoosh ("唰") — reverse filtered air sweep as the net cinches back.
+ * `volumePercent` is 0..100; caller applies sfxEnabled/voiceMuted.
+ */
+export function playNetSound(volumePercent: number, durationMs: number): void {
+  stopNetSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+
+  const total = Math.min(3.2, Math.max(0.8, durationMs / 1000));
+  const flightSec = Math.min(0.32, Math.max(0.22, total * 0.2));
+  const retractLen = Math.min(0.36, Math.max(0.24, total * 0.22));
+  const retractAt = Math.max(flightSec + 0.22, total - retractLen);
+  const now = context.currentTime + 0.015;
+
+  // Soft limiter prevents clipping on the snap transient.
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -12;
+  compressor.knee.value = 14;
+  compressor.ratio.value = 5;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.14;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = 0.42 * level;
+  master.connect(compressor);
+  activeNetMaster = master;
+  activeNetCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activeNetSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(source: T): T => {
+    sources.push(source);
+    return source;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs = 30): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(30, Math.round(afterMs)));
+  };
+
+  // 1. Throw whoosh ("嗖") — parabolic arc sweep.
+  {
+    const len = flightSec + 0.05;
+    const sampleCount = Math.max(1, Math.floor(context.sampleRate * len));
+    const buf = context.createBuffer(1, sampleCount, context.sampleRate);
+    const data = buf.getChannelData(0);
+    let lp = 0;
+    for (let i = 0; i < sampleCount; i += 1) {
+      const u = i / sampleCount;
+      const white = Math.random() * 2 - 1;
+      lp = lp * 0.58 + white * 0.42;
+      const env = Math.sin(Math.min(1, u / 0.22) * (Math.PI / 2)) * Math.pow(1 - u, 0.72);
+      data[i] = lp * env * 1.4;
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buf;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(2050, now + len * 0.6);
+    bp.frequency.exponentialRampToValueAtTime(840, now + len);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.46, now + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + len);
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(master);
+    src.start(now);
+    src.stop(now + len + 0.02);
+    src.onended = () => cleanupLater([src, bp, gain]);
+  }
+
+  // 2. Landing snap & soft thud ("啪/咚").
+  const hitAt = now + flightSec;
+  {
+    const thud = track(context.createOscillator());
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(168, hitAt);
+    thud.frequency.exponentialRampToValueAtTime(54, hitAt + 0.16);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, hitAt);
+    env.gain.exponentialRampToValueAtTime(0.56, hitAt + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, hitAt + 0.2);
+    thud.connect(env);
+    env.connect(master);
+    thud.start(hitAt);
+    thud.stop(hitAt + 0.22);
+    thud.onended = () => cleanupLater([thud, env]);
+  }
+  {
+    const snapLen = 0.085;
+    const sampleCount = Math.max(1, Math.floor(context.sampleRate * snapLen));
+    const buf = context.createBuffer(1, sampleCount, context.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const t = i / context.sampleRate;
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 48);
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buf;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(1750, hitAt);
+    bp.frequency.exponentialRampToValueAtTime(720, hitAt + snapLen);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, hitAt);
+    gain.gain.exponentialRampToValueAtTime(0.62, hitAt + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, hitAt + snapLen);
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(master);
+    src.start(hitAt);
+    src.stop(hitAt + snapLen + 0.02);
+    src.onended = () => cleanupLater([src, bp, gain]);
+  }
+  // Tiny brass/lead sinker clinks settling onto the ground.
+  for (const [offset, freq, amp] of [
+    [0.022, 1980, 0.11],
+    [0.056, 2420, 0.07],
+  ] as const) {
+    const at = hitAt + offset;
+    const osc = track(context.createOscillator());
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, at);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.94, at + 0.07);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(amp, at + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.075);
+    osc.connect(env);
+    env.connect(master);
+    osc.start(at);
+    osc.stop(at + 0.09);
+    osc.onended = () => cleanupLater([osc, env]);
+  }
+
+  // 3. Cinch & retract swoosh ("唰").
+  const zipAt = now + retractAt;
+  {
+    const sampleCount = Math.max(1, Math.floor(context.sampleRate * retractLen));
+    const buf = context.createBuffer(1, sampleCount, context.sampleRate);
+    const data = buf.getChannelData(0);
+    let lp = 0;
+    for (let i = 0; i < sampleCount; i += 1) {
+      const u = i / sampleCount;
+      const white = Math.random() * 2 - 1;
+      lp = lp * 0.54 + white * 0.46;
+      const env = Math.sin(Math.min(1, u / 0.25) * (Math.PI / 2)) * Math.pow(1 - u, 1.1);
+      data[i] = lp * env * 1.25;
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buf;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.85;
+    bp.frequency.setValueAtTime(2200, zipAt);
+    bp.frequency.exponentialRampToValueAtTime(560, zipAt + retractLen);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, zipAt);
+    gain.gain.exponentialRampToValueAtTime(0.38, zipAt + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, zipAt + retractLen);
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(master);
+    src.start(zipAt);
+    src.stop(zipAt + retractLen + 0.02);
+    src.onended = () => cleanupLater([src, bp, gain]);
+  }
+
+  activeNetTimer = window.setTimeout(
+    () => {
+      activeNetTimer = null;
+      if (activeNetMaster === master) {
+        activeNetMaster = null;
+        activeNetCompressor = null;
+        activeNetSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((total + 0.35) * 1000),
   );
 }
