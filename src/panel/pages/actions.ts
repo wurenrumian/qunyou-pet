@@ -42,6 +42,11 @@ import {
 import { EXPRESSION_IDS, EXPRESSION_META, isExpressionId } from '../../shared/expressions';
 import { iconSvg } from '../icons';
 import { bindStepper, el, setPressed } from '../core/dom';
+import {
+  closeActiveCustomSelect,
+  createCustomSelect,
+  type CustomSelectGroup,
+} from '../core/custom-select';
 import { state } from '../core/model';
 import { invoke } from '../core/invoke';
 import { pulsePig } from './living';
@@ -119,8 +124,16 @@ const comboRingToggle = el<HTMLButtonElement>('comboRingToggle');
 const comboPreview = el<HTMLButtonElement>('comboPreview');
 const comboDelete = el<HTMLButtonElement>('comboDelete');
 const comboSteps = el<HTMLDivElement>('comboSteps');
-const comboAddSelect = el<HTMLSelectElement>('comboAddSelect');
+const comboAddSelectBtn = el<HTMLButtonElement>('comboAddSelect');
 const comboAddBtn = el<HTMLButtonElement>('comboAddBtn');
+const comboAddSelect = createCustomSelect({
+  trigger: comboAddSelectBtn,
+  className: 'combo-add-select',
+  ariaLabel: '选择要添加的步骤',
+  groups: [],
+  value: '',
+  minMenuWidth: 180,
+});
 
 const actionTiles = new Map<string, ActionTileRefs>();
 const macroTiles = new Map<string, ActionTileRefs>();
@@ -283,6 +296,7 @@ function syncActionsHeader(next: PanelModel): void {
 }
 
 function setActionsPane(pane: ActionsPane): void {
+  closeActiveCustomSelect();
   actionsPane = pane;
   for (const key of ACTIONS_PANES) {
     actionsPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
@@ -436,42 +450,35 @@ function addComboStep(comboId: string, value: string): void {
 }
 
 function populateComboAddSelect(): void {
-  const previous = comboAddSelect.value;
-  comboAddSelect.replaceChildren();
-  const actionGroup = document.createElement('optgroup');
-  actionGroup.label = '小猪动作';
-  for (const item of state.model?.items ?? []) {
-    if (item.kind !== 'action') continue;
-    const option = document.createElement('option');
-    option.value = `action:${item.action}`;
-    option.textContent = item.label;
-    actionGroup.appendChild(option);
-  }
-  comboAddSelect.appendChild(actionGroup);
+  const previous = comboAddSelect.getValue();
+  const actionOptions = (state.model?.items ?? [])
+    .filter((item): item is ActionItem => item.kind === 'action')
+    .map((item) => ({
+      value: `action:${item.action}`,
+      label: item.label,
+    }));
 
-  const macroGroup = document.createElement('optgroup');
-  macroGroup.label = '互动玩法';
-  const chargeOption = document.createElement('option');
-  chargeOption.value = 'charge';
-  chargeOption.textContent = '蓄力爆猪';
-  macroGroup.appendChild(chargeOption);
-  for (const food of FEED_FOOD_CHOICES) {
-    const option = document.createElement('option');
-    option.value = `feed:${food}`;
-    option.textContent = `喂食 · ${foodChoiceLabel(food)}`;
-    macroGroup.appendChild(option);
-  }
-  const lockOption = document.createElement('option');
-  lockOption.value = 'lockScreen';
-  lockOption.textContent = '猪猪锁屏';
-  macroGroup.appendChild(lockOption);
-  const waitOption = document.createElement('option');
-  waitOption.value = 'wait';
-  waitOption.textContent = '停顿 1 秒';
-  macroGroup.appendChild(waitOption);
-  comboAddSelect.appendChild(macroGroup);
-  if (previous && [...comboAddSelect.options].some((option) => option.value === previous)) {
-    comboAddSelect.value = previous;
+  const macroOptions = [
+    { value: 'charge', label: '蓄力爆猪' },
+    ...FEED_FOOD_CHOICES.map((food) => ({
+      value: `feed:${food}`,
+      label: `喂食 · ${foodChoiceLabel(food)}`,
+    })),
+    { value: 'lockScreen', label: '猪猪锁屏' },
+  ];
+
+  const pauseOptions = [{ value: 'wait', label: '停顿 1 秒' }];
+
+  const groups: CustomSelectGroup[] = [
+    { label: '小猪动作', options: actionOptions },
+    { label: '互动玩法', options: macroOptions },
+    { label: '停顿', options: pauseOptions },
+  ];
+
+  const validValues = new Set(groups.flatMap((group) => group.options.map((opt) => opt.value)));
+  comboAddSelect.setGroups(groups);
+  if (previous && validValues.has(previous)) {
+    comboAddSelect.setValue(previous);
   }
 }
 
@@ -495,6 +502,7 @@ function renderComboList(next: PanelModel): void {
 }
 
 function renderCombos(next: PanelModel): void {
+  closeActiveCustomSelect();
   comboCount.textContent = `${next.combos.length} / ${COMBO_LIMIT}`;
   comboNewButton.disabled = next.combos.length >= COMBO_LIMIT;
   if (!selectedComboId || !next.combos.some((combo) => combo.id === selectedComboId)) {
@@ -519,6 +527,17 @@ function renderCombos(next: PanelModel): void {
 
   populateComboAddSelect();
   comboAddBtn.disabled = combo.steps.length >= COMBO_STEPS_MAX;
+
+  let restoreExtraFocus: { index: string; kind: string } | null = null;
+  const activeEl = document.activeElement;
+  if (activeEl instanceof HTMLButtonElement && comboSteps.contains(activeEl)) {
+    const stepRow = activeEl.closest<HTMLElement>('.combo-step');
+    const kind = activeEl.dataset.extraKind;
+    if (stepRow?.dataset.index && kind) {
+      restoreExtraFocus = { index: stepRow.dataset.index, kind };
+    }
+  }
+
   comboSteps.replaceChildren();
   if (combo.steps.length === 0) {
     const empty = document.createElement('div');
@@ -670,111 +689,126 @@ function renderCombos(next: PanelModel): void {
       (extra): extra is Extract<ComboStepExtra, { kind: 'expression' }> =>
         extra.kind === 'expression',
     );
-    const exprSelect = document.createElement('select');
-    exprSelect.className = 'combo-extra-select';
-    exprSelect.dataset.extraKind = 'expression';
-    exprSelect.setAttribute('aria-label', `第 ${index + 1} 步附带表情`);
-    const noExprOpt = document.createElement('option');
-    noExprOpt.value = '';
-    noExprOpt.textContent = '无表情';
-    exprSelect.appendChild(noExprOpt);
-    for (const exprId of EXPRESSION_IDS) {
-      const opt = document.createElement('option');
-      opt.value = exprId;
-      opt.textContent = EXPRESSION_META[exprId].label;
-      exprSelect.appendChild(opt);
-    }
-    exprSelect.value = exprExtra?.id ?? '';
-    exprSelect.addEventListener('change', () => {
-      const value = exprSelect.value;
-      updateCombo(combo.id, (draft) => {
-        const target = draft.steps[index];
-        if (!target) return;
-        const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
-          (extra) => extra.kind !== 'expression',
-        );
-        if (isExpressionId(value)) nextExtras.push({ kind: 'expression', id: value });
-        writeStepExtras(target, nextExtras);
-      });
-    });
+    const exprGroups: CustomSelectGroup[] = [
+      { options: [{ value: '', label: '无表情' }] },
+      {
+        label: '表情',
+        options: EXPRESSION_IDS.map((exprId) => ({
+          value: exprId,
+          label: EXPRESSION_META[exprId].label,
+        })),
+      },
+    ];
+    const exprSelect = createCustomSelect({
+      className: 'combo-extra-select',
+      dataset: { extraKind: 'expression' },
+      ariaLabel: `第 ${index + 1} 步附带表情`,
+      groups: exprGroups,
+      value: exprExtra?.id ?? '',
+      minMenuWidth: 140,
+      onChange(value) {
+        updateCombo(combo.id, (draft) => {
+          const target = draft.steps[index];
+          if (!target) return;
+          const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+            (extra) => extra.kind !== 'expression',
+          );
+          if (isExpressionId(value)) nextExtras.push({ kind: 'expression', id: value });
+          writeStepExtras(target, nextExtras);
+        });
+      },
+    }).element;
 
     const soundExtra = extras.find(
       (extra): extra is Extract<ComboStepExtra, { kind: 'sound' }> => extra.kind === 'sound',
     );
-    const soundSelect = document.createElement('select');
-    soundSelect.className = 'combo-extra-select';
-    soundSelect.dataset.extraKind = 'sound';
-    soundSelect.setAttribute('aria-label', `第 ${index + 1} 步附带音效`);
-    const noSoundOpt = document.createElement('option');
-    noSoundOpt.value = '';
-    noSoundOpt.textContent = '无音效';
-    soundSelect.appendChild(noSoundOpt);
-    for (const item of COMBO_SOUND_ITEMS) {
-      const opt = document.createElement('option');
-      opt.value = item.id;
-      opt.textContent = item.label;
-      soundSelect.appendChild(opt);
-    }
-    soundSelect.value = soundExtra?.id ?? '';
-    soundSelect.addEventListener('change', () => {
-      const value = soundSelect.value;
-      updateCombo(combo.id, (draft) => {
-        const target = draft.steps[index];
-        if (!target) return;
-        const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
-          (extra) => extra.kind !== 'sound',
-        );
-        if (isComboSoundId(value)) nextExtras.push({ kind: 'sound', id: value });
-        writeStepExtras(target, nextExtras);
-      });
-    });
+    const soundGroups: CustomSelectGroup[] = [
+      { options: [{ value: '', label: '无音效' }] },
+      {
+        label: '配音',
+        options: COMBO_SOUND_ITEMS.filter((item) => item.kind === 'voice').map((item) => ({
+          value: item.id,
+          label: item.label,
+        })),
+      },
+      {
+        label: '音效',
+        options: COMBO_SOUND_ITEMS.filter((item) => item.kind === 'sfx').map((item) => ({
+          value: item.id,
+          label: item.label,
+        })),
+      },
+    ];
+    const soundSelect = createCustomSelect({
+      className: 'combo-extra-select',
+      dataset: { extraKind: 'sound' },
+      ariaLabel: `第 ${index + 1} 步附带音效`,
+      groups: soundGroups,
+      value: soundExtra?.id ?? '',
+      minMenuWidth: 148,
+      onChange(value) {
+        updateCombo(combo.id, (draft) => {
+          const target = draft.steps[index];
+          if (!target) return;
+          const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+            (extra) => extra.kind !== 'sound',
+          );
+          if (isComboSoundId(value)) nextExtras.push({ kind: 'sound', id: value });
+          writeStepExtras(target, nextExtras);
+        });
+      },
+    }).element;
 
     const bubbleExtra = extras.find(
       (extra): extra is Extract<ComboStepExtra, { kind: 'bubble' }> => extra.kind === 'bubble',
     );
-    const bubbleSelect = document.createElement('select');
-    bubbleSelect.className = 'combo-extra-select';
-    bubbleSelect.dataset.extraKind = 'bubble';
-    bubbleSelect.setAttribute('aria-label', `第 ${index + 1} 步附带气泡`);
-    const noBubbleOpt = document.createElement('option');
-    noBubbleOpt.value = '';
-    noBubbleOpt.textContent = '无气泡';
-    bubbleSelect.appendChild(noBubbleOpt);
-    const textBubbleOpt = document.createElement('option');
-    textBubbleOpt.value = 'text';
-    textBubbleOpt.textContent = '自定义台词';
-    bubbleSelect.appendChild(textBubbleOpt);
-    for (const mountId of BUBBLE_MOUNT_IDS) {
-      const opt = document.createElement('option');
-      opt.value = `mount:${mountId}`;
-      opt.textContent = `气泡·${BUBBLE_MOUNTS[mountId].label}`;
-      bubbleSelect.appendChild(opt);
-    }
-    bubbleSelect.value =
-      bubbleExtra?.mode === 'text'
-        ? 'text'
-        : bubbleExtra?.mode === 'mount'
-          ? `mount:${bubbleExtra.mount}`
-          : '';
-    bubbleSelect.addEventListener('change', () => {
-      const value = bubbleSelect.value;
-      updateCombo(combo.id, (draft) => {
-        const target = draft.steps[index];
-        if (!target) return;
-        const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
-          (extra) => extra.kind !== 'bubble',
-        );
-        if (value === 'text') {
-          nextExtras.push({ kind: 'bubble', mode: 'text', text: COMBO_BUBBLE_TEXT_DEFAULT });
-        } else if (value.startsWith('mount:')) {
-          const mount = value.slice('mount:'.length);
-          if (isBubbleMountId(mount)) {
-            nextExtras.push({ kind: 'bubble', mode: 'mount', mount });
+    const bubbleGroups: CustomSelectGroup[] = [
+      {
+        options: [
+          { value: '', label: '无气泡' },
+          { value: 'text', label: '自定义台词' },
+        ],
+      },
+      {
+        label: '气泡·安装位',
+        options: BUBBLE_MOUNT_IDS.map((mountId) => ({
+          value: `mount:${mountId}`,
+          label: BUBBLE_MOUNTS[mountId].label,
+          triggerLabel: `气泡·${BUBBLE_MOUNTS[mountId].label}`,
+        })),
+      },
+    ];
+    const bubbleSelect = createCustomSelect({
+      className: 'combo-extra-select',
+      dataset: { extraKind: 'bubble' },
+      ariaLabel: `第 ${index + 1} 步附带气泡`,
+      groups: bubbleGroups,
+      value:
+        bubbleExtra?.mode === 'text'
+          ? 'text'
+          : bubbleExtra?.mode === 'mount'
+            ? `mount:${bubbleExtra.mount}`
+            : '',
+      minMenuWidth: 156,
+      onChange(value) {
+        updateCombo(combo.id, (draft) => {
+          const target = draft.steps[index];
+          if (!target) return;
+          const nextExtras: ComboStepExtra[] = readStepExtras(target).filter(
+            (extra) => extra.kind !== 'bubble',
+          );
+          if (value === 'text') {
+            nextExtras.push({ kind: 'bubble', mode: 'text', text: COMBO_BUBBLE_TEXT_DEFAULT });
+          } else if (value.startsWith('mount:')) {
+            const mount = value.slice('mount:'.length);
+            if (isBubbleMountId(mount)) {
+              nextExtras.push({ kind: 'bubble', mode: 'mount', mount });
+            }
           }
-        }
-        writeStepExtras(target, nextExtras);
-      });
-    });
+          writeStepExtras(target, nextExtras);
+        });
+      },
+    }).element;
 
     extrasRow.append(exprSelect, soundSelect, bubbleSelect);
 
@@ -824,6 +858,13 @@ function renderCombos(next: PanelModel): void {
     row.append(mainRow, extrasRow);
     comboSteps.appendChild(row);
   });
+
+  if (restoreExtraFocus) {
+    const nextTrigger = comboSteps.querySelector<HTMLButtonElement>(
+      `.combo-step[data-index="${restoreExtraFocus.index}"] .combo-extra-select[data-extra-kind="${restoreExtraFocus.kind}"]`,
+    );
+    nextTrigger?.focus({ preventScroll: true });
+  }
 }
 
 export function renderActions(next: PanelModel): void {
@@ -944,6 +985,6 @@ export function initActions(): void {
   comboDelete.addEventListener('click', deleteSelectedCombo);
   comboAddBtn.addEventListener('click', () => {
     if (!selectedComboId) return;
-    addComboStep(selectedComboId, comboAddSelect.value);
+    addComboStep(selectedComboId, comboAddSelect.getValue());
   });
 }
