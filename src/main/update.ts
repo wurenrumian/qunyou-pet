@@ -621,6 +621,8 @@ export async function installDownloadedUpdate(): Promise<UpdateInstallResult> {
   if (!pending) return { ok: false, error: '请先下载更新' };
   if (!existsSync(pending.filePath)) {
     downloadedUpdate = null;
+    lastUpdateEvent = 'idle';
+    broadcastStatus();
     return { ok: false, error: '安装包不存在，请重新下载' };
   }
   try {
@@ -666,6 +668,8 @@ export async function installDownloadedUpdate(): Promise<UpdateInstallResult> {
     const code = (error as NodeJS.ErrnoException | null)?.code;
     if (code === 'ENOENT') {
       downloadedUpdate = null;
+      lastUpdateEvent = 'idle';
+      broadcastStatus();
       return { ok: false, error: '安装包不存在，请重新下载' };
     }
     if (isFileBusyError(error)) {

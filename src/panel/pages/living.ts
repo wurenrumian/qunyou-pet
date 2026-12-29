@@ -332,7 +332,10 @@ function applyIdleUpdateStatus(status: UpdateStatus): void {
     };
     pendingUpdate = null;
     showDownloadedUpdateButton();
-  } else if (status.available) {
+    return;
+  }
+  downloadedUpdate = null;
+  if (status.available) {
     pendingUpdate = { latest: status.available.latest, hasAsset: status.available.hasAsset };
     updateReleaseUrl = status.available.url ?? `${REPO_URL}/releases/latest`;
     showPendingUpdateButton();
