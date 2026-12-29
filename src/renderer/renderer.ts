@@ -337,6 +337,7 @@ let skipNextExpandMotion = false;
 /* T-0048/49: persisted growth + custom title, mirrored from main via config; hover comes from main's cursor poll. */
 let petXp = 0;
 let customTitle = '';
+let levelModifierUnlocked = false;
 let hoverInside = false;
 let titleBubbleShown = false;
 let titleBubbleTimer: number | null = null;
@@ -1322,6 +1323,18 @@ function interruptWalk(): void {
 
 /* ---------- 蹦迪 ---------- */
 
+function checkHiddenUnlock(): void {
+  if (levelModifierUnlocked) return;
+  if (dancing && expressionController?.active === 'cry') {
+    levelModifierUnlocked = true;
+    void api.unlockLevelModifier().then((newlyUnlocked) => {
+      if (newlyUnlocked) {
+        bubbleVoice?.showSpecialLine('好像解锁了什么…', 2600, 'milestone');
+      }
+    });
+  }
+}
+
 function applyDancing(next: boolean): void {
   if (next && edgeExpandSide !== null) finishEdgeExpand(false);
   dancing = next;
@@ -1333,6 +1346,7 @@ function applyDancing(next: boolean): void {
   if (next) pulseMusicCloud(1.1);
   api.setDancing(next);
   if (next) {
+    checkHiddenUnlock();
     if (danceStopTimer !== null) window.clearTimeout(danceStopTimer);
     danceStopTimer = window.setTimeout(() => {
       danceStopTimer = null;
@@ -4376,6 +4390,9 @@ api.onCommand((command) => {
     lastAccessoryKey = accessoryKey;
     accessoryController?.setManual(command.accessories);
     expressionController?.setEnabled(command.expressionEnabled !== false);
+    if (command.levelModifierUnlocked === true) {
+      levelModifierUnlocked = true;
+    }
     rhythm?.refresh();
     musicHooves?.refresh();
     const nextLevel = progressionFor(petXp, customTitle).level;
@@ -4895,7 +4912,11 @@ window.addEventListener('pagehide', () => {
 /* ---------- Boot ---------- */
 
 accessoryController = new AccessoryController(petEl);
-expressionController = new ExpressionController(petEl);
+expressionController = new ExpressionController(petEl, {
+  onActiveChange: (active) => {
+    if (active === 'cry') checkHiddenUnlock();
+  },
+});
 expressionReactions = createExpressionReactions(petEvents, expressionController);
 musicNotes = new MusicNotes({
   container: fxEl,

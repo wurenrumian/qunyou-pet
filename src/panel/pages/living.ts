@@ -1,9 +1,10 @@
-import type { FollowKeyboardStyle, PanelModel, UpdateStatus } from '../../shared/types';
+import type { FollowKeyboardStyle, PanelModel, SaveSlotId, SaveSlotSummary, UpdateStatus } from '../../shared/types';
 import {
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
   PET_SCALE_MAX,
   PET_SCALE_MIN,
+  SAVE_SLOT_NAME_MAX,
   isFollowKeyboardStyle,
 } from '../../shared/types';
 import { ACCESSORY_IDS, ACCESSORY_META, type AccessoryId } from '../../shared/accessories';
@@ -216,6 +217,7 @@ export function syncLiving(next: PanelModel): void {
     : '同时随机搭配饰品并切换一个表情';
   penPig?.classList.toggle('is-mirrored', next.mirror);
   versionText.textContent = `群友 v${next.version}`;
+  syncSavesUi(next);
 }
 
 function toggleAccessory(id: AccessoryId): void {
@@ -760,4 +762,374 @@ export function initLiving(): void {
     pulsePig();
     invoke({ type: 'clear-accessories' });
   });
+  initSavesModal();
+}
+
+/* ---------- 4 Save Slots & Fork Modal ---------- */
+
+const savesOpenBtn = el<HTMLButtonElement>('savesOpenBtn');
+const savesOpenLabel = el<HTMLSpanElement>('savesOpenLabel');
+const savesModal = el<HTMLDivElement>('savesModal');
+const savesModalBackdrop = el<HTMLDivElement>('savesModalBackdrop');
+const savesModalClose = el<HTMLButtonElement>('savesModalClose');
+const savesModalBadge = el<HTMLSpanElement>('savesModalBadge');
+const savesModalFeedback = el<HTMLDivElement>('savesModalFeedback');
+const savesSlotList = el<HTMLDivElement>('savesSlotList');
+const savesActionBar = el<HTMLDivElement>('savesActionBar');
+
+type SavesPendingForm =
+  | { kind: 'fork'; targetSlotId: SaveSlotId; name: string; switchTo: boolean }
+  | { kind: 'rename'; slotId: SaveSlotId; name: string }
+  | { kind: 'delete'; slotId: SaveSlotId; slotName: string }
+  | null;
+
+let savesPendingForm: SavesPendingForm = null;
+let savesLastShownError: string | null = null;
+
+function formatSaveTime(ts: number | null): string {
+  if (!ts || !Number.isFinite(ts)) return '未保存';
+  const d = new Date(ts);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function setSavesFeedback(text: string, kind: 'info' | 'ok' | 'error' = 'info'): void {
+  if (!text) {
+    savesModalFeedback.hidden = true;
+    savesModalFeedback.textContent = '';
+    return;
+  }
+  savesModalFeedback.hidden = false;
+  savesModalFeedback.dataset.kind = kind;
+  savesModalFeedback.textContent = text;
+}
+
+function closeSavesActionBar(): void {
+  savesPendingForm = null;
+  savesActionBar.hidden = true;
+  savesActionBar.replaceChildren();
+}
+
+function openSavesModal(): void {
+  if (state.model) syncSavesUi(state.model);
+  closeSavesActionBar();
+  if (state.model?.savesError) {
+    setSavesFeedback(state.model.savesError, 'error');
+  } else {
+    setSavesFeedback('', 'info');
+  }
+  savesModal.hidden = false;
+  savesModalClose.focus();
+}
+
+export function closeSavesModal(): void {
+  closeSavesActionBar();
+  savesModal.hidden = true;
+}
+
+export function handleSavesModalEscape(): boolean {
+  if (savesModal.hidden) return false;
+  if (savesPendingForm !== null) {
+    closeSavesActionBar();
+    return true;
+  }
+  closeSavesModal();
+  return true;
+}
+
+function renderSavesActionBar(): void {
+  const form = savesPendingForm;
+  if (!form) {
+    savesActionBar.hidden = true;
+    savesActionBar.replaceChildren();
+    return;
+  }
+  savesActionBar.hidden = false;
+  savesActionBar.replaceChildren();
+
+  const title = document.createElement('div');
+  title.className = 'saves-action-bar-title';
+
+  if (form.kind === 'delete') {
+    title.textContent = `确认删除「${form.slotName}」（槽位 ${form.slotId}）？删除后不可恢复。`;
+    const row = document.createElement('div');
+    row.className = 'saves-action-bar-row';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'saves-btn is-danger';
+    confirmBtn.textContent = '确认删除';
+    confirmBtn.addEventListener('click', () => {
+      if (state.busy) return;
+      invoke({ type: 'save-delete', slotId: form.slotId }, (next) => {
+        if (!next) return;
+        if (next.savesError) {
+          setSavesFeedback(next.savesError, 'error');
+        } else {
+          setSavesFeedback(`已删除槽位 ${form.slotId}`, 'ok');
+        }
+        closeSavesActionBar();
+      });
+    });
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'saves-btn';
+    cancelBtn.textContent = '取消';
+    cancelBtn.addEventListener('click', closeSavesActionBar);
+    row.append(confirmBtn, cancelBtn);
+    savesActionBar.append(title, row);
+    return;
+  }
+
+  const isFork = form.kind === 'fork';
+  title.textContent = isFork
+    ? `Fork 当前存档到槽位 ${form.targetSlotId}（完整复制并独立隔离）`
+    : `重命名槽位 ${form.slotId}`;
+
+  const row = document.createElement('div');
+  row.className = 'saves-action-bar-row';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'saves-action-input';
+  input.maxLength = SAVE_SLOT_NAME_MAX;
+  input.value = form.name;
+  input.placeholder = `输入 1–${SAVE_SLOT_NAME_MAX} 个字符`;
+  input.setAttribute('aria-label', isFork ? '副本名称' : '存档名称');
+
+  const submit = (): void => {
+    if (state.busy) return;
+    const trimmed = input.value.trim();
+    if (!trimmed) {
+      setSavesFeedback('存档名称不能为空', 'error');
+      input.focus();
+      return;
+    }
+    if (Array.from(trimmed).length > SAVE_SLOT_NAME_MAX) {
+      setSavesFeedback(`存档名称最多 ${SAVE_SLOT_NAME_MAX} 个字符`, 'error');
+      input.focus();
+      return;
+    }
+    if (isFork) {
+      const switchTo = form.switchTo;
+      const targetSlotId = form.targetSlotId;
+      invoke(
+        { type: 'save-fork', targetSlotId, name: trimmed, switchTo },
+        (next) => {
+          if (!next) return;
+          if (next.savesError) {
+            setSavesFeedback(next.savesError, 'error');
+          } else {
+            setSavesFeedback(
+              switchTo
+                ? `已 Fork 到槽位 ${targetSlotId}「${trimmed}」并切换`
+                : `已 Fork 到槽位 ${targetSlotId}「${trimmed}」`,
+              'ok',
+            );
+          }
+          closeSavesActionBar();
+        },
+      );
+    } else {
+      const slotId = form.slotId;
+      invoke({ type: 'save-rename', slotId, name: trimmed }, (next) => {
+        if (!next) return;
+        if (next.savesError) {
+          setSavesFeedback(next.savesError, 'error');
+        } else {
+          setSavesFeedback(`已将槽位 ${slotId} 重命名为「${trimmed}」`, 'ok');
+        }
+        closeSavesActionBar();
+      });
+    }
+  };
+
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  });
+
+  const confirmBtn = document.createElement('button');
+  confirmBtn.type = 'button';
+  confirmBtn.className = 'saves-btn is-primary';
+  confirmBtn.textContent = isFork ? '确认 Fork' : '保存名称';
+  confirmBtn.addEventListener('click', submit);
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'saves-btn';
+  cancelBtn.textContent = '取消';
+  cancelBtn.addEventListener('click', closeSavesActionBar);
+
+  row.append(input, confirmBtn, cancelBtn);
+  savesActionBar.append(title, row);
+
+  if (isFork) {
+    const label = document.createElement('label');
+    label.className = 'saves-action-check';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = form.switchTo;
+    checkbox.addEventListener('change', () => {
+      if (savesPendingForm?.kind === 'fork') {
+        savesPendingForm.switchTo = checkbox.checked;
+      }
+    });
+    const text = document.createElement('span');
+    text.textContent = 'Fork 后立即切换到该副本';
+    label.append(checkbox, text);
+    savesActionBar.append(label);
+  }
+
+  window.requestAnimationFrame(() => {
+    input.focus();
+    input.select();
+  });
+}
+
+function renderSaveSlotRow(slot: SaveSlotSummary, activeSlotId: SaveSlotId): HTMLDivElement {
+  const row = document.createElement('div');
+  row.className = 'saves-slot-row';
+  row.dataset.slotId = String(slot.slotId);
+  row.setAttribute('role', 'listitem');
+  if (slot.active) row.classList.add('is-active');
+  if (!slot.occupied) row.classList.add('is-empty');
+
+  const num = document.createElement('span');
+  num.className = 'saves-slot-num';
+  num.textContent = String(slot.slotId);
+
+  const copy = document.createElement('div');
+  copy.className = 'saves-slot-copy';
+
+  const nameLine = document.createElement('div');
+  nameLine.className = 'saves-slot-name-line';
+  const name = document.createElement('span');
+  name.className = 'saves-slot-name';
+  name.textContent = slot.occupied ? slot.name : '空槽位';
+  nameLine.append(name);
+  if (slot.active) {
+    const tag = document.createElement('span');
+    tag.className = 'saves-slot-tag';
+    tag.textContent = '当前';
+    nameLine.append(tag);
+  }
+
+  const meta = document.createElement('span');
+  meta.className = 'saves-slot-meta';
+  if (slot.occupied && slot.summary) {
+    meta.textContent = `Lv.${slot.summary.level} · ${slot.summary.title} · 成长值 ${slot.summary.xp} · ${formatSaveTime(slot.updatedAt)}`;
+  } else if (slot.occupied) {
+    meta.textContent = `已保存 · ${formatSaveTime(slot.updatedAt)}`;
+  } else {
+    meta.textContent = '空槽位 · 可新建默认存档或 Fork 当前存档到此';
+  }
+  copy.append(nameLine, meta);
+
+  const actions = document.createElement('div');
+  actions.className = 'saves-slot-actions';
+
+  if (!slot.active) {
+    const switchBtn = document.createElement('button');
+    switchBtn.type = 'button';
+    switchBtn.className = 'saves-btn is-primary';
+    switchBtn.textContent = slot.occupied ? '切换' : '新建';
+    switchBtn.addEventListener('click', () => {
+      if (state.busy) return;
+      invoke({ type: 'save-switch', slotId: slot.slotId }, (next) => {
+        if (!next) return;
+        if (next.savesError) {
+          setSavesFeedback(next.savesError, 'error');
+        } else {
+          setSavesFeedback(
+            slot.occupied
+              ? `已切换到槽位 ${slot.slotId}「${slot.name}」`
+              : `已在槽位 ${slot.slotId} 创建并切换至新存档`,
+            'ok',
+          );
+        }
+        closeSavesActionBar();
+      });
+    });
+    actions.append(switchBtn);
+
+    const forkBtn = document.createElement('button');
+    forkBtn.type = 'button';
+    forkBtn.className = 'saves-btn';
+    forkBtn.textContent = slot.occupied ? '覆盖Fork' : 'Fork到此';
+    forkBtn.addEventListener('click', () => {
+      savesPendingForm = {
+        kind: 'fork',
+        targetSlotId: slot.slotId,
+        name: `存档 ${activeSlotId} 副本`,
+        switchTo: false,
+      };
+      renderSavesActionBar();
+    });
+    actions.append(forkBtn);
+  }
+
+  if (slot.occupied) {
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'saves-btn';
+    renameBtn.textContent = '重命名';
+    renameBtn.addEventListener('click', () => {
+      savesPendingForm = {
+        kind: 'rename',
+        slotId: slot.slotId,
+        name: slot.name,
+      };
+      renderSavesActionBar();
+    });
+    actions.append(renameBtn);
+  }
+
+  if (slot.occupied && !slot.active) {
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'saves-btn is-danger';
+    deleteBtn.textContent = '删除';
+    deleteBtn.addEventListener('click', () => {
+      savesPendingForm = {
+        kind: 'delete',
+        slotId: slot.slotId,
+        slotName: slot.name,
+      };
+      renderSavesActionBar();
+    });
+    actions.append(deleteBtn);
+  }
+
+  row.append(num, copy, actions);
+  return row;
+}
+
+function syncSavesUi(next: PanelModel): void {
+  const active = next.saveSlots.find((s) => s.slotId === next.activeSlotId);
+  const shortLabel = active ? `存档 ${active.slotId}` : `存档 ${next.activeSlotId}`;
+  savesOpenLabel.textContent = shortLabel;
+  savesOpenBtn.title = active
+    ? `当前存档：${active.name}（槽位 ${active.slotId}）· 点击管理或 Fork`
+    : '管理 4 个本地存档槽与 Fork 副本';
+  savesModalBadge.textContent = active
+    ? `当前：${active.name}（${active.slotId}）`
+    : `当前：存档 ${next.activeSlotId}`;
+
+  savesSlotList.replaceChildren(
+    ...next.saveSlots.map((slot) => renderSaveSlotRow(slot, next.activeSlotId)),
+  );
+
+  if (next.savesError && next.savesError !== savesLastShownError) {
+    savesLastShownError = next.savesError;
+    setSavesFeedback(next.savesError, 'error');
+  } else if (!next.savesError) {
+    savesLastShownError = null;
+  }
+}
+
+function initSavesModal(): void {
+  savesOpenBtn.addEventListener('click', openSavesModal);
+  savesModalClose.addEventListener('click', closeSavesModal);
+  savesModalBackdrop.addEventListener('click', closeSavesModal);
 }

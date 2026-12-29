@@ -9,6 +9,7 @@ import {
   type MusicState,
   type MusicTrackId,
 } from '../shared/music';
+import type { SaveSlotId, SaveSlotSummary } from '../shared/types';
 
 export interface TrayMenuActions {
   onShow: () => void;
@@ -28,6 +29,8 @@ export interface TrayMenuActions {
   onRandomizeAccessories: () => void;
   onRandomizeExpression: () => void;
   onClearAccessories: () => void;
+  getSaveSlots: () => SaveSlotSummary[];
+  onSwitchSaveSlot: (slotId: SaveSlotId) => void;
 }
 
 /** Pure tray context-menu template so the music submenu can be verified without OS clicks. */
@@ -133,6 +136,23 @@ export function buildTrayTemplate(
     ],
   };
 
+  const savesMenu: MenuItemConstructorOptions = {
+    label: '存档槽',
+    submenu: options.getSaveSlots().map(
+      (slot): MenuItemConstructorOptions => ({
+        label: slot.occupied
+          ? `${slot.slotId}. ${slot.name}${slot.summary ? `（Lv.${slot.summary.level}）` : ''}`
+          : `${slot.slotId}. 空槽位（新建）`,
+        type: 'radio',
+        checked: slot.active,
+        click: () => {
+          options.onSwitchSaveSlot(slot.slotId);
+          requestRefresh();
+        },
+      }),
+    ),
+  };
+
   return [
     { label: '显示', click: () => options.onShow() },
     {
@@ -153,6 +173,7 @@ export function buildTrayTemplate(
         requestRefresh();
       },
     },
+    savesMenu,
     musicMenu,
     styleMenu,
     { type: 'separator' },

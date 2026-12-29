@@ -79,6 +79,7 @@ export interface PetConfig {
   randomIdleMaxSec: number;
   petXp: number;
   customTitle: string;
+  levelModifierUnlocked: boolean;
   bubbleEnabled: boolean;
   bubbleChance: number;
   bubbleCustomLines: CustomBubbleLine[];
@@ -718,6 +719,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       randomIdleMaxSec: config.randomIdleMaxSec,
       petXp: config.petXp,
       customTitle: config.customTitle,
+      levelModifierUnlocked: config.levelModifierUnlocked,
       bubbleEnabled: config.bubbleEnabled,
       bubbleChance: config.bubbleChance,
       bubbleCustomLines: config.bubbleCustomLines.map((line) => ({ ...line })),

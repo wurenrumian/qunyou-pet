@@ -52,6 +52,7 @@ import {
   isQuickMusicMode,
   isResolvedChargeBurstMode,
   isRoundAction,
+  isSaveSlotId,
   petWindowPixels,
   type ActionRounds,
   type BubbleMountId,
@@ -79,10 +80,12 @@ import {
   type PanelView,
   type QuickMusicMode,
   type RandomIdleAction,
+  type SaveSlotId,
 } from '../shared/types';
 import {
   XP_DAILY_CAP,
   applyXpAward,
+  clampLevelModifierXp,
   isXpSource,
   localDateKey,
   validateCustomTitle,
@@ -145,11 +148,11 @@ import { createMediaKeys, type MediaKeysController } from './media-keys';
 import { createMusicController, type MusicController } from './music';
 import { createPanelController, type PanelController } from './panel-window';
 import { createPetWindow, type PetConfig, type PetWindowController } from './pet-window';
+import { createSavesManager, type SavesManager } from './saves';
 import {
   clampToDisplay,
   defaultPosition,
   isVisibleOnSomeDisplay,
-  loadAppState,
   normalizeChargeBurstEdgeMode,
   normalizeChargeBurstFoodRatio,
   normalizeChargeBurstFoods,
@@ -164,7 +167,8 @@ import {
   normalizePetScale,
   normalizeRandomIdleInterval,
   normalizeRandomIdleSeconds,
-  saveAppState,
+  type PersistedState,
+  type SaveableAppState,
 } from './state';
 import { createTray, type TrayController } from './tray';
 
@@ -196,7 +200,9 @@ let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
 let accessories: AccessoryId[] = [];
 let isQuitting = false;
 let danceActive = false;
-let stateFile = '';
+let saves: SavesManager | null = null;
+let activeSlotId: SaveSlotId = 1;
+let levelModifierUnlocked = false;
 let currentPosition = { x: 0, y: 0 };
 let menuActions: MenuAction[] = [...DEFAULT_MENU_ACTIONS];
 let autoWalk = true;
@@ -311,8 +317,67 @@ function scheduleAutoUpdateCheck(): void {
   autoUpdateInterval = setInterval(runAutoUpdateCheck, AUTO_CHECK_INTERVAL_MS);
 }
 
-function persistAppState(sync = false): void {
-  if (!stateFile) return;
+function buildDefaultSaveState(): SaveableAppState {
+  return {
+    position: { ...currentPosition },
+    menuActions: [...DEFAULT_MENU_ACTIONS],
+    autoWalk: true,
+    autoCheckUpdate: false,
+    followClick: true,
+    followKeyboard: true,
+    followKeyboardStyle: FOLLOW_KEYBOARD_STYLE_DEFAULT,
+    mirror: false,
+    petScale: PET_SCALE_DEFAULT,
+    heartStyle: 'eyes',
+    heartCount: HEART_COUNT_DEFAULT,
+    actionRounds: {},
+    longPressMode: LONG_PRESS_MODE_DEFAULT,
+    longPressTuning: { ...LONG_PRESS_TUNING_DEFAULTS },
+    chargeBurstMode: 'random',
+    chargeBurstFoods: [...CHARGE_BURST_FOODS_DEFAULT],
+    chargeBurstFoodRatio: CHARGE_BURST_FOOD_RATIO_DEFAULT,
+    chargeBurstEdgeMode: CHARGE_BURST_EDGE_DEFAULT,
+    feedFood: FEED_FOOD_DEFAULT,
+    combos: [],
+    menuMacros: [],
+    edgeDocked: null,
+    lockScreenCount: LOCK_SCREEN_COUNT_DEFAULT,
+    edgePeekScale: EDGE_PEEK_SCALE_DEFAULT,
+    randomIdleEnabled: RANDOM_IDLE_ENABLED_DEFAULT,
+    randomIdleActions: [...RANDOM_IDLE_ACTIONS_DEFAULT],
+    randomIdleMinSec: RANDOM_IDLE_MIN_SEC_DEFAULT,
+    randomIdleMaxSec: RANDOM_IDLE_MAX_SEC_DEFAULT,
+    petXp: 0,
+    customTitle: '',
+    xpDailyDate: localDateKey(),
+    xpDailyGain: 0,
+    xpCooldowns: {},
+    levelModifierUnlocked,
+    musicTrack: MUSIC_TRACK_DEFAULT,
+    musicVolume: MUSIC_VOLUME_DEFAULT,
+    musicMuted: false,
+    musicLoop: MUSIC_LOOP_DEFAULT,
+    musicNotes: MUSIC_NOTES_DEFAULT,
+    musicQuickHover: MUSIC_QUICK_HOVER_DEFAULT,
+    quickMusicMode: QUICK_MUSIC_MODE_DEFAULT,
+    musicHeadphones: MUSIC_HEADPHONES_DEFAULT,
+    musicRandomPool: [...MUSIC_RANDOM_POOL_DEFAULT],
+    accessories: [],
+    expressionEnabled: EXPRESSION_ENABLED_DEFAULT,
+    bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
+    bubbleChance: BUBBLE_CHANCE_DEFAULT,
+    bubbleCustomLines: [],
+    bubbleMixBuiltin: BUBBLE_MIX_BUILTIN_DEFAULT,
+    bubbleDisabledMounts: [],
+    bubbleDisabledLines: [],
+    voiceEnabled: VOICE_ENABLED_DEFAULT,
+    sfxEnabled: SFX_ENABLED_DEFAULT,
+    voiceVolume: VOICE_VOLUME_DEFAULT,
+    voiceMuted: VOICE_MUTED_DEFAULT,
+  };
+}
+
+function snapshotSaveableState(): SaveableAppState {
   const savedMusic = music?.getPersisted();
   if (savedMusic) {
     musicTrack = savedMusic.musicTrack;
@@ -321,9 +386,9 @@ function persistAppState(sync = false): void {
     musicLoop = savedMusic.musicLoop;
     musicRandomPool = [...savedMusic.musicRandomPool];
   }
-  saveAppState(stateFile, {
-    position: currentPosition,
-    menuActions,
+  return {
+    position: { ...currentPosition },
+    menuActions: [...menuActions],
     autoWalk,
     autoCheckUpdate,
     followClick,
@@ -333,28 +398,29 @@ function persistAppState(sync = false): void {
     petScale,
     heartStyle,
     heartCount,
-    actionRounds,
+    actionRounds: { ...actionRounds },
     longPressMode,
     longPressTuning: { ...longPressTuning },
     chargeBurstMode,
-    chargeBurstFoods,
+    chargeBurstFoods: [...chargeBurstFoods],
     chargeBurstFoodRatio,
     chargeBurstEdgeMode,
     feedFood,
-    combos,
-    menuMacros,
+    combos: cloneCombos(combos),
+    menuMacros: [...menuMacros],
     edgeDocked,
     lockScreenCount,
     edgePeekScale,
     randomIdleEnabled,
-    randomIdleActions,
+    randomIdleActions: [...randomIdleActions],
     randomIdleMinSec,
     randomIdleMaxSec,
     petXp,
     customTitle,
     xpDailyDate,
     xpDailyGain,
-    xpCooldowns,
+    xpCooldowns: { ...xpCooldowns },
+    levelModifierUnlocked,
     musicTrack,
     musicVolume,
     musicMuted,
@@ -363,20 +429,128 @@ function persistAppState(sync = false): void {
     musicQuickHover,
     quickMusicMode,
     musicHeadphones,
-    musicRandomPool,
-    accessories,
+    musicRandomPool: [...musicRandomPool],
+    accessories: [...accessories],
     expressionEnabled,
     bubbleEnabled,
     bubbleChance,
-    bubbleCustomLines,
+    bubbleCustomLines: bubbleCustomLines.map((line) => ({ ...line })),
     bubbleMixBuiltin,
-    bubbleDisabledMounts,
-    bubbleDisabledLines,
+    bubbleDisabledMounts: [...bubbleDisabledMounts],
+    bubbleDisabledLines: [...bubbleDisabledLines],
     voiceEnabled,
     sfxEnabled,
     voiceVolume,
     voiceMuted,
-  }, sync);
+  };
+}
+
+function persistAppState(sync = false): void {
+  if (!saves) return;
+  saves.saveActive(snapshotSaveableState(), sync);
+}
+
+function applyPersistedState(savedState: PersistedState, hotReload: boolean): void {
+  menuActions = savedState.menuActions ? [...savedState.menuActions] : [...DEFAULT_MENU_ACTIONS];
+  autoWalk = savedState.autoWalk ?? true;
+  autoCheckUpdate = savedState.autoCheckUpdate ?? false;
+  followClick = savedState.followClick ?? true;
+  followKeyboard = savedState.followKeyboard ?? true;
+  followKeyboardStyle = savedState.followKeyboardStyle ?? FOLLOW_KEYBOARD_STYLE_DEFAULT;
+  mirror = savedState.mirror ?? false;
+  petScale = savedState.petScale ?? PET_SCALE_DEFAULT;
+  heartStyle = savedState.heartStyle ?? 'eyes';
+  heartCount = savedState.heartCount ?? HEART_COUNT_DEFAULT;
+  actionRounds = savedState.actionRounds ? { ...savedState.actionRounds } : {};
+  longPressMode = normalizeLongPressMode(savedState.longPressMode) ?? LONG_PRESS_MODE_DEFAULT;
+  longPressTuning = savedState.longPressTuning
+    ? { ...savedState.longPressTuning }
+    : { ...LONG_PRESS_TUNING_DEFAULTS };
+  chargeBurstMode = savedState.chargeBurstMode ?? 'random';
+  chargeBurstFoods = savedState.chargeBurstFoods
+    ? [...savedState.chargeBurstFoods]
+    : [...CHARGE_BURST_FOODS_DEFAULT];
+  chargeBurstFoodRatio = savedState.chargeBurstFoodRatio ?? CHARGE_BURST_FOOD_RATIO_DEFAULT;
+  chargeBurstEdgeMode = savedState.chargeBurstEdgeMode ?? CHARGE_BURST_EDGE_DEFAULT;
+  feedFood = savedState.feedFood ?? FEED_FOOD_DEFAULT;
+  petXp = savedState.petXp;
+  customTitle = savedState.customTitle;
+  xpDailyDate = savedState.xpDailyDate ?? localDateKey();
+  xpDailyGain = savedState.xpDailyGain ?? 0;
+  xpCooldowns = savedState.xpCooldowns ? { ...savedState.xpCooldowns } : {};
+  levelModifierUnlocked = levelModifierUnlocked || savedState.levelModifierUnlocked === true;
+  combos = cloneCombos(savedState.combos ?? []);
+  const macroSlots = Math.max(0, MENU_ACTION_LIMIT - menuActions.length);
+  menuMacros = (normalizeMenuMacros(savedState.menuMacros ?? [], combos) ?? []).slice(0, macroSlots);
+  lockScreenCount = savedState.lockScreenCount ?? LOCK_SCREEN_COUNT_DEFAULT;
+  randomIdleEnabled = savedState.randomIdleEnabled ?? RANDOM_IDLE_ENABLED_DEFAULT;
+  randomIdleActions = savedState.randomIdleActions
+    ? [...savedState.randomIdleActions]
+    : [...RANDOM_IDLE_ACTIONS_DEFAULT];
+  const savedIdleInterval = normalizeRandomIdleInterval(
+    savedState.randomIdleMinSec,
+    savedState.randomIdleMaxSec,
+  );
+  randomIdleMinSec = savedIdleInterval.min;
+  randomIdleMaxSec = savedIdleInterval.max;
+  musicTrack = savedState.musicTrack ?? MUSIC_TRACK_DEFAULT;
+  musicVolume = savedState.musicVolume ?? MUSIC_VOLUME_DEFAULT;
+  musicMuted = savedState.musicMuted ?? false;
+  musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
+  musicNotes = savedState.musicNotes ?? MUSIC_NOTES_DEFAULT;
+  musicQuickHover = savedState.musicQuickHover ?? MUSIC_QUICK_HOVER_DEFAULT;
+  quickMusicMode = savedState.quickMusicMode ?? QUICK_MUSIC_MODE_DEFAULT;
+  musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
+  musicRandomPool = savedState.musicRandomPool
+    ? [...savedState.musicRandomPool]
+    : [...MUSIC_RANDOM_POOL_DEFAULT];
+  accessories = savedState.accessories ? [...savedState.accessories] : [];
+  expressionEnabled = savedState.expressionEnabled ?? EXPRESSION_ENABLED_DEFAULT;
+  bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
+  bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
+  bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
+  bubbleMixBuiltin = savedState.bubbleMixBuiltin ?? BUBBLE_MIX_BUILTIN_DEFAULT;
+  bubbleDisabledMounts = normalizeDisabledBubbleMounts(savedState.bubbleDisabledMounts ?? []);
+  bubbleDisabledLines = normalizeDisabledBuiltinLines(savedState.bubbleDisabledLines ?? []);
+  voiceEnabled = savedState.voiceEnabled ?? VOICE_ENABLED_DEFAULT;
+  sfxEnabled = savedState.sfxEnabled ?? SFX_ENABLED_DEFAULT;
+  voiceVolume = savedState.voiceVolume ?? VOICE_VOLUME_DEFAULT;
+  voiceMuted = savedState.voiceMuted ?? VOICE_MUTED_DEFAULT;
+  edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
+
+  if (!hotReload) return;
+  mouseClickWatcher?.setEnabled(followClick);
+  keyboardPressWatcher?.setEnabled(followKeyboard);
+  pet?.setScale(petScale);
+  pet?.setPeekScale(edgePeekScale);
+  lockScreen?.setCount(lockScreenCount);
+  lockScreen?.setPetScale(petScale);
+  if (effectiveQuickMusicMode() === 'media') mediaKeys?.warmUp();
+  scheduleAutoUpdateCheck();
+  music?.reload({
+    musicTrack,
+    musicVolume,
+    musicMuted,
+    musicLoop,
+    musicRandomPool: [...musicRandomPool],
+  });
+  pushPetConfig();
+  pushIdleBlockers();
+}
+
+function switchSaveSlot(slotId: SaveSlotId): boolean {
+  if (!saves || !isSaveSlotId(slotId)) return false;
+  const result = saves.switchSlot(slotId, snapshotSaveableState(), buildDefaultSaveState);
+  if (!result.ok) {
+    panel?.refresh();
+    return false;
+  }
+  activeSlotId = result.activeSlotId;
+  levelModifierUnlocked = result.levelModifierUnlocked;
+  applyPersistedState(result.state, true);
+  panel?.refresh();
+  tray?.refresh();
+  return true;
 }
 
 function currentPetConfig(): PetConfig {
@@ -408,6 +582,7 @@ function currentPetConfig(): PetConfig {
     randomIdleMaxSec,
     petXp,
     customTitle,
+    levelModifierUnlocked,
     bubbleEnabled,
     bubbleChance,
     bubbleCustomLines: bubbleCustomLines.map((line) => ({ ...line })),
@@ -612,77 +787,18 @@ function start(): void {
     ),
     burp: pathToFileURL(path.join(assetsDir, 'voice', 'burp.mp3')).href,
   };
-  stateFile = path.join(app.getPath('userData'), 'state.json');
+  saves = createSavesManager(app.getPath('userData'));
   const displays = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
-  const savedState = loadAppState(stateFile);
+  const initResult = saves.init(buildDefaultSaveState);
+  activeSlotId = initResult.activeSlotId;
+  levelModifierUnlocked = initResult.levelModifierUnlocked;
+  const savedState = initResult.activeState;
   const saved = savedState.position;
-  menuActions = savedState.menuActions ? [...savedState.menuActions] : [...DEFAULT_MENU_ACTIONS];
-  autoWalk = savedState.autoWalk ?? true;
-  autoCheckUpdate = savedState.autoCheckUpdate ?? false;
-  followClick = savedState.followClick ?? true;
-  followKeyboard = savedState.followKeyboard ?? true;
-  followKeyboardStyle = savedState.followKeyboardStyle ?? FOLLOW_KEYBOARD_STYLE_DEFAULT;
-  mirror = savedState.mirror ?? false;
-  petScale = savedState.petScale ?? PET_SCALE_DEFAULT;
-  heartStyle = savedState.heartStyle ?? 'eyes';
-  heartCount = savedState.heartCount ?? HEART_COUNT_DEFAULT;
-  actionRounds = savedState.actionRounds ? { ...savedState.actionRounds } : {};
-  longPressMode = normalizeLongPressMode(savedState.longPressMode) ?? LONG_PRESS_MODE_DEFAULT;
-  longPressTuning = savedState.longPressTuning
-    ? { ...savedState.longPressTuning }
-    : { ...LONG_PRESS_TUNING_DEFAULTS };
-  chargeBurstMode = savedState.chargeBurstMode ?? 'random';
-  chargeBurstFoods = savedState.chargeBurstFoods
-    ? [...savedState.chargeBurstFoods]
-    : [...CHARGE_BURST_FOODS_DEFAULT];
-  chargeBurstFoodRatio = savedState.chargeBurstFoodRatio ?? CHARGE_BURST_FOOD_RATIO_DEFAULT;
-  chargeBurstEdgeMode = savedState.chargeBurstEdgeMode ?? CHARGE_BURST_EDGE_DEFAULT;
-  feedFood = savedState.feedFood ?? FEED_FOOD_DEFAULT;
-  petXp = savedState.petXp;
-  customTitle = savedState.customTitle;
-  xpDailyDate = savedState.xpDailyDate ?? localDateKey();
-  xpDailyGain = savedState.xpDailyGain ?? 0;
-  xpCooldowns = savedState.xpCooldowns ? { ...savedState.xpCooldowns } : {};
-  combos = cloneCombos(savedState.combos ?? []);
-  const macroSlots = Math.max(0, MENU_ACTION_LIMIT - menuActions.length);
-  menuMacros = (normalizeMenuMacros(savedState.menuMacros ?? [], combos) ?? []).slice(0, macroSlots);
-  lockScreenCount = savedState.lockScreenCount ?? LOCK_SCREEN_COUNT_DEFAULT;
+  applyPersistedState(savedState, false);
   lockScreenActive = false;
-  randomIdleEnabled = savedState.randomIdleEnabled ?? RANDOM_IDLE_ENABLED_DEFAULT;
-  randomIdleActions = savedState.randomIdleActions
-    ? [...savedState.randomIdleActions]
-    : [...RANDOM_IDLE_ACTIONS_DEFAULT];
-  const savedIdleInterval = normalizeRandomIdleInterval(
-    savedState.randomIdleMinSec,
-    savedState.randomIdleMaxSec,
-  );
-  randomIdleMinSec = savedIdleInterval.min;
-  randomIdleMaxSec = savedIdleInterval.max;
-  musicTrack = savedState.musicTrack ?? MUSIC_TRACK_DEFAULT;
-  musicVolume = savedState.musicVolume ?? MUSIC_VOLUME_DEFAULT;
-  musicMuted = savedState.musicMuted ?? false;
-  musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
-  musicNotes = savedState.musicNotes ?? MUSIC_NOTES_DEFAULT;
-  musicQuickHover = savedState.musicQuickHover ?? MUSIC_QUICK_HOVER_DEFAULT;
-  quickMusicMode = savedState.quickMusicMode ?? QUICK_MUSIC_MODE_DEFAULT;
-  musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
-  musicRandomPool = savedState.musicRandomPool ?? [...MUSIC_RANDOM_POOL_DEFAULT];
-  accessories = savedState.accessories ? [...savedState.accessories] : [];
-  expressionEnabled = savedState.expressionEnabled ?? EXPRESSION_ENABLED_DEFAULT;
-  bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
-  bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
-  bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
-  bubbleMixBuiltin = savedState.bubbleMixBuiltin ?? BUBBLE_MIX_BUILTIN_DEFAULT;
-  bubbleDisabledMounts = normalizeDisabledBubbleMounts(savedState.bubbleDisabledMounts ?? []);
-  bubbleDisabledLines = normalizeDisabledBuiltinLines(savedState.bubbleDisabledLines ?? []);
-  voiceEnabled = savedState.voiceEnabled ?? VOICE_ENABLED_DEFAULT;
-  sfxEnabled = savedState.sfxEnabled ?? SFX_ENABLED_DEFAULT;
-  voiceVolume = savedState.voiceVolume ?? VOICE_VOLUME_DEFAULT;
-  voiceMuted = savedState.voiceMuted ?? VOICE_MUTED_DEFAULT;
   const petPixels = petWindowPixels(petScale);
   edgeDocked = savedState.edgeDocked ? normalizeEdgeDocked(savedState.edgeDocked) : null;
-  edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
   const fullSize = { width: petPixels, height: petPixels };
   const peekLayout = edgePeekLayout(petScale, edgePeekScale, edgeDocked ?? 'left');
   if (saved && isVisibleOnSomeDisplay(displays, saved, fullSize)) {
@@ -807,6 +923,10 @@ function start(): void {
       randomizeExpression();
     },
     onClearAccessories: clearAccessories,
+    getSaveSlots: () => saves?.list().slots ?? [],
+    onSwitchSaveSlot: (slotId) => {
+      switchSaveSlot(slotId);
+    },
   });
 
   registerIpcHandlers(pet);
@@ -1101,6 +1221,16 @@ function registerIpcHandlers(petController: PetWindowController): void {
   ipcMain.on(IPC.mediaKey, (event, action: unknown) => {
     if (!fromPet(event.sender) || !isMediaKeyAction(action)) return;
     mediaKeys?.sendMediaKey(action);
+  });
+  ipcMain.handle(IPC.unlockLevelModifier, (event) => {
+    if (!fromPet(event.sender) || !saves) return false;
+    const unlocked = saves.unlockLevelModifier(snapshotSaveableState());
+    if (!unlocked) return false;
+    levelModifierUnlocked = true;
+    pushPetConfig();
+    panel?.refresh();
+    tray?.refresh();
+    return true;
   });
 }
 
@@ -1407,6 +1537,7 @@ function buildPanelItems(): PanelItem[] {
 }
 
 function buildPanelModel(view: PanelView): PanelModel {
+  const savesSnap = saves?.list();
   return {
     view,
     version: app.getVersion(),
@@ -1440,6 +1571,10 @@ function buildPanelModel(view: PanelView): PanelModel {
     customTitle,
     xpToday: xpGainedToday(xpDailyDate, xpDailyGain),
     xpDailyCap: XP_DAILY_CAP,
+    activeSlotId: savesSnap?.activeSlotId ?? activeSlotId,
+    saveSlots: savesSnap?.slots ?? [],
+    savesError: savesSnap?.lastError ?? null,
+    levelModifierUnlocked: savesSnap?.levelModifierUnlocked ?? levelModifierUnlocked,
     music: music?.getState() ?? defaultMusicState(),
     edgeDocked,
     bubbleEnabled,
@@ -1966,6 +2101,47 @@ function handlePanelCommand(
     case 'preview-expression': {
       if (!isExpressionId(command.expression)) return {};
       sendExpressionPreview(command.expression);
+      return {};
+    }
+    case 'save-switch': {
+      switchSaveSlot(command.slotId);
+      return {};
+    }
+    case 'save-fork': {
+      if (!saves || !isSaveSlotId(command.targetSlotId)) return {};
+      const result = saves.forkCurrent(command.targetSlotId, snapshotSaveableState(), {
+        name: command.name,
+        switchTo: command.switchTo,
+      });
+      if (result.ok && result.state) {
+        activeSlotId = result.activeSlotId;
+        levelModifierUnlocked = result.levelModifierUnlocked;
+        applyPersistedState(result.state, true);
+      }
+      tray?.refresh();
+      return {};
+    }
+    case 'save-rename': {
+      if (!saves || !isSaveSlotId(command.slotId)) return {};
+      saves.renameSlot(command.slotId, command.name);
+      tray?.refresh();
+      return {};
+    }
+    case 'save-delete': {
+      if (!saves || !isSaveSlotId(command.slotId)) return {};
+      saves.deleteSlot(command.slotId);
+      tray?.refresh();
+      return {};
+    }
+    case 'set-level-xp': {
+      if (!levelModifierUnlocked) return {};
+      if (typeof command.xp !== 'number' || !Number.isFinite(command.xp)) return {};
+      const nextXp = clampLevelModifierXp(command.xp);
+      if (nextXp === petXp) return {};
+      petXp = nextXp;
+      persistAppState(true);
+      pushPetConfig();
+      tray?.refresh();
       return {};
     }
     case 'view':

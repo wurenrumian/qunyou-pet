@@ -41,6 +41,10 @@ export interface ShowExpressionOptions {
  * - Persistent `hoverDrool` is driven directly by drag-feed hover state (zero tag leaks).
  * - Timed expressions use a single timer with source priority (`preview > combo > auto`).
  */
+export interface ExpressionControllerHooks {
+  onActiveChange?: (active: ExpressionId | null) => void;
+}
+
 export class ExpressionController {
   private enabled = EXPRESSION_ENABLED_DEFAULT;
   private blockers: ExpressionBlockers = {
@@ -57,7 +61,10 @@ export class ExpressionController {
   private activeId: ExpressionId | null = null;
   private disposed = false;
 
-  constructor(private readonly pet: HTMLElement) {
+  constructor(
+    private readonly pet: HTMLElement,
+    private readonly hooks: ExpressionControllerHooks = {},
+  ) {
     this.apply();
   }
 
@@ -215,6 +222,7 @@ export class ExpressionController {
           timed: this.timed,
           ambient: this.ambient,
         });
+    const prev = this.activeId;
     this.activeId = resolved;
     if (resolved !== null && EXPRESSION_META[resolved].replacesEyes) {
       this.pet.classList.remove('blinking');
@@ -227,6 +235,9 @@ export class ExpressionController {
       for (const id of EXPRESSION_IDS) {
         target.classList.toggle(EXPRESSION_ON_CLASS[id], resolved === id);
       }
+    }
+    if (resolved !== prev) {
+      this.hooks.onActiveChange?.(resolved);
     }
   }
 }
