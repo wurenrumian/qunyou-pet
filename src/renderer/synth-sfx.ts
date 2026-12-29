@@ -26,6 +26,10 @@ let activeSandevistanMaster: GainNode | null = null;
 let activeSandevistanCompressor: DynamicsCompressorNode | null = null;
 let activeSandevistanSources: AudioScheduledSourceNode[] = [];
 let activeSandevistanTimer: number | null = null;
+let activePurpleMaster: GainNode | null = null;
+let activePurpleCompressor: DynamicsCompressorNode | null = null;
+let activePurpleSources: AudioScheduledSourceNode[] = [];
+let activePurpleTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -1061,5 +1065,346 @@ export function playSandevistanSound(
       }
     },
     Math.ceil((total + 0.6) * 1000),
+  );
+}
+
+export function stopPurpleSound(): void {
+  if (activePurpleTimer !== null) {
+    window.clearTimeout(activePurpleTimer);
+    activePurpleTimer = null;
+  }
+  const master = activePurpleMaster;
+  const compressor = activePurpleCompressor;
+  const sources = activePurpleSources;
+  activePurpleMaster = null;
+  activePurpleCompressor = null;
+  activePurpleSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.014);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 100);
+  }
+}
+
+/** Rising mystical chime played on each Hollow Purple incantation phrase (steps 0..4). */
+export function playPurpleChantStep(stepIndex: number, volumePercent: number): void {
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+  const now = context.currentTime + 0.01;
+  const master = context.createGain();
+  master.gain.value = (stepIndex >= 4 ? 0.24 : 0.15) * level;
+  master.connect(context.destination);
+
+  const stepNotes: readonly (readonly number[])[] = [
+    [220, 329.63, 659.25], // 九纲: deep cool blue bell
+    [261.63, 392.0, 523.25], // 偏光: crimson fifth
+    [329.63, 493.88, 659.25], // 乌与声明: rising tension
+    [392.0, 587.33, 783.99], // 表里之间: converging spiral
+    [523.25, 783.99, 1046.5, 1567.98], // 虚式「茈」: fusion singularity chord
+  ];
+  const freqs = stepNotes[Math.min(4, Math.max(0, Math.round(stepIndex)))];
+  const decay = stepIndex >= 4 ? 0.65 : 0.42;
+
+  freqs.forEach((freq, idx) => {
+    const osc = context.createOscillator();
+    osc.type = idx === freqs.length - 1 ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(freq, now + idx * 0.018);
+    if (stepIndex >= 4) {
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.006, now + decay);
+    }
+    const env = context.createGain();
+    const peak = Math.max(0.0002, (idx === 0 ? 0.48 : 0.28 / (idx + 0.3)));
+    env.gain.setValueAtTime(0.0001, now + idx * 0.018);
+    env.gain.exponentialRampToValueAtTime(peak, now + idx * 0.018 + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.018 + decay);
+    osc.connect(env);
+    env.connect(master);
+    osc.start(now + idx * 0.018);
+    osc.stop(now + idx * 0.018 + decay + 0.04);
+    osc.onended = () => {
+      try {
+        env.disconnect();
+        osc.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    };
+  });
+
+  if (stepIndex >= 4) {
+    // Sub fusion thump when Blue & Red collide into Purple.
+    const sub = context.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.36);
+    const subEnv = context.createGain();
+    subEnv.gain.setValueAtTime(0.0001, now);
+    subEnv.gain.exponentialRampToValueAtTime(0.75, now + 0.012);
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    sub.connect(subEnv);
+    subEnv.connect(master);
+    sub.start(now);
+    sub.stop(now + 0.46);
+    sub.onended = () => {
+      try {
+        subEnv.disconnect();
+        sub.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    };
+  }
+
+  window.setTimeout(
+    () => {
+      try {
+        master.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    },
+    Math.ceil((decay + 0.25) * 1000),
+  );
+}
+
+/** Gentle airy fizzle when the user releases Hollow Purple before completing the incantation. */
+export function playPurpleCancelSound(volumePercent: number): void {
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+  const now = context.currentTime + 0.01;
+  const master = context.createGain();
+  master.gain.value = 0.14 * level;
+  master.connect(context.destination);
+
+  const osc = context.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(115, now + 0.24);
+  const env = context.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.exponentialRampToValueAtTime(0.65, now + 0.015);
+  env.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+  osc.connect(env);
+  env.connect(master);
+  osc.start(now);
+  osc.stop(now + 0.3);
+
+  const len = Math.max(1, Math.floor(context.sampleRate * 0.18));
+  const buffer = context.createBuffer(1, len, context.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i += 1) {
+    const t = i / context.sampleRate;
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 14);
+  }
+  const noise = context.createBufferSource();
+  noise.buffer = buffer;
+  const filter = context.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.value = 1.6;
+  filter.frequency.setValueAtTime(1800, now);
+  filter.frequency.exponentialRampToValueAtTime(480, now + 0.18);
+  const nGain = context.createGain();
+  nGain.gain.value = 0.35;
+  noise.connect(filter);
+  filter.connect(nGain);
+  nGain.connect(master);
+  noise.start(now);
+  noise.stop(now + 0.2);
+
+  window.setTimeout(() => {
+    try {
+      osc.disconnect();
+      env.disconnect();
+      noise.disconnect();
+      filter.disconnect();
+      nGain.disconnect();
+      master.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+  }, 420);
+}
+
+/**
+ * Dramatic Hollow Purple launch SFX (soft-limited via DynamicsCompressorNode):
+ * spatial pinch drop + deep sub-bass surge + resonant void hum + crackling cursed energy roar.
+ */
+export function playPurpleReleaseSound(durationMs: number, volumePercent: number): void {
+  stopPurpleSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+  const total = Math.min(4.6, Math.max(1.2, durationMs / 1000));
+  const now = context.currentTime + 0.015;
+  const igniteAt = now + Math.min(0.16, total * 0.08);
+  const roarLen = Math.max(0.6, total - 0.12);
+
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 6;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.16;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = 0.44 * level;
+  master.connect(compressor);
+  activePurpleMaster = master;
+  activePurpleCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activePurpleSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(s: T): T => {
+    sources.push(s);
+    return s;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs: number): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(60, Math.round(afterMs)));
+  };
+
+  // Spatial pinch inhale right before detonation.
+  {
+    const pinch = track(context.createOscillator());
+    pinch.type = 'sine';
+    pinch.frequency.setValueAtTime(980, now);
+    pinch.frequency.exponentialRampToValueAtTime(90, igniteAt);
+    const pEnv = context.createGain();
+    pEnv.gain.setValueAtTime(0.0001, now);
+    pEnv.gain.exponentialRampToValueAtTime(0.24, now + 0.04);
+    pEnv.gain.exponentialRampToValueAtTime(0.0001, igniteAt + 0.015);
+    pinch.connect(pEnv);
+    pEnv.connect(master);
+    pinch.start(now);
+    pinch.stop(igniteAt + 0.03);
+    pinch.onended = () => cleanupLater([pinch, pEnv], 20);
+  }
+
+  // Deep spatial sub-bass drop.
+  {
+    const sub = track(context.createOscillator());
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(185, igniteAt);
+    sub.frequency.exponentialRampToValueAtTime(28, igniteAt + 0.65);
+    const subEnv = context.createGain();
+    subEnv.gain.setValueAtTime(0.0001, igniteAt);
+    subEnv.gain.exponentialRampToValueAtTime(0.72, igniteAt + 0.015);
+    subEnv.gain.exponentialRampToValueAtTime(0.28, igniteAt + roarLen * 0.6);
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, igniteAt + roarLen);
+    sub.connect(subEnv);
+    subEnv.connect(master);
+    sub.start(igniteAt);
+    sub.stop(igniteAt + roarLen + 0.04);
+    sub.onended = () => cleanupLater([sub, subEnv], 20);
+  }
+
+  // Resonant void hum (detuned dark fifth drone).
+  for (const [type, f0, f1, peak] of [
+    ['sawtooth', 65.41, 46.25, 0.14],
+    ['triangle', 98.0, 69.3, 0.12],
+  ] as const) {
+    const osc = track(context.createOscillator());
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, igniteAt);
+    osc.frequency.exponentialRampToValueAtTime(f1, igniteAt + roarLen);
+    const lp = context.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 3.2;
+    lp.frequency.setValueAtTime(760, igniteAt);
+    lp.frequency.exponentialRampToValueAtTime(210, igniteAt + roarLen);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, igniteAt);
+    env.gain.exponentialRampToValueAtTime(peak, igniteAt + 0.06);
+    env.gain.setValueAtTime(peak * 0.85, igniteAt + roarLen * 0.62);
+    env.gain.exponentialRampToValueAtTime(0.0001, igniteAt + roarLen);
+    osc.connect(lp);
+    lp.connect(env);
+    env.connect(master);
+    osc.start(igniteAt);
+    osc.stop(igniteAt + roarLen + 0.04);
+    osc.onended = () => cleanupLater([osc, lp, env], 20);
+  }
+
+  // Crackling cursed energy roar across the screen sweep.
+  {
+    const len = Math.max(1, Math.floor(context.sampleRate * roarLen));
+    const buffer = context.createBuffer(1, len, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lp = 0;
+    for (let i = 0; i < len; i += 1) {
+      const t = i / context.sampleRate;
+      const white = Math.random() * 2 - 1;
+      lp = lp * 0.62 + white * 0.38;
+      const frac = t / roarLen;
+      const envShape =
+        frac < 0.04 ? frac / 0.04 : frac < 0.7 ? 1 - (frac - 0.04) * 0.28 : Math.max(0, 0.81 * Math.pow(1 - (frac - 0.7) / 0.3, 1.9));
+      const wobble = 0.76 + 0.16 * Math.sin(t * 48) + 0.08 * Math.sin(t * 113);
+      data[i] = lp * envShape * wobble * 1.65;
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buffer;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.55;
+    bp.frequency.setValueAtTime(2800, igniteAt);
+    bp.frequency.exponentialRampToValueAtTime(840, igniteAt + roarLen * 0.45);
+    bp.frequency.exponentialRampToValueAtTime(340, igniteAt + roarLen);
+    const g = context.createGain();
+    g.gain.value = 0.52;
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(master);
+    src.start(igniteAt);
+    src.stop(igniteAt + roarLen + 0.04);
+    src.onended = () => cleanupLater([src, bp, g], 20);
+  }
+
+  activePurpleTimer = window.setTimeout(
+    () => {
+      activePurpleTimer = null;
+      if (activePurpleMaster === master) {
+        activePurpleMaster = null;
+        activePurpleCompressor = null;
+        activePurpleSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((total + 0.55) * 1000),
   );
 }

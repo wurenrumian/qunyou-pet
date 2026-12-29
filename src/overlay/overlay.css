@@ -834,6 +834,18 @@ body {
   stroke: rgba(8, 16, 36, 0.75);
 }
 
+
+/* Hollow Purple (虚式「茈」) high-DPI canvas layers */
+.lp-purple-aim-canvas,
+.lp-purple-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* ---------- 金太阳 action: warm glow + gratitude emoji crowd (🙌 over 😭) ---------- */
 
 .sun-fx {

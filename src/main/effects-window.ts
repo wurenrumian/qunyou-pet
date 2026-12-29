@@ -226,9 +226,13 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     entry.idleTimer = null;
   }
 
-  function armIdle(entry: OverlayEntry): void {
+  function armIdle(entry: OverlayEntry, minDelayMs?: number): void {
     disarmIdle(entry);
-    const delayMs = Math.max(IDLE_CLOSE_MS, entry.effectUntil - Date.now() + 400);
+    const baseDelay =
+      typeof minDelayMs === 'number' && Number.isFinite(minDelayMs)
+        ? Math.max(IDLE_CLOSE_MS, Math.round(minDelayMs))
+        : IDLE_CLOSE_MS;
+    const delayMs = Math.max(baseDelay, entry.effectUntil - Date.now() + 400);
     entry.idleTimer = setTimeout(() => {
       entry.idleTimer = null;
       destroyOverlay(entry.displayId);
@@ -509,10 +513,10 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       if (!isValidAimRequest(request) || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
         return;
       }
-      // Aim preview follows the real pointer only. While the pointer is still on
-      // (or just beside) the pig, do not invent a long facing-direction arrow.
+      // Aim preview follows the real pointer only, except Hollow Purple which always manifests
+      // orbiting Blue & Red cursed orbs while chanting on the pig.
       const pointerDistance = Math.hypot(request.target.x - origin.x, request.target.y - origin.y);
-      if (!Number.isFinite(pointerDistance) || pointerDistance < AIM_MIN_DISTANCE) {
+      if (request.mode !== 'purple' && (!Number.isFinite(pointerDistance) || pointerDistance < AIM_MIN_DISTANCE)) {
         if (aimDisplayId !== null) stopAim(true);
         return;
       }
@@ -522,10 +526,13 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       aimDisplayId = display.id;
       disarmIdle(entry);
       const bounds = display.bounds;
-      const targetScreen = {
-        x: clamp(request.target.x, bounds.x + AIM_EDGE_MARGIN, bounds.x + bounds.width - AIM_EDGE_MARGIN),
-        y: clamp(request.target.y, bounds.y + AIM_EDGE_MARGIN, bounds.y + bounds.height - AIM_EDGE_MARGIN),
-      };
+      const targetScreen =
+        request.mode === 'purple'
+          ? resolveAimTarget(origin, request.target, request.facing, bounds)
+          : {
+              x: clamp(request.target.x, bounds.x + AIM_EDGE_MARGIN, bounds.x + bounds.width - AIM_EDGE_MARGIN),
+              y: clamp(request.target.y, bounds.y + AIM_EDGE_MARGIN, bounds.y + bounds.height - AIM_EDGE_MARGIN),
+            };
       const payload: EffectsAimPayload = {
         mode: request.mode,
         charge: normalizeCharge(request.charge),
@@ -576,7 +583,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       const effectMs = Math.max(1200, payload.durationMs + 900);
       entry.effectUntil = Math.max(entry.effectUntil, Date.now() + effectMs);
       deliverExecute(entry, payload);
-      armIdle(entry);
+      armIdle(entry, payload.durationMs + 800);
     },
 
     sun(origin, unit, durationMs) {

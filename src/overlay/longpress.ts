@@ -12,6 +12,11 @@ import type { LongPressMode } from '../shared/types';
 import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 import { runSquealCanvas } from './squeal-fx';
 import { prewarmSandevistanPig, runSandevistanCanvas } from './sandevistan-fx';
+import {
+  clearPurpleAimCanvas,
+  runPurpleCanvas,
+  updatePurpleAimCanvas,
+} from './purple-fx';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -29,6 +34,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   railgun: '#52d8ff',
   firework: '#ffb84d',
   sandevistan: '#00f0d8',
+  purple: '#c084fc',
 };
 
 const BLESSING_FADE_MS = 340;
@@ -201,6 +207,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   const tasks = new Set<Task>();
   const squealCleanups = new Set<() => void>();
   const cleanups = new Set<() => void>();
+  const externalCleanups = new Set<() => void>();
   let rafId = 0;
   let lastTs = 0;
 
@@ -695,9 +702,18 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     if (!payload) {
       hideAimCandle();
       hideAimCoin();
+      clearPurpleAimCanvas();
       if (aimSvg) aimSvg.style.display = 'none';
       return;
     }
+    if (payload.mode === 'purple') {
+      hideAimCandle();
+      hideAimCoin();
+      if (aimSvg) aimSvg.style.display = 'none';
+      updatePurpleAimCanvas(aimLayer, payload);
+      return;
+    }
+    clearPurpleAimCanvas();
     ensureAimElements();
     if (payload.mode === 'fire') setAimCandle(payload);
     else hideAimCandle();
@@ -4177,6 +4193,19 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     else if (payload.mode === 'firework') runFirework(payload);
     else if (payload.mode === 'sandevistan') {
       runSandevistanCanvas(fxLayer, template, payload, registerCleanup);
+    } else if (payload.mode === 'purple') {
+      let removeRef: (() => void) | null = null;
+      runPurpleCanvas(stage, payload, (fn) => {
+        const wrapped = (): void => {
+          externalCleanups.delete(wrapped);
+          fn();
+        };
+        removeRef = wrapped;
+        externalCleanups.add(wrapped);
+      });
+      if (removeRef) {
+        void removeRef;
+      }
     }
   }
 
@@ -4184,6 +4213,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     if (rafId !== 0) cancelAnimationFrame(rafId);
     rafId = 0;
     lastTs = 0;
+    clearPurpleAimCanvas();
+    for (const fn of [...externalCleanups]) fn();
+    externalCleanups.clear();
     for (const task of [...tasks]) task.end();
     tasks.clear();
     for (const cleanup of [...squealCleanups]) cleanup();

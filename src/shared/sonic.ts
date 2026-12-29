@@ -416,3 +416,30 @@ export function sampleSandevistanPath(path: SandevistanPath, u: number): Sandevi
   const angle = Math.atan2(vy, vx);
   return { x, y, vx, vy, angle, facingLeft: vx < -0.5 };
 }
+
+/** Mandatory Hollow Purple (虚式「茈」) incantation phrases shown sequentially while holding. */
+export const PURPLE_CHANT_LINES = ['九纲', '偏光', '乌与声明', '表里之间', '虚式…'] as const;
+/** Burst bubble line shown ONLY when the user releases at 100% chant-ready. */
+export const PURPLE_RELEASE_LINE = '「茈」';
+
+export interface PurpleChantState {
+  stepIndex: number;
+  text: (typeof PURPLE_CHANT_LINES)[number];
+  ready: boolean;
+}
+
+/**
+ * Pure incantation state helper for Hollow Purple charge progress (0..1).
+ * `ready` is true ONLY once charge reaches 1.0 (full chant complete).
+ */
+export function purpleChantState(charge: number): PurpleChantState {
+  const safe = Number.isFinite(charge) ? charge : 0;
+  if (safe >= 1) {
+    return { stepIndex: 4, text: PURPLE_CHANT_LINES[4], ready: true };
+  }
+  const c = clamp(safe, 0, 1);
+  if (c < 0.25) return { stepIndex: 0, text: PURPLE_CHANT_LINES[0], ready: false };
+  if (c < 0.5) return { stepIndex: 1, text: PURPLE_CHANT_LINES[1], ready: false };
+  if (c < 0.75) return { stepIndex: 2, text: PURPLE_CHANT_LINES[2], ready: false };
+  return { stepIndex: 3, text: PURPLE_CHANT_LINES[3], ready: false };
+}

@@ -1303,6 +1303,106 @@ body.window-hidden *::after {
   100% {
     filter: none;
   }
+
+/* 虚式「茈」 (purple): dual-tone Blue/Red cursed aura while chanting, blazing Hollow Purple when ready. */
+.pet.lp-purple.charging .charge-aura {
+  filter: blur(1.4px);
+  opacity: calc(0.45 + 0.5 * var(--charge));
+  transform: scale(calc(0.78 + 0.24 * var(--charge)));
+  background:
+    radial-gradient(
+      circle closest-side at 30% 48%,
+      rgba(41, 168, 255, 0.72) 0%,
+      rgba(37, 99, 235, 0.24) 48%,
+      rgba(37, 99, 235, 0) 76%
+    ),
+    radial-gradient(
+      circle closest-side at 72% 48%,
+      rgba(255, 51, 88, 0.72) 0%,
+      rgba(220, 38, 38, 0.24) 48%,
+      rgba(220, 38, 38, 0) 76%
+    );
+}
+
+.pet.lp-purple.charging .pig-svg {
+  filter:
+    drop-shadow(calc(-3px - 2px * var(--charge)) 0 calc(4px + 6px * var(--charge)) rgba(41, 168, 255, calc(0.5 + 0.4 * var(--charge))))
+    drop-shadow(calc(3px + 2px * var(--charge)) 0 calc(4px + 6px * var(--charge)) rgba(255, 51, 88, calc(0.5 + 0.4 * var(--charge))))
+    contrast(calc(1 + 0.08 * var(--charge)));
+}
+
+.pet.lp-purple.charging.chant-ready .charge-aura {
+  opacity: 0.96;
+  animation: lp-purple-ready-aura 0.22s ease-in-out infinite alternate;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 240, 255, 0.72) 0%,
+    rgba(192, 132, 252, 0.62) 34%,
+    rgba(126, 34, 206, 0.36) 58%,
+    rgba(59, 7, 100, 0) 80%
+  );
+}
+
+.pet.lp-purple.charging.chant-ready .pig-svg {
+  filter:
+    drop-shadow(0 0 3px rgba(253, 244, 255, 0.98))
+    drop-shadow(0 0 10px rgba(192, 132, 252, 0.96))
+    drop-shadow(0 0 18px rgba(126, 34, 206, 0.85))
+    contrast(1.12)
+    saturate(1.15);
+}
+
+.pet.lp-purple.charging .shadow {
+  opacity: calc(0.84 - 0.24 * var(--charge));
+  transform: scale(calc(0.95 - 0.12 * var(--charge)), 1);
+}
+
+@keyframes lp-purple-ready-aura {
+  from {
+    transform: scale(0.98);
+    opacity: 0.82;
+  }
+  to {
+    transform: scale(1.09);
+    opacity: 1;
+  }
+}
+
+/* Incantation bubble styling while chanting Hollow Purple. */
+body.purple-chanting .speech-bubble {
+  --sb-bg: rgba(18, 12, 34, 0.94);
+  --sb-border: rgba(147, 197, 253, 0.82);
+  --sb-ink: #f8fafc;
+  --sb-shadow: rgba(30, 12, 62, 0.55);
+  letter-spacing: 0.06em;
+  filter:
+    drop-shadow(-2px 0 6px rgba(41, 168, 255, 0.55))
+    drop-shadow(2px 0 6px rgba(255, 51, 88, 0.55));
+}
+
+body.purple-ready .speech-bubble {
+  --sb-bg: rgba(28, 8, 52, 0.97);
+  --sb-border: rgba(240, 171, 252, 0.96);
+  --sb-ink: #fdf4ff;
+  --sb-shadow: rgba(88, 28, 135, 0.72);
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  filter:
+    drop-shadow(0 0 8px rgba(192, 132, 252, 0.92))
+    drop-shadow(0 0 14px rgba(126, 34, 206, 0.72));
+}
+
+body.purple-release .speech-bubble {
+  --sb-bg: rgba(46, 8, 84, 0.98);
+  --sb-border: rgba(255, 232, 255, 0.98);
+  --sb-ink: #ffffff;
+  --sb-shadow: rgba(147, 51, 234, 0.9);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  filter:
+    drop-shadow(0 0 10px rgba(240, 171, 252, 1))
+    drop-shadow(0 0 20px rgba(168, 85, 247, 0.92));
 }
 
 /* T-0063: sonic / ram drive the real pet window (main process moves it); these pose the real pig.

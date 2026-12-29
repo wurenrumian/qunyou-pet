@@ -2707,7 +2707,7 @@ button:focus-visible {
 .longpress-modes {
   display: grid;
   flex: 1;
-  /* 5 columns x 3 rows holds up to 15 modes cleanly across full card width with zero label clipping. */
+  /* Compact 5-column grid: cleanly fits 13–15 modes across 3 rows with zero overflow. */
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
   min-width: 0;

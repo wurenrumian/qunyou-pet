@@ -337,6 +337,8 @@ function currentPetConfig(): PetConfig {
     fireworkDurationMs: longPressTuning.fireworkDurationMs,
     fireworkCount: longPressTuning.fireworkCount,
     sandevistanDurationMs: longPressTuning.sandevistanDurationMs,
+    purpleDurationMs: longPressTuning.purpleDurationMs,
+    purpleChantMs: longPressTuning.purpleChantMs,
     chargeBurstMode,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
@@ -926,6 +928,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
       railgun: longPressTuning.railgunDurationMs,
       firework: longPressTuning.fireworkDurationMs,
       sandevistan: longPressTuning.sandevistanDurationMs,
+      purple: longPressTuning.purpleDurationMs,
     };
     const durationMs = durationByMode[request.mode];
     if (request.mode === 'sonic') {
@@ -980,7 +983,8 @@ function registerIpcHandlers(petController: PetWindowController): void {
       request.mode === 'squeal' ||
       request.mode === 'railgun' ||
       request.mode === 'firework' ||
-      request.mode === 'sandevistan'
+      request.mode === 'sandevistan' ||
+      request.mode === 'purple'
     ) {
       effects?.clearAim();
     }

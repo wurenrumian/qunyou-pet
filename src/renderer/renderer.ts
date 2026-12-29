@@ -52,7 +52,13 @@ import {
 } from '../shared/music';
 import { activeLyricIndex, lyricLinesForTrack } from '../shared/lyrics';
 import { progressionFor } from '../shared/progression';
-import { fireworkShellSchedule, railgunCoinMs, sonicChargeOmega } from '../shared/sonic';
+import {
+  PURPLE_RELEASE_LINE,
+  fireworkShellSchedule,
+  purpleChantState,
+  railgunCoinMs,
+  sonicChargeOmega,
+} from '../shared/sonic';
 import { AccessoryController } from './accessories';
 import { ActionAbortedError, BaseAction, CompositeAction, type ActionContext } from './actions';
 import { ExpressionController } from './expressions';
@@ -74,11 +80,15 @@ import { playSqueal, stopSqueal } from './squeal-audio';
 import {
   playFireSound,
   playFireworkSound,
+  playPurpleCancelSound,
+  playPurpleChantStep,
+  playPurpleReleaseSound,
   playRailgunSound,
   playSandevistanSound,
   playUpgradeChime,
   stopFireSound,
   stopFireworkSound,
+  stopPurpleSound,
   stopRailgunSound,
   stopSandevistanSound,
 } from './synth-sfx';
@@ -371,6 +381,11 @@ let fireworkCount: number = LONG_PRESS_TUNING_DEFAULTS.fireworkCount;
 let sandevistanDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.sandevistanDurationMs;
 let sandevistanHideTimer: number | null = null;
 let sandevistanReturnTimer: number | null = null;
+let purpleDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.purpleDurationMs;
+let purpleChantMs: number = LONG_PRESS_TUNING_DEFAULTS.purpleChantMs;
+let purpleChantStep = -1;
+let purpleBubbleTimer: number | null = null;
+let purpleBubbleMode: 'chant' | 'ready' | 'release' | 'cancel' | null = null;
 let aimFacing: 'left' | 'right' | null = null;
 let aimFacingTimer: number | null = null;
 let lastRenderedXp = -1;
@@ -2098,9 +2113,42 @@ function cancelBurstRecoil(): void {
 }
 
 function clearChargeClasses(): void {
-  petEl.classList.remove('charging', 'charge-ready', ...CHARGE_MODE_CLASSES);
+  petEl.classList.remove('charging', 'charge-ready', 'chant-ready', ...CHARGE_MODE_CLASSES);
   swayEl.style.removeProperty('transform');
   expressionController?.setBlockers({ laserCharging: false });
+}
+
+function clearPurpleBubbleState(dismiss = false): void {
+  if (purpleBubbleTimer !== null) {
+    window.clearTimeout(purpleBubbleTimer);
+    purpleBubbleTimer = null;
+  }
+  const hadPurple = purpleBubbleMode !== null;
+  purpleBubbleMode = null;
+  document.body.classList.remove('purple-chanting', 'purple-ready', 'purple-release');
+  if (dismiss && hadPurple) bubbleVoice?.dismissBubble('preview');
+}
+
+function showPurpleBubble(
+  text: string,
+  mode: 'chant' | 'ready' | 'release' | 'cancel',
+  holdMs?: number,
+): void {
+  if (purpleBubbleTimer !== null) {
+    window.clearTimeout(purpleBubbleTimer);
+    purpleBubbleTimer = null;
+  }
+  purpleBubbleMode = mode;
+  document.body.classList.toggle('purple-chanting', mode === 'chant');
+  document.body.classList.toggle('purple-ready', mode === 'ready');
+  document.body.classList.toggle('purple-release', mode === 'release');
+  bubbleVoice?.previewBubble(undefined, text);
+  if (typeof holdMs === 'number' && holdMs > 0) {
+    purpleBubbleTimer = window.setTimeout(() => {
+      purpleBubbleTimer = null;
+      clearPurpleBubbleState(true);
+    }, holdMs);
+  }
 }
 
 function applyAimFacing(side: 'left' | 'right' | null): void {
@@ -2172,7 +2220,8 @@ function sendAim(force = false): void {
     chargeMode === 'squeal' ||
     chargeMode === 'railgun' ||
     chargeMode === 'firework' ||
-    chargeMode === 'sandevistan';
+    chargeMode === 'sandevistan' ||
+    chargeMode === 'purple';
   const facing = directional ? resolveDirectionalFacing(chargeTarget.x) : mirrored ? 'right' : 'left';
   if (directional) applyAimFacing(facing);
   api.longPressAim({
@@ -2335,6 +2384,18 @@ function applyProceduralCharge(dt: number): void {
     transform =
       `translate(${(baseX + jx).toFixed(2)}px, ${(baseY + jy).toFixed(2)}px) ` +
       `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  } else if (chargeMode === 'purple') {
+    // 虚式「茈」: focused levitation hover while channeling Blue & Red; intense vibration once ready.
+    const chant = purpleChantState(p);
+    petEl.classList.toggle('chant-ready', chant.ready);
+    const hoverY = -4 - 6 * p + Math.sin(t * (chant.ready ? 9.5 : 4.2)) * (chant.ready ? 2.6 : 1.9);
+    const readyShakeX = chant.ready ? Math.sin(t * 74 + seed) * 1.65 : Math.sin(t * 24 + seed) * 0.45 * p;
+    const readyShakeY = chant.ready ? Math.cos(t * 82 + seed) * 1.15 : 0;
+    const rot = Math.sin(t * (chant.ready ? 36 : 3.2)) * (chant.ready ? 1.8 : 1.4) * dir;
+    const scale = chant.ready ? 1.045 + Math.sin(t * 32) * 0.015 : 1 + 0.025 * p;
+    transform =
+      `translate(${readyShakeX.toFixed(2)}px, ${(hoverY + readyShakeY).toFixed(2)}px) ` +
+      `rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)}, ${scale.toFixed(3)})`;
   } else {
     // herd: heavier ground-shaking buildup.
     const amp = 0.8 + 4.2 * Math.pow(p, 1.4);
@@ -2366,7 +2427,11 @@ function cancelCharge(): void {
   charging = false;
   burstFired = false;
   chargeProgress = 0;
+  purpleChantStep = -1;
   clearChargeClasses();
+  if (chargeMode === 'purple' && (purpleBubbleMode === 'chant' || purpleBubbleMode === 'ready')) {
+    clearPurpleBubbleState(true);
+  }
   petEl.style.removeProperty('--charge');
   updateTitleBubble();
   const done = chargeDone;
@@ -2447,7 +2512,11 @@ function fireBurst(): void {
   charging = false;
   burstFired = false;
   chargeProgress = 0;
+  purpleChantStep = -1;
   clearChargeClasses();
+  if (chargeMode === 'purple' && (purpleBubbleMode === 'chant' || purpleBubbleMode === 'ready')) {
+    clearPurpleBubbleState(true);
+  }
   petEl.style.removeProperty('--charge');
   markFxBusy();
   updateTitleBubble();
@@ -2492,6 +2561,7 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   // 蓄力爆猪 fires by itself and shows no aim arrow; the new modes aim at the pointer.
   chargeAim = requirePointer && mode !== 'burst';
   chargeProgress = 0;
+  purpleChantStep = -1;
   sonicAngle = 0;
   sonicChargeSignedOmega = 0;
   chargeSeed = Math.random() * 1000;
@@ -2500,6 +2570,13 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
   lastAimSentAt = 0;
   chargeStartedAt = performance.now();
   clearChargeClasses();
+  if (mode === 'purple') {
+    const initialChant = purpleChantState(0);
+    purpleChantStep = initialChant.stepIndex;
+    showPurpleBubble(initialChant.text, 'chant');
+    const percent = bubbleVoice?.effectGainPercent() ?? 0;
+    if (percent > 0) playPurpleChantStep(initialChant.stepIndex, percent);
+  }
   petEl.classList.add('charging', `lp-${mode}`);
   expressionController?.setBlockers({ laserCharging: mode === 'laser' });
   petEl.style.setProperty('--charge', '0');
@@ -2524,7 +2601,8 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
     const elapsed = now - chargeStartedAt;
     const dt = chargeLastTs === 0 ? 1 / 60 : Math.min(0.05, (now - chargeLastTs) / 1000);
     chargeLastTs = now;
-    const p = Math.min(1, Math.max(0, elapsed / CHARGE_DURATION_MS));
+    const durationMs = mode === 'purple' ? purpleChantMs : CHARGE_DURATION_MS;
+    const p = Math.min(1, Math.max(0, elapsed / durationMs));
     const previous = chargeProgress;
     chargeProgress = p;
     petEl.style.setProperty('--charge', p.toFixed(3));
@@ -2535,6 +2613,15 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
       }
       if (chargeAim && now - lastAimSentAt >= AIM_SEND_INTERVAL_MS) sendAim(true);
     } else {
+      if (mode === 'purple') {
+        const chant = purpleChantState(p);
+        if (chant.stepIndex !== purpleChantStep) {
+          purpleChantStep = chant.stepIndex;
+          showPurpleBubble(chant.text, chant.ready ? 'ready' : 'chant');
+          const percent = bubbleVoice?.effectGainPercent() ?? 0;
+          if (percent > 0) playPurpleChantStep(chant.stepIndex, percent);
+        }
+      }
       applyProceduralCharge(dt);
       // No auto-fire for new modes: hold at full charge (still spinning/shaking) until release.
       if (chargeAim && (p < 1 || previous < 1) && now - lastAimSentAt >= AIM_SEND_INTERVAL_MS) {
@@ -2557,8 +2644,8 @@ function startCharging(requirePointer: boolean, mode: LongPressMode = 'burst'): 
 
 function beginCharge(): void {
   if (edgeExpandSide !== null) finishEdgeExpand(false);
-  // 猪叫 supplies its own synthesized squeal stream on release; skip the generic voice clip.
-  if (longPressMode !== 'squeal') bubbleVoice?.trigger('longPress');
+  // 猪叫 / 虚式茈 supply their own synthesized audio/chant bubbles; skip the generic voice clip.
+  if (longPressMode !== 'squeal' && longPressMode !== 'purple') bubbleVoice?.trigger('longPress');
   void startCharging(true, longPressMode);
 }
 
@@ -2849,7 +2936,37 @@ function startSonicFlightSpin(initialAngle: number, initialOmega: number, glow: 
   sonicFlightRaf = window.requestAnimationFrame(tickSonicFlightSpin);
 }
 
-/** Release while charging: burst keeps old auto-fire; other modes execute on the pointer aim. */
+function playPurpleRecoil(direction: number): void {
+  cancelBurstRecoil();
+  const recoil = swayEl.animate(
+    [
+      { offset: 0, transform: 'translate(0px, -6px) rotate(0deg) scale(1.04, 1.04)' },
+      {
+        offset: 0.12,
+        transform: `translate(${(direction * 4).toFixed(1)}px, -2px) rotate(${(direction * 4).toFixed(1)}deg) scale(0.92, 1.08)`,
+      },
+      {
+        offset: 0.24,
+        transform: `translate(${(-direction * 14).toFixed(1)}px, -1px) rotate(${(-direction * 11).toFixed(1)}deg) scale(0.9, 1.1)`,
+      },
+      {
+        offset: 0.52,
+        transform: `translate(${(-direction * 7).toFixed(1)}px, 2px) rotate(${(-direction * 5).toFixed(1)}deg) scale(1.05, 0.95)`,
+      },
+      { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+    ],
+    { duration: 540, easing: 'cubic-bezier(0.18, 0.72, 0.3, 1)', fill: 'none' },
+  );
+  trackAnimation(burstAnimations, recoil);
+  recoil.finished.then(
+    () => {
+      if (burstAnimations.includes(recoil)) cancelBurstRecoil();
+    },
+    () => {},
+  );
+}
+
+/** Release while charging: burst keeps old auto-fire; purple requires full incantation; others execute. */
 function releaseCharge(): void {
   if (!charging) return;
   if (chargeMode === 'burst') {
@@ -2859,8 +2976,22 @@ function releaseCharge(): void {
   const mode = chargeMode as LongPressEffectMode;
   const charge = chargeProgress;
   const target = { x: chargeTarget.x, y: chargeTarget.y };
+  if (mode === 'purple' && !purpleChantState(charge).ready) {
+    // STRICT GUARD: releasing before 100% chant completion cancels Hollow Purple cleanly.
+    cancelCharge();
+    const percent = bubbleVoice?.effectGainPercent() ?? 0;
+    if (percent > 0) playPurpleCancelSound(percent);
+    showPurpleBubble('吟唱中断…', 'cancel', 900);
+    randomIdleScheduler.sync();
+    return;
+  }
   const directional =
-    mode === 'fire' || mode === 'squeal' || mode === 'railgun' || mode === 'firework' || mode === 'sandevistan';
+    mode === 'fire' ||
+    mode === 'squeal' ||
+    mode === 'railgun' ||
+    mode === 'firework' ||
+    mode === 'sandevistan' ||
+    mode === 'purple';
   const facing = directional ? resolveDirectionalFacing(target.x) : mirrored ? 'right' : 'left';
   const handoffAngle = sonicAngle;
   const handoffOmega =
@@ -2881,6 +3012,8 @@ function releaseCharge(): void {
             ? fireworkDurationMs
             : mode === 'sandevistan'
               ? sandevistanDurationMs
+              : mode === 'purple'
+                ? purpleDurationMs
             : railgunDurationMs;
     holdAimFacing(facing, holdMs);
   }
@@ -2897,8 +3030,15 @@ function releaseCharge(): void {
     hidePigForSandevistan(sandevistanDurationMs);
   }
   api.awardXp('longPress');
-  api.longPressExecute({ mode, charge, facing, target });
-  if (mode === 'squeal' || mode === 'fire' || mode === 'railgun' || mode === 'firework' || mode === 'sandevistan') {
+  api.longPressExecute({ mode, charge: mode === 'purple' ? 1 : charge, facing, target });
+  if (
+    mode === 'squeal' ||
+    mode === 'fire' ||
+    mode === 'railgun' ||
+    mode === 'firework' ||
+    mode === 'sandevistan' ||
+    mode === 'purple'
+  ) {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) {
       if (mode === 'squeal') playSqueal(squealDurationMs, percent);
@@ -2910,6 +3050,7 @@ function releaseCharge(): void {
           percent,
         );
       } else if (mode === 'sandevistan') playSandevistanSound(sandevistanDurationMs, percent, charge);
+      else if (mode === 'purple') playPurpleReleaseSound(purpleDurationMs, percent);
       else playFireSound(fireDurationMs, percent);
     }
   }
@@ -2921,6 +3062,10 @@ function releaseCharge(): void {
   } else if (mode === 'firework') {
     playFireworkLaunch(facing === 'right' ? 1 : -1);
     expressionController?.show('happy', { source: 'auto', durationMs: 1200 });
+  } else if (mode === 'purple') {
+    // Only burst out "「茈」" right as Hollow Purple fires on release!
+    showPurpleBubble(PURPLE_RELEASE_LINE, 'release', 1300);
+    playPurpleRecoil(facing === 'right' ? 1 : -1);
   }
   randomIdleScheduler.sync();
 }
@@ -3999,6 +4144,7 @@ api.onCommand((command) => {
       stopRailgunSound();
       stopFireworkSound();
       stopSandevistanSound();
+      stopPurpleSound();
     }
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
@@ -4018,6 +4164,12 @@ api.onCommand((command) => {
     sandevistanDurationMs = Number.isFinite(command.sandevistanDurationMs)
       ? Math.min(3600, Math.max(1000, command.sandevistanDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.sandevistanDurationMs;
+    purpleDurationMs = Number.isFinite(command.purpleDurationMs)
+      ? Math.min(4000, Math.max(1400, command.purpleDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.purpleDurationMs;
+    purpleChantMs = Number.isFinite(command.purpleChantMs)
+      ? Math.min(4000, Math.max(1600, command.purpleChantMs))
+      : LONG_PRESS_TUNING_DEFAULTS.purpleChantMs;
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
@@ -4528,6 +4680,8 @@ window.addEventListener('pagehide', () => {
   stopFireworkSound();
   stopSandevistanSound();
   clearSandevistanHide();
+  stopPurpleSound();
+  clearPurpleBubbleState(false);
   bubbleVoice?.dispose();
   expressionReactions?.dispose();
   petEvents.clear();
