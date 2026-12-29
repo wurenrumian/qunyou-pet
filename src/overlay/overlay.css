@@ -857,10 +857,14 @@ body {
   pointer-events: none;
 }
 
+.lp-net-aim-face {
+  fill: rgba(212, 162, 89, 0.12);
+}
+
 .lp-net-aim-mesh-under {
   fill: none;
-  stroke: rgba(44, 26, 10, 0.72);
-  stroke-width: 3.1;
+  stroke: rgba(44, 26, 10, 0.74);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -868,21 +872,108 @@ body {
 .lp-net-aim-mesh-top {
   fill: none;
   stroke: #f0cf8c;
-  stroke-width: 1.45;
+  stroke-width: 1;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.lp-net-aim-svg[data-ready="true"] .lp-net-aim-mesh-top {
+.lp-net-aim-rim-under {
+  fill: none;
+  stroke: rgba(44, 26, 10, 0.8);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-rim-top {
+  fill: none;
+  stroke: #d4a259;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-svg[data-ready="true"] .lp-net-aim-mesh-top,
+.lp-net-aim-svg[data-ready="true"] .lp-net-aim-rim-top {
   stroke: #fff3cf;
 }
 
-.lp-net-aim-weight-under {
-  fill: #2b1d0e;
+/* Flat open capture net + flat target marker. */
+.lp-net-face {
+  fill: rgba(212, 162, 89, 0.14);
 }
 
-.lp-net-aim-weight {
-  fill: #d4a259;
+.lp-net-mesh-under {
+  fill: none;
+  stroke: rgba(42, 24, 10, 0.82);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-mesh-top {
+  fill: none;
+  stroke: #e3b668;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-rim-under {
+  fill: none;
+  stroke: #331f0d;
+  stroke-width: 6.2;
+  stroke-linejoin: round;
+}
+
+.lp-net-rim-top {
+  fill: none;
+  stroke: #d4a259;
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+}
+
+.lp-net-rim-highlight {
+  fill: none;
+  stroke: #fae3ad;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 8;
+  stroke-linecap: round;
+}
+
+.lp-net-target-ring-under {
+  fill: none;
+  stroke: rgba(42, 24, 10, 0.72);
+  stroke-width: 4.4;
+}
+
+.lp-net-target-ring-top {
+  fill: none;
+  stroke: #d4a259;
+  stroke-width: 2.2;
+  stroke-dasharray: 7 5;
+}
+
+.lp-net-target-inner-under {
+  fill: none;
+  stroke: rgba(42, 24, 10, 0.62);
+  stroke-width: 3.2;
+}
+
+.lp-net-target-inner-top {
+  fill: none;
+  stroke: #f0cf8c;
+  stroke-width: 1.5;
+}
+
+.lp-net-target-core-under {
+  fill: #331f0d;
+}
+
+.lp-net-target-core {
+  fill: #c94d3b;
+}
+
+.lp-net-target-pip {
+  fill: #fff7e6;
 }
 
 .lp-aim[data-mode="net"] .aim-under {
@@ -935,11 +1026,13 @@ body {
 }
 
 .lp-net-ring-under {
+  fill: none;
   stroke: rgba(42, 24, 10, 0.58);
   stroke-width: 5;
 }
 
 .lp-net-ring-top {
+  fill: none;
   stroke: #f6dc9c;
   stroke-width: 2.4;
 }
