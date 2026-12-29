@@ -262,7 +262,7 @@ export function playRailgunSound(durationMs: number, volumePercent: number): voi
   if (level <= 0) return;
   const context = getContext();
   if (!context) return;
-  const total = Math.min(4.6, Math.max(1.0, durationMs / 1000));
+  const total = Math.min(4.6, Math.max(0.9, durationMs / 1000));
   const coinSec = railgunCoinMs(durationMs) / 1000;
   const freezeSec = RAILGUN_IGNITE_FREEZE_MS / 1000;
   const lockStartSec = coinSec * RAILGUN_COIN_TOSS_RATIO;

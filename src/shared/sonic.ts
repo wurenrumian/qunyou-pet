@@ -86,13 +86,13 @@ export function railgunCoinMs(durationMs: number): number {
 }
 
 /**
- * Scale the tuned railgun duration linearly with normalized charge time: the shortest release
- * gets half the tuned full-charge duration, full charge gets the full tuned duration.
+ * Scale the tuned railgun duration proportionally with normalized charge time: full charge gets
+ * the tuned duration, shorter charges shrink toward the 0.9 s floor (coin toss + beam minimum).
  */
 export function railgunDurationMsForCharge(fullDurationMs: number, charge: number): number {
   const base = Number.isFinite(fullDurationMs) ? Math.max(0, fullDurationMs) : 2200;
   const c = clamp(charge, 0, 1);
-  return Math.round(clamp(base * (0.5 + 0.5 * c), 1000, 6000));
+  return Math.round(clamp(base * c, 900, 6000));
 }
 
 /** Firework salvo timing shared by renderer WebAudio SFX and the overlay canvas engine. */
