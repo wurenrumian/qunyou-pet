@@ -1,3 +1,4 @@
+export const APP_VERSION = 'v2.2.0';
 export const REPO_URL = 'https://github.com/wurenrumian/qunyou-pet';
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 export const README_URL = `${REPO_URL}#readme`;
@@ -698,7 +699,7 @@ export const TRACKS: Track[] = [
     duration: '0:47',
     bpm: 115,
     tags: ['彩蛋', '华语'],
-    note: '播放期间小猪脚下浮现一朵软蓬蓬的云朵（会随猪的动作独立起伏反馈），并换上开心微笑表情。',
+    note: '播放期间小猪脚下浮现一朵软蓬蓬的云朵——常驻自己漂浮摇曳（与猪节奏错开），猪做动作时会明显挤压回弹；同时换上开心微笑表情。',
     egg: '脚踩云朵'
   },
   {
@@ -780,7 +781,7 @@ export const TRACKS: Track[] = [
     duration: '0:32',
     bpm: 130,
     tags: ['彩蛋', '华语'],
-    note: '播放期间自动手持扇形扑克牌，只露红色牌背并独立摇摆；按节奏依次弹出 6 句斗地主台词气泡（叫地主 / 抢地主 / 加倍 / 超级加倍 / 给阿姨倒一杯卡布奇诺 / 十七张牌你能秒我？）。',
+    note: '播放期间自动手持扇形扑克牌，只露红色牌背，牌组与单张牌错峰独立扇动；按节奏依次弹出 6 句斗地主台词气泡（叫地主 / 抢地主 / 加倍 / 超级加倍 / 给阿姨倒一杯卡布奇诺 / 十七张牌你能秒我？）。',
     egg: '自动持扑克牌 + 台词气泡'
   },
   {

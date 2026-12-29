@@ -61,6 +61,8 @@ export interface PetConfig {
   heartCount: number;
   actionRounds: ActionRounds;
   longPressMode: LongPressMode;
+  sonicDurationMs: number;
+  laserDurationMs: number;
   squealDurationMs: number;
   fireDurationMs: number;
   firebreathDurationMs: number;
@@ -698,6 +700,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       heartCount: config.heartCount,
       actionRounds: config.actionRounds,
       longPressMode: config.longPressMode,
+      sonicDurationMs: config.sonicDurationMs,
+      laserDurationMs: config.laserDurationMs,
       squealDurationMs: config.squealDurationMs,
       fireDurationMs: config.fireDurationMs,
       firebreathDurationMs: config.firebreathDurationMs,

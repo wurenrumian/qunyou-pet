@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import Pig from './Pig.svelte';
-  import { PLATFORMS, README_URL, RELEASES_URL, REPO_URL } from '../lib/content';
+  import { APP_VERSION, PLATFORMS, README_URL, RELEASES_URL, REPO_URL } from '../lib/content';
 </script>
 
 <section class="section download-section" id="download">
@@ -10,7 +10,7 @@
       <div class="download-copy">
         <div class="download-title-row">
           <h2 class="section-title">下载</h2>
-          <span class="version-pill">v2.0.0</span>
+          <span class="version-pill">{APP_VERSION}</span>
         </div>
         <p class="section-lead">安装包和 SHA256SUMS 都在 GitHub Releases。</p>
         <div class="download-cta">

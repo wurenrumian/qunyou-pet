@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import Pig from './Pig.svelte';
-  import { HERO_BUBBLES, REPO_URL, RELEASES_URL, titleForLevel } from '../lib/content';
+  import { APP_VERSION, HERO_BUBBLES, REPO_URL, RELEASES_URL, titleForLevel } from '../lib/content';
 
   let pokes = $state(0);
   let bubbleIndex = $state(-1);
@@ -47,7 +47,7 @@
         </a>
       </div>
       <p class="hero-meta">
-        <span class="version-tag">v2.0.0</span>
+        <span class="version-tag">{APP_VERSION}</span>
         <span>Windows · macOS · Linux · 本地运行</span>
       </p>
     </div>

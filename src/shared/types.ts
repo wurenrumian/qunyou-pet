@@ -887,6 +887,10 @@ export type PetCommand =
       heartCount: number;
       actionRounds: ActionRounds;
       longPressMode: LongPressMode;
+      /** Tuned 旋转冲撞 flight duration so the dash + bounce WebAudio matches the loop. */
+      sonicDurationMs: number;
+      /** Tuned 镭射眼 beam duration so the synth tail matches the visual beam. */
+      laserDurationMs: number;
       /** Tuned 猪叫 wave (and WebAudio squeal) duration so the synth matches the visual stream. */
       squealDurationMs: number;
       fireDurationMs: number;

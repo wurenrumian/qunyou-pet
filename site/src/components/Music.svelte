@@ -17,7 +17,7 @@
   const selected = $derived(TRACKS.find((track) => track.id === selectedId) ?? TRACKS[0]);
   const beatSeconds = $derived((60 / selected.bpm).toFixed(3));
 
-  const musicPerks = ['按实测 BPM 跟着摇', '时间戳歌词气泡', '耳机 / 音符 / 随机池'];
+  const musicPerks = ['按实测 BPM 跟着摇', '时间戳歌词气泡', '专属配饰 / 表情彩蛋', '耳机 / 音符 / 随机池'];
 
   function selectFilter(filter: Filter): void {
     activeFilter = filter;

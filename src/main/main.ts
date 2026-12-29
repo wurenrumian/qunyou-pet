@@ -331,6 +331,8 @@ function currentPetConfig(): PetConfig {
     heartCount,
     actionRounds: { ...actionRounds },
     longPressMode,
+    sonicDurationMs: longPressTuning.sonicDurationMs,
+    laserDurationMs: longPressTuning.laserDurationMs,
     squealDurationMs: longPressTuning.squealDurationMs,
     fireDurationMs: longPressTuning.fireDurationMs,
     firebreathDurationMs: longPressTuning.firebreathDurationMs,

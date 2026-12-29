@@ -381,6 +381,8 @@ let chargeStartedAt = 0;
 let chargeAnimations: Animation[] = [];
 let burstAnimations: Animation[] = [];
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
+let sonicDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs;
+let laserDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.laserDurationMs;
 let squealDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
 let fireDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
 let firebreathDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.firebreathDurationMs;
@@ -3166,10 +3168,10 @@ function releaseCharge(): void {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) {
       if (mode === 'sonic') {
-        playSonicDashSound(LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs, charge, percent);
+        playSonicDashSound(sonicDurationMs, charge, percent);
       } else if (mode === 'squeal') playSquealSound(squealDurationMs, percent);
       else if (mode === 'laser') {
-        playLaserSound(LONG_PRESS_TUNING_DEFAULTS.laserDurationMs, charge, percent);
+        playLaserSound(laserDurationMs, charge, percent);
       } else if (mode === 'ram') {
         if (ramImpactSfxTimer !== null) window.clearTimeout(ramImpactSfxTimer);
         ramImpactSfxTimer = window.setTimeout(() => {
@@ -4304,6 +4306,12 @@ api.onCommand((command) => {
       stopSandevistanSound();
       stopPurpleSound();
     }
+    sonicDurationMs = Number.isFinite(command.sonicDurationMs)
+      ? Math.min(4000, Math.max(800, command.sonicDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs;
+    laserDurationMs = Number.isFinite(command.laserDurationMs)
+      ? Math.min(1600, Math.max(300, command.laserDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.laserDurationMs;
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.squealDurationMs;
