@@ -2211,13 +2211,29 @@ function applyProceduralCharge(dt: number): void {
     const rot = Math.sin(ph * 0.9 + seed) * (0.35 + 1.1 * p) * dir;
     transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 - 0.02 * p).toFixed(3)}, ${(1 + 0.03 * p).toFixed(3)})`;
   } else if (chargeMode === 'squeal') {
-    // 猪叫: puff up and wiggle as the squeal winds up.
-    const amp = 0.4 + 1.9 * Math.pow(p, 1.3);
-    const ph = t * (28 + 48 * p);
-    const jx = Math.sin(ph * 1.2 + seed) * amp * 0.55;
-    const jy = Math.sin(ph * 2.1 + seed) * amp * 0.35;
-    const rot = Math.sin(ph * 1.6 + seed * 2) * (0.3 + 1.0 * p) * dir;
-    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 + 0.035 * p).toFixed(3)}, ${(1 + 0.02 * p).toFixed(3)})`;
+    // 猪叫: deep breath-in puffing chest, leaning slightly back with nose tilted up and rising vocal tremor.
+    const cx = window.screenX + window.innerWidth / 2;
+    const cy = window.screenY + window.innerHeight / 2;
+    const aimDx = chargeTarget.x - cx;
+    const aimDy = chargeTarget.y - cy;
+    const aimDist = Math.hypot(aimDx, aimDy);
+    const aimDir = resolveDirectionalFacing(chargeTarget.x) === 'right' ? 1 : -1;
+    const aimPitch = aimDist > 20 ? Math.max(-1, Math.min(1, -aimDy / aimDist)) : 0;
+    const inhale = Math.pow(p, 0.85);
+    const readyBoost = p >= 0.995 ? 1.32 : 1;
+    const vibAmp = (0.28 + 1.55 * Math.pow(p, 1.55)) * readyBoost;
+    const jx = (Math.sin(t * 58 + seed) + 0.45 * Math.sin(t * 97 + seed * 1.4)) * vibAmp * 0.56;
+    const jy = (Math.cos(t * 71 + seed * 0.9) + 0.4 * Math.sin(t * 111 + seed)) * vibAmp * 0.36;
+    const baseX = -aimDir * 4.6 * inhale;
+    const baseY = -2.8 * inhale;
+    const rot =
+      -aimDir * (2.6 + 5.2 * inhale + 2.8 * aimPitch * inhale) +
+      Math.sin(t * 52 + seed) * (0.25 + 0.75 * p) * readyBoost;
+    const sx = 1 + 0.055 * inhale;
+    const sy = 1 + 0.048 * inhale;
+    transform =
+      `translate(${(baseX + jx).toFixed(2)}px, ${(baseY + jy).toFixed(2)}px) ` +
+      `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
   } else if (chargeMode === 'railgun') {
     // 超电磁炮: progressively crouch, coil back slightly, tilt nose up to lock target,
     // and overlay a tight high-frequency bio-electric tremor.
@@ -2553,6 +2569,92 @@ function playRailgunRecoil(direction: number, coinMs: number): void {
   );
 }
 
+function playSquealRecoil(direction: number, durationMs: number): void {
+  cancelBurstRecoil();
+  const totalMs = Math.max(480, Math.min(3600, Math.round(durationMs)));
+  const igniteFrac = Math.min(0.14, Math.max(0.065, (totalMs / 1000) * 0.1)) / (totalMs / 1000);
+  const echoFrac = 0.82;
+  const frames: Keyframe[] = [
+    {
+      offset: 0,
+      transform: `translate(${(-direction * 4.2).toFixed(1)}px, -2.6px) rotate(${(-direction * 6.8).toFixed(1)}deg) scale(1.055, 1.045)`,
+    },
+    {
+      offset: Math.min(0.11, igniteFrac * 0.78),
+      transform: `translate(${(-direction * 6.2).toFixed(1)}px, -4.4px) rotate(${(-direction * 9.8).toFixed(1)}deg) scale(1.08, 1.06)`,
+    },
+    {
+      offset: Math.min(0.18, igniteFrac + 0.045),
+      transform: `translate(${(direction * 3.8).toFixed(1)}px, 1.4px) rotate(${(-direction * 4.6).toFixed(1)}deg) scale(0.95, 1.08)`,
+    },
+  ];
+  const shadowList: ShadowPose[] = [
+    { at: 0, x: -direction * 3.5, scaleX: 1.08, opacity: 0.9 },
+    { at: Math.min(0.11, igniteFrac * 0.78), x: -direction * 5.2, scaleX: 1.12, opacity: 0.86 },
+    { at: Math.min(0.18, igniteFrac + 0.045), x: direction * 3.2, scaleX: 0.96, opacity: 0.98 },
+  ];
+
+  // Rhythmic scream-recoil pulses synchronized with the traveling Sonic Wave fronts.
+  const pulseStart = Math.min(0.22, igniteFrac + 0.08);
+  const pulseSteps = 6;
+  for (let i = 0; i < pulseSteps; i += 1) {
+    const f = pulseStart + ((echoFrac - pulseStart) * i) / (pulseSteps - 1);
+    const kick = i % 2 === 0 ? 1 : 0.62;
+    const dx = -direction * (4.4 + 2.8 * kick);
+    const dy = (i % 2 === 0 ? -2.2 : 1.2) * kick;
+    const rot = -direction * (7.2 + 3.4 * kick);
+    const sx = i % 2 === 0 ? 1.06 : 0.98;
+    const sy = i % 2 === 0 ? 0.97 : 1.06;
+    frames.push({
+      offset: Number(f.toFixed(3)),
+      transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
+    });
+    shadowList.push({
+      at: Number(f.toFixed(3)),
+      x: dx * 0.82,
+      scaleX: sx > 1 ? 1.06 : 0.98,
+      opacity: i % 2 === 0 ? 0.9 : 0.96,
+    });
+  }
+
+  frames.push(
+    {
+      offset: 0.91,
+      transform: `translate(${(-direction * 2.0).toFixed(1)}px, 0.8px) rotate(${(-direction * 2.2).toFixed(1)}deg) scale(1.02, 0.99)`,
+    },
+    {
+      offset: 1,
+      transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
+    },
+  );
+  shadowList.push(
+    { at: 0.91, x: -direction * 1.6, scaleX: 1.03, opacity: 0.96 },
+    { at: 1 },
+  );
+
+  petEl.classList.add('lp-squeal-blast');
+  const recoil = swayEl.animate(frames, {
+    duration: totalMs,
+    easing: 'linear',
+    fill: 'none',
+  });
+  trackAnimation(burstAnimations, recoil);
+  animateShadow(burstAnimations, 'shadow-squeal', shadowFrames(shadowList), {
+    duration: totalMs,
+    easing: 'linear',
+    fill: 'none',
+  });
+  recoil.finished.then(
+    () => {
+      petEl.classList.remove('lp-squeal-blast');
+      if (burstAnimations.includes(recoil)) cancelBurstRecoil();
+    },
+    () => {
+      petEl.classList.remove('lp-squeal-blast');
+    },
+  );
+}
+
 function playLaserRecoil(direction: number): void {
   cancelBurstRecoil();
   const recoil = swayEl.animate(
@@ -2679,6 +2781,7 @@ function releaseCharge(): void {
   }
   if (mode === 'blessing') runTransient('tap');
   else if (mode === 'laser') playLaserRecoil(mirrored ? 1 : -1);
+  else if (mode === 'squeal') playSquealRecoil(facing === 'right' ? 1 : -1, squealDurationMs);
   else if (mode === 'railgun') {
     playRailgunRecoil(facing === 'right' ? 1 : -1, railgunCoinMs(railgunDurationMs));
   }

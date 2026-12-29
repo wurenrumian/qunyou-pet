@@ -9,6 +9,7 @@ import {
 } from '../shared/sonic';
 import type { LongPressMode } from '../shared/types';
 import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
+import { runSquealCanvas } from './squeal-fx';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -22,7 +23,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   herd: '#a6eb84',
   walk: '#8fd8ff',
   fire: '#ff9640',
-  squeal: '#ff9ec4',
+  squeal: '#ff4f97',
   railgun: '#52d8ff',
 };
 
@@ -194,6 +195,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   stage.append(fxLayer, aimLayer);
 
   const tasks = new Set<Task>();
+  const squealCleanups = new Set<() => void>();
   let rafId = 0;
   let lastTs = 0;
 
@@ -258,6 +260,14 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimRgArcEls: { base: SVGPolylineElement; glow: SVGPolylineElement; core: SVGPolylineElement }[] = [];
   let aimRgTicks: SVGGElement | null = null;
   let aimRgTickLines: { under: SVGLineElement; top: SVGLineElement }[] = [];
+  let aimSquealFan: SVGGElement | null = null;
+  let aimSquealGrad: SVGLinearGradientElement | null = null;
+  let aimSquealWedge: SVGPathElement | null = null;
+  let aimSquealEdgeTopUnder: SVGLineElement | null = null;
+  let aimSquealEdgeBotUnder: SVGLineElement | null = null;
+  let aimSquealEdgeTop: SVGLineElement | null = null;
+  let aimSquealEdgeBot: SVGLineElement | null = null;
+  let aimSquealArcs: { under: SVGPathElement; top: SVGPathElement }[] = [];
   let aimRgState: {
     origin: Point;
     coin: Point;
@@ -576,6 +586,44 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimGradEnd = svgNode('stop', { offset: '100%', 'stop-color': '#fff8e2', 'stop-opacity': 1 });
     aimGrad.append(aimGradStart, aimGradEnd);
     defs.append(aimGrad);
+    aimSquealGrad = svgNode('linearGradient', {
+      id: 'lp-aim-squeal-grad',
+      gradientUnits: 'userSpaceOnUse',
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+    });
+    aimSquealGrad.append(
+      svgNode('stop', { offset: '0%', 'stop-color': '#ffd6e8', 'stop-opacity': 0.36 }),
+      svgNode('stop', { offset: '42%', 'stop-color': '#ff4f97', 'stop-opacity': 0.2 }),
+      svgNode('stop', { offset: '100%', 'stop-color': '#b81458', 'stop-opacity': 0.04 }),
+    );
+    defs.append(aimSquealGrad);
+    aimSquealFan = svgNode('g', { class: 'aim-squeal-fan' });
+    aimSquealFan.style.display = 'none';
+    aimSquealWedge = svgNode('path', {
+      class: 'aim-squeal-wedge',
+      fill: 'url(#lp-aim-squeal-grad)',
+    });
+    aimSquealEdgeTopUnder = svgNode('line', { class: 'aim-squeal-edge-under' });
+    aimSquealEdgeBotUnder = svgNode('line', { class: 'aim-squeal-edge-under' });
+    aimSquealEdgeTop = svgNode('line', { class: 'aim-squeal-edge' });
+    aimSquealEdgeBot = svgNode('line', { class: 'aim-squeal-edge' });
+    aimSquealFan.append(
+      aimSquealWedge,
+      aimSquealEdgeTopUnder,
+      aimSquealEdgeBotUnder,
+      aimSquealEdgeTop,
+      aimSquealEdgeBot,
+    );
+    aimSquealArcs = [];
+    for (let i = 0; i < 3; i += 1) {
+      const under = svgNode('path', { class: 'aim-squeal-arc-under' });
+      const top = svgNode('path', { class: 'aim-squeal-arc' });
+      aimSquealFan.append(under, top);
+      aimSquealArcs.push({ under, top });
+    }
     aimUnder = svgNode('line', { class: 'aim-under' });
     aimDash = svgNode('line', { class: 'aim-dash', stroke: 'url(#lp-aim-stroke)' });
     aimHead = svgNode('path', { class: 'aim-head', fill: 'url(#lp-aim-stroke)' });
@@ -591,7 +639,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       aimRgTicks.append(under, top);
       aimRgTickLines.push({ under, top });
     }
-    svg.append(defs, aimUnder, aimDash, aimRingUnder, aimRing, aimRgTicks, aimHead, aimDot);
+    svg.append(defs, aimSquealFan, aimUnder, aimDash, aimRingUnder, aimRing, aimRgTicks, aimHead, aimDot);
     aimLayer.appendChild(svg);
     aimSvg = svg;
   }
@@ -639,6 +687,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const charge = clamp(payload.charge, 0, 1);
     const isWalk = payload.mode === 'walk';
     const isRailgun = payload.mode === 'railgun';
+    const isSqueal = payload.mode === 'squeal';
     const accent = AIM_ACCENTS[payload.mode];
     const headLength = 14 + 3 * charge + 4 * unit;
     const headHalf = 7 + 1.8 * charge + 2.4 * unit;
@@ -729,6 +778,82 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         }
       } else {
         aimRgTicks.style.display = 'none';
+      }
+    }
+
+    if (aimSquealFan && aimSquealGrad && aimSquealWedge && aimSquealEdgeTopUnder && aimSquealEdgeBotUnder && aimSquealEdgeTop && aimSquealEdgeBot) {
+      if (isSqueal) {
+        const snout = mouthStart(payload);
+        const sDir = aimDirection(snout, payload);
+        const sPx = -sDir.y;
+        const sPy = sDir.x;
+        const sDist = Math.max(90 * unit, Math.hypot(tipX - snout.x, tipY - snout.y));
+        const coneHalf = 0.21 + 0.045 * charge;
+        const coneTan = Math.tan(coneHalf);
+        const baseOff = 78 * unit;
+        const startOff = 10 * unit;
+        const startHalf = (startOff + baseOff) * coneTan * 0.56;
+        const endHalf = (sDist + baseOff) * coneTan;
+        const x0 = snout.x + sDir.x * startOff;
+        const y0 = snout.y + sDir.y * startOff;
+        const x1 = snout.x + sDir.x * sDist;
+        const y1 = snout.y + sDir.y * sDist;
+        const topStartX = x0 + sPx * startHalf;
+        const topStartY = y0 + sPy * startHalf;
+        const botStartX = x0 - sPx * startHalf;
+        const botStartY = y0 - sPy * startHalf;
+        const topEndX = x1 + sPx * endHalf;
+        const topEndY = y1 + sPy * endHalf;
+        const botEndX = x1 - sPx * endHalf;
+        const botEndY = y1 - sPy * endHalf;
+        const bow = Math.min(48 * unit, endHalf * 0.32);
+        const endCtrlX = x1 + sDir.x * bow;
+        const endCtrlY = y1 + sDir.y * bow;
+        aimSquealGrad.setAttribute('x1', x0.toFixed(1));
+        aimSquealGrad.setAttribute('y1', y0.toFixed(1));
+        aimSquealGrad.setAttribute('x2', x1.toFixed(1));
+        aimSquealGrad.setAttribute('y2', y1.toFixed(1));
+        aimSquealWedge.setAttribute(
+          'd',
+          `M ${topStartX.toFixed(1)} ${topStartY.toFixed(1)} ` +
+            `L ${topEndX.toFixed(1)} ${topEndY.toFixed(1)} ` +
+            `Q ${endCtrlX.toFixed(1)} ${endCtrlY.toFixed(1)} ${botEndX.toFixed(1)} ${botEndY.toFixed(1)} ` +
+            `L ${botStartX.toFixed(1)} ${botStartY.toFixed(1)} Z`,
+        );
+        for (const [edge, sx1, sy1, ex1, ey1] of [
+          [aimSquealEdgeTopUnder, topStartX, topStartY, topEndX, topEndY],
+          [aimSquealEdgeBotUnder, botStartX, botStartY, botEndX, botEndY],
+          [aimSquealEdgeTop, topStartX, topStartY, topEndX, topEndY],
+          [aimSquealEdgeBot, botStartX, botStartY, botEndX, botEndY],
+        ] as const) {
+          edge.setAttribute('x1', sx1.toFixed(1));
+          edge.setAttribute('y1', sy1.toFixed(1));
+          edge.setAttribute('x2', ex1.toFixed(1));
+          edge.setAttribute('y2', ey1.toFixed(1));
+        }
+        const arcFracs = [0.32, 0.58, 0.84];
+        for (let i = 0; i < aimSquealArcs.length; i += 1) {
+          const f = arcFracs[i];
+          const ad = startOff + (sDist - startOff) * f;
+          const ah = (ad + baseOff) * coneTan * (i === 0 ? 0.92 : 0.98);
+          const ax = snout.x + sDir.x * ad;
+          const ay = snout.y + sDir.y * ad;
+          const abow = Math.min(34 * unit, ah * 0.36);
+          const pTopX = ax + sPx * ah;
+          const pTopY = ay + sPy * ah;
+          const pBotX = ax - sPx * ah;
+          const pBotY = ay - sPy * ah;
+          const pCtrlX = ax + sDir.x * abow;
+          const pCtrlY = ay + sDir.y * abow;
+          const arcD =
+            `M ${pTopX.toFixed(1)} ${pTopY.toFixed(1)} ` +
+            `Q ${pCtrlX.toFixed(1)} ${pCtrlY.toFixed(1)} ${pBotX.toFixed(1)} ${pBotY.toFixed(1)}`;
+          aimSquealArcs[i].under.setAttribute('d', arcD);
+          aimSquealArcs[i].top.setAttribute('d', arcD);
+        }
+        aimSquealFan.style.display = '';
+      } else {
+        aimSquealFan.style.display = 'none';
       }
     }
 
@@ -1757,183 +1882,15 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     );
   }
 
-  /* ---------- Squeal: traveling fan of warm pink/gold sound-wave arcs ---------- */
+  /* ---------- Squeal: 60fps high-DPI canvas QoP Sonic Wave (delegated) ---------- */
 
   function runSqueal(payload: EffectsExecutePayload): void {
-    const layer = createLayer('squeal');
-    const unit = clamp(payload.unit, 0.7, 1.4);
-    const charge = clamp(payload.charge, 0, 1);
-    const total = clamp(payload.durationMs, 300, 8000) / 1000;
-    const fadeTail = Math.min(0.18, total * 0.28);
-    const from = mouthStart(payload);
-    const dir = aimDirection(from, payload);
-    const angleDeg = (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
-    const exit = rayExit(from, dir, payload.width, payload.height);
-    // QoP Sonic Wave: blast all the way to the screen edge in the aimed direction, regardless of target distance.
-    const reach = Math.max(exit * 1.08 + 70, 720 * unit * (0.94 + 0.12 * charge));
-
-    const svg = svgNode('svg', {
-      class: 'lp-squeal-svg',
-      width: payload.width,
-      height: payload.height,
-      viewBox: `0 0 ${payload.width} ${payload.height}`,
+    runSquealCanvas(fxLayer, payload, (cleanup) => {
+      squealCleanups.add(cleanup);
+      return () => {
+        squealCleanups.delete(cleanup);
+      };
     });
-    const uid = ++effectSeq;
-    const defs = svgNode('defs', {});
-    const coneGrad = svgNode('linearGradient', {
-      id: `lp-squeal-cone-${uid}`,
-      gradientUnits: 'userSpaceOnUse',
-      x1: 0,
-      y1: 0,
-      x2: reach.toFixed(1),
-      y2: 0,
-    });
-    coneGrad.append(
-      svgNode('stop', { offset: '0%', 'stop-color': '#fff0b8', 'stop-opacity': 0.56 }),
-      svgNode('stop', { offset: '35%', 'stop-color': '#ffadcf', 'stop-opacity': 0.34 }),
-      svgNode('stop', { offset: '100%', 'stop-color': '#ff8fb8', 'stop-opacity': 0 }),
-    );
-    defs.append(coneGrad);
-    const g = svgNode('g', {
-      transform: `translate(${from.x.toFixed(2)} ${from.y.toFixed(2)}) rotate(${angleDeg.toFixed(2)})`,
-    });
-    svg.append(defs, g);
-    layer.append(svg);
-
-    const coneHalf = 0.14 + 0.04 * charge;
-    const coneTan = Math.tan(coneHalf);
-    const coneRadius = reach;
-    // Donut-sector beam whose virtual apex sits behind the snout, so the mouth end starts noticeably wider
-    // while the circular cut-out (around the mouth) still removes any sharp cone tip.
-    const baseOffset = 140 * unit;
-    const innerRadius = Math.min(reach * 0.45, 58 * unit);
-    const outerHalfWidth = (coneRadius + baseOffset) * coneTan;
-    const t2 = coneTan * coneTan;
-    const qa = 1 + t2;
-    const qb = 2 * t2 * baseOffset;
-    const qc = t2 * baseOffset * baseOffset - innerRadius * innerRadius;
-    const innerX = clamp((-qb + Math.sqrt(Math.max(0, qb * qb - 4 * qa * qc))) / (2 * qa), 0, coneRadius);
-    const innerY = (innerX + baseOffset) * coneTan;
-    const outerArcRadius = Math.hypot(coneRadius, outerHalfWidth);
-    const cone = svgNode('path', {
-      class: 'lp-squeal-cone',
-      fill: `url(#lp-squeal-cone-${uid})`,
-      d:
-        `M ${coneRadius.toFixed(1)} ${(-outerHalfWidth).toFixed(1)} ` +
-        `L ${innerX.toFixed(1)} ${(-innerY).toFixed(1)} ` +
-        `A ${innerRadius.toFixed(1)} ${innerRadius.toFixed(1)} 0 0 1 ${innerX.toFixed(1)} ${innerY.toFixed(1)} ` +
-        `L ${coneRadius.toFixed(1)} ${outerHalfWidth.toFixed(1)} ` +
-        `A ${outerArcRadius.toFixed(1)} ${outerArcRadius.toFixed(1)} 0 0 0 ${coneRadius.toFixed(1)} ${(-outerHalfWidth).toFixed(1)} Z`,
-    });
-    g.append(cone);
-
-    interface Wave {
-      group: SVGGElement;
-      born: number;
-      life: number;
-      under: SVGEllipseElement;
-      main: SVGEllipseElement;
-      hi: SVGEllipseElement;
-    }
-    const waves: Wave[] = [];
-    const underWidth = (10 + 4 * charge) * unit;
-    const mainWidth = underWidth * 0.58;
-    const hiWidth = mainWidth * 0.44;
-    // QoP Sonic Wave: flattened elliptical rings (perspective tilt) travelling down the beam.
-    const spawnWave = (at: number): void => {
-      const group = svgNode('g', { class: 'lp-squeal-wave', opacity: 0 });
-      const under = svgNode('ellipse', { class: 'lp-squeal-wave-under', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': underWidth.toFixed(2) });
-      const main = svgNode('ellipse', { class: 'lp-squeal-wave-main', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': mainWidth.toFixed(2) });
-      const hi = svgNode('ellipse', { class: 'lp-squeal-wave-hi', cx: 0, cy: 0, rx: 0, ry: 0, 'stroke-width': hiWidth.toFixed(2) });
-      group.append(under, main, hi);
-      g.append(group);
-      waves.push({ group, born: at, life: 1.02, under, main, hi });
-    };
-    const spawnPuff = (): void => {
-      const el = document.createElement('div');
-      el.className = 'lp-squeal-puff';
-      const size = (44 + 22 * charge) * unit;
-      el.style.width = `${size.toFixed(1)}px`;
-      el.style.height = `${size.toFixed(1)}px`;
-      el.style.left = `${from.x.toFixed(1)}px`;
-      el.style.top = `${from.y.toFixed(1)}px`;
-      layer.appendChild(el);
-      waitAnim(
-        el,
-        [
-          { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0.85 },
-          {
-            transform:
-              `translate(calc(-50% + ${(dir.x * 16 * unit).toFixed(1)}px), calc(-50% + ${(dir.y * 16 * unit).toFixed(1)}px)) ` +
-              'scale(1.7)',
-            opacity: 0,
-          },
-        ],
-        { duration: 300, easing: 'ease-out', fill: 'forwards' },
-      );
-    };
-
-    // Emission accelerates over the cast (sparser at the mouth, dense near the far end).
-    const spacingStart = 0.23;
-    const spacingEnd = 0.06;
-    let nextSpawn = 0;
-    let doneSpawning = false;
-    const startTs = performance.now();
-    addTask(
-      startTs,
-      (elapsed) => {
-        if (elapsed >= total) return false;
-        const fade = elapsed > total - fadeTail ? clamp((total - elapsed) / fadeTail, 0, 1) : 1;
-        layer.style.opacity = fade.toFixed(3);
-        cone.setAttribute('opacity', (0.55 + 0.12 * Math.sin(elapsed * 13) + 0.08 * charge).toFixed(3));
-        while (!doneSpawning && elapsed >= nextSpawn) {
-          if (nextSpawn > total - 0.12) {
-            doneSpawning = true;
-            break;
-          }
-          spawnWave(nextSpawn);
-          spawnPuff();
-          const k = clamp(nextSpawn / Math.max(0.001, total), 0, 1);
-          nextSpawn += spacingStart + (spacingEnd - spacingStart) * k;
-        }
-        for (let i = waves.length - 1; i >= 0; i -= 1) {
-          const wave = waves[i];
-          const p = (elapsed - wave.born) / wave.life;
-          if (p >= 1) {
-            wave.group.remove();
-            waves.splice(i, 1);
-            continue;
-          }
-          if (p < 0) continue;
-          // Fast launch, then strong deceleration so rings pile up densely near the far end.
-          const center = reach * (0.03 + 0.86 * (1 - Math.pow(1 - p, 2.8)));
-          // Vertical radius matches the cone's half-width; horizontal radius is squashed to read as a 3D hoop.
-          const ry = Math.max(10 * unit, (center + baseOffset) * coneTan);
-          const rx = Math.max(5 * unit, ry * 0.48);
-          const widthScale = 0.74 + 0.42 * p;
-          wave.under.setAttribute('cx', center.toFixed(1));
-          wave.under.setAttribute('rx', rx.toFixed(1));
-          wave.under.setAttribute('ry', ry.toFixed(1));
-          wave.under.setAttribute('stroke-width', (underWidth * widthScale).toFixed(2));
-          wave.main.setAttribute('cx', center.toFixed(1));
-          wave.main.setAttribute('rx', rx.toFixed(1));
-          wave.main.setAttribute('ry', ry.toFixed(1));
-          wave.main.setAttribute('stroke-width', (mainWidth * widthScale).toFixed(2));
-          wave.hi.setAttribute('cx', center.toFixed(1));
-          wave.hi.setAttribute('rx', rx.toFixed(1));
-          wave.hi.setAttribute('ry', ry.toFixed(1));
-          wave.hi.setAttribute('stroke-width', (hiWidth * widthScale).toFixed(2));
-          const opacity = Math.min(1, p / 0.1) * Math.pow(1 - p, 0.55);
-          wave.group.setAttribute('opacity', opacity.toFixed(3));
-        }
-        return true;
-      },
-      () => {
-        for (const wave of waves) wave.group.remove();
-        waves.length = 0;
-        layer.remove();
-      },
-    );
   }
 
   /* ---------- Railgun: 60fps high-DPI canvas 4-act Misaka Mikoto cannon ---------- */
@@ -3331,6 +3288,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     lastTs = 0;
     for (const task of [...tasks]) task.end();
     tasks.clear();
+    for (const cleanup of [...squealCleanups]) cleanup();
+    squealCleanups.clear();
     fxLayer.replaceChildren();
     aimLayer.replaceChildren();
     aimSvg = null;
@@ -3349,6 +3308,14 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimRgArcEls = [];
     aimRgTicks = null;
     aimRgTickLines = [];
+    aimSquealFan = null;
+    aimSquealGrad = null;
+    aimSquealWedge = null;
+    aimSquealEdgeTopUnder = null;
+    aimSquealEdgeBotUnder = null;
+    aimSquealEdgeTop = null;
+    aimSquealEdgeBot = null;
+    aimSquealArcs = [];
     aimRgState = null;
     aimRgTask = null;
     fireTintBlue = null;
