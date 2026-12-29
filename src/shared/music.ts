@@ -1,5 +1,7 @@
 /** Built-in music library, rhythm grids and playback IPC types shared across processes. */
 
+import type { ExpressionId } from './expressions';
+
 export type MusicTrackId =
   | 'yun-genshin'
   | 'bangyou-de-jiu'
@@ -56,6 +58,8 @@ export interface MusicTrackBehavior {
   whilePlayingAction?: 'sun';
   /** Ambient vector visual shown behind/beneath the pig while this track plays. */
   whilePlayingVisual?: MusicWhilePlayingVisual;
+  /** Persistent facial expression held while this track plays (e.g. 云原神 smile, 2077 cry). */
+  whilePlayingExpression?: ExpressionId;
   /** Beat-locked front-hoof choreography run while this track plays. */
   hoofDance?: MusicHoofDance;
 }
@@ -85,7 +89,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 47780,
     // 10-45s stable section: 114.90 BPM / 522.19 ms / first beat 18.1 ms.
     rhythm: { bpm: 114.9, beatMs: 522.2, beatOffsetMs: 18 },
-    behavior: { whilePlayingVisual: 'cloud' },
+    behavior: { whilePlayingVisual: 'cloud', whilePlayingExpression: 'happy' },
   },
   {
     id: 'bangyou-de-jiu',
@@ -282,6 +286,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 244820,
     // 30-180s: steady 125.00 BPM / 480.00 ms / first beat 448.2 ms.
     rhythm: { bpm: 125.0, beatMs: 480.0, beatOffsetMs: 448 },
+    behavior: { whilePlayingExpression: 'cry' },
   },
 ];
 

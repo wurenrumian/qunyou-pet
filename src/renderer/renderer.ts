@@ -1312,6 +1312,7 @@ function applyDancing(next: boolean): void {
     musicHooves?.suspend();
   }
   petEl.classList.toggle('dancing', next);
+  if (next) pulseMusicCloud(1.1);
   api.setDancing(next);
   if (next) {
     if (danceStopTimer !== null) window.clearTimeout(danceStopTimer);
@@ -2018,12 +2019,10 @@ function syncMusicSun(playing: boolean, trackId: MusicTrackId | null): void {
 
 /** Toggle the 云原神 ambient cloud visual strictly while a track with `whilePlayingVisual: 'cloud'` plays. */
 function syncMusicCloud(playing: boolean, trackId: MusicTrackId | null): void {
-  const wantsCloud =
-    playing &&
-    trackId !== null &&
-    musicTrackById(trackId).behavior?.whilePlayingVisual === 'cloud';
+  const behavior = playing && trackId !== null ? musicTrackById(trackId).behavior : undefined;
+  const wantsCloud = behavior?.whilePlayingVisual === 'cloud';
   petEl.classList.toggle('music-cloud-on', wantsCloud);
-  expressionController?.setAmbient(wantsCloud ? 'happy' : null);
+  expressionController?.setAmbient(behavior?.whilePlayingExpression ?? null);
 }
 
 const cloudReactions = new WeakMap<Element, Animation>();
@@ -2060,43 +2059,43 @@ function pulseMusicCloud(strength: number): void {
   const mainFrames: Keyframe[] = [
     { transform: 'translateY(0px) scale(1, 1)' },
     {
-      transform: `translateY(${(2.2 * s).toFixed(2)}px) scale(${(1 + 0.028 * s).toFixed(3)}, ${(1 - 0.026 * s).toFixed(3)})`,
-      offset: 0.24,
+      transform: `translateY(${(5.2 * s).toFixed(2)}px) scale(${(1 + 0.055 * s).toFixed(3)}, ${(1 - 0.072 * s).toFixed(3)})`,
+      offset: 0.22,
     },
     {
-      transform: `translateY(${(-1.4 * s).toFixed(2)}px) scale(${(1 - 0.012 * s).toFixed(3)}, ${(1 + 0.016 * s).toFixed(3)})`,
-      offset: 0.52,
+      transform: `translateY(${(-2.8 * s).toFixed(2)}px) scale(${(1 - 0.018 * s).toFixed(3)}, ${(1 + 0.034 * s).toFixed(3)})`,
+      offset: 0.5,
     },
     {
-      transform: `translateY(${(0.5 * s).toFixed(2)}px) scale(${(1 + 0.005 * s).toFixed(3)}, ${(1 - 0.004 * s).toFixed(3)})`,
-      offset: 0.78,
+      transform: `translateY(${(1.1 * s).toFixed(2)}px) scale(${(1 + 0.008 * s).toFixed(3)}, ${(1 - 0.006 * s).toFixed(3)})`,
+      offset: 0.76,
     },
     { transform: 'translateY(0px) scale(1, 1)' },
   ];
-  playCloudReaction('.music-cloud-main', mainFrames, 520, 80);
-  playCloudReaction('.music-cloud-front-group', mainFrames, 560, 120);
+  playCloudReaction('.music-cloud-main', mainFrames, 680, 60);
+  playCloudReaction('.music-cloud-front-group', mainFrames, 720, 110);
   playCloudReaction(
     '.music-cloud-wisp',
     [
       { transform: 'translate(0px, 0px) rotate(0deg)' },
       {
-        transform: `translate(${(2.6 * s).toFixed(2)}px, ${(-3.2 * s).toFixed(2)}px) rotate(${(1.4 * s).toFixed(2)}deg)`,
-        offset: 0.45,
+        transform: `translate(${(6 * s).toFixed(2)}px, ${(-7 * s).toFixed(2)}px) rotate(${(3 * s).toFixed(2)}deg)`,
+        offset: 0.42,
       },
       { transform: 'translate(0px, 0px) rotate(0deg)' },
     ],
-    720,
-    110,
+    760,
+    100,
   );
   playCloudReaction(
     '.music-cloud-stars',
     [
       { transform: 'scale(1)', opacity: 0.9 },
-      { transform: `scale(${(1 + 0.1 * s).toFixed(3)})`, opacity: 1, offset: 0.4 },
+      { transform: `scale(${(1 + 0.3 * s).toFixed(3)})`, opacity: 1, offset: 0.38 },
       { transform: 'scale(1)', opacity: 0.9 },
     ],
-    620,
-    130,
+    680,
+    120,
   );
 }
 
@@ -3134,6 +3133,7 @@ function releaseCharge(): void {
     hidePigForSandevistan(sandevistanDurationMs);
   }
   api.awardXp('longPress');
+  pulseMusicCloud(1.15);
   api.longPressExecute({ mode, charge: mode === 'purple' ? 1 : charge, facing, target });
   if (
     mode === 'sonic' ||
@@ -3478,6 +3478,7 @@ function cancelFeed(completed = false): void {
     api.awardXp('feed');
     bubbleVoice?.trigger('feed', completedDragKind, { skipVoice: true });
     bubbleVoice?.playAuxSound('burp', [0.94, 1.06]);
+    pulseMusicCloud(0.75);
     petEvents.emit('feedComplete', { dragKind: completedDragKind });
   } else if (wasFeeding) {
     bubbleVoice?.stopVoice();
@@ -4233,6 +4234,7 @@ api.onCommand((command) => {
     rhythm?.suspend();
     musicHooves?.suspend();
     petEl.classList.add('walking', command.direction === 'left' ? 'walk-left' : 'walk-right');
+    pulseMusicCloud(0.55);
     bubbleVoice?.trigger('walk');
     updateTitleBubble();
     scheduleIdleWalk();
