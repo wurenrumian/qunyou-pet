@@ -250,10 +250,19 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     if (!entry.win.isDestroyed()) entry.win.destroy();
   }
 
+  /** Re-assert topmost above the pet window: screen-saver level + explicit z-order bump. */
+  function raiseEntry(entry: OverlayEntry): void {
+    if (closed || entry.win.isDestroyed()) return;
+    entry.win.setAlwaysOnTop(true, 'screen-saver');
+    if (!entry.win.isVisible()) entry.win.showInactive();
+    entry.win.moveTop();
+  }
+
   function showEntry(entry: OverlayEntry): void {
     if (closed || entry.shown || entry.win.isDestroyed()) return;
     entry.shown = true;
     entry.win.showInactive();
+    raiseEntry(entry);
   }
 
   function hideEntry(entry: OverlayEntry): void {
@@ -269,16 +278,20 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     if (outbound.kind === 'burst') {
       contents.send(IPC.effectsBurst, outbound.payload);
       showEntry(entry);
+      raiseEntry(entry);
     } else if (outbound.kind === 'aim') {
       contents.send(IPC.effectsAim, outbound.payload);
       if (outbound.payload) showEntry(entry);
     } else if (outbound.kind === 'sun') {
       contents.send(IPC.effectsSun, outbound.payload);
-      if (outbound.payload) showEntry(entry);
-      else if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
+      if (outbound.payload) {
+        showEntry(entry);
+        raiseEntry(entry);
+      } else if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
     } else {
       contents.send(IPC.effectsExecute, outbound.payload);
       showEntry(entry);
+      raiseEntry(entry);
     }
   }
 
