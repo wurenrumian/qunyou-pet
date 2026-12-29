@@ -42,6 +42,21 @@ const accessoryRandomExprBtn = el<HTMLButtonElement>('accessoryRandomExprBtn');
 const accessoryRandomStyleBtn = el<HTMLButtonElement>('accessoryRandomStyleBtn');
 const accessoryClearBtn = el<HTMLButtonElement>('accessoryClearBtn');
 const accessoryChips = new Map<AccessoryId, HTMLButtonElement>();
+type LivingPane = 'appearance' | 'accessory' | 'behavior' | 'misc';
+const LIVING_PANES: readonly LivingPane[] = ['appearance', 'accessory', 'behavior', 'misc'];
+const livingPaneButtons: Partial<Record<LivingPane, HTMLButtonElement>> = {};
+document.querySelectorAll<HTMLButtonElement>('.living-tab[data-living-pane]').forEach((button) => {
+  const pane = button.dataset.livingPane;
+  if (pane === 'appearance' || pane === 'accessory' || pane === 'behavior' || pane === 'misc') {
+    livingPaneButtons[pane] = button;
+  }
+});
+const livingPanes: Record<LivingPane, HTMLElement> = {
+  appearance: el<HTMLElement>('livingAppearancePanel'),
+  accessory: el<HTMLElement>('livingAccessoryPanel'),
+  behavior: el<HTMLElement>('livingBehaviorPanel'),
+  misc: el<HTMLElement>('livingMiscPanel'),
+};
 const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
   halo:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -668,7 +683,17 @@ async function startUpdateCheck(): Promise<void> {
   }
 }
 
+function setLivingPane(pane: LivingPane): void {
+  for (const key of LIVING_PANES) {
+    livingPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
+    livingPanes[key].hidden = key !== pane;
+  }
+}
+
 export function initLiving(): void {
+  for (const pane of LIVING_PANES) {
+    livingPaneButtons[pane]?.addEventListener('click', () => setLivingPane(pane));
+  }
   autoStartButton.addEventListener('click', () => {
     if (!state.model) return;
     invoke({ type: 'set-autostart', enabled: !state.model.autoStart });

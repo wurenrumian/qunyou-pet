@@ -2224,15 +2224,64 @@ button:focus-visible {
   box-shadow: inset 0 0 0 1px var(--picked-border);
 }
 
-/* Living: single grouped surface */
-
-.living-page .page-head {
-  margin-bottom: 8px;
-}
+/* Living: left tab list + grouped content panels */
 
 .living-page {
-  padding-top: 10px;
-  padding-bottom: 10px;
+  overflow: hidden;
+}
+
+.living-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.living-panel[hidden] {
+  display: none;
+}
+
+.living-panel .living-group + .living-group {
+  margin-top: 0;
+}
+
+.living-panel .accessory-card {
+  margin-top: 0;
+}
+
+.living-panel .living-foot {
+  margin-top: 0;
+  padding: 8px 4px 2px;
+}
+
+.living-panel .living-foot .update-toast {
+  right: 4px;
+}
+
+.living-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px 12px;
+}
+
+.living-links-row .foot-link-btn {
+  height: 28px;
+  padding: 0 10px;
+}
+
+.living-panel .saves-trigger-btn {
+  height: 28px;
+  gap: 5px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.living-panel .saves-trigger-btn .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .living-group,
@@ -2272,35 +2321,6 @@ button:focus-visible {
   line-height: 1.2;
 }
 
-.head-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.head-switch-label {
-  color: var(--ink-soft);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.switch-sm {
-  width: 36px;
-  height: 21px;
-}
-
-.switch-sm .switch-knob {
-  top: 2.5px;
-  left: 2.5px;
-  width: 16px;
-  height: 16px;
-}
-
-.switch-sm[aria-checked="true"] .switch-knob {
-  transform: translateX(15px);
-}
-
 .living-group .setting-row {
   padding: 5px 16px;
 }
@@ -2314,30 +2334,6 @@ button:focus-visible {
 .living-group .row-icon .icon {
   width: 18px;
   height: 18px;
-}
-
-.living-tile-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 4px 16px;
-}
-
-.living-tile-grid .setting-row {
-  gap: 6px;
-  padding: 7px 9px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--paper-soft);
-}
-
-.living-tile-grid .row-icon {
-  display: none;
-}
-
-.living-tile-grid .row-copy strong {
-  font-size: 11.5px;
-  white-space: nowrap;
 }
 
 .kb-style-row {
@@ -2768,13 +2764,14 @@ button:focus-visible {
   height: 13px;
 }
 
-/* Interact: focused sub-pages instead of four stacked sections */
+/* Interact & Living: left tab list + scrollable right content */
 
 .interact-page {
   overflow: hidden;
 }
 
-.interact-layout {
+.interact-layout,
+.living-layout {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
   gap: 10px;
@@ -2782,7 +2779,8 @@ button:focus-visible {
   min-height: 0;
 }
 
-.interact-nav {
+.interact-nav,
+.living-nav {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2793,7 +2791,8 @@ button:focus-visible {
   background: var(--paper-soft);
 }
 
-.interact-tab {
+.interact-tab,
+.living-tab {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -2812,29 +2811,34 @@ button:focus-visible {
     box-shadow 0.16s ease;
 }
 
-.interact-tab .icon {
+.interact-tab .icon,
+.living-tab .icon {
   flex: none;
   width: 15px;
   height: 15px;
   color: var(--ink-muted);
 }
 
-.interact-tab:hover {
+.interact-tab:hover,
+.living-tab:hover {
   background: var(--paper-card);
   color: var(--ink);
 }
 
-.interact-tab[aria-pressed="true"] {
+.interact-tab[aria-pressed="true"],
+.living-tab[aria-pressed="true"] {
   background: var(--raised);
   color: var(--ink);
   box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.16);
 }
 
-.interact-tab[aria-pressed="true"] .icon {
+.interact-tab[aria-pressed="true"] .icon,
+.living-tab[aria-pressed="true"] .icon {
   color: var(--sage);
 }
 
-.interact-content {
+.interact-content,
+.living-content {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2891,54 +2895,90 @@ button:focus-visible {
   row-gap: 4px;
 }
 
-/* Long-press mode picker: compact 3-row x 6-column grid for 17 modes above the interact subpages. */
+/* Long-press mode picker: grouped grid with a clear accent fill for the current mode. */
 .longpress-card {
   flex: none;
   margin-bottom: 0;
-  padding: 6px 8px 7px;
-  border-radius: 14px;
+  padding: 10px 12px 12px;
+  border-radius: 16px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-card);
 }
 
-.longpress-row {
+.longpress-head {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
+  margin-bottom: 8px;
 }
 
 .longpress-label {
   flex: none;
-  width: auto;
-  color: var(--ink-soft);
-  font-size: 11.5px;
+  color: var(--ink);
+  font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
   white-space: nowrap;
 }
 
+.longpress-hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .longpress-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.longpress-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.longpress-group-title {
+  padding-left: 2px;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+}
+
+.longpress-grid {
   display: grid;
-  flex: 1;
-  /* Compact 6-column grid: cleanly fits 17 modes across 3 rows (6+6+5) with zero overflow. */
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 3px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
   min-width: 0;
 }
 
 .longpress-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
-  height: 26px;
-  padding: 0 2px;
+  height: 36px;
+  padding: 0 6px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-soft);
   color: var(--ink-soft);
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 700;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2946,24 +2986,65 @@ button:focus-visible {
     border-color 0.16s ease,
     background-color 0.16s ease,
     color 0.16s ease,
-    box-shadow 0.16s ease;
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
 }
 
 .longpress-btn:hover {
   border-color: var(--accent);
+  background: var(--paper-card);
   color: var(--ink);
 }
 
+.longpress-btn:active {
+  transform: scale(0.97);
+}
+
 .longpress-btn[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--tint);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 0.5px var(--accent);
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-fill);
+  font-weight: 800;
+  box-shadow:
+    0 2px 8px rgba(var(--shadow-rgb), 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.longpress-btn[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--on-fill);
+  opacity: 0.9;
+}
+
+.longpress-btn[aria-pressed="true"]:hover {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-fill);
+}
+
+.longpress-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .longpress-tuning {
   margin-bottom: 0;
-  padding: 2px 12px;
+  padding: 6px 12px 8px;
+}
+
+.tuning-head {
+  padding: 2px 2px 4px;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.05em;
 }
 
 .longpress-tuning[hidden],
@@ -2983,9 +3064,10 @@ button:focus-visible {
 .longpress-pool-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   margin-bottom: 0;
-  padding: 10px 12px;
+  padding: 10px 12px 12px;
+  border-radius: 16px;
 }
 
 .longpress-pool-head {
@@ -3062,13 +3144,13 @@ button:focus-visible {
 .longpress-pool-chips {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 
 .longpress-pool-chip {
   min-width: 0;
-  height: 27px;
+  height: 29px;
   padding: 0 4px;
   overflow: hidden;
   border-radius: 8px;
@@ -3109,11 +3191,14 @@ button:focus-visible {
 }
 
 .tuning-row {
+  min-height: 40px;
   justify-content: space-between;
 }
 
 .tuning-row .option-label {
   width: auto;
+  padding-left: 2px;
+  color: var(--ink);
 }
 
 .tuning-stepper {
@@ -3697,7 +3782,7 @@ button:focus-visible {
   top: 50%;
   left: 0;
   z-index: 0;
-  height: 38px;
+  height: 40px;
   border-radius: 999px;
   background: var(--sage-fill);
   box-shadow:
@@ -3758,11 +3843,10 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   width: 100%;
   max-width: 92px;
-  height: 38px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -3775,18 +3859,9 @@ button:focus-visible {
 
 .nav-glyph {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   transform-origin: center center;
-}
-
-.nav-label {
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  opacity: 0.86;
-  transition: opacity 0.18s ease;
 }
 
 .nav-item:not(.is-current):hover {
@@ -3797,10 +3872,6 @@ button:focus-visible {
   background: var(--nav-hover-bg);
   border-color: var(--nav-hover-border);
   transform: translateY(-1px);
-}
-
-.nav-item:not(.is-current):hover .nav-label {
-  opacity: 1;
 }
 
 .nav-item:active .nav-pill {
@@ -3818,11 +3889,6 @@ button:focus-visible {
 
 .nav-item.is-current .nav-glyph {
   animation: nav-glyph-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.nav-item.is-current .nav-label {
-  font-weight: 800;
-  opacity: 1;
 }
 
 .nav-item.is-current:hover .nav-pill {
@@ -3846,8 +3912,7 @@ button:focus-visible {
   .nav-indicator,
   .nav-item,
   .nav-pill,
-  .nav-glyph,
-  .nav-label {
+  .nav-glyph {
     transition: none !important;
     animation: none !important;
   }
