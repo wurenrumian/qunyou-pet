@@ -185,10 +185,11 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 155200,
     // 10-150s: steady 128.00 BPM / 468.75 ms / first beat 81.6 ms.
     // Measured opening "Tu-tu-du-du" onsets (ffmpeg 22.05 kHz mono RMS/spectral-flux): 60 / 419 / 768 / 1018 ms.
+    // Visual 4-ram intro compressed to an even 230 ms cadence (first hit still on the 60 ms onset) for a tighter burst.
     rhythm: { bpm: 128, beatMs: 468.75, beatOffsetMs: 82 },
     behavior: {
       accessory: 'rbcap',
-      introRounds: { action: 'ram', rounds: 4, cuesMs: [60, 419, 768, 1018] },
+      introRounds: { action: 'ram', rounds: 4, cuesMs: [60, 290, 520, 750] },
     },
   },
   {
