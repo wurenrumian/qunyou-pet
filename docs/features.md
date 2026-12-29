@@ -21,7 +21,7 @@
 | `spin` | 旋转 | 程序化 CSS | 780 ms（停 800） | 是 | 绕猪自身中心（`50.4% 53.1%`）顺时针纯旋转 360°，中段缩 0.9 防裁切 |
 | `spinReverse` | 反向旋转 | 程序化 CSS | 780 ms（停 800） | 是 | 同中心逆时针纯旋转 360° |
 | `hop` | 蹦跳 | 程序化 WAAPI | 900 ms | 是 | 下蹲压缩 → 起跳拉伸 → 腾空 → 落地压扁 → 回弹，影子同步 |
-| `heart` | 红心 | 程序化 SVG/DOM | 2000 ms | 是 | 见「红心反馈」；可设眼冒红心 / 周身飘心 / 随机与 4–24 颗 |
+| `heart` | 红心 | 程序化 SVG/DOM | 2000 ms | 是 | 见「红心反馈」；可设眼冒红心 / 周身飘心 / 随机与 4–24 颗；动作本身每轮同时蹦跳两下（`2 × 900 ms`），组合爱心粒子不触发蹦跳 |
 | `sun` | 太阳 | 程序化滤色 + 全屏 overlay | 3200 ms | 否 | 戴墨镜的纯金神猪 + 暖光柔晕浮起，台下两排 🙌 在 😭 上方的感恩观众；气泡必显「太阳升起来啦！」 |
 | `shake` | 定向抖 | 程序化 WAAPI | 900 ms | 是 | 沿面朝方向 `(0.82, 0.57)` 前后高频抖动（镜像同步翻转） |
 | `tap` | 点击 | 程序化 WAAPI | 400 ms | 是 | 前顶 10.5 px + 前倾 3.2° + 回弹；跟随鼠标点击、贴㊗️、双击随机池复用 |
@@ -45,22 +45,25 @@
 - **自定义组合**（`combos`）：最多 **12 个**，每个最多 **12 步**，名称最多 24 字。步骤支持小猪动作、蓄力、投喂（具体食物或随机）、锁屏开关与停顿步 `wait`（500–5000 ms），并可附带并发附加效果 `extras`：粒子 `fx`（`hearts` / `burst`，≤2）、表情 `expression`（≤1）、气泡 `bubble`（挂载点或自定义台词，≤1）、音效 `sound`（≤1），总计 ≤5；旧版单粒子字段 `effect` 读入时自动迁入 `extras`。
 - **执行与中断**：由 `src/renderer/actions.ts` 的 `BaseAction` / `CompositeAction` 驱动，主进程 `resolveMacroSteps` 解析后经 `run-steps` 下发；点击、拖拽、新动作或菜单都会立即中止当前序列并清理状态。
 
-## 2. 长按 10 种玩法
+## 2. 长按 13 种玩法
 
 按住猪身 **≥260 ms** 进入长按态（此前移动超过 5 px 仍判定为拖动窗口）。除 `burst` 外，按住移动时会在全屏特效 overlay 绘制渐变虚线 + 燕尾瞄准箭头（指针离猪过近时不自动伸长）；移出猪身时主进程调用 `setAiming(true)` 保持交互避免丢失指针捕获。
 
 | 模式 ID | 名称 | 蓄力表现 | 松手效果 |
 | --- | --- | --- | --- |
 | `burst` | 蓄力爆猪 | `#breathe` 随 `--charge` 脚底锚定放大至 `1.16×` + 柔边暖光晕 + 高频抖动（1450 ms 满蓄自动触发，无进度条、无箭头） | 预热 overlay 即刻爆出 32–44 只 24–84 px 小猪 + 按比例混入的 36–68 px 食物；四模式 `random/all/forward/fountain`，边界 `fall/bounce` |
-| `sonic` | 旋转冲撞 | 绕自身中心加速旋转（角速度曲线见 `src/shared/sonic.ts`）+ 青色光环 | **真猪窗口本体**飞出（初速随蓄力与瞄准距离耦合，上限 3200 px/s），叠加重力与四边反弹，结束后平滑滑回原位（不改 `state.json` 位置） |
-| `laser` | 镭射眼 | 双眼红光随 `--charge` 增亮 | 双道激光汇聚止于目标点，配灼烧光斑、双扩散冲击环与火星 |
-| `ram` | 碎屏冲撞 | 震动蓄力 | **真猪窗口本体**高速冲刺至落点并弹回抖动（应用内震屏），overlay 绘制 5 圈冲击环、裂纹、碎片、火星与闪白，随后滑回原位 |
+| `sonic` | 旋转冲撞 | 绕自身中心加速旋转（角速度曲线见 `src/shared/sonic.ts`）+ 青色光环 | **真猪窗口本体**飞出（初速随蓄力与瞄准距离耦合，上限 3200 px/s），叠加重力与四边反弹；`sonic-fx.ts` 60fps Canvas 绘制青蓝 Spin-Dash 能量球、弯弧彗星光带与撞墙冲击波火花 + WebAudio 涡轮/弹射音效，结束后平滑滑回原位（不改 `state.json` 位置） |
+| `laser` | 镭射眼 | 双眼红光随 `--charge` 增亮 | `laser-fx.ts` 60fps Canvas 双束白核猩红高能等离子束汇聚于目标点，配螺旋电丝、熔岩灼烧坑、冲击环与飞溅火星 + 灼烧合成音效 |
+| `ram` | 碎屏冲撞 | 震动蓄力 | **真猪窗口本体**高速冲刺至落点并弹回抖动（应用内震屏），`ram-fx.ts` 60fps Canvas 触发动漫冲击帧、程序化钢化玻璃裂网、棱镜高光与 3D 翻滚飞溅碎片 + 重击碎屏合成音效，随后滑回原位 |
 | `blessing` | 贴㊗️ | 抖动蓄力 | 小猪播放 `tap` 动作，无框大号 ㊗️ emoji（canvas 墨迹精确居中）沿抛物线投掷并贴住落点后淡出 |
 | `herd` | 猪群洪水 | 震动蓄力 | 4 列错位纵队（约 0.30U 同屏宽度）成波涌过，蹄后实时生成尘烟 |
 | `walk` | 走过去 | 无光环、无抖动，仅瞄准 | 真猪窗口用散步 waddle 动画直线走到指针落点并保存位置（距猪 ≤26 px 不兜底远走） |
-| `fire` | 喷火 | 猪嘴举起 🕯️（约 25–30% 蓝蜡烛/蓝火） | 朝瞄准方向喷出一摊摊 🔥，散布减速停在落点并淡出 |
-| `squeal` | 猪叫 | 蓄力抖动 | 朝瞄准方向放出连续声波，同时以 WebAudio 合成猪叫（时长随 `squealDurationMs`） |
-| `railgun` | 超电磁炮 | 青蓝电光光环 + 高频电颤；瞄准箭头旁浮现金色硬币预览 | 先抛起旋转的金色硬币再落下蓄电，随后朝瞄准点射出蓝白电磁光束 + 两侧金色导轨线 + 锯齿电弧、枪口/命中冲击环与火星；伴随 WebAudio 合成的硬币叮响、充能嗡鸣与电磁炮击（时长随 `railgunDurationMs`） |
+| `fire` | 喷火 | 猪嘴举起 🕯️（约 30% 蓝蜡烛/蓝火） | `fire-fx.ts` 60fps Canvas 体积龙息火焰喷射（热白核心、分层火焰舌、热烟与余烬火星；蓝蜡烛变体释放靛青电浆龙息与闪电弧）+ 火焰合成音效 |
+| `squeal` | 猪叫 | 吸气后仰蓄力 + 声波扇面瞄准预览 | `squeal-fx.ts` 60fps Canvas Dota 2 痛苦女王超声波风格多层立体月牙震荡波 + 嘶吼后坐力，配合软限幅重低音/共振峰合成猪叫（时长随 `squealDurationMs`） |
+| `railgun` | 超电磁炮 | 下蹲前倾蓄电姿态 + 矢量街机硬币电弧瞄准预览 | 还原《某科学的超电磁炮》四幕演出：硬币抛起旋转电磁锁定 → `longpress.ts` 60fps Canvas 炽白橙金主炮光束 + 蓝白分叉闪电 + 3D 马赫环 + 后坐力，伴随软限幅硬币叮响、充能嗡鸣与电磁炮击音效（时长随 `railgunDurationMs`） |
+| `firework` | 放烟花 | 抛物线弹道瞄准 + 八芒星准星 + 小猪仰头点火姿态 | 60fps Canvas 多形态礼花升空绽放（菊花、垂柳、双层牡丹+噼啪裂星及隐藏小猪脸彩蛋）+ 升空哨音/闷响/爆裂合成音效（时长 `fireworkDurationMs`、发数 `fireworkCount`） |
+| `sandevistan` | 斯安维斯坦 | 冲刺蓄势姿态 + 赛博瞄准准星 | `sandevistan-fx.ts` 60fps Canvas《赛博朋克：边缘行者》风格四幕演出：七色彩虹光谱残影带 + 故障扫描线 + HUD 角标 + 时停定格与级联消散 + 时停合成音效（时长 `sandevistanDurationMs`） |
+| `purple` | 虚式茈 | 强制气泡实时吟唱（`九纲 → 偏光 → 乌与声明 → 表里之间 → 虚式…`）+ 环绕旋转的苍/赫能量球；**未满 100% 松手视为吟唱中断无效** | 满 100% 松手瞬间爆出「**「茈」**」气泡，触发 `purple-fx.ts` 60fps Canvas 苍赫融合奇点 → 巨型旋涡虚式茈球体横扫与碎石飞溅 + 吟唱/中断/释放合成音效（吟唱时长 `purpleChantMs`、释放时长 `purpleDurationMs`） |
 
 ### 2.1 可调参数（`longPressTuning`）
 
@@ -77,6 +80,11 @@
 | `fireDurationMs` | 600–3600（200） | 1600 |
 | `squealDurationMs` | 500–3000（100） | 1400 |
 | `railgunDurationMs` | 1200–4000（200） | 2200 |
+| `fireworkDurationMs` | 1600–4800（200） | 3000 |
+| `fireworkCount` | 1–6（1） | 3 |
+| `sandevistanDurationMs` | 1400–4200（200） | 2600 |
+| `purpleChantMs` | 1200–4000（200） | 2400 |
+| `purpleDurationMs` | 1200–4000（200） | 2200 |
 
 爆猪混入食物支持 `sweet-potato` / `big-sweet-potato` / `corn` / `carrot` / `apple` / `watermelon` 6 种多选（允许全不选 `[]`），比例 `0–100%` 步进 `5%`（默认 `15%`，按 `round(pigs × ratio / 100)` 取整），边框默认 `bounce`。
 
@@ -84,7 +92,7 @@
 
 将外部选中的文字、网页内容或图片文件拖到小猪**头部区域**松手投喂（代码：`src/renderer/drag-feed.ts`）：
 
-- **命中与反馈**：未镜像时头部在左侧，镜像后自动换至右侧；侧边停靠探头整窗视为头部（投喂时自动展开）。悬停时张嘴高亮并显示「松手喂给小猪」药丸提示，期间暂停自动行走与空闲随机动作。
+- **命中与反馈**：未镜像时头部在左侧，镜像后自动换至右侧；侧边停靠探头整窗视为头部（投喂时自动展开）。命中椭圆放大覆盖头部与躯干（220px 基准下中心 `(98,112)`、半轴 `82×64`），悬停时凑近高亮并显示「松手喂给小猪」药丸提示（不再显示张嘴遮罩，流口水表情与命中范围同步放大），期间暂停自动行走与空闲随机动作。
 - **提取优先级**：本地图片文件（PNG / JPEG / GIF / WebP / BMP / AVIF，≤4 MiB、单边 ≤2048 px、总像素 ≤2048²）> `text/html` 内联 `data:image/...;base64` > `text/plain` > `text/html` 抽取纯文本（剥离 script/style，无文本回退 `<img alt>`）。文字按纯文本渲染，上限 200 字。
 - **安全与导航保护**：主进程禁用 `navigateOnDragDrop` 并拦截 `will-navigate` / 新窗口；渲染层对所有 `dragover`/`drop` 调用 `preventDefault()`。拖拽悬停期间经 `IPC.dropHover` 临时解除透明穿透，离开/松手/Esc/失焦立即恢复。
 - **进食动画**：按内容哈希稳定映射到 6 种原有食物之一，复用完整进食动画与碎屑轨迹（约 2.94 s），触发文字或图片专属台词；中途任意交互均会立刻取消并清理。
@@ -123,10 +131,10 @@
 
 定义位于 `src/shared/music.ts`，主进程控制器 `src/main/music.ts`：
 
-- **20 首内置曲目**：云原神、邦友的酒、降E大调夜曲 Op.9 No.2、Never Gonna Give You Up、See You Again、苦行东南山（2倍速版）、衡山路宛平路、music、皇后大道东（伴奏）、欢乐斗地主、33 Max Verstappen、You Got to Move、Freebird (Solo)、海百合海底谭、赌神、Animal (deadmau5 Remix)、YMCA、春日影、only my railgun、你从丹东来。来源与裁切见 [`assets/music/README.md`](../assets/music/README.md)。
+- **21 首内置曲目**：云原神、邦友的酒、降E大调夜曲 Op.9 No.2、Never Gonna Give You Up、See You Again、苦行东南山（2倍速版）、衡山路宛平路、music、皇后大道东（伴奏）、欢乐斗地主、33 Max Verstappen、You Got to Move、Freebird (Solo)、海百合海底谭、赌神、Animal (deadmau5 Remix)、YMCA、春日影、only my railgun、你从丹东来、**I Really Want to Stay at Your House**（赛博朋克：边缘行者，125.00 BPM）。来源与裁切见 [`assets/music/README.md`](../assets/music/README.md)。
 - **播放架构**：主进程维护状态源，常驻宠物渲染层的单个 `<audio>` 实际播放；关闭设置面板或隐藏到托盘不中断播放，启动时不自动播放。
-- **自然律动与踩点 Q 弹**：全部曲目带实测 `rhythm`（BPM/拍周期/首拍偏移），`src/renderer/rhythm.ts` 按拍驱动 `#sway` 与 `#shadow` 轻柔摇摆；《邦友的酒》为 **129.95 BPM / 461.7 ms / 86 ms** 的踩点 Q 弹。仅在播放中、待机空闲、面板关闭且窗口可见时运行；`prefers-reduced-motion` 下关闭。
-- **曲目彩蛋**：《33 Max Verstappen》从「嘟嘟嘟嘟」起播并开场拱四下；《春日影》起播必弹「なんで「春日影」やったの！？」并自动背上电吉他；《你从丹东来》`behavior.whilePlayingAction = 'sun'`，播放期间持续保持金太阳动作（金黄神猪 + 感恩观众遮罩 + 自动墨镜 + 首播「太阳升起来啦！」气泡；渲染层每 3.2 s 续期遮罩，暂停/切歌/播完立即结束并恢复自动待机与散步）；《皇后大道东（伴奏）》按 `src/shared/lyrics.ts` 的 52 句时间戳歌词逐句弹气泡；播放《赌神》自动戴墨镜、Freebird (Solo) / 春日影自动背吉他。
+- **自然律动、踩点 Q 弹与前蹄编舞**：全部曲目带实测 `rhythm`（BPM/拍周期/首拍偏移），`src/renderer/rhythm.ts` 按拍驱动 `#sway` 与 `#shadow` 轻柔摇摆；《邦友的酒》为 **129.95 BPM / 461.7 ms / 86 ms** 的踩点 Q 弹；`src/renderer/music-hooves.ts` 为《Never Gonna Give You Up》驱动踩拍双蹄点踏，为《YMCA》驱动交替+双蹄同步跺脚模仿编舞（与跟随键盘敲击自动互斥）。仅在播放中、待机空闲、面板关闭且窗口可见时运行；`prefers-reduced-motion` 下关闭。
+- **曲目彩蛋与自动饰品**：《云原神》播放时在猪身下方浮现矢量云朵；《33 Max Verstappen》按实测起拍点（60/419/768/1018 ms）开场完整拱四下并自动戴上红牛赛车帽；《See You Again》自动穿 24 号紫金球衣（镜像自动反向翻转数字保持可读）；《欢乐斗地主》自动持扇形扑克牌；《Never Gonna Give You Up》自动持复古麦克风并轻摆；《春日影》起播必弹「なんで「春日影」やったの！？」并自动背上电吉他；《你从丹东来》`behavior.whilePlayingAction = 'sun'`，播放期间持续保持金太阳动作（金黄神猪 + 感恩观众遮罩 + 自动墨镜 + 首播「太阳升起来啦！」气泡；渲染层每 3.2 s 续期遮罩，暂停/切歌/播完立即结束并恢复自动待机与散步）；《皇后大道东（伴奏）》按 `src/shared/lyrics.ts` 的 52 句时间戳歌词逐句弹气泡；播放《赌神》自动戴墨镜、Freebird (Solo) / 春日影自动背吉他。
 - **快捷随机按钮与随机池**：宠物窗顶部 30 px 圆形音符按钮（闲置淡出、悬停/播放可见；可用 `musicQuickHover` 关闭悬停显示），单击从 `musicRandomPool`（至少保留 1 首，默认云原神 / 降E大调夜曲 / 邦友的酒 / 苦行东南山 4 首）随机切歌播放，再点暂停。
 - **顶部按钮模式**（`quickMusicMode`，默认 `builtin`）：设置→音乐页「顶部按钮」可选 `builtin`（内置随机播歌，现有行为）或 `media`（系统媒体键：紧凑三键胶囊 上一首/播放暂停/下一首，约 82×26 px，由主进程经缓存 `csc.exe` winexe 调用 Win32 `keybd_event` 发送 `VK_MEDIA_PREV_TRACK`/`VK_MEDIA_PLAY_PAUSE`/`VK_MEDIA_NEXT_TRACK`，150 ms 防抖）。仅 Windows 支持；其他平台该选项禁用并显示「暂不支持」，宠物顶部仍保持内置按钮。
 - **音符哼唱特效**（`musicNotes`，默认关）：`src/renderer/music-notes.ts` 含 5 款 48×48 无描边矢量音符（6 组暖调配色），从猪口随镜像哼出；《邦友的酒》按 2 拍锁相发射。
@@ -154,14 +162,14 @@
 | 锁屏 | `lockScreenCount` | `5`（开关本身为运行时态，不持久化） |
 | 随机待机 | `randomIdleEnabled`, `randomIdleActions`, `randomIdleMinSec`, `randomIdleMaxSec` | `true` / `['roll']` / `32` / `54` |
 | 成长称号 | `petXp`, `customTitle`, `xpDailyDate`, `xpDailyGain`, `xpCooldowns` | `0` / `''` / 当日 / `0` / `{}` |
-| 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicQuickHover`, `quickMusicMode`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `true` / `'builtin'`（`'builtin' \| 'media'`） / `'playing'` / 全部 20 首 |
-| 饰品 | `accessories` | `[]`（可选 `halo` / `wings` / `sunglasses` / `scarf` / `guitar`） |
+| 音乐 | `musicTrack`, `musicVolume`, `musicMuted`, `musicLoop`, `musicNotes`, `musicQuickHover`, `quickMusicMode`, `musicHeadphones`, `musicRandomPool` | `'yun-genshin'` / `70` / `false` / `'list'` / `false` / `true` / `'builtin'`（`'builtin' \| 'media'`） / `'playing'` / 默认 4 首（云原神/夜曲/邦友的酒/苦行东南山） |
+| 饰品 | `accessories` | `[]`（可选 9 款：`halo` / `wings` / `sunglasses` / `scarf` / `guitar` / `jersey24` / `cards` / `mic` / `rbcap`） |
 | 气泡与声音 | `bubbleEnabled`, `bubbleChance`, `bubbleCustomLines`, `bubbleMixBuiltin`, `bubbleDisabledMounts`, `bubbleDisabledLines`, `voiceEnabled`, `sfxEnabled`, `voiceVolume`, `voiceMuted` | `true` / `35` / `[]` / `true` / `[]` / `[]` / `false` / `true` / `75` / `false` |
 | 表情反应 | `expressionEnabled` | `true`（自动表情总开关；关闭后试看与组合显式表情仍可用） |
 
 ## 10. 饰品、随包 Emoji 与设置辅助
 
-- **饰品**（`src/shared/accessories.ts`）：`halo` 光环、`wings` 小翅膀、`sunglasses` 墨镜、`scarf` 围巾、`guitar` 电吉他，默认全关，在「起居」页开关并持久化到 `accessories`；手动佩戴、曲目自动佩戴（《赌神》墨镜、Freebird / 春日影电吉他）与金太阳临时自动墨镜取并集，暂停/切歌/太阳结束只撤掉对应自动部分。
+- **饰品与随机换装**（`src/shared/accessories.ts`）：共 9 款纯分层矢量 SVG（零 `<defs>` ID，防克隆冲突）——`halo` 光环（戴红牛帽时自动微抬防穿模）、`wings` 小翅膀、`sunglasses` 墨镜、`scarf` 围巾、`guitar` 电吉他、`jersey24` 24 号紫金球衣（镜像反向保持数字正向）、`cards` 斗地主扑克牌、`mic` 复古麦克风、`rbcap` 红牛赛车帽，默认全关，在「起居」页 3×3 网格开关并持久化到 `accessories`；手动佩戴、曲目自动佩戴（7 首）与金太阳临时自动墨镜取并集，暂停/切歌/太阳结束只撤掉对应自动部分。起居页饰品卡头提供「随机服饰 / 随机表情 / 随机一套 / 清空」一键按钮，互动→表情反应页提供「随机表情」，系统托盘同步提供「换装与表情」子菜单。
 - **随包 Emoji**：`assets/emoji/{fire,candle,hand_splayed,loudly_crying}.png` 为 Microsoft Fluent Emoji 3D（MIT，见 [`assets/emoji/README.md`](../assets/emoji/README.md)）；喷火、金太阳等关键特效固定使用随包图标，其余 emoji 使用系统字体。
 - **设置页导航**：底栏 5 项「动作 / 互动 / 音乐 / 气泡 / 起居」；各页去掉左上大标题与说明行，子页签/分段切换直接放在顶栏（动作页 3 子页：放进圆环 / 调整轮数 / 组合编排，右侧随子页切换 选择数 / 重置轮数 / 组合数 + 新建；气泡页 气泡文字|小猪声音；音乐页状态胶囊移入正在播放卡片）。互动页改为左侧列表式 tab（长按玩法 / 猪猪锁屏 / 红心反馈 / 投喂零食 / 随机待机 / 我的称号）+ 右侧内容区（窄栏下爆猪方式 2×2、投喂食物条自动换行、随机待机卡分「可选动作 / 触发间隔」上下区且 15 个芯片两行排满、两个等宽步进器，内容内部滚动且外层零滚动）。起居页「外观（卡头右侧左右镜像开关 + 大小滑条）/ 行为（自己到处走·跟随鼠标点击·开机自启三列紧凑 tile + 跟随键盘敲击内联斜抬脚|垂直跺脚）/ 饰品」分卡。音乐页：正在播放卡片内同行放 曲名/艺人 + 时长进度条 + 状态胶囊；下一行单行控制条容纳「音符 / 悬停按钮 / 耳机模式 + 上一首·播放·下一首 + 静音·音量条·百分比 + 循环模式图标按钮（列表/单曲/随机，悬浮与读屏显示全名）」；其下「顶部按钮」分段切换内置随机播歌 / 系统媒体键（非 Windows 禁用并提示暂不支持）；播放列表两列紧凑卡片（踩点律动为绿点，悬浮显示完整曲名；点卡片切歌、右侧随机池按钮）。600×720 浅/深主题下外层零滚动。
 - **设置页辅助**：起居页提供 GitHub 仓库链接、⭐ Star 与「检查更新」（GitHub Latest Release，手动触发；发现新版本后可在应用内下载匹配当前系统的安装包，带进度与 `SHA256SUMS.txt` 校验，下载完成后点击「安装」启动安装程序）；设置页打开时可直接点击/长按/拖拽宠物试玩，仅当焦点移到其他窗口时收起，期间音乐律动与音符照常运行。
