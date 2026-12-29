@@ -2041,7 +2041,7 @@ function playCloudReaction(
     const anim = el.animate(frames, {
       duration,
       delay,
-      easing: 'cubic-bezier(0.22, 0.68, 0.3, 1)',
+      easing: 'linear',
       fill: 'none',
     });
     cloudReactions.set(el, anim);
@@ -2055,55 +2055,71 @@ function playCloudReaction(
 function pulseMusicCloud(strength: number): void {
   if (!petEl.classList.contains('music-cloud-on')) return;
   if (CLOUD_REDUCED_MOTION?.matches) return;
-  const s = Math.max(0.35, Math.min(1.25, strength));
+  const s = Math.max(0.75, Math.min(1.35, strength));
   const mainFrames: Keyframe[] = [
     { transform: 'translateY(0px) scale(1, 1)' },
     {
-      transform: `translateY(${(5.2 * s).toFixed(2)}px) scale(${(1 + 0.055 * s).toFixed(3)}, ${(1 - 0.072 * s).toFixed(3)})`,
-      offset: 0.22,
+      transform: `translateY(${(13 * s).toFixed(2)}px) scale(${(1 + 0.06 + 0.07 * s).toFixed(3)}, ${(1 - 0.2 * s).toFixed(3)})`,
+      offset: 0.18,
     },
     {
-      transform: `translateY(${(-2.8 * s).toFixed(2)}px) scale(${(1 - 0.018 * s).toFixed(3)}, ${(1 + 0.034 * s).toFixed(3)})`,
-      offset: 0.5,
+      transform: `translateY(${(-8 * s).toFixed(2)}px) scale(${(1 - 0.03 * s).toFixed(3)}, ${(1 + 0.1 * s).toFixed(3)})`,
+      offset: 0.46,
     },
     {
-      transform: `translateY(${(1.1 * s).toFixed(2)}px) scale(${(1 + 0.008 * s).toFixed(3)}, ${(1 - 0.006 * s).toFixed(3)})`,
-      offset: 0.76,
+      transform: `translateY(${(3 * s).toFixed(2)}px) scale(${(1 + 0.01 * s).toFixed(3)}, ${(1 - 0.02 * s).toFixed(3)})`,
+      offset: 0.72,
     },
     { transform: 'translateY(0px) scale(1, 1)' },
   ];
-  playCloudReaction('.music-cloud-main', mainFrames, 680, 60);
-  playCloudReaction('.music-cloud-front-group', mainFrames, 720, 110);
+  const frontFrames: Keyframe[] = [
+    { transform: 'translateY(0px) scale(1, 1) rotate(0deg)' },
+    {
+      transform: `translateY(${(13 * s).toFixed(2)}px) scale(${(1 + 0.06 + 0.07 * s).toFixed(3)}, ${(1 - 0.2 * s).toFixed(3)}) rotate(${(-1.6 * s).toFixed(2)}deg)`,
+      offset: 0.18,
+    },
+    {
+      transform: `translateY(${(-8 * s).toFixed(2)}px) scale(${(1 - 0.03 * s).toFixed(3)}, ${(1 + 0.1 * s).toFixed(3)}) rotate(${(1.4 * s).toFixed(2)}deg)`,
+      offset: 0.46,
+    },
+    {
+      transform: `translateY(${(3 * s).toFixed(2)}px) scale(${(1 + 0.01 * s).toFixed(3)}, ${(1 - 0.02 * s).toFixed(3)}) rotate(${(-0.5 * s).toFixed(2)}deg)`,
+      offset: 0.72,
+    },
+    { transform: 'translateY(0px) scale(1, 1) rotate(0deg)' },
+  ];
+  playCloudReaction('.music-cloud-main', mainFrames, 620, 40);
+  playCloudReaction('.music-cloud-front-group', frontFrames, 680, 90);
   playCloudReaction(
     '.music-cloud-wisp',
     [
       { transform: 'translate(0px, 0px) rotate(0deg)' },
       {
-        transform: `translate(${(6 * s).toFixed(2)}px, ${(-7 * s).toFixed(2)}px) rotate(${(3 * s).toFixed(2)}deg)`,
-        offset: 0.42,
+        transform: `translate(${(16 * s).toFixed(2)}px, ${(-14 * s).toFixed(2)}px) rotate(${(14 * s).toFixed(2)}deg)`,
+        offset: 0.36,
       },
       { transform: 'translate(0px, 0px) rotate(0deg)' },
     ],
-    760,
-    100,
+    720,
+    80,
   );
   playCloudReaction(
     '.music-cloud-stars',
     [
-      { transform: 'scale(1)', opacity: 0.9 },
-      { transform: `scale(${(1 + 0.3 * s).toFixed(3)})`, opacity: 1, offset: 0.38 },
-      { transform: 'scale(1)', opacity: 0.9 },
+      { transform: 'scale(1)', opacity: 0.85 },
+      { transform: `scale(${(1 + 0.55 * s).toFixed(3)})`, opacity: 1, offset: 0.34 },
+      { transform: 'scale(1)', opacity: 0.85 },
     ],
-    680,
-    120,
+    660,
+    100,
   );
 }
 
 function cloudReactionStrength(name: TransientAction): number {
-  if (name === 'ram' || name === 'fall') return 1.15;
-  if (name === 'hop' || name === 'toss' || name === 'spin' || name === 'spinReverse') return 0.9;
-  if (name === 'heart' || name === 'wiggle' || name === 'shake' || name === 'tremble') return 0.7;
-  return 0.55;
+  if (name === 'ram' || name === 'fall') return 1.25;
+  if (name === 'hop' || name === 'toss' || name === 'spin' || name === 'spinReverse') return 1.05;
+  if (name === 'heart' || name === 'wiggle' || name === 'shake' || name === 'tremble') return 0.9;
+  return 0.8;
 }
 
 function startSun(): void {
