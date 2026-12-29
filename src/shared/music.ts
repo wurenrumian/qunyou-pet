@@ -35,18 +35,28 @@ export interface MusicRhythmSpec {
   sway?: MusicRhythmStyle;
 }
 
+/** Beat-locked front-hoof choreography style while a track plays. */
+export type MusicHoofDance = 'rickroll' | 'ymca';
+
+/** Ambient vector visual shown around/behind the pig while a track plays. */
+export type MusicWhilePlayingVisual = 'cloud';
+
 /** Per-track behavior metadata (accessory rendering lives in the accessories layer). */
 export interface MusicTrackBehavior {
   /** Accessory auto-worn while this track plays. */
-  accessory?: 'sunglasses' | 'guitar';
+  accessory?: 'sunglasses' | 'guitar' | 'jersey24' | 'cards' | 'mic' | 'rbcap';
   /** Action played once when real playback starts from the beginning of the track. */
-  introRounds?: { action: 'ram'; rounds: number };
+  introRounds?: { action: 'ram'; rounds: number; cuesMs?: readonly number[] };
   /**
    * Persistent action kept alive for the whole playback of this track.
    * `'sun'` = 金太阳 (golden pig + gratitude crowd + sunglasses + sun bubble),
    * ended automatically on pause / track switch / playback end.
    */
   whilePlayingAction?: 'sun';
+  /** Ambient vector visual shown behind/beneath the pig while this track plays. */
+  whilePlayingVisual?: MusicWhilePlayingVisual;
+  /** Beat-locked front-hoof choreography run while this track plays. */
+  hoofDance?: MusicHoofDance;
 }
 
 export interface MusicTrack {
@@ -74,6 +84,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 47780,
     // 10-45s stable section: 114.90 BPM / 522.19 ms / first beat 18.1 ms.
     rhythm: { bpm: 114.9, beatMs: 522.2, beatOffsetMs: 18 },
+    behavior: { whilePlayingVisual: 'cloud' },
   },
   {
     id: 'bangyou-de-jiu',
@@ -103,6 +114,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 211020,
     // 15-125s: 113.46 BPM / 528.82 ms / 363.0 ms (100-200s repeats 113.48 BPM, +27 ms phase drift).
     rhythm: { bpm: 113.46, beatMs: 528.8, beatOffsetMs: 363 },
+    behavior: { accessory: 'mic', hoofDance: 'rickroll' },
   },
   {
     id: 'see-you-again',
@@ -112,6 +124,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 225800,
     // Half-time feel, 15-210s: 80.0 BPM / 750.0 ms / ~190 ms (halves 198.8/184.0 ms).
     rhythm: { bpm: 80, beatMs: 750, beatOffsetMs: 190 },
+    behavior: { accessory: 'jersey24' },
   },
   {
     id: 'kuxing-dongnanshan-2x',
@@ -157,6 +170,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 32570,
     // Classic 欢乐斗地主 BGM, 1-31s: 129.98 BPM / 461.61 ms / 365.9 ms.
     rhythm: { bpm: 129.98, beatMs: 461.6, beatOffsetMs: 366 },
+    behavior: { accessory: 'cards' },
   },
   {
     id: 'max-verstappen-33',
@@ -165,8 +179,12 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     file: 'max-verstappen-33.mp3',
     durationMs: 155200,
     // 10-150s: steady 128.00 BPM / 468.75 ms / first beat 81.6 ms.
+    // Measured opening "Tu-tu-du-du" onsets (ffmpeg 22.05 kHz mono RMS/spectral-flux): 60 / 419 / 768 / 1018 ms.
     rhythm: { bpm: 128, beatMs: 468.75, beatOffsetMs: 82 },
-    behavior: { introRounds: { action: 'ram', rounds: 4 } },
+    behavior: {
+      accessory: 'rbcap',
+      introRounds: { action: 'ram', rounds: 4, cuesMs: [60, 419, 768, 1018] },
+    },
   },
   {
     id: 'you-got-to-move',
@@ -224,6 +242,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 282630,
     // Live-band tempo drifts; representative 20-110s: 127.60 BPM / 470.22 ms / 90.1 ms.
     rhythm: { bpm: 127.6, beatMs: 470.2, beatOffsetMs: 90 },
+    behavior: { hoofDance: 'ymca' },
   },
   {
     id: 'haruhikage',

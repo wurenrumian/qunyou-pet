@@ -66,6 +66,7 @@ import {
   type DragFeedPayload,
 } from './drag-feed';
 import { RendererMusicAudio } from './music-audio';
+import { MusicHoofController } from './music-hooves';
 import { MusicNotes } from './music-notes';
 import { RhythmBounce, dampFramesForHalo } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
@@ -101,6 +102,10 @@ const HANG_CYCLE_MS = 3000;
 const STROLL_CYCLE_MS = 1580;
 const SUN_CYCLE_MS = 3200;
 const CYCLE_TAIL_TRIM_MS = 100;
+/** Extra slack on `ram` so frame timing jitter never clips the 4th lunge (f0 and f14 are identical rest). */
+const RAM_TAIL_BUFFER_MS = 45;
+const INTRO_RAM_REST_GAP_MS = 20;
+const INTRO_RAM_MIN_GAP_MS = 230;
 const HEART_CYCLE_MS = 2000;
 const FLING_SPEED_PX_PER_S = 1500;
 const IDLE_WALK_MIN_MS = 9000;
@@ -311,12 +316,17 @@ let panelView: PanelView | null = null;
 let musicAudio: RendererMusicAudio | null = null;
 let musicNotes: MusicNotes | null = null;
 let rhythm: RhythmBounce | null = null;
+let musicHooves: MusicHoofController | null = null;
 let musicHeadphonesMode: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
 let quickMusicMode: QuickMusicMode = QUICK_MUSIC_MODE_DEFAULT;
 let musicIsPlaying = false;
 let musicSunTrackId: MusicTrackId | null = null;
 let musicSunRenewTimer: number | null = null;
+let introCueToken = 0;
+let introCueTimers: number[] = [];
+let introCueActive = false;
+let ramWarmImg: HTMLImageElement | null = null;
 let currentMusicTrackId: MusicTrackId | null = null;
 let lyricTimer: number | null = null;
 let lyricLineIndex = -1;
@@ -454,7 +464,7 @@ let autoCooldownTimer: number | null = null;
 function isFullyIdleForRandomAction(): boolean {
   if (document.hidden || windowHidden) return false;
   if (panelOpen || dragFeed?.isHovering()) return false;
-  if (sleeping || dancing || transient !== null || idleWalkPending) return false;
+  if (sleeping || dancing || transient !== null || introCueActive || idleWalkPending) return false;
   if (musicSunTrackId !== null) return false;
   if (dragStarted || activePointerId !== null) return false;
   if (walking || charging || chargeHoldTimer !== null || feeding) return false;
@@ -601,6 +611,7 @@ function syncChromeClasses(): void {
   titleBubbleEl.setAttribute('aria-hidden', String(!titleBubbleShown));
   musicNotes?.refresh();
   rhythm?.refresh();
+  musicHooves?.refresh();
 }
 
 function updateTitleBubble(): void {
@@ -1231,6 +1242,7 @@ async function attemptIdleWalk(): Promise<void> {
     }
     walking = true;
     rhythm?.suspend();
+    musicHooves?.suspend();
     petEl.classList.add('walking', result.direction === 'left' ? 'walk-left' : 'walk-right');
     randomIdleScheduler.sync();
     return; // main sends walk-end when the walk finishes
@@ -1256,7 +1268,10 @@ function interruptWalk(): void {
 function applyDancing(next: boolean): void {
   if (next && edgeExpandSide !== null) finishEdgeExpand(false);
   dancing = next;
-  if (next) rhythm?.suspend();
+  if (next) {
+    rhythm?.suspend();
+    musicHooves?.suspend();
+  }
   petEl.classList.toggle('dancing', next);
   api.setDancing(next);
   if (next) {
@@ -1957,6 +1972,15 @@ function syncMusicSun(playing: boolean, trackId: MusicTrackId | null): void {
   if (sleeping) wakeFromSleep();
   startSun();
   randomIdleScheduler.sync();
+}
+
+/** Toggle the 云原神 ambient cloud visual strictly while a track with `whilePlayingVisual: 'cloud'` plays. */
+function syncMusicCloud(playing: boolean, trackId: MusicTrackId | null): void {
+  const wantsCloud =
+    playing &&
+    trackId !== null &&
+    musicTrackById(trackId).behavior?.whilePlayingVisual === 'cloud';
+  petEl.classList.toggle('music-cloud-on', wantsCloud);
 }
 
 function startSun(): void {
@@ -3113,7 +3137,9 @@ function clearSpinState(): void {
 }
 
 function clearTransient(): void {
+  cancelIntroCues();
   rhythm?.suspend();
+  musicHooves?.suspend();
   actionToken += 1; // invalidates an overlay frame still decoding
   clearTransientTimer();
   stopHoofTaps();
@@ -3159,11 +3185,40 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   interruptWalk();
   transient = name;
   rhythm?.suspend();
+  musicHooves?.suspend();
   randomIdleScheduler.sync();
   updateTitleBubble();
   if (name === 'roll') bubbleVoice?.trigger('roll');
 
   let hopParts: { sway: Animation; shadow: Animation } | null = null;
+  let deferredOverlayReveal = false;
+  const delay = actionDuration(name, roundsOverride);
+  const finishToken = actionToken + (name in OVERLAY_SRC ? 1 : 0);
+  const finishTransient = (): void => {
+    if (transientTimer !== null) {
+      window.clearTimeout(transientTimer);
+      transientTimer = null;
+    }
+    if (transient !== name || actionToken !== finishToken) return;
+    if (name === 'fall') {
+      stopShake();
+      clearSpinState();
+      beginDead();
+      settleTransient();
+      return;
+    }
+    transient = null;
+    stopTap();
+    stopShake();
+    stopHop();
+    stopHeart();
+    stopSun();
+    clearSpinState();
+    removeOverlay();
+    updateTitleBubble();
+    settleTransient();
+    randomIdleScheduler.sync();
+  };
   if (name === 'bounce') {
     clearSpinState();
     void swayEl.offsetWidth; // restart the Q-bounce on repeated triggers
@@ -3192,9 +3247,13 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     // Decode a fresh copy of the cached animation first, then swap it in over the SVG.
     // Hiding the SVG before the first frame is ready shows a blank frame (the "flash");
     // a fresh element also restarts the clip from frame 0.
+    // Start transientTimer ONLY after reveal() attaches the decoded image so decode latency
+    // never truncates the final round (e.g. `ram` losing its 4th lunge).
+    deferredOverlayReveal = true;
     actionToken += 1;
     const token = actionToken;
     const rounds = roundsOverride ?? roundsFor(name);
+    const tailBufferMs = name === 'ram' ? RAM_TAIL_BUFFER_MS : 0;
     const img = new Image();
     img.className = `sprite overlay ${WIDE_ACTIONS[name] ? 'wide-overlay' : 'roll-overlay'}`;
     img.alt = '';
@@ -3208,11 +3267,13 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
       petEl.classList.add(`action-${name}`);
       expressionController?.setBlockers({ rasterOverlay: true });
       startOverlayShadow(name, rounds);
+      if (delay > 0) {
+        transientTimer = window.setTimeout(finishTransient, delay + tailBufferMs);
+      }
     };
     void img.decode().then(reveal, reveal);
   }
 
-  const delay = actionDuration(name, roundsOverride);
   if (delay <= 0) {
     // Persistent pose (dead): let sequence steps wait briefly before moving on.
     window.setTimeout(() => {
@@ -3221,32 +3282,9 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     randomIdleScheduler.sync();
     return;
   }
-  const finishToken = actionToken;
-  const finishTransient = (): void => {
-    if (transientTimer !== null) {
-      window.clearTimeout(transientTimer);
-      transientTimer = null;
-    }
-    if (transient !== name || actionToken !== finishToken) return;
-    if (name === 'fall') {
-      stopShake();
-      clearSpinState();
-      beginDead();
-      settleTransient();
-      return;
-    }
-    transient = null;
-    stopTap();
-    stopShake();
-    stopHop();
-    stopHeart();
-    stopSun();
-    clearSpinState();
-    removeOverlay();
-    updateTitleBubble();
-    settleTransient();
-    randomIdleScheduler.sync();
-  };
+  if (deferredOverlayReveal) {
+    return;
+  }
   if (hopParts) {
     // The compositor WAAPI finish event marks the exact last frame; re-triggered hops extend the
     // same animation so the fallback timer is reset inside the extension branch above.
@@ -3559,6 +3597,7 @@ function isRhythmIdle(): boolean {
     !sleeping &&
     !dancing &&
     transient === null &&
+    !introCueActive &&
     !charging &&
     !feeding &&
     !dragStarted &&
@@ -3662,7 +3701,7 @@ function runFollowKeyboard(): void {
   const now = performance.now();
   if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
   lastHoofTapAt = now;
-  tapFrontHoof();
+  if (!musicHooves?.isActive()) tapFrontHoof();
   bubbleVoice?.trigger('keyboard');
 }
 
@@ -3675,6 +3714,7 @@ api.onCommand((command) => {
     stopWalking();
     walking = true;
     rhythm?.suspend();
+    musicHooves?.suspend();
     petEl.classList.add('walking', command.direction === 'left' ? 'walk-left' : 'walk-right');
     bubbleVoice?.trigger('walk');
     updateTitleBubble();
@@ -3746,6 +3786,7 @@ api.onCommand((command) => {
     accessoryController?.setManual(command.accessories);
     expressionController?.setEnabled(command.expressionEnabled !== false);
     rhythm?.refresh();
+    musicHooves?.refresh();
     const nextLevel = progressionFor(petXp, customTitle).level;
     if (levelInitialized && nextLevel > lastKnownLevel) {
       bubbleVoice?.trigger('levelUp');
@@ -3785,9 +3826,13 @@ api.onCommand((command) => {
       menuOpen: command.menuOpen === true,
       lockScreenActive: command.lockScreenActive === true,
     };
-    if (idleBlockers.menuOpen || idleBlockers.lockScreenActive) rhythm?.suspend();
+    if (idleBlockers.menuOpen || idleBlockers.lockScreenActive) {
+      rhythm?.suspend();
+      musicHooves?.suspend();
+    }
     randomIdleScheduler.sync();
     rhythm?.refresh();
+    musicHooves?.refresh();
   } else if (command.type === 'action') {
     handleActionCommand(command.action);
   } else if (command.type === 'follow-click') {
@@ -3885,6 +3930,7 @@ api.onCommand((command) => {
     if (command.open) bubbleVoice?.dismissBubble();
     updateTitleBubble();
     rhythm?.refresh();
+    musicHooves?.refresh();
     musicNotes?.refresh();
   } else if (command.type === 'window-hidden') {
     windowHidden = command.hidden;
@@ -3903,6 +3949,7 @@ api.onCommand((command) => {
     }
     randomIdleScheduler.sync();
     rhythm?.setWindowHidden(command.hidden);
+    musicHooves?.setWindowHidden(command.hidden);
     musicNotes?.setWindowHidden(command.hidden);
   }
 });
@@ -4041,6 +4088,7 @@ function onPointerMove(e: PointerEvent): void {
     if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
     dragStarted = true;
     rhythm?.suspend();
+    musicHooves?.suspend();
     suppressClick = false;
     bubbleVoice?.trigger('drag');
     randomIdleScheduler.sync();
@@ -4219,6 +4267,8 @@ window.addEventListener('pagehide', () => {
   if (dockEntranceSide !== null) cancelDockEntrance(false);
   musicNotes?.dispose();
   rhythm?.dispose();
+  musicHooves?.dispose();
+  cancelIntroCues();
   clearLyricTimer();
   clearAimFacing();
   musicAudio?.dispose();
@@ -4256,6 +4306,13 @@ rhythm = new RhythmBounce({
   shadow: shadowEl,
   getAudioTimeMs: () => musicAudio?.getPositionMs() ?? 0,
   isIdle: isRhythmIdle,
+});
+musicHooves = new MusicHoofController({
+  pet: petEl,
+  hoofA: hoofAEl,
+  hoofB: hoofBEl,
+  getAudioTimeMs: () => musicAudio?.getPositionMs() ?? 0,
+  isAllowed: isRhythmIdle,
 });
 const TRACK_START_EPSILON_MS = 500;
 const HARUHIKAGE_LINE = 'なんで「春日影」やったの！？';
@@ -4325,6 +4382,139 @@ function canStartTrackIntro(): boolean {
   );
 }
 
+function clearIntroCueTimers(): void {
+  for (const timer of introCueTimers) window.clearTimeout(timer);
+  introCueTimers = [];
+}
+
+function cancelIntroCues(): void {
+  const wasActive = introCueActive;
+  introCueToken += 1;
+  clearIntroCueTimers();
+  introCueActive = false;
+  if (wasActive && transient === 'ram') {
+    actionToken += 1;
+    clearTransientTimer();
+    stopOverlayShadow();
+    transient = null;
+    removeOverlay();
+    updateTitleBubble();
+    settleTransient();
+    randomIdleScheduler.sync();
+    rhythm?.refresh();
+    musicHooves?.refresh();
+  }
+}
+
+function warmRamOverlayAsset(): void {
+  if (ramWarmImg) return;
+  const img = new Image();
+  img.src = OVERLAY_SRC.ram;
+  ramWarmImg = img;
+}
+
+/**
+ * Play a track's opening `ram` sequence aligned to its measured audio onset cues (e.g.
+ * `max-verstappen-33` "Tu-tu-du-du" at 60 / 419 / 768 / 1018 ms). Each cue decodes a fresh
+ * `ram-pig.webp` resource and only arms its rest/finish timer after `reveal()` mounts the frame,
+ * guaranteeing every hit renders cleanly without decode latency clipping the 4th lunge.
+ */
+function startIntroRamCues(trackId: MusicTrackId, cuesMs: readonly number[]): void {
+  clearTransient();
+  if (dancing) applyDancing(false);
+  interruptWalk();
+  rhythm?.suspend();
+  musicHooves?.suspend();
+  introCueActive = true;
+  transient = 'ram';
+  const cueToken = (introCueToken += 1);
+  let lastRevealAt = 0;
+
+  const isAlive = (): boolean =>
+    cueToken === introCueToken &&
+    introCueActive &&
+    musicIsPlaying &&
+    currentMusicTrackId === trackId;
+
+  const finishSequence = (): void => {
+    if (cueToken !== introCueToken || !introCueActive) return;
+    clearIntroCueTimers();
+    introCueActive = false;
+    actionToken += 1;
+    clearTransientTimer();
+    stopOverlayShadow();
+    if (transient === 'ram') transient = null;
+    removeOverlay();
+    updateTitleBubble();
+    settleTransient();
+    randomIdleScheduler.sync();
+    rhythm?.refresh();
+    musicHooves?.refresh();
+  };
+
+  const triggerCue = (index: number): void => {
+    if (!isAlive()) return;
+    actionToken += 1;
+    const localToken = actionToken;
+    clearTransientTimer();
+    const img = new Image();
+    img.className = `sprite overlay ${WIDE_ACTIONS.ram ? 'wide-overlay' : 'roll-overlay'}`;
+    img.alt = '';
+    img.draggable = false;
+    img.src = freshOverlaySrc(OVERLAY_SRC.ram, `intro-${cueToken}-${index}-${performance.now().toFixed(0)}`);
+    const isLast = index >= cuesMs.length - 1;
+    const nextCueMs = isLast ? null : cuesMs[index + 1];
+    const gapToNext = nextCueMs !== null ? nextCueMs - cuesMs[index] : null;
+    const showDurationMs = isLast
+      ? ACTION_MS.ram + RAM_TAIL_BUFFER_MS
+      : gapToNext !== null && gapToNext > ACTION_MS.ram + INTRO_RAM_REST_GAP_MS
+        ? ACTION_MS.ram + 12
+        : null;
+
+    const reveal = (): void => {
+      if (!isAlive() || localToken !== actionToken) return;
+      lastRevealAt = performance.now();
+      overlayEl?.remove();
+      overlayEl = img;
+      breatheEl.appendChild(img);
+      petEl.classList.add('action-ram');
+      expressionController?.setBlockers({ rasterOverlay: true });
+      startOverlayShadow('ram', 1);
+
+      if (showDurationMs !== null) {
+        const t = window.setTimeout(() => {
+          if (!isAlive() || localToken !== actionToken) return;
+          if (isLast) {
+            finishSequence();
+          } else {
+            // Brief clean return to the idle SVG between well-spaced syllables so every hit counts distinctly.
+            stopOverlayShadow();
+            removeOverlay();
+          }
+        }, showDurationMs);
+        introCueTimers.push(t);
+      }
+
+      if (!isLast && nextCueMs !== null) {
+        const livePosMs = musicAudio?.getPositionMs() ?? cuesMs[index];
+        const byAudio = Math.max(0, nextCueMs - livePosMs);
+        const minWait = Math.max(0, INTRO_RAM_MIN_GAP_MS - (performance.now() - lastRevealAt));
+        const waitMs = Math.max(minWait, byAudio);
+        const nextTimer = window.setTimeout(() => triggerCue(index + 1), waitMs);
+        introCueTimers.push(nextTimer);
+      }
+    };
+    void img.decode().then(reveal, reveal);
+  };
+
+  const firstPosMs = musicAudio?.getPositionMs() ?? 0;
+  const firstDelay = Math.max(0, cuesMs[0] - firstPosMs);
+  updateTitleBubble();
+  randomIdleScheduler.sync();
+  const firstTimer = window.setTimeout(() => triggerCue(0), firstDelay);
+  introCueTimers.push(firstTimer);
+}
+
 /** Real playback just started from the very beginning of a track: run its one-shot intro hooks. */
 function handleTrackPlaybackStarted(trackId: MusicTrackId): void {
   const positionMs = musicAudio?.getPositionMs() ?? 0;
@@ -4333,6 +4523,10 @@ function handleTrackPlaybackStarted(trackId: MusicTrackId): void {
   const intro = musicTrackById(trackId).behavior?.introRounds;
   if (!intro || intro.action !== 'ram' || !Number.isFinite(intro.rounds)) return;
   if (!canStartTrackIntro()) return;
+  if (intro.cuesMs && intro.cuesMs.length > 0) {
+    startIntroRamCues(trackId, intro.cuesMs);
+    return;
+  }
   const rounds = Math.max(1, Math.round(intro.rounds));
   runTransient('ram', rounds);
 }
@@ -4341,14 +4535,21 @@ musicAudio = new RendererMusicAudio(
   api,
   (playing, trackId) => {
     const startedPlayback = playing && !musicWasPlaying;
+    const trackChanged = trackId !== currentMusicTrackId;
     musicWasPlaying = playing;
+    if (!playing || trackChanged) cancelIntroCues();
+    if (trackId && musicTrackById(trackId).behavior?.introRounds?.action === 'ram') {
+      warmRamOverlayAsset();
+    }
     rhythm?.setAudio(playing, trackId);
+    musicHooves?.setAudio(playing, trackId);
     musicNotes?.setAudio(playing, trackId);
     musicIsPlaying = playing;
     syncHeadphones();
     accessoryController?.setMusic(playing, trackId);
     syncLyricsPlayback(playing, trackId);
     syncMusicSun(playing, trackId);
+    syncMusicCloud(playing, trackId);
     petEl.classList.toggle('music-playing', playing);
     quickMusicEl.classList.toggle('is-playing', playing);
     quickMusicEl.setAttribute('aria-pressed', String(playing));
@@ -4366,7 +4567,9 @@ musicAudio = new RendererMusicAudio(
     if (startedPlayback && trackId) handleTrackPlaybackStarted(trackId);
   },
   () => {
+    cancelIntroCues();
     rhythm?.resync();
+    musicHooves?.resync();
     lyricLineIndex = -1;
     if (lyricTimer !== null) tickLyrics(true);
   },
