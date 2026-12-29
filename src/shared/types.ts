@@ -1144,6 +1144,7 @@ export type PetCommand =
   | { type: 'preview-voice'; clipId: AuditionItemId }
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
   | { type: 'preview-expression'; expression: ExpressionId }
+  | { type: 'track-unlocked'; count: number }
   | { type: 'panel'; open: boolean; view?: PanelView | null }
   | { type: 'window-hidden'; hidden: boolean };
 

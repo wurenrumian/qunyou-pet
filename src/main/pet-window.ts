@@ -165,6 +165,7 @@ export interface PetWindowController {
   sendPreviewVoice(clipId: AuditionItemId): void;
   sendPreviewBubble(mount?: BubbleMountId, text?: string): void;
   sendPreviewExpression(expression: ExpressionId): void;
+  sendTrackUnlocked(count: number): void;
   sendSonicBounce(intensity: number): void;
   setScale(percent: number): void;
   setPeekScale(percent: number): void;
@@ -712,6 +713,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function sendPreviewExpression(expression: ExpressionId): void {
     if (win.isDestroyed()) return;
     sendCommand({ type: 'preview-expression', expression });
+  }
+
+  function sendTrackUnlocked(count: number): void {
+    if (win.isDestroyed()) return;
+    sendCommand({ type: 'track-unlocked', count });
   }
 
   function sendConfig(config: PetConfig): void {
@@ -1678,6 +1684,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendPreviewVoice,
     sendPreviewBubble,
     sendPreviewExpression,
+    sendTrackUnlocked,
     sendSonicBounce: (intensity: number) => {
       if (win.isDestroyed()) return;
       const safe = Number.isFinite(intensity) ? Math.min(1, Math.max(0, intensity)) : 0.6;

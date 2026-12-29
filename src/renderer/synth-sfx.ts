@@ -48,37 +48,313 @@ function createSoftLowpass(context: AudioContext, cutoffHz: number): BiquadFilte
   return lp;
 }
 
-/** Short rising triangle arpeggio (C5 E5 G5 C6) for level-up. */
-export function playUpgradeChime(volumePercent: number): void {
+type SpecialCueTag =
+  | 'event-level-up'
+  | 'event-tier-up'
+  | 'event-track-unlock'
+  | 'event-hidden-unlock';
+
+/** Same-cue retriggers within this window are dropped; later ones replace the active voice. */
+const SPECIAL_CUE_THROTTLE_MS = 140;
+const specialCueLastAt: Record<SpecialCueTag, number> = {
+  'event-level-up': -Infinity,
+  'event-tier-up': -Infinity,
+  'event-track-unlock': -Infinity,
+  'event-hidden-unlock': -Infinity,
+};
+
+function claimSpecialCue(tag: SpecialCueTag): boolean {
+  const now = performance.now();
+  if (now - specialCueLastAt[tag] < SPECIAL_CUE_THROTTLE_MS) return false;
+  specialCueLastAt[tag] = now;
+  return true;
+}
+
+interface CueToneOptions {
+  freq: number;
+  start: number;
+  /** Envelope length from `start` to silence (includes attack + optional hold). */
+  duration: number;
+  gain: number;
+  attack?: number;
+  type?: OscillatorType;
+  detune?: number;
+  lowpassHz?: number;
+  /** Extra sustain before the exponential decay begins. */
+  holdSec?: number;
+}
+
+/** One click-free synthesized note routed through the voice master (cleaned on ended). */
+function addCueTone(context: AudioContext, voice: SynthVoice, options: CueToneOptions): void {
+  const attack = Math.max(0.004, options.attack ?? 0.006);
+  const hold = Math.max(0, options.holdSec ?? 0);
+  const decayStart = options.start + attack + hold;
+  const decayEnd = Math.max(
+    decayStart + 0.03,
+    options.start + Math.max(options.duration, attack + hold + 0.03),
+  );
+
+  const osc = context.createOscillator();
+  osc.type = options.type ?? 'triangle';
+  osc.frequency.value = options.freq;
+  if (options.detune) osc.detune.value = options.detune;
+
+  const env = context.createGain();
+  const nodes: AudioNode[] = [env];
+  if (options.lowpassHz) {
+    const lp = createSoftLowpass(context, options.lowpassHz);
+    osc.connect(lp);
+    lp.connect(env);
+    nodes.push(lp);
+  } else {
+    osc.connect(env);
+  }
+  env.connect(voice.master);
+
+  scheduleAttack(env.gain, options.gain, options.start, attack);
+  if (hold > 0) env.gain.setValueAtTime(options.gain, decayStart);
+  env.gain.exponentialRampToValueAtTime(0.0001, decayEnd);
+
+  voice.track(osc, nodes);
+  osc.start(options.start);
+  osc.stop(decayEnd + 0.03);
+  osc.onended = () => disconnectLater([osc, ...nodes], 25);
+}
+
+/**
+ * Level-up fanfare: one clean rising D-major line (D5 F#5 A5 D6) on triangle,
+ * plus two tiny high shimmer pings (~1.0s). Caller applies sfxEnabled/voiceMuted.
+ */
+export function playLevelUpFanfare(volumePercent: number): void {
   const level = volumeToGain(volumePercent);
-  if (level <= 0) return;
+  if (level <= 0 || !claimSpecialCue('event-level-up')) return;
   const context = getContext();
   if (!context) return;
-  const now = context.currentTime + 0.01;
-  const notes = [523.25, 659.25, 783.99, 1046.5];
+  const now = context.currentTime + 0.012;
   const voice = createSynthVoice(context, {
-    tag: 'upgrade',
-    gain: 0.28 * level,
-    maxPerTag: 2,
+    tag: 'event-level-up',
+    gain: 0.5 * level,
+    maxPerTag: 1,
     startTime: now,
-    autoCleanupMs: notes.length * 85 + 520,
+    attackSec: 0.004,
+    autoCleanupMs: 1400,
   });
 
-  notes.forEach((freq, index) => {
-    const start = now + index * 0.085;
-    const osc = context.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    const env = context.createGain();
-    voice.track(osc, [env]);
-    scheduleAttack(env.gain, 1, start, 0.018);
-    env.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
-    osc.connect(env);
-    env.connect(voice.master);
-    osc.start(start);
-    osc.stop(start + 0.38);
-    osc.onended = () => disconnectLater([env, osc], 25);
+  const melody = [587.33, 739.99, 880.0, 1174.66];
+  const offsets = [0, 0.085, 0.17, 0.265];
+  const durations = [0.36, 0.36, 0.4, 0.7];
+  const gains = [0.5, 0.54, 0.58, 0.68];
+  melody.forEach((freq, index) => {
+    addCueTone(context, voice, {
+      freq,
+      start: now + offsets[index],
+      duration: durations[index],
+      gain: gains[index],
+      attack: 0.006,
+      type: 'triangle',
+      lowpassHz: 5200,
+    });
   });
+  // Very light sequential shimmer tail (not a chord).
+  addCueTone(context, voice, {
+    freq: 1479.98,
+    start: now + 0.44,
+    duration: 0.68,
+    gain: 0.09,
+    attack: 0.03,
+    type: 'sine',
+  });
+  addCueTone(context, voice, {
+    freq: 1760.0,
+    start: now + 0.56,
+    duration: 0.64,
+    gain: 0.06,
+    attack: 0.03,
+    type: 'sine',
+  });
+}
+
+/**
+ * Tier-up fanfare: same D-major line played broader over one soft low D3 note,
+ * with a two-note bell echo tail (~1.4s). No chords or pad.
+ */
+export function playTierUpFanfare(volumePercent: number): void {
+  const level = volumeToGain(volumePercent);
+  if (level <= 0 || !claimSpecialCue('event-tier-up')) return;
+  const context = getContext();
+  if (!context) return;
+  const now = context.currentTime + 0.012;
+  stopSynthVoicesByTag(context, 'event-level-up');
+  const voice = createSynthVoice(context, {
+    tag: 'event-tier-up',
+    gain: 0.52 * level,
+    maxPerTag: 1,
+    startTime: now,
+    attackSec: 0.004,
+    autoCleanupMs: 2000,
+  });
+
+  // One soft low foundation note.
+  addCueTone(context, voice, {
+    freq: 146.83,
+    start: now + 0.01,
+    duration: 1.22,
+    gain: 0.34,
+    attack: 0.04,
+    type: 'triangle',
+    lowpassHz: 520,
+    holdSec: 0.16,
+  });
+  // Same rising motif, slower and with a longer final decay.
+  const melody = [587.33, 739.99, 880.0, 1174.66];
+  const offsets = [0.03, 0.145, 0.26, 0.39];
+  const durations = [0.4, 0.4, 0.44, 0.74];
+  const gains = [0.52, 0.56, 0.6, 0.7];
+  melody.forEach((freq, index) => {
+    addCueTone(context, voice, {
+      freq,
+      start: now + offsets[index],
+      duration: durations[index],
+      gain: gains[index],
+      attack: 0.006,
+      type: 'triangle',
+      lowpassHz: 5400,
+    });
+  });
+  // Light bell echo tail, sequential single notes.
+  addCueTone(context, voice, {
+    freq: 1479.98,
+    start: now + 0.68,
+    duration: 0.82,
+    gain: 0.1,
+    attack: 0.01,
+    type: 'sine',
+  });
+  addCueTone(context, voice, {
+    freq: 1760.0,
+    start: now + 0.84,
+    duration: 0.8,
+    gain: 0.075,
+    attack: 0.01,
+    type: 'sine',
+  });
+}
+
+/**
+ * Milestone track-unlock sting: original B-minor music-box line
+ * B4-D5-F#5-B5-D6 over one soft low B3 note (~1.35s). No licensed melody quoted.
+ */
+export function playTrackUnlockSting(volumePercent: number): void {
+  const level = volumeToGain(volumePercent);
+  if (level <= 0 || !claimSpecialCue('event-track-unlock')) return;
+  const context = getContext();
+  if (!context) return;
+  const now = context.currentTime + 0.012;
+  const voice = createSynthVoice(context, {
+    tag: 'event-track-unlock',
+    gain: 0.5 * level,
+    maxPerTag: 1,
+    startTime: now,
+    attackSec: 0.004,
+    autoCleanupMs: 1750,
+  });
+
+  // One soft low foundation note.
+  addCueTone(context, voice, {
+    freq: 246.94,
+    start: now + 0.015,
+    duration: 1.08,
+    gain: 0.28,
+    attack: 0.035,
+    type: 'triangle',
+    lowpassHz: 820,
+    holdSec: 0.14,
+  });
+  // Music-box single line: pickup triplet into a held high B5, then D6 echo.
+  const box: Array<[number, number, number, number]> = [
+    [493.88, 0.02, 0.5, 0.5],
+    [587.33, 0.13, 0.5, 0.52],
+    [739.99, 0.24, 0.56, 0.58],
+    [987.77, 0.37, 0.96, 0.68],
+    [1174.66, 0.6, 0.9, 0.42],
+  ];
+  box.forEach(([freq, offset, duration, gain]) => {
+    addCueTone(context, voice, {
+      freq,
+      start: now + offset,
+      duration,
+      gain,
+      attack: 0.005,
+      type: 'triangle',
+      lowpassHz: 6200,
+    });
+  });
+}
+
+/**
+ * Hidden-unlock discovery sting: one soft low D3 drone with a sparse D-Lydian
+ * three-note line (A4-C#5-G#5) and a tiny high wisp (~1.0s). Fades any active
+ * level/tier fanfare first so a simultaneous Lv jump never stacks two cues.
+ */
+export function playHiddenUnlockSting(volumePercent: number): void {
+  const level = volumeToGain(volumePercent);
+  if (level <= 0 || !claimSpecialCue('event-hidden-unlock')) return;
+  const context = getContext();
+  if (!context) return;
+  const now = context.currentTime + 0.012;
+  stopSynthVoicesByTag(context, 'event-level-up');
+  stopSynthVoicesByTag(context, 'event-tier-up');
+  const voice = createSynthVoice(context, {
+    tag: 'event-hidden-unlock',
+    gain: 0.54 * level,
+    maxPerTag: 1,
+    startTime: now,
+    attackSec: 0.004,
+    autoCleanupMs: 1400,
+  });
+
+  addCueTone(context, voice, {
+    freq: 146.83,
+    start: now + 0.01,
+    duration: 1.0,
+    gain: 0.32,
+    attack: 0.08,
+    type: 'sine',
+    holdSec: 0.05,
+  });
+  const motif: Array<[number, number, number, number]> = [
+    [440.0, 0.03, 0.48, 0.46],
+    [554.37, 0.16, 0.52, 0.5],
+    [830.61, 0.33, 0.76, 0.46],
+  ];
+  motif.forEach(([freq, offset, duration, gain]) => {
+    addCueTone(context, voice, {
+      freq,
+      start: now + offset,
+      duration,
+      gain,
+      attack: 0.01,
+      type: 'triangle',
+      lowpassHz: 4400,
+    });
+  });
+  // Tiny high discovery wisp.
+  addCueTone(context, voice, {
+    freq: 1479.98,
+    start: now + 0.55,
+    duration: 0.62,
+    gain: 0.065,
+    attack: 0.035,
+    type: 'sine',
+  });
+}
+
+/** Smoothly stops every progression / unlock cue (mute, sfx off, page hide). */
+export function stopSpecialEventSounds(): void {
+  stopSynthVoicesByTag(ctx, 'event-level-up');
+  stopSynthVoicesByTag(ctx, 'event-tier-up');
+  stopSynthVoicesByTag(ctx, 'event-track-unlock');
+  stopSynthVoicesByTag(ctx, 'event-hidden-unlock');
 }
 
 /** Silences a running fire breath smoothly (new cast, mute, sfx off). */
