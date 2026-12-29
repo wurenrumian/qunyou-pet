@@ -86,6 +86,7 @@ import {
   playRailgunSound,
   playRamImpactSound,
   playSandevistanSound,
+  playSonicBounceSound,
   playSonicDashSound,
   playSquealSound,
   playUpgradeChime,
@@ -4419,6 +4420,9 @@ api.onCommand((command) => {
     playDockEntrance(command.side);
   } else if (command.type === 'edge-dock-cancel') {
     cancelDockEntrance(false);
+  } else if (command.type === 'sonic-bounce') {
+    const percent = bubbleVoice?.effectGainPercent() ?? 0;
+    if (percent > 0) playSonicBounceSound(command.intensity, percent);
   } else if (command.type === 'long-press-flight') {
     if (sonicHandoffTimer !== null) {
       window.clearTimeout(sonicHandoffTimer);

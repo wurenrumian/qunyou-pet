@@ -952,6 +952,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
           });
         },
         onBounce: (point, intensity) => {
+          petController.sendSonicBounce(intensity);
           effects?.execute(
             {
               mode: 'sonic',

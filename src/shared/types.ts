@@ -970,6 +970,12 @@ export type PetCommand =
       /** Sonic flight phase: active bouncing flight vs smooth upright return glide. */
       phase?: 'fly' | 'return';
     }
+  | {
+      /** Sonic Spin-Dash hit a wall/floor edge: play the impact SFX on the exact collision frame. */
+      type: 'sonic-bounce';
+      /** 0..1 impact speed intensity. */
+      intensity: number;
+    }
   | { type: 'music'; command: MusicAudioCommand }
   | { type: 'preview-voice'; clipId: AuditionItemId }
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }

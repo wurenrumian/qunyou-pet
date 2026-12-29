@@ -137,6 +137,7 @@ export interface PetWindowController {
   sendPreviewVoice(clipId: AuditionItemId): void;
   sendPreviewBubble(mount?: BubbleMountId, text?: string): void;
   sendPreviewExpression(expression: ExpressionId): void;
+  sendSonicBounce(intensity: number): void;
   setScale(percent: number): void;
   setPeekScale(percent: number): void;
   expand(): void;
@@ -1084,38 +1085,62 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
           let hitX = x;
           let hitY = y;
           const impactSpeed = Math.hypot(vx, vy);
+          // Below this normal speed a contact is floor/wall settling, not a visible bounce:
+          // clamp and kill the normal velocity instead of emitting micro-bounce shockwaves/SFX.
+          const MIN_BOUNCE_SPEED = 65;
+          const canBounce = bounces < maxBounces;
           if (x < minX) {
             x = minX;
             hitX = db.x + 12;
-            vx = Math.abs(vx) * 0.92;
-            spinReserve *= 0.88;
-            if (Math.abs(vx) > 35) spinDir = 1;
-            bounced = true;
+            if (canBounce && Math.abs(vx) >= MIN_BOUNCE_SPEED) {
+              vx = Math.abs(vx) * 0.92;
+              spinReserve *= 0.88;
+              if (Math.abs(vx) > 35) spinDir = 1;
+              bounced = true;
+            } else {
+              vx = 0;
+            }
           } else if (x > maxX) {
             x = maxX;
             hitX = db.x + db.width - 12;
-            vx = -Math.abs(vx) * 0.92;
-            spinReserve *= 0.88;
-            if (Math.abs(vx) > 35) spinDir = -1;
-            bounced = true;
+            if (canBounce && Math.abs(vx) >= MIN_BOUNCE_SPEED) {
+              vx = -Math.abs(vx) * 0.92;
+              spinReserve *= 0.88;
+              if (Math.abs(vx) > 35) spinDir = -1;
+              bounced = true;
+            } else {
+              vx = 0;
+            }
           }
           if (y < minY) {
             y = minY;
             hitY = db.y + 12;
-            vy = Math.abs(vy) * 0.92;
-            spinReserve *= 0.9;
-            bounced = true;
+            if (canBounce && Math.abs(vy) >= MIN_BOUNCE_SPEED) {
+              vy = Math.abs(vy) * 0.92;
+              spinReserve *= 0.9;
+              bounced = true;
+            } else {
+              vy = 0;
+            }
           } else if (y > maxY) {
             y = maxY;
             hitY = db.y + db.height - 12;
-            vy = -Math.abs(vy) * 0.84;
-            vx *= 0.95;
-            spinReserve *= 0.86;
-            bounced = true;
+            if (canBounce && Math.abs(vy) >= MIN_BOUNCE_SPEED) {
+              vy = -Math.abs(vy) * 0.84;
+              vx *= 0.95;
+              spinReserve *= 0.86;
+              bounced = true;
+            } else {
+              vy = 0;
+            }
           }
           if (bounced) {
             bounces += 1;
-            if (bounces >= maxBounces && fadeStartAt < 0) fadeStartAt = elapsed;
+            if (bounces >= maxBounces) {
+              if (fadeStartAt < 0) fadeStartAt = elapsed;
+              vx = 0;
+              vy = 0;
+            }
             pushSpinTelemetry(now, true);
             try {
               options.onBounce?.({ x: hitX, y: hitY }, sonicSpeedIntensity(impactSpeed));
@@ -1406,6 +1431,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendPreviewVoice,
     sendPreviewBubble,
     sendPreviewExpression,
+    sendSonicBounce: (intensity: number) => {
+      if (win.isDestroyed()) return;
+      const safe = Number.isFinite(intensity) ? Math.min(1, Math.max(0, intensity)) : 0.6;
+      sendCommand({ type: 'sonic-bounce', intensity: safe });
+    },
     setScale,
     setPeekScale,
     expand,

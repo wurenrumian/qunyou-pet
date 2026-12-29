@@ -1883,7 +1883,8 @@ export function stopSonicDashSound(): void {
  * Synthesized Sonic Spin-Dash SFX:
  * 1. Classic high-pitched turbine rev-up whine snapping into a punchy release whoosh.
  * 2. High-speed air-rush Doppler glide across the flight duration.
- * 3. Crisp kinetic bounce-thump + ricochet zip accents across the flight window.
+ * Wall/floor bounce thumps are NOT pre-scheduled here — `playSonicBounceSound` fires on the
+ * exact physics collision frame via `sonic-bounce`, so sound matches each visible bounce.
  * Soft-limited through DynamicsCompressorNode; caller applies sfxEnabled/voiceMuted.
  */
 export function playSonicDashSound(
@@ -2026,43 +2027,6 @@ export function playSonicDashSound(
     noise.onended = () => cleanupLater([noise, nFilter, nGain], 20);
   }
 
-  // 3. Crisp kinetic bounce-thump + ricochet zip accents during flight.
-  const accentCount = Math.min(4, Math.max(2, Math.round(1.5 + c * 2.5)));
-  const span = Math.max(0.35, total - 0.45);
-  for (let i = 0; i < accentCount; i += 1) {
-    const at = revEnd + 0.18 + (span * (i + 0.35)) / accentCount;
-    if (at >= flightEnd - 0.08) break;
-    const decay = Math.pow(0.84, i);
-
-    const thump = track(context.createOscillator());
-    thump.type = 'sine';
-    thump.frequency.setValueAtTime(195 - i * 14, at);
-    thump.frequency.exponentialRampToValueAtTime(64, at + 0.085);
-    const thEnv = context.createGain();
-    thEnv.gain.setValueAtTime(0.0001, at);
-    thEnv.gain.exponentialRampToValueAtTime(0.38 * decay, at + 0.006);
-    thEnv.gain.exponentialRampToValueAtTime(0.0001, at + 0.1);
-    thump.connect(thEnv);
-    thEnv.connect(master);
-    thump.start(at);
-    thump.stop(at + 0.11);
-    thump.onended = () => cleanupLater([thump, thEnv], 20);
-
-    const zip = track(context.createOscillator());
-    zip.type = 'triangle';
-    zip.frequency.setValueAtTime(860 + i * 150 + 260 * c, at);
-    zip.frequency.exponentialRampToValueAtTime(1580 + i * 110, at + 0.06);
-    const zEnv = context.createGain();
-    zEnv.gain.setValueAtTime(0.0001, at);
-    zEnv.gain.exponentialRampToValueAtTime(0.14 * decay, at + 0.008);
-    zEnv.gain.exponentialRampToValueAtTime(0.0001, at + 0.08);
-    zip.connect(zEnv);
-    zEnv.connect(master);
-    zip.start(at);
-    zip.stop(at + 0.09);
-    zip.onended = () => cleanupLater([zip, zEnv], 20);
-  }
-
   activeSonicTimer = window.setTimeout(
     () => {
       activeSonicTimer = null;
@@ -2080,6 +2044,93 @@ export function playSonicDashSound(
     },
     Math.ceil((total + 0.45) * 1000),
   );
+}
+
+/**
+ * Sonic Spin-Dash wall/floor bounce SFX, triggered on the exact collision frame.
+ * Routes through the active Dash master/compressor when running so mute and cut-off
+ * still stop it; falls back to a short standalone gain if called outside a flight.
+ */
+export function playSonicBounceSound(intensity: number, volumePercent: number): void {
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+  const i = Math.min(1, Math.max(0, Number.isFinite(intensity) ? intensity : 0.6));
+  const now = context.currentTime + 0.004;
+  const master = activeSonicMaster;
+  let out: AudioNode = master ?? context.createGain();
+  let ownGain: GainNode | null = null;
+  if (!master) {
+    ownGain = context.createGain();
+    ownGain.gain.value = 0.34 * level;
+    ownGain.connect(context.destination);
+    out = ownGain;
+  }
+  const localSources: AudioScheduledSourceNode[] = [];
+
+  const thump = context.createOscillator();
+  thump.type = 'sine';
+  thump.frequency.setValueAtTime(190 + 45 * i, now);
+  thump.frequency.exponentialRampToValueAtTime(58, now + 0.095);
+  const thEnv = context.createGain();
+  thEnv.gain.setValueAtTime(0.0001, now);
+  thEnv.gain.exponentialRampToValueAtTime(0.42 + 0.16 * i, now + 0.006);
+  thEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+  thump.connect(thEnv);
+  thEnv.connect(out);
+  thump.start(now);
+  thump.stop(now + 0.13);
+  localSources.push(thump);
+
+  const zip = context.createOscillator();
+  zip.type = 'triangle';
+  zip.frequency.setValueAtTime(820 + 260 * i, now);
+  zip.frequency.exponentialRampToValueAtTime(1520 + 260 * i, now + 0.065);
+  const zEnv = context.createGain();
+  zEnv.gain.setValueAtTime(0.0001, now);
+  zEnv.gain.exponentialRampToValueAtTime(0.15 + 0.09 * i, now + 0.008);
+  zEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+  zip.connect(zEnv);
+  zEnv.connect(out);
+  zip.start(now);
+  zip.stop(now + 0.095);
+  localSources.push(zip);
+
+  if (master) {
+    activeSonicSources.push(...localSources);
+  } else {
+    window.setTimeout(() => {
+      for (const s of localSources) {
+        try {
+          s.stop();
+        } catch {
+          // Already stopped.
+        }
+      }
+      try {
+        ownGain?.disconnect();
+        thEnv.disconnect();
+        zEnv.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 240);
+  }
+  thump.onended = () => {
+    try {
+      thEnv.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+  };
+  zip.onended = () => {
+    try {
+      zEnv.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+  };
 }
 
 /** Stop any active pig-squeal wave sound cleanly. */
