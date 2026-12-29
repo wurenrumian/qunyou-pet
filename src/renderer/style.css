@@ -315,10 +315,14 @@ body.window-hidden *::after {
   animation: accHaloFloat 2.9s ease-in-out infinite;
 }
 
-/* 欢乐斗地主 card fan floats and fans open/closed on its own; each card waves with a staggered offset. */
+/* 欢乐斗地主 card fan floats and fans open/closed on its own; each card waves with a staggered offset.
+   Animations stay mounted but paused while hidden, starting at each card's rest angle via a half-period
+   negative delay, so toggling the accessory fades in/out without a transform snap or delayed jump. */
 .acc-cards {
   transform-box: fill-box;
   transform-origin: 50% 92%;
+  animation: accCardsFloat 2.1s ease-in-out -1.05s infinite alternate;
+  animation-play-state: paused;
 }
 
 .acc-cards .acc-card {
@@ -326,24 +330,29 @@ body.window-hidden *::after {
   transform-origin: 50% 88%;
 }
 
-.acc-on-cards .acc-cards {
-  animation: accCardsFloat 2.1s ease-in-out infinite alternate;
+.acc-card-1 {
+  animation: accCardWave1 1.7s ease-in-out -0.85s infinite alternate;
+  animation-play-state: paused;
 }
 
-.acc-on-cards .acc-card-1 {
-  animation: accCardWave1 1.7s ease-in-out -0.3s infinite alternate;
+.acc-card-2 {
+  animation: accCardWave2 1.6s ease-in-out -0.8s infinite alternate;
+  animation-play-state: paused;
 }
 
-.acc-on-cards .acc-card-2 {
-  animation: accCardWave2 1.6s ease-in-out -0.1s infinite alternate;
+.acc-card-3 {
+  animation: accCardWave3 1.75s ease-in-out -0.875s infinite alternate;
+  animation-play-state: paused;
 }
 
-.acc-on-cards .acc-card-3 {
-  animation: accCardWave3 1.75s ease-in-out 0.1s infinite alternate;
+.acc-card-4 {
+  animation: accCardWave4 1.85s ease-in-out -0.925s infinite alternate;
+  animation-play-state: paused;
 }
 
-.acc-on-cards .acc-card-4 {
-  animation: accCardWave4 1.85s ease-in-out 0.3s infinite alternate;
+.acc-on-cards .acc-cards,
+.acc-on-cards .acc-card {
+  animation-play-state: running;
 }
 
 @keyframes accCardsFloat {
@@ -392,8 +401,8 @@ body.window-hidden *::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .acc-on-cards .acc-cards,
-  .acc-on-cards .acc-card {
+  .acc-cards,
+  .acc-card {
     animation: none !important;
   }
 }
