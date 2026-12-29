@@ -25,6 +25,15 @@ import {
   type VoiceClipId,
   type VoiceClipKind,
 } from '../shared/bubble';
+import {
+  MIN_ATTACK_SEC,
+  STOP_FADE_SEC,
+  disconnectLater,
+  getSafetyBus,
+  safeDisconnect,
+  scheduleAttack,
+  scheduleLinearFadeOut,
+} from './audio-bus';
 
 /** Who currently owns the speech bubble; higher priority bubbles never get overwritten by lower ones. */
 export type BubbleOwner = 'interaction' | 'lyric' | 'easterEgg' | 'milestone' | 'preview';
@@ -79,6 +88,15 @@ const VOICE_TRIGGER_COOLDOWN_MS = 450;
 const BUBBLE_REPLACE_COOLDOWN_MS = 1600;
 const BUBBLE_FADE_MS = 150;
 const MILESTONE_FALLBACK_MS = 1200;
+/** Hard cap on concurrent decoded WebAudio voice/aux SFX buffer sources. */
+const MAX_CONCURRENT_VOICE_SOURCES = 4;
+
+interface ActiveVoiceEntry {
+  kind: VoiceClipKind;
+  interrupt: VoiceInterrupt;
+  gainNode: GainNode;
+  startedAt: number;
+}
 
 /**
  * Owns the speech bubble above the pig and one short voice <audio> element.
@@ -100,13 +118,16 @@ export class BubbleVoiceController {
   private readonly lastMountAt: Partial<Record<BubbleMountId, number>> = {};
   private currentOwner: BubbleOwner | null = null;
   private playingKind: VoiceClipKind | null = null;
+  private htmlAudioPlaying = false;
+  private htmlPlayToken = 0;
+  private voiceActive = false;
   private milestonePlayingUntil = 0;
   private disposed = false;
   private audioContext: AudioContext | null = null;
   private readonly voiceBuffers = new Map<string, AudioBuffer>();
   private readonly voiceBufferLoads = new Map<string, Promise<AudioBuffer | null>>();
-  private readonly activeSources = new Map<AudioBufferSourceNode, VoiceClipKind>();
-  private readonly activeGains = new Map<AudioBufferSourceNode, GainNode>();
+  private readonly activeSources = new Map<AudioBufferSourceNode, ActiveVoiceEntry>();
+  private sourceOrder = 0;
 
   constructor(hooks: BubbleVoiceHooks = {}) {
     this.hooks = hooks;
@@ -162,10 +183,22 @@ export class BubbleVoiceController {
   }
 
   private readonly handleHtmlVoiceEnd = (): void => {
-    if (this.playingKind === null) return;
+    if (!this.htmlAudioPlaying && this.playingKind === null) return;
     this.playingKind = null;
-    if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
+    this.htmlAudioPlaying = false;
+    this.syncVoiceActive();
   };
+
+  private syncVoiceActive(): void {
+    const shouldBeActive = this.activeSources.size > 0 || this.htmlAudioPlaying;
+    if (shouldBeActive && !this.voiceActive) {
+      this.voiceActive = true;
+      this.hooks.onVoiceStart?.();
+    } else if (!shouldBeActive && this.voiceActive) {
+      this.voiceActive = false;
+      this.hooks.onVoiceEnd?.();
+    }
+  }
 
   isVisible(): boolean {
     return !this.bubbleEl.hidden;
@@ -370,21 +403,19 @@ export class BubbleVoiceController {
   }
 
   stopVoice(): void {
+    this.milestonePlayingUntil = 0;
     for (const source of [...this.activeSources.keys()]) {
-      try {
-        source.stop();
-      } catch {
-        // Already stopped.
-      }
-      this.finishSource(source);
+      this.fadeOutAndStopSource(source);
     }
+    this.htmlPlayToken += 1;
     this.playingKind = null;
+    this.htmlAudioPlaying = false;
     try {
       this.voice.pause();
     } catch {
       // Element torn down.
     }
-    this.hooks.onVoiceEnd?.();
+    this.syncVoiceActive();
   }
 
   dispose(): void {
@@ -489,28 +520,48 @@ export class BubbleVoiceController {
       return;
     }
     if (context.state === 'suspended') void context.resume().catch(() => undefined);
+    const targetGain = volumeToGain(this.config.voiceVolume);
+    if (!preview && targetGain <= 0) return;
+
+    // Polyphony cap: gracefully fade out the oldest active source (preferring casual over milestone).
+    while (this.activeSources.size >= MAX_CONCURRENT_VOICE_SOURCES) {
+      const victim = this.pickPolyphonyVictim();
+      if (!victim) break;
+      this.fadeOutAndStopSource(victim);
+    }
+
     const rate = this.resolvePitchRate(pitch);
+    const now = context.currentTime;
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
     const gainNode = context.createGain();
-    gainNode.gain.value = volumeToGain(this.config.voiceVolume);
+    if (targetGain > 0) {
+      scheduleAttack(gainNode.gain, targetGain, now, MIN_ATTACK_SEC);
+    } else {
+      gainNode.gain.setValueAtTime(0, now);
+    }
+    const bus = getSafetyBus(context);
     source.connect(gainNode);
-    gainNode.connect(context.destination);
+    gainNode.connect(bus.input);
     const durationMs = (buffer.duration * 1000) / rate;
-    this.milestonePlayingUntil =
-      interrupt === 'milestone' ? performance.now() + durationMs : 0;
-    const wasIdle = this.activeSources.size === 0;
-    this.activeSources.set(source, kind);
-    this.activeGains.set(source, gainNode);
+    if (interrupt === 'milestone') {
+      this.milestonePlayingUntil = Math.max(this.milestonePlayingUntil, performance.now() + durationMs);
+    }
+    this.activeSources.set(source, {
+      kind,
+      interrupt,
+      gainNode,
+      startedAt: ++this.sourceOrder,
+    });
     source.onended = () => this.finishSource(source);
     try {
-      source.start();
+      source.start(now);
     } catch {
       this.finishSource(source);
       return;
     }
-    if (wasIdle) this.hooks.onVoiceStart?.();
+    this.syncVoiceActive();
   }
 
   private playHtmlAudio(
@@ -522,8 +573,11 @@ export class BubbleVoiceController {
     interrupt: VoiceInterrupt,
   ): void {
     const gain = volumeToGain(this.config.voiceVolume);
-    const wasIdle = this.activeSources.size === 0;
+    const token = ++this.htmlPlayToken;
     try {
+      // Suppress the synchronous/async 'pause' event caused by replacing an in-flight clip.
+      this.htmlAudioPlaying = false;
+      this.playingKind = null;
       this.voice.pause();
       if (this.voice.getAttribute('src') !== url) {
         this.voice.src = url;
@@ -547,19 +601,26 @@ export class BubbleVoiceController {
         Number.isFinite(this.voice.duration) && this.voice.duration > 0
           ? (this.voice.duration * 1000) / rate
           : MILESTONE_FALLBACK_MS;
-      this.milestonePlayingUntil = interrupt === 'milestone' ? performance.now() + clipMs : 0;
+      if (interrupt === 'milestone') {
+        this.milestonePlayingUntil = Math.max(this.milestonePlayingUntil, performance.now() + clipMs);
+      }
       this.playingKind = kind;
-      if (wasIdle) this.hooks.onVoiceStart?.();
+      this.htmlAudioPlaying = true;
+      this.syncVoiceActive();
       const play = this.voice.play();
       if (play && typeof play.catch === 'function') {
         void play.catch(() => {
-          if (this.playingKind === kind) this.playingKind = null;
-          if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
+          if (this.htmlPlayToken !== token) return;
+          this.playingKind = null;
+          this.htmlAudioPlaying = false;
+          this.syncVoiceActive();
         });
       }
     } catch {
+      if (this.htmlPlayToken !== token) return;
       this.playingKind = null;
-      if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
+      this.htmlAudioPlaying = false;
+      this.syncVoiceActive();
     }
   }
 
@@ -611,49 +672,84 @@ export class BubbleVoiceController {
     for (const key of Object.keys(this.config.voiceUrls)) void this.loadVoiceBuffer(key);
   }
 
-  private finishSource(source: AudioBufferSourceNode): void {
-    if (!this.activeSources.has(source)) return;
-    const wasLast = this.activeSources.size === 1;
-    this.activeSources.delete(source);
-    const gain = this.activeGains.get(source);
-    this.activeGains.delete(source);
-    source.onended = null;
-    try {
-      source.disconnect();
-    } catch {
-      // Already disconnected.
-    }
-    if (gain) {
-      try {
-        gain.disconnect();
-      } catch {
-        // Already disconnected.
+  private pickPolyphonyVictim(): AudioBufferSourceNode | null {
+    let victim: AudioBufferSourceNode | null = null;
+    let victimEntry: ActiveVoiceEntry | null = null;
+    for (const [source, entry] of this.activeSources) {
+      if (!victimEntry) {
+        victim = source;
+        victimEntry = entry;
+        continue;
+      }
+      const currProtected = entry.interrupt === 'milestone';
+      const bestProtected = victimEntry.interrupt === 'milestone';
+      if (bestProtected && !currProtected) {
+        victim = source;
+        victimEntry = entry;
+      } else if (bestProtected === currProtected && entry.startedAt < victimEntry.startedAt) {
+        victim = source;
+        victimEntry = entry;
       }
     }
-    if (wasLast) {
-      this.playingKind = null;
-      this.hooks.onVoiceEnd?.();
-    }
+    return victim;
   }
 
-  private stopKind(kind: VoiceClipKind): void {
-    for (const [source, sourceKind] of [...this.activeSources]) {
-      if (sourceKind !== kind) continue;
+  private fadeOutAndStopSource(source: AudioBufferSourceNode): void {
+    const entry = this.activeSources.get(source);
+    if (!entry) return;
+    this.activeSources.delete(source);
+    source.onended = null;
+    const context = this.audioContext;
+    if (!context) {
       try {
         source.stop();
       } catch {
         // Already stopped.
       }
-      this.finishSource(source);
+      safeDisconnect([source, entry.gainNode]);
+      return;
+    }
+    const now = context.currentTime;
+    const fadeEnd = scheduleLinearFadeOut(
+      entry.gainNode.gain,
+      entry.gainNode.gain.value,
+      now,
+      STOP_FADE_SEC,
+    );
+    const stopAt = fadeEnd + 0.004;
+    try {
+      source.stop(stopAt);
+    } catch {
+      // Already stopped.
+    }
+    disconnectLater([source, entry.gainNode], Math.ceil((stopAt - now) * 1000) + 40);
+  }
+
+  private finishSource(source: AudioBufferSourceNode): void {
+    const entry = this.activeSources.get(source);
+    if (!entry) return;
+    this.activeSources.delete(source);
+    source.onended = null;
+    safeDisconnect([source, entry.gainNode]);
+    this.syncVoiceActive();
+  }
+
+  private stopKind(kind: VoiceClipKind): void {
+    if (kind === 'voice') this.milestonePlayingUntil = 0;
+    for (const [source, entry] of [...this.activeSources]) {
+      if (entry.kind !== kind) continue;
+      this.fadeOutAndStopSource(source);
     }
     if (this.playingKind === kind) {
+      this.htmlPlayToken += 1;
       this.playingKind = null;
+      this.htmlAudioPlaying = false;
       try {
         this.voice.pause();
       } catch {
         // Element torn down.
       }
-      if (this.activeSources.size === 0) this.hooks.onVoiceEnd?.();
     }
+    this.syncVoiceActive();
   }
 }
