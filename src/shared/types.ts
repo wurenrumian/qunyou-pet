@@ -359,6 +359,7 @@ export const LONG_PRESS_MODES = [
   'sandevistan',
   'purple',
   'meepo',
+  'net',
 ] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
@@ -393,6 +394,7 @@ export const LONG_PRESS_TUNING_KEYS = [
   'purpleChantMs',
   'meepoDurationMs',
   'meepoClones',
+  'netDurationMs',
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
@@ -427,6 +429,7 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   purpleChantMs: { min: 1600, max: 4000, step: 200 },
   meepoDurationMs: { min: 1000, max: 3600, step: 200 },
   meepoClones: { min: 1, max: 5, step: 1 },
+  netDurationMs: { min: 800, max: 3000, step: 100 },
 };
 
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
@@ -449,6 +452,7 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   purpleChantMs: 2400,
   meepoDurationMs: 2000,
   meepoClones: 3,
+  netDurationMs: 1600,
 };
 
 /** Snap a tuning value to its step and reject values outside the range. */
@@ -960,6 +964,8 @@ export type PetCommand =
       /** 群殴（米波）full-charge fight duration and clone count. */
       meepoDurationMs: number;
       meepoClones: number;
+      /** 发射捕获网 total effect duration (throw + capture hold + cinch retract). */
+      netDurationMs: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];

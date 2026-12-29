@@ -103,6 +103,7 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
     { key: 'meepoDurationMs', label: '满蓄群殴', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
     { key: 'meepoClones', label: '复制体数', format: (v) => `${v} 只` },
   ],
+  net: [{ key: 'netDurationMs', label: '持续时长', format: (v) => `${v} ms` }],
 };
 
 interface RandomIdleChipRefs {

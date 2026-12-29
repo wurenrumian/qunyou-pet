@@ -1537,6 +1537,31 @@ body.purple-release .speech-bubble {
     drop-shadow(0 0 20px rgba(168, 85, 247, 0.92));
 }
 
+/* 发射捕获网 (net): warm natural hemp rope aura while winding up the throw. */
+.pet.lp-net.charging .charge-aura {
+  filter: blur(1px);
+  opacity: calc(0.62 * var(--charge));
+  transform: scale(calc(0.8 + 0.2 * var(--charge)));
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 244, 210, 0.48) 0%,
+    rgba(212, 162, 89, 0.34) 44%,
+    rgba(138, 92, 34, 0.14) 70%,
+    rgba(138, 92, 34, 0) 86%
+  );
+}
+
+.pet.lp-net.charging .pig-svg {
+  filter:
+    drop-shadow(0 0 calc(1.2px + 2px * var(--charge)) rgba(255, 240, 200, calc(0.4 + 0.45 * var(--charge))))
+    drop-shadow(0 0 calc(3px + 5px * var(--charge)) rgba(212, 162, 89, calc(0.32 + 0.48 * var(--charge))));
+}
+
+.pet.lp-net.charging .shadow {
+  opacity: calc(1 - 0.08 * var(--charge));
+  transform: scale(calc(1 + 0.05 * var(--charge)), 1);
+}
+
 /* T-0063: sonic / ram drive the real pet window (main process moves it); these pose the real pig.
    Sonic spin rotation is driven dynamically by renderer rAF from live speed + charge telemetry. */
 .pet.flight-sonic .sway {

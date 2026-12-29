@@ -18,6 +18,12 @@ import {
   runPurpleCanvas,
   updatePurpleAimCanvas,
 } from './purple-fx';
+import {
+  AIM_NET_ACCENT,
+  hideNetAimReticle,
+  runNetFx,
+  updateNetAimReticle,
+} from './net-fx';
 import { runLaserCanvas } from './laser-fx';
 import { runRamCanvas } from './ram-fx';
 import { runFireCanvas, buildCandle, candlePose, pickFireBlue } from './fire-fx';
@@ -43,6 +49,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   sandevistan: '#00f0d8',
   purple: '#c084fc',
   meepo: '#4ec7e0',
+  net: AIM_NET_ACCENT,
 };
 
 const BLESSING_FADE_MS = 340;
@@ -660,6 +667,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     if (!payload) {
       hideAimCandle();
       hideAimCoin();
+      hideNetAimReticle();
       clearPurpleAimCanvas();
       if (aimSvg) aimSvg.style.display = 'none';
       return;
@@ -667,12 +675,15 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     if (payload.mode === 'purple') {
       hideAimCandle();
       hideAimCoin();
+      hideNetAimReticle();
       if (aimSvg) aimSvg.style.display = 'none';
       updatePurpleAimCanvas(aimLayer, payload);
       return;
     }
     clearPurpleAimCanvas();
     ensureAimElements();
+    if (payload.mode === 'net') updateNetAimReticle(aimLayer, payload);
+    else hideNetAimReticle();
     if (payload.mode === 'fire' || payload.mode === 'firebreath') setAimCandle(payload);
     else hideAimCandle();
     if (payload.mode === 'railgun') setAimCoin(payload);
@@ -713,6 +724,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const isFirework = payload.mode === 'firework';
     const isSandevistan = payload.mode === 'sandevistan';
     const isMeepo = payload.mode === 'meepo';
+    const isNet = payload.mode === 'net';
     const accent = AIM_ACCENTS[payload.mode];
     const headLength = 14 + 3 * charge + 4 * unit;
     const headHalf = 7 + 1.8 * charge + 2.4 * unit;
@@ -742,7 +754,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       sy = origin.y + uy * startDistance;
     }
     const ringRadius = isWalk ? 15 + 3 * unit : 20 - 5.5 * charge + 3 * unit;
-    const lineTrim = isWalk || isSandevistan ? ringRadius + 3 : headLength * 0.85;
+    const lineTrim = isWalk || isSandevistan || isNet ? ringRadius + 3 : headLength * 0.85;
     const lineEndX = length > lineTrim + startDistance ? tipX - ux * lineTrim : tipX;
     const lineEndY = length > lineTrim + startDistance ? tipY - uy * lineTrim : tipY;
 
@@ -949,7 +961,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       }
     }
 
-    if (isWalk || isFirework || isSandevistan) {
+    if (isWalk || isFirework || isSandevistan || isNet) {
       aimHead.style.display = 'none';
     } else {
       aimHead.style.display = '';
@@ -3848,6 +3860,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       if (removeRef) {
         void removeRef;
       }
+    } else if (payload.mode === 'net') {
+      runNetFx(fxLayer, payload, registerCleanup);
     }
   }
 
@@ -3857,6 +3871,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     lastTs = 0;
     clearMeepoFx();
     clearPurpleAimCanvas();
+    hideNetAimReticle();
     for (const fn of [...externalCleanups]) fn();
     externalCleanups.clear();
     for (const task of [...tasks]) task.end();
