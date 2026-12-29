@@ -94,7 +94,9 @@ import { LyricStackController } from './lyric-stack';
 import {
   playFireSound,
   playFireworkSound,
+  playHiddenUnlockSting,
   playLaserSound,
+  playLevelUpFanfare,
   playMeepoApproachSteps,
   playMeepoSound,
   playNetSound,
@@ -107,7 +109,8 @@ import {
   playSonicBounceSound,
   playSonicDashSound,
   playSquealSound,
-  playUpgradeChime,
+  playTierUpFanfare,
+  playTrackUnlockSting,
   stopFireSound,
   stopFireworkSound,
   stopLaserSound,
@@ -118,6 +121,7 @@ import {
   stopRamImpactSound,
   stopSandevistanSound,
   stopSonicDashSound,
+  stopSpecialEventSounds,
   stopSquealSound,
 } from './synth-sfx';
 
@@ -353,7 +357,12 @@ let titleBubbleShown = false;
 let titleBubbleTimer: number | null = null;
 let bubbleVoice: BubbleVoiceController | null = null;
 let lastKnownLevel = 1;
+let lastKnownTierIndex = 0;
 let levelInitialized = false;
+/** Hidden unlock owns the audio moment; hold/suppress level+tier fanfares around it. */
+let hiddenUnlockInFlight = false;
+let hiddenUnlockSuppressUntil = 0;
+let pendingProgressionCue: 'level' | 'tier' | null = null;
 
 let panelOpen = false;
 let panelView: PanelView | null = null;
@@ -1340,15 +1349,46 @@ function interruptWalk(): void {
 
 /* ---------- 蹦迪 ---------- */
 
+function playProgressionCue(cue: 'level' | 'tier'): void {
+  const percent = bubbleVoice?.effectGainPercent() ?? 0;
+  if (percent <= 0) return;
+  if (cue === 'tier') playTierUpFanfare(percent);
+  else playLevelUpFanfare(percent);
+}
+
+/** Route a level/tier cue around hidden-unlock priority so two fanfares never stack. */
+function queueProgressionCue(cue: 'level' | 'tier'): void {
+  if (hiddenUnlockInFlight) {
+    pendingProgressionCue = cue === 'tier' ? 'tier' : (pendingProgressionCue ?? cue);
+    return;
+  }
+  if (performance.now() < hiddenUnlockSuppressUntil) return;
+  playProgressionCue(cue);
+}
+
+function settleHiddenUnlock(newlyUnlocked: boolean): void {
+  hiddenUnlockInFlight = false;
+  const pending = pendingProgressionCue;
+  pendingProgressionCue = null;
+  if (newlyUnlocked) {
+    hiddenUnlockSuppressUntil = performance.now() + 1600;
+    const percent = bubbleVoice?.effectGainPercent() ?? 0;
+    if (percent > 0) playHiddenUnlockSting(percent);
+    bubbleVoice?.showSpecialLine('好像解锁了什么…', 2600, 'milestone');
+  } else if (pending) {
+    playProgressionCue(pending);
+  }
+}
+
 function checkHiddenUnlock(): void {
   if (levelModifierUnlocked) return;
   if (dancing && expressionController?.active === 'cry') {
     levelModifierUnlocked = true;
-    void api.unlockLevelModifier().then((newlyUnlocked) => {
-      if (newlyUnlocked) {
-        bubbleVoice?.showSpecialLine('好像解锁了什么…', 2600, 'milestone');
-      }
-    });
+    hiddenUnlockInFlight = true;
+    void api
+      .unlockLevelModifier()
+      .then((newlyUnlocked) => settleHiddenUnlock(newlyUnlocked))
+      .catch(() => settleHiddenUnlock(false));
   }
 }
 
@@ -4440,6 +4480,9 @@ api.onCommand((command) => {
       stopMeepoSound();
       stopNetSound();
     }
+    if (command.voiceMuted || !command.sfxEnabled || command.voiceVolume <= 0) {
+      stopSpecialEventSounds();
+    }
     sonicDurationMs = Number.isFinite(command.sonicDurationMs)
       ? Math.min(4000, Math.max(800, command.sonicDurationMs))
       : LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs;
@@ -4505,14 +4548,17 @@ api.onCommand((command) => {
     }
     rhythm?.refresh();
     musicHooves?.refresh();
-    const nextLevel = progressionFor(petXp, customTitle).level;
+    const nextProgression = progressionFor(petXp, customTitle);
+    const nextLevel = nextProgression.level;
+    const nextTierIndex = nextProgression.tierIndex;
     if (levelInitialized && nextLevel > lastKnownLevel) {
       bubbleVoice?.trigger('levelUp');
-      const chimePercent = bubbleVoice?.effectGainPercent() ?? 0;
-      if (chimePercent > 0) playUpgradeChime(chimePercent);
+      const tierRose = nextTierIndex > lastKnownTierIndex;
+      queueProgressionCue(tierRose ? 'tier' : 'level');
       petEvents.emit('levelUp', { level: nextLevel });
     }
     lastKnownLevel = nextLevel;
+    lastKnownTierIndex = nextTierIndex;
     levelInitialized = true;
     const nextLongPressMode = isLongPressMode(command.longPressMode)
       ? command.longPressMode
@@ -4670,6 +4716,9 @@ api.onCommand((command) => {
     }
   } else if (command.type === 'preview-bubble') {
     bubbleVoice?.previewBubble(command.mount, command.text);
+  } else if (command.type === 'track-unlocked') {
+    const percent = bubbleVoice?.effectGainPercent() ?? 0;
+    if (percent > 0) playTrackUnlockSting(percent);
   } else if (command.type === 'preview-expression') {
     if (!sleeping && !charging && !feeding && !dragStarted && flightMode === null) {
       if (activeSequence || transient !== null) {
@@ -5054,6 +5103,7 @@ window.addEventListener('pagehide', () => {
   stopMeepoSound();
   petEl.classList.remove('flight-meepo');
   stopNetSound();
+  stopSpecialEventSounds();
   clearPurpleBubbleState(false);
   bubbleVoice?.dispose();
   expressionReactions?.dispose();

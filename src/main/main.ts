@@ -631,8 +631,11 @@ function currentPetConfig(): PetConfig {
   };
 }
 
-/** Sync `unlockedTracks` against current real level; notify only for milestone tracks. */
-function syncTracksForCurrentLevel(notify: boolean): boolean {
+/**
+ * Sync `unlockedTracks` against current real level; notify only for milestone tracks.
+ * `playUnlockSfx` is reserved for unlocks earned by an XP interaction (never backfill / modifier jumps).
+ */
+function syncTracksForCurrentLevel(notify: boolean, playUnlockSfx = false): boolean {
   const synced = syncUnlockedTracks(unlockedTracks, levelForXp(petXp));
   if (synced.newlyUnlocked.length === 0) return false;
   unlockedTracks = synced.next;
@@ -647,6 +650,7 @@ function syncTracksForCurrentLevel(notify: boolean): boolean {
       } else {
         pet?.sendPreviewBubble(undefined, message);
       }
+      if (playUnlockSfx) pet?.sendTrackUnlocked(milestones.length);
     }
   }
   return true;
@@ -670,7 +674,7 @@ function awardXp(source: unknown, now = Date.now()): void {
   xpDailyDate = result.dailyDate;
   xpDailyGain = result.dailyGain;
   xpCooldowns = { ...result.cooldowns };
-  const unlockedAny = result.awarded ? syncTracksForCurrentLevel(true) : false;
+  const unlockedAny = result.awarded ? syncTracksForCurrentLevel(true, true) : false;
   persistAppState();
   if (result.awarded || unlockedAny) {
     pushPetConfig();
@@ -2300,7 +2304,7 @@ function handlePanelCommand(
       const nextXp = clampLevelModifierXp(command.xp);
       if (nextXp === petXp) return {};
       petXp = nextXp;
-      syncTracksForCurrentLevel(true);
+      syncTracksForCurrentLevel(true, false);
       persistAppState(true);
       pushPetConfig();
       tray?.refresh();
