@@ -321,6 +321,12 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
     longPressTuningEl.replaceChildren();
     const fields = mode === 'burst' || mode === 'random' ? [] : TUNING_FIELDS[mode];
     longPressTuningEl.hidden = fields.length === 0;
+    if (fields.length > 0) {
+      const head = document.createElement('div');
+      head.className = 'tuning-head';
+      head.textContent = '招式参数';
+      longPressTuningEl.append(head);
+    }
     for (const field of fields) {
       const row = document.createElement('div');
       row.className = 'option-row tuning-row';
