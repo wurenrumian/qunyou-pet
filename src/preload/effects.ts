@@ -89,6 +89,8 @@ export interface EffectsApi {
   onExecute(listener: (payload: EffectsExecutePayload) => void): () => void;
   /** Subscribe to the golden-sun action overlay (`null` clears it). */
   onSun(listener: (payload: EffectsSunPayload | null) => void): () => void;
+  /** Subscribe to the festive red-envelope & gold-ingot rain toggle for 《恭喜发财》. */
+  onNewYearRain(listener: (active: boolean) => void): () => void;
 }
 
 declare global {
@@ -289,6 +291,16 @@ const api: EffectsApi = {
     ipcRenderer.on(IPC.effectsSun, wrapped);
     return () => {
       ipcRenderer.removeListener(IPC.effectsSun, wrapped);
+    };
+  },
+  onNewYearRain(listener) {
+    const wrapped = (_event: IpcRendererEvent, raw: unknown) => {
+      if (typeof raw !== 'boolean') return;
+      listener(raw);
+    };
+    ipcRenderer.on(IPC.effectsNewYearRain, wrapped);
+    return () => {
+      ipcRenderer.removeListener(IPC.effectsNewYearRain, wrapped);
     };
   },
 };

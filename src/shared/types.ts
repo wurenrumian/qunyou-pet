@@ -89,6 +89,7 @@ export const IPC = {
   effectsAim: 'effects:aim',
   effectsExecute: 'effects:execute',
   effectsSun: 'effects:sun',
+  effectsNewYearRain: 'effects:newyear-rain',
   lockScreenState: 'lockscreen:state',
   mediaKey: 'pet:media-key',
 } as const;
@@ -489,6 +490,7 @@ export const FOOD_IDS = [
   'carrot',
   'apple',
   'watermelon',
+  'tanghulu',
 ] as const;
 export type FoodId = (typeof FOOD_IDS)[number];
 

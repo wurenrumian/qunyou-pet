@@ -2565,18 +2565,18 @@ button:focus-visible {
 
 .accessory-picker {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 5px;
 }
 
 .accessory-chip {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 6px;
   border-radius: 10px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-soft);
@@ -3124,7 +3124,7 @@ button:focus-visible {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -3132,10 +3132,10 @@ button:focus-visible {
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 30px;
-  padding: 2px;
-  border-radius: 8px;
+  width: 26px;
+  height: 28px;
+  padding: 1px;
+  border-radius: 7px;
   border: 1.5px solid var(--chip-border);
   background: var(--chip-bg);
   opacity: 0.48;
@@ -3148,8 +3148,8 @@ button:focus-visible {
 
 .burst-food-chip svg {
   display: block;
-  width: 23px;
-  height: 23px;
+  width: 20px;
+  height: 20px;
 }
 
 .burst-food-chip:hover {

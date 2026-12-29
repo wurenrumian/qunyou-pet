@@ -195,6 +195,7 @@ let musicHeadphones: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
 let accessories: AccessoryId[] = [];
 let isQuitting = false;
+let petWindowHidden = false;
 let danceActive = false;
 let stateFile = '';
 let currentPosition = { x: 0, y: 0 };
@@ -548,6 +549,7 @@ if (!gotSingleInstanceLock) {
     mouseClickWatcher?.dispose();
     keyboardPressWatcher?.dispose();
     music?.dispose();
+    effects?.setNewYearRain(false);
     effects?.close();
     lockScreen?.close();
     lockScreenActive = false;
@@ -588,6 +590,7 @@ function quit(): void {
   mouseClickWatcher?.dispose();
   keyboardPressWatcher?.dispose();
   music?.dispose();
+  effects?.setNewYearRain(false);
   effects?.close();
   lockScreen?.close();
   lockScreenActive = false;
@@ -719,6 +722,7 @@ function start(): void {
       currentPosition = position;
       edgeDocked = docked;
       persistAppState();
+      syncNewYearRain();
     },
   });
   pet.window.webContents.once('did-finish-load', () => {
@@ -774,12 +778,41 @@ function start(): void {
   });
   if (effectiveQuickMusicMode() === 'media') mediaKeys.warmUp();
 
+  function syncNewYearRain(): void {
+    const musicState = music?.getState();
+    const active =
+      !isQuitting &&
+      !petWindowHidden &&
+      musicState?.trackId === 'gongxi-facai' &&
+      musicState.status === 'playing' &&
+      pet !== null &&
+      !pet.window.isDestroyed() &&
+      pet.window.isVisible();
+    if (active && pet) {
+      const bounds = pet.window.getBounds();
+      effects?.setNewYearRain(true, {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2,
+      });
+    } else {
+      effects?.setNewYearRain(false);
+    }
+  }
+
+  pet.window.on('hide', () => {
+    petWindowHidden = true;
+    syncNewYearRain();
+  });
+
   music = createMusicController({
     assetsDir,
     initial: { musicTrack, musicVolume, musicMuted, musicLoop, musicRandomPool },
     send: (command) => pet?.sendMusic(command),
     onPanel: (state) => panel?.pushMusic(state),
-    onTray: () => tray?.refresh(),
+    onTray: () => {
+      tray?.refresh();
+      syncNewYearRain();
+    },
     onPersist: () => persistAppState(),
     onError: (message) => console.warn('[qunyou-pet] music:', message),
   });
@@ -831,7 +864,11 @@ function start(): void {
     effects?.raiseVisible();
   }
   pet.window.on('focus', arrangeLayers);
-  pet.window.on('show', arrangeLayers);
+  pet.window.on('show', () => {
+    petWindowHidden = false;
+    arrangeLayers();
+    syncNewYearRain();
+  });
   scheduleAutoUpdateCheck();
 }
 

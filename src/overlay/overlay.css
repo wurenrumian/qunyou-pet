@@ -1056,3 +1056,87 @@ body {
     transition: none;
   }
 }
+
+/* ---------- 《恭喜发财》 festive red-envelope & gold-ingot rain ---------- */
+
+.ny-rain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  contain: strict;
+}
+
+.ny-rain-item {
+  position: absolute;
+  top: -64px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: ny-rain-fall var(--ny-dur, 9.6s) linear var(--ny-delay, 0s) infinite;
+}
+
+.ny-rain-envelope {
+  width: 30px;
+  height: 37px;
+}
+
+.ny-rain-ingot {
+  width: 36px;
+  height: 25px;
+}
+
+.ny-rain-inner {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 2px 3px rgba(64, 18, 12, 0.24));
+  animation: ny-rain-sway var(--ny-sway-dur, 3.2s) ease-in-out var(--ny-delay, 0s) infinite alternate;
+}
+
+.ny-rain-inner svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes ny-rain-fall {
+  0% {
+    transform: translate3d(0, -16px, 0) scale(var(--ny-scale, 1));
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(0, calc(100vh + 92px), 0) scale(var(--ny-scale, 1));
+    opacity: 0;
+  }
+}
+
+@keyframes ny-rain-sway {
+  from {
+    transform: translateX(calc(var(--ny-sway-x, 18px) * -0.5)) rotate(var(--ny-rot-a, -12deg));
+  }
+  to {
+    transform: translateX(calc(var(--ny-sway-x, 18px) * 0.5)) rotate(var(--ny-rot-b, 12deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-rain-item {
+    top: var(--ny-static-top, 24%);
+    animation: none;
+    transform: scale(var(--ny-scale, 1));
+    opacity: 0.42;
+  }
+
+  .ny-rain-inner {
+    animation: none;
+    transform: none;
+  }
+}

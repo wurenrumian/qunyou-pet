@@ -65,6 +65,8 @@ export interface EffectsController {
   sun(origin: { x: number; y: number }, unit: number, durationMs: number): void;
   /** Clear the golden-sun overlay early (interrupted action). */
   clearSun(): void;
+  /** Enable or stop the festive red-envelope & gold-ingot rain overlay for 《恭喜发财》. */
+  setNewYearRain(active: boolean, origin?: { x: number; y: number }): void;
   /** Re-raise any currently visible overlay above the pet window (layering coordinator). */
   raiseVisible(): void;
   close(): void;
@@ -84,7 +86,8 @@ type Outbound =
   | { kind: 'burst'; payload: EffectsBurstPayload }
   | { kind: 'aim'; payload: EffectsAimPayload | null }
   | { kind: 'execute'; payload: EffectsExecutePayload }
-  | { kind: 'sun'; payload: EffectsSunPayload | null };
+  | { kind: 'sun'; payload: EffectsSunPayload | null }
+  | { kind: 'rain'; active: boolean };
 
 interface OverlayEntry {
   readonly displayId: number;
@@ -94,6 +97,7 @@ interface OverlayEntry {
   readonly queue: Outbound[];
   idleTimer: NodeJS.Timeout | null;
   aimActive: boolean;
+  rainActive: boolean;
   /** Epoch ms until which a burst/execute animation may still be visible on this overlay. */
   effectUntil: number;
 }
@@ -223,6 +227,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
   let closed = false;
   let aimDisplayId: number | null = null;
   let sunDisplayId: number | null = null;
+  let rainDisplayId: number | null = null;
 
   function disarmIdle(entry: OverlayEntry): void {
     if (!entry.idleTimer) return;
@@ -232,6 +237,8 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
 
   function armIdle(entry: OverlayEntry, minDelayMs?: number): void {
     disarmIdle(entry);
+    // Keep the overlay alive for the full duration of active 《恭喜发财》 rain playback.
+    if (entry.rainActive) return;
     const baseDelay =
       typeof minDelayMs === 'number' && Number.isFinite(minDelayMs)
         ? Math.max(IDLE_CLOSE_MS, Math.round(minDelayMs))
@@ -249,6 +256,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     overlays.delete(displayId);
     if (aimDisplayId === displayId) aimDisplayId = null;
     if (sunDisplayId === displayId) sunDisplayId = null;
+    if (rainDisplayId === displayId) rainDisplayId = null;
     disarmIdle(entry);
     entry.queue.length = 0;
     if (!entry.win.isDestroyed()) entry.win.destroy();
@@ -292,7 +300,15 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       if (outbound.payload) {
         showEntry(entry);
         raiseEntry(entry);
-      } else if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
+      } else if (!entry.aimActive && !entry.rainActive && Date.now() >= entry.effectUntil) hideEntry(entry);
+    } else if (outbound.kind === 'rain') {
+      contents.send(IPC.effectsNewYearRain, outbound.active);
+      if (outbound.active) {
+        showEntry(entry);
+        raiseEntry(entry);
+      } else if (!entry.aimActive && !entry.rainActive && Date.now() >= entry.effectUntil) {
+        hideEntry(entry);
+      }
     } else {
       contents.send(IPC.effectsExecute, outbound.payload);
       showEntry(entry);
@@ -353,6 +369,18 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     }
   }
 
+  function deliverRain(entry: OverlayEntry, active: boolean): void {
+    if (entry.loaded) {
+      sendNow(entry, { kind: 'rain', active });
+      return;
+    }
+    for (let i = entry.queue.length - 1; i >= 0; i -= 1) {
+      if (entry.queue[i].kind === 'rain') entry.queue.splice(i, 1);
+    }
+    if (entry.queue.length >= MAX_QUEUED_COMMANDS) entry.queue.shift();
+    entry.queue.push({ kind: 'rain', active });
+  }
+
   function flushQueue(entry: OverlayEntry): void {
     if (entry.queue.length === 0) return;
     const queued = entry.queue.splice(0, entry.queue.length);
@@ -398,6 +426,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       queue: [],
       idleTimer: null,
       aimActive: false,
+      rainActive: false,
       effectUntil: 0,
     };
     overlays.set(displayId, entry);
@@ -419,6 +448,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       entry.queue.length = 0;
       if (aimDisplayId === displayId) aimDisplayId = null;
       if (sunDisplayId === displayId) sunDisplayId = null;
+      if (rainDisplayId === displayId) rainDisplayId = null;
       if (overlays.get(displayId) === entry) overlays.delete(displayId);
     });
 
@@ -465,7 +495,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     deliverAim(entry, null);
     // When no fullscreen effect is active (e.g. cancelled charge or "走过去" walk), hide the
     // transparent fullscreen overlay immediately so Win32 DWM stops compositing it while walking.
-    if (Date.now() >= entry.effectUntil) {
+    if (!entry.rainActive && Date.now() >= entry.effectUntil) {
       hideEntry(entry);
     }
     if (arm) armIdle(entry);
@@ -647,8 +677,46 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       sunDisplayId = null;
       if (!entry) return;
       deliverSun(entry, null);
-      if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
+      if (!entry.aimActive && !entry.rainActive && Date.now() >= entry.effectUntil) hideEntry(entry);
       armIdle(entry);
+    },
+
+    setNewYearRain(active, origin) {
+      if (closed) return;
+      if (!active) {
+        if (rainDisplayId === null) return;
+        const entry = overlays.get(rainDisplayId);
+        rainDisplayId = null;
+        if (!entry) return;
+        entry.rainActive = false;
+        deliverRain(entry, false);
+        if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
+        armIdle(entry);
+        return;
+      }
+      const point =
+        origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)
+          ? { x: Math.round(origin.x), y: Math.round(origin.y) }
+          : { x: 0, y: 0 };
+      const display = origin
+        ? screen.getDisplayNearestPoint(point)
+        : screen.getPrimaryDisplay();
+      if (rainDisplayId !== null && rainDisplayId !== display.id) {
+        const previous = overlays.get(rainDisplayId);
+        rainDisplayId = null;
+        if (previous) {
+          previous.rainActive = false;
+          deliverRain(previous, false);
+          if (!previous.aimActive && Date.now() >= previous.effectUntil) hideEntry(previous);
+          armIdle(previous);
+        }
+      }
+      const entry = ensureOverlay(display);
+      if (rainDisplayId === display.id && entry.rainActive) return;
+      rainDisplayId = display.id;
+      entry.rainActive = true;
+      disarmIdle(entry);
+      deliverRain(entry, true);
     },
 
     close() {
@@ -657,6 +725,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       screen.removeListener('display-removed', onDisplayRemoved);
       aimDisplayId = null;
       sunDisplayId = null;
+      rainDisplayId = null;
       for (const displayId of [...overlays.keys()]) destroyOverlay(displayId);
       overlays.clear();
     },

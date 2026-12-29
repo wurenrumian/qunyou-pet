@@ -23,7 +23,8 @@ export type MusicTrackId =
   | 'haruhikage'
   | 'only-my-railgun'
   | 'ni-cong-dan-dong-lai'
-  | 'i-really-want-to-stay-at-your-house';
+  | 'i-really-want-to-stay-at-your-house'
+  | 'gongxi-facai';
 
 /** 'bounce' = strong Q-bounce (邦友的酒); omitted = gentle natural sway. */
 export type MusicRhythmStyle = 'bounce' | 'gentle';
@@ -288,6 +289,15 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     // 30-180s: steady 125.00 BPM / 480.00 ms / first beat 448.2 ms.
     rhythm: { bpm: 125.0, beatMs: 480.0, beatOffsetMs: 448 },
     behavior: { whilePlayingExpression: 'cry' },
+  },
+  {
+    id: 'gongxi-facai',
+    title: '恭喜发财',
+    artist: '刘德华',
+    file: 'gongxi-facai.mp3',
+    durationMs: 199830,
+    // 10-190s: steady 132.00 BPM / 454.55 ms / first beat ~350 ms (half-time 66.00 BPM also fits).
+    rhythm: { bpm: 132, beatMs: 454.55, beatOffsetMs: 350 },
   },
 ];
 

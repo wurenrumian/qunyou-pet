@@ -208,6 +208,35 @@ export const FOOD_META: Record<FoodId, FoodMeta> = {
       ],
     },
   },
+  tanghulu: {
+    id: 'tanghulu',
+    label: '糖葫芦',
+    toast: '群友吃糖葫芦啦',
+    deskWidth: 48,
+    deskHeight: 56,
+    deskRightAnchor: 58,
+    deskBottomAnchor: 181,
+    crumbs: {
+      perBite: 22,
+      speedMin: 24,
+      speedMax: 90,
+      spreadX: 32,
+      vyMin: 48,
+      vyMax: 102,
+      gravity: 500,
+      bounce: 0.28,
+      durMin: 420,
+      durMax: 660,
+      spinMax: 320,
+      tokens: [
+        { color: '#e62e35', weight: 34, shape: 'shard', sizes: ['sm', 'md', 'lg'] },
+        { color: '#ffe5a3', weight: 26, shape: 'shard', sizes: ['sm', 'md'], opacity: 0.9 },
+        { color: '#ff6b6e', weight: 16, shape: 'round', sizes: ['sm', 'md'] },
+        { color: '#fff8e6', weight: 14, shape: 'seed', sizes: ['sm', 'md'] },
+        { color: '#c41d26', weight: 10, shape: 'shard', sizes: ['sm'] },
+      ],
+    },
+  },
 };
 
 export type FoodSvgVariant = 'desk' | 'panel' | 'chip';
@@ -227,6 +256,7 @@ const FOOD_ART_BOUNDS: Record<FoodId, FoodArtBounds> = {
   carrot: { x: 3.8, y: 5.5, w: 63.7, h: 50.6 },
   apple: { x: 8.5, y: 5.9, w: 42.7, h: 47 },
   watermelon: { x: 2.9, y: 5.5, w: 59.2, h: 54.9 },
+  tanghulu: { x: 9.0, y: 3.5, w: 44.0, h: 61.0 },
 };
 
 /** The desktop sprite keeps its original framing because feed anchors depend on it. */
@@ -237,6 +267,7 @@ const DESK_VIEW_BOX: Record<FoodId, string> = {
   carrot: '0 0 64 56',
   apple: '0 0 60 56',
   watermelon: '0 0 64 56',
+  tanghulu: '0 0 60 68',
 };
 
 /**
@@ -452,6 +483,38 @@ export function renderFoodSvg(food: FoodId, variant: FoodSvgVariant): string {
           <ellipse cx="6.5" cy="-4.5" rx="1.35" ry="2.2" transform="rotate(18 6.5 -4.5)" fill="#382321" />
           <ellipse cx="-3.5" cy="-10.2" rx="1.15" ry="1.85" transform="rotate(-12 -3.5 -10.2)" fill="#382321" />
           <ellipse cx="3.5" cy="-10.2" rx="1.15" ry="1.85" transform="rotate(12 3.5 -10.2)" fill="#382321" />
+        </g>
+      </svg>`;
+    }
+
+    case 'tanghulu': {
+      // Pure layered flat-vector tanghulu (zero defs/IDs): bamboo skewer + 5 glossy red hawthorn berries + sesame seeds.
+      const berries = [-21.5, -11.5, -1.5, 8.5, 18.5]
+        .map((cy, idx) => {
+          const r = idx === 0 ? 6.2 : idx === 4 ? 6.0 : 6.4;
+          const sesame =
+            idx % 2 === 1
+              ? `<ellipse cx="2.0" cy="${(cy + 1.8).toFixed(1)}" rx="0.95" ry="0.55" transform="rotate(22 2.0 ${(cy + 1.8).toFixed(1)})" fill="#fff4d6" opacity="0.92" /><ellipse cx="-1.0" cy="${(cy + 3.2).toFixed(1)}" rx="0.9" ry="0.52" transform="rotate(-16 -1.0 ${(cy + 3.2).toFixed(1)})" fill="#fff4d6" opacity="0.88" />`
+              : `<ellipse cx="2.4" cy="${(cy - 1.2).toFixed(1)}" rx="0.88" ry="0.5" transform="rotate(-24 2.4 ${(cy - 1.2).toFixed(1)})" fill="#fff4d6" opacity="0.88" />`;
+          return `<circle cx="0" cy="${cy}" r="${(r + 1.25).toFixed(2)}" fill="#ffd98a" opacity="0.48" />` +
+            `<circle cx="0" cy="${cy}" r="${r.toFixed(2)}" fill="#b81c24" />` +
+            `<circle cx="-0.4" cy="${(cy - 0.5).toFixed(2)}" r="${(r - 0.55).toFixed(2)}" fill="#e33036" />` +
+            `<circle cx="-1.6" cy="${(cy - 1.6).toFixed(2)}" r="${(r * 0.55).toFixed(2)}" fill="#ff6b68" opacity="0.62" />` +
+            `<path d="M ${(-r * 0.62).toFixed(2)} ${(cy - r * 0.1).toFixed(2)} A ${(r * 0.72).toFixed(2)} ${(r * 0.72).toFixed(2)} 0 0 1 ${(-r * 0.08).toFixed(2)} ${(cy - r * 0.68).toFixed(2)}" fill="none" stroke="#fff8e8" stroke-width="1.45" stroke-linecap="round" opacity="0.92" />` +
+            `<circle cx="${(-r * 0.36).toFixed(2)}" cy="${(cy - r * 0.42).toFixed(2)}" r="0.95" fill="#ffffff" opacity="0.95" />` +
+            sesame;
+        })
+        .join('');
+      return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+        <g transform="translate(31, 35) rotate(24)">
+          <!-- Bamboo skewer stick -->
+          <path d="M -1.55 -28.5 L 0 -31.8 L 1.55 -28.5 L 1.45 29.8 A 1.45 1.45 0 0 1 -1.45 29.8 Z" fill="#cfa263" />
+          <path d="M 0.25 -30.6 L 1.5 -28.2 L 1.4 29.6 A 1.2 1.2 0 0 1 0.2 30.8 Z" fill="#a87b3d" opacity="0.55" />
+          <!-- Tiny amber sugar glaze drips clinging to the side -->
+          <path d="M 5.4 -6.8 Q 7.4 -5.8 6.8 -3.6 Q 6.4 -2.2 5.4 -3.2 Z" fill="#ffe194" opacity="0.78" />
+          <path d="M -5.8 12.2 Q -7.7 13.6 -6.9 15.6 Q -6.3 16.8 -5.4 15.2 Z" fill="#ffe194" opacity="0.75" />
+          <!-- 5 glazed crimson hawthorn berries -->
+          ${berries}
         </g>
       </svg>`;
     }
