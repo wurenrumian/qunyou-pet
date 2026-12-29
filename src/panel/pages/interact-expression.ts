@@ -2,6 +2,7 @@ import {
   EXPRESSION_IDS,
   EXPRESSION_META,
   EXPRESSION_PREVIEW_MS,
+  pickRandomExpression,
   type ExpressionId,
 } from '../../shared/expressions';
 import type { PanelModel } from '../../shared/types';
@@ -14,11 +15,13 @@ const DEFAULT_HINT = '点击下方表情可试看；关闭总开关后仍可试�
 const SLEEPING_HINT = '小猪正在睡觉，叫醒后可试看表情';
 
 const expressionEnabledButton = el<HTMLButtonElement>('expressionEnabled');
+const expressionRandomButton = el<HTMLButtonElement>('expressionRandomBtn');
 const expressionFeedback = el<HTMLDivElement>('expressionFeedback');
 const expressionGrid = el<HTMLDivElement>('expressionGrid');
 
 const cardButtons = new Map<ExpressionId, HTMLButtonElement>();
 let previewActiveId: ExpressionId | null = null;
+let lastRandomExpression: ExpressionId | null = null;
 let previewHighlightTimer: number | null = null;
 
 function isPetSleeping(model: PanelModel | null): boolean {
@@ -49,15 +52,16 @@ function toggleExpressionEnabled(): void {
   invoke({ type: 'set-expression-enabled', enabled: !state.model.expressionEnabled });
 }
 
-function previewExpression(id: ExpressionId): void {
+export function previewExpression(id: ExpressionId): boolean {
   if (isPetSleeping(state.model)) {
     clearPreviewHighlight();
     setFeedback(SLEEPING_HINT, 'warn');
-    return;
+    return false;
   }
   const meta = EXPRESSION_META[id];
   clearPreviewHighlight();
   previewActiveId = id;
+  lastRandomExpression = id;
   const button = cardButtons.get(id);
   button?.classList.add('is-previewing');
   button?.setAttribute('aria-pressed', 'true');
@@ -77,6 +81,17 @@ function previewExpression(id: ExpressionId): void {
       }
     }
   }, EXPRESSION_PREVIEW_MS);
+  return true;
+}
+
+export function triggerRandomExpression(): ExpressionId | null {
+  if (isPetSleeping(state.model)) {
+    clearPreviewHighlight();
+    setFeedback(SLEEPING_HINT, 'warn');
+    return null;
+  }
+  const picked = pickRandomExpression(previewActiveId ?? lastRandomExpression);
+  return previewExpression(picked) ? picked : null;
 }
 
 function buildExpressionCards(): void {
@@ -117,6 +132,7 @@ export function syncInteractExpression(next: PanelModel): void {
   buildExpressionCards();
   setSwitch(expressionEnabledButton, next.expressionEnabled);
   const sleeping = isPetSleeping(next);
+  expressionRandomButton.title = sleeping ? SLEEPING_HINT : '随机试看一个小猪表情';
   if (sleeping) {
     clearPreviewHighlight();
     setFeedback(SLEEPING_HINT, 'warn');
@@ -128,4 +144,7 @@ export function syncInteractExpression(next: PanelModel): void {
 export function initInteractExpression(): void {
   buildExpressionCards();
   expressionEnabledButton.addEventListener('click', toggleExpressionEnabled);
+  expressionRandomButton.addEventListener('click', () => {
+    triggerRandomExpression();
+  });
 }

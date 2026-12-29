@@ -301,6 +301,14 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-accessory':
       if (!isAccessoryId(command.id) || typeof command.enabled !== 'boolean') return null;
       return { type: 'set-accessory', id: command.id, enabled: command.enabled };
+    case 'randomize-accessories':
+      return { type: 'randomize-accessories' };
+    case 'randomize-expression':
+      return { type: 'randomize-expression' };
+    case 'randomize-style':
+      return { type: 'randomize-style' };
+    case 'clear-accessories':
+      return { type: 'clear-accessories' };
     case 'set-bubble-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-bubble-enabled', enabled: command.enabled };

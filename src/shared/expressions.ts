@@ -187,3 +187,19 @@ export function resolveExpression(input: ResolveExpressionInput): ExpressionId |
   if (timed && enabled) return timed.id;
   return null;
 }
+
+/**
+ * Pick a random expression uniformly, excluding `current` when provided so back-to-back
+ * clicks always show a fresh facial expression.
+ */
+export function pickRandomExpression(
+  current?: ExpressionId | null,
+  rng: () => number = Math.random,
+): ExpressionId {
+  const exclude = current && isExpressionId(current) ? current : null;
+  const pool = exclude ? EXPRESSION_IDS.filter((id) => id !== exclude) : EXPRESSION_IDS;
+  const raw = rng();
+  const unit = Number.isFinite(raw) ? Math.min(0.999999999999, Math.max(0, raw)) : 0;
+  const index = Math.floor(unit * pool.length);
+  return pool[index] ?? EXPRESSION_IDS[0];
+}

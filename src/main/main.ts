@@ -81,10 +81,16 @@ import {
   xpGainedToday,
   type XpCooldowns,
 } from '../shared/progression';
-import { isAccessoryId, normalizeAccessories, type AccessoryId } from '../shared/accessories';
+import {
+  isAccessoryId,
+  normalizeAccessories,
+  pickRandomAccessories,
+  type AccessoryId,
+} from '../shared/accessories';
 import {
   EXPRESSION_ENABLED_DEFAULT,
   isExpressionId,
+  pickRandomExpression,
   type ExpressionId,
 } from '../shared/expressions';
 import {
@@ -230,6 +236,7 @@ let expressionEnabled = EXPRESSION_ENABLED_DEFAULT;
 let lastPreviewExpressionAt = 0;
 let previewExpressionTimer: NodeJS.Timeout | null = null;
 let pendingPreviewExpression: ExpressionId | null = null;
+let lastRandomExpression: ExpressionId | null = null;
 let bubbleChance = BUBBLE_CHANCE_DEFAULT;
 let bubbleCustomLines: CustomBubbleLine[] = [];
 let bubbleMixBuiltin = BUBBLE_MIX_BUILTIN_DEFAULT;
@@ -381,6 +388,68 @@ function awardXp(source: unknown, now = Date.now()): void {
 
 function pushPetConfig(): void {
   pet?.sendConfig(currentPetConfig());
+}
+
+function sendExpressionPreview(expression: ExpressionId): void {
+  lastRandomExpression = expression;
+  const now = Date.now();
+  const elapsed = now - lastPreviewExpressionAt;
+  if (elapsed >= 120) {
+    if (previewExpressionTimer) {
+      clearTimeout(previewExpressionTimer);
+      previewExpressionTimer = null;
+    }
+    pendingPreviewExpression = null;
+    lastPreviewExpressionAt = now;
+    pet?.sendPreviewExpression(expression);
+  } else {
+    pendingPreviewExpression = expression;
+    if (!previewExpressionTimer) {
+      previewExpressionTimer = setTimeout(() => {
+        previewExpressionTimer = null;
+        const queued = pendingPreviewExpression;
+        pendingPreviewExpression = null;
+        if (!queued) return;
+        lastPreviewExpressionAt = Date.now();
+        pet?.sendPreviewExpression(queued);
+      }, 120 - elapsed);
+    }
+  }
+}
+
+function applyAccessories(next: AccessoryId[]): void {
+  const unchanged =
+    next.length === accessories.length && next.every((id, index) => id === accessories[index]);
+  if (unchanged) return;
+  accessories = next;
+  persistAppState();
+  pushPetConfig();
+  panel?.refresh();
+  tray?.refresh();
+}
+
+function randomizeAccessories(): AccessoryId[] {
+  const next = pickRandomAccessories(accessories);
+  applyAccessories(next);
+  return next;
+}
+
+function randomizeExpression(): ExpressionId {
+  const nextExpr = pickRandomExpression(lastRandomExpression);
+  lastRandomExpression = nextExpr;
+  if (!(pet?.isSleeping() ?? false)) {
+    sendExpressionPreview(nextExpr);
+  }
+  return nextExpr;
+}
+
+function randomizeStyle(): void {
+  randomizeAccessories();
+  randomizeExpression();
+}
+
+function clearAccessories(): void {
+  applyAccessories([]);
 }
 
 function pushIdleBlockers(): void {
@@ -656,6 +725,15 @@ function start(): void {
     onMusicNext: () => music?.next(),
     onMusicSelect: (trackId) => music?.select(trackId),
     onMusicLoop: (loop) => music?.setLoop(loop),
+    getAccessoryCount: () => accessories.length,
+    onRandomizeStyle: randomizeStyle,
+    onRandomizeAccessories: () => {
+      randomizeAccessories();
+    },
+    onRandomizeExpression: () => {
+      randomizeExpression();
+    },
+    onClearAccessories: clearAccessories,
   });
 
   registerIpcHandlers(pet);
@@ -1651,14 +1729,21 @@ function handlePanelCommand(
           : accessories.filter((id) => id !== command.id),
       );
       if (!next) return {};
-      const unchanged =
-        next.length === accessories.length && next.every((id, index) => id === accessories[index]);
-      if (unchanged) return {};
-      accessories = next;
-      persistAppState();
-      pushPetConfig();
+      applyAccessories(next);
       return {};
     }
+    case 'randomize-accessories':
+      randomizeAccessories();
+      return {};
+    case 'randomize-expression':
+      randomizeExpression();
+      return {};
+    case 'randomize-style':
+      randomizeStyle();
+      return {};
+    case 'clear-accessories':
+      clearAccessories();
+      return {};
     case 'set-music-headphones': {
       if (!isMusicHeadphonesMode(command.mode)) return {};
       if (musicHeadphones === command.mode) return {};
@@ -1767,29 +1852,7 @@ function handlePanelCommand(
     }
     case 'preview-expression': {
       if (!isExpressionId(command.expression)) return {};
-      const now = Date.now();
-      const elapsed = now - lastPreviewExpressionAt;
-      if (elapsed >= 120) {
-        if (previewExpressionTimer) {
-          clearTimeout(previewExpressionTimer);
-          previewExpressionTimer = null;
-        }
-        pendingPreviewExpression = null;
-        lastPreviewExpressionAt = now;
-        pet?.sendPreviewExpression(command.expression);
-      } else {
-        pendingPreviewExpression = command.expression;
-        if (!previewExpressionTimer) {
-          previewExpressionTimer = setTimeout(() => {
-            previewExpressionTimer = null;
-            const queued = pendingPreviewExpression;
-            pendingPreviewExpression = null;
-            if (!queued) return;
-            lastPreviewExpressionAt = Date.now();
-            pet?.sendPreviewExpression(queued);
-          }, 120 - elapsed);
-        }
-      }
+      sendExpressionPreview(command.expression);
       return {};
     }
     case 'view':

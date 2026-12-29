@@ -7,6 +7,7 @@ import {
   isFollowKeyboardStyle,
 } from '../../shared/types';
 import { ACCESSORY_IDS, ACCESSORY_META, type AccessoryId } from '../../shared/accessories';
+import { EXPRESSION_META } from '../../shared/expressions';
 import {
   bindSliderDebounced,
   el,
@@ -16,6 +17,7 @@ import {
 } from '../core/dom';
 import { state } from '../core/model';
 import { api, invoke, invokeNow } from '../core/invoke';
+import { triggerRandomExpression } from './interact-expression';
 
 const statusChip = el<HTMLSpanElement>('statusChip');
 const autoStartButton = el<HTMLButtonElement>('autoStart');
@@ -34,6 +36,10 @@ const petScaleValue = el<HTMLSpanElement>('petScaleValue');
 const edgePeekScaleSlider = el<HTMLInputElement>('edgePeekScale');
 const edgePeekScaleValue = el<HTMLSpanElement>('edgePeekScaleValue');
 const accessoryPicker = el<HTMLDivElement>('accessoryPicker');
+const accessoryRandomBtn = el<HTMLButtonElement>('accessoryRandomBtn');
+const accessoryRandomExprBtn = el<HTMLButtonElement>('accessoryRandomExprBtn');
+const accessoryRandomStyleBtn = el<HTMLButtonElement>('accessoryRandomStyleBtn');
+const accessoryClearBtn = el<HTMLButtonElement>('accessoryClearBtn');
 const accessoryChips = new Map<AccessoryId, HTMLButtonElement>();
 const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
   halo:
@@ -191,6 +197,16 @@ export function syncLiving(next: PanelModel): void {
     chip.setAttribute('aria-label', `${meta.label}：${meta.hint}`);
     chip.title = `${meta.label}：${meta.hint}${selected ? '（点击摘下）' : '（点击佩戴）'}`;
   }
+  const hasAccessories = next.accessories.length > 0;
+  accessoryClearBtn.disabled = !hasAccessories;
+  accessoryClearBtn.title = hasAccessories ? '摘下全部手动饰品' : '当前未佩戴手动饰品';
+  const sleepingNow = next.items.some((item) => item.kind === 'sleep' && item.active === true);
+  accessoryRandomExprBtn.title = sleepingNow
+    ? '小猪正在睡觉，叫醒后可试看表情'
+    : '随机试看一个小猪表情';
+  accessoryRandomStyleBtn.title = sleepingNow
+    ? '随机搭配饰品（小猪叫醒后同时切换表情）'
+    : '同时随机搭配饰品并切换一个表情';
   penPig?.classList.toggle('is-mirrored', next.mirror);
   versionText.textContent = `群友 v${next.version}`;
 }
@@ -495,4 +511,28 @@ export function initLiving(): void {
     );
   });
   initAccessoryPicker();
+  accessoryRandomBtn.addEventListener('click', () => {
+    if (state.busy || !state.model) return;
+    pulsePig();
+    invoke({ type: 'randomize-accessories' });
+  });
+  accessoryRandomExprBtn.addEventListener('click', () => {
+    if (!state.model) return;
+    const picked = triggerRandomExpression();
+    if (picked) {
+      accessoryRandomExprBtn.title = `随机试看一个小猪表情 · 刚刚「${EXPRESSION_META[picked].label}」`;
+    } else {
+      accessoryRandomExprBtn.title = '小猪正在睡觉，叫醒后可试看表情';
+    }
+  });
+  accessoryRandomStyleBtn.addEventListener('click', () => {
+    if (state.busy || !state.model) return;
+    pulsePig();
+    invoke({ type: 'randomize-style' });
+  });
+  accessoryClearBtn.addEventListener('click', () => {
+    if (state.busy || !state.model || state.model.accessories.length === 0) return;
+    pulsePig();
+    invoke({ type: 'clear-accessories' });
+  });
 }

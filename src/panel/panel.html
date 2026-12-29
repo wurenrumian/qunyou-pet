@@ -320,6 +320,12 @@
               <div class="accessory-card" role="group" aria-labelledby="accessoryHeading">
                 <div class="accessory-head">
                   <span id="accessoryHeading" class="accessory-title">饰品</span>
+                  <div class="accessory-head-actions" role="group" aria-label="随机换装与表情">
+                    <button id="accessoryRandomBtn" class="accessory-action-btn" type="button" title="随机搭配 1–3 件饰品">随机服饰</button>
+                    <button id="accessoryRandomExprBtn" class="accessory-action-btn" type="button" title="随机试看一个小猪表情">随机表情</button>
+                    <button id="accessoryRandomStyleBtn" class="accessory-action-btn is-accent" type="button" title="同时随机搭配饰品并切换一个表情">随机一套</button>
+                    <button id="accessoryClearBtn" class="accessory-action-btn is-clear" type="button" title="当前未佩戴手动饰品" disabled>清空</button>
+                  </div>
                 </div>
                 <div id="accessoryPicker" class="accessory-picker"></div>
               </div>
@@ -685,7 +691,10 @@
                         </button>
                       </div>
                     </div>
-                    <div id="expressionFeedback" class="expr-feedback" role="status" aria-live="polite">点击下方表情可试看；关闭总开关后仍可试看</div>
+                    <div class="expr-feedback-row">
+                      <div id="expressionFeedback" class="expr-feedback" role="status" aria-live="polite">点击下方表情可试看；关闭总开关后仍可试看</div>
+                      <button id="expressionRandomBtn" class="accessory-action-btn is-accent expr-random-btn" type="button" title="随机试看一个小猪表情">随机表情</button>
+                    </div>
                     <div id="expressionGrid" class="expr-grid" role="group" aria-label="表情试看"></div>
                   </div>
                 </div>

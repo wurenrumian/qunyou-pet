@@ -23,6 +23,11 @@ export interface TrayMenuActions {
   onMusicNext: () => void;
   onMusicSelect: (trackId: MusicTrackId) => void;
   onMusicLoop: (loop: MusicLoopMode) => void;
+  getAccessoryCount: () => number;
+  onRandomizeStyle: () => void;
+  onRandomizeAccessories: () => void;
+  onRandomizeExpression: () => void;
+  onClearAccessories: () => void;
 }
 
 /** Pure tray context-menu template so the music submenu can be verified without OS clicks. */
@@ -92,6 +97,42 @@ export function buildTrayTemplate(
     ],
   };
 
+  const styleMenu: MenuItemConstructorOptions = {
+    label: '换装与表情',
+    submenu: [
+      {
+        label: '随机服饰与表情',
+        click: () => {
+          options.onRandomizeStyle();
+          requestRefresh();
+        },
+      },
+      {
+        label: '随机服饰',
+        click: () => {
+          options.onRandomizeAccessories();
+          requestRefresh();
+        },
+      },
+      {
+        label: '随机表情',
+        click: () => {
+          options.onRandomizeExpression();
+          requestRefresh();
+        },
+      },
+      { type: 'separator' },
+      {
+        label: '清空服饰',
+        enabled: options.getAccessoryCount() > 0,
+        click: () => {
+          options.onClearAccessories();
+          requestRefresh();
+        },
+      },
+    ],
+  };
+
   return [
     { label: '显示', click: () => options.onShow() },
     {
@@ -113,6 +154,7 @@ export function buildTrayTemplate(
       },
     },
     musicMenu,
+    styleMenu,
     { type: 'separator' },
     { label: '退出', click: () => options.onQuit() },
   ];

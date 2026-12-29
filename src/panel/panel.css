@@ -2296,9 +2296,77 @@ button:focus-visible {
 
 .accessory-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   min-width: 0;
+}
+
+.accessory-head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.accessory-action-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.12s ease;
+}
+
+.accessory-action-btn:hover:not(:disabled) {
+  border-color: var(--picked-border);
+  background: var(--surface-picked);
+  color: var(--sage-deep);
+}
+
+.accessory-action-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.accessory-action-btn.is-accent {
+  border-color: var(--picked-border);
+  background: var(--surface-picked);
+  color: var(--sage-deep);
+}
+
+.accessory-action-btn.is-accent:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-fill);
+}
+
+.accessory-action-btn.is-clear:hover:not(:disabled) {
+  border-color: var(--terracotta-border);
+  background: var(--terracotta-soft);
+  color: var(--terracotta-deep);
+}
+
+.accessory-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.accessory-action-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .accessory-title {
@@ -5714,12 +5782,26 @@ button:focus-visible {
   min-width: 0;
 }
 
+.expr-feedback-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
 .expr-feedback {
+  min-width: 0;
   padding: 0 2px;
   color: var(--ink-muted);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
+}
+
+.expr-random-btn {
+  height: 21px;
+  padding: 0 9px;
 }
 
 .expr-feedback[data-tone="active"] {

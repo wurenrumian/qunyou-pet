@@ -774,6 +774,10 @@ export type PanelCommand =
   | { type: 'set-quick-music-mode'; mode: QuickMusicMode }
   | { type: 'set-music-headphones'; mode: MusicHeadphonesMode }
   | { type: 'set-accessory'; id: AccessoryId; enabled: boolean }
+  | { type: 'randomize-accessories' }
+  | { type: 'randomize-expression' }
+  | { type: 'randomize-style' }
+  | { type: 'clear-accessories' }
   | { type: 'set-bubble-enabled'; enabled: boolean }
   | { type: 'set-bubble-chance'; chance: number }
   | { type: 'set-bubble-custom-lines'; lines: CustomBubbleLine[] }

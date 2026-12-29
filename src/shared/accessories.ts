@@ -125,3 +125,44 @@ export function resolveActiveAccessories(
   if (sunActive) picked.add('sunglasses');
   return ACCESSORY_IDS.filter((id) => picked.has(id));
 }
+
+function clampUnitRandom(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  if (value <= 0) return 0;
+  if (value >= 1) return 0.999999999999;
+  return value;
+}
+
+/**
+ * Pick 1–3 random accessories in canonical order (weighted: 35% 1, 45% 2, 20% 3).
+ * Retries a few times to avoid returning the exact same normalized set as `current`.
+ */
+export function pickRandomAccessories(
+  current: readonly AccessoryId[],
+  rng: () => number = Math.random,
+): AccessoryId[] {
+  const normalizedCurrent = normalizeAccessories(current) ?? [];
+  const currentKey = normalizedCurrent.join(',');
+
+  const draw = (): AccessoryId[] => {
+    const weight = clampUnitRandom(rng());
+    const count = weight < 0.35 ? 1 : weight < 0.8 ? 2 : 3;
+    const pool = [...ACCESSORY_IDS];
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(clampUnitRandom(rng()) * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return normalizeAccessories(pool.slice(0, count)) ?? [];
+  };
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const candidate = draw();
+    if (candidate.join(',') !== currentKey) return candidate;
+  }
+
+  // Deterministic fallback if a degenerate RNG kept colliding with `current`.
+  const currentSet = new Set<AccessoryId>(normalizedCurrent);
+  const replacement = ACCESSORY_IDS.find((id) => !currentSet.has(id));
+  if (replacement) return [replacement];
+  return normalizedCurrent.length === 1 ? [...ACCESSORY_IDS.slice(0, 2)] : [ACCESSORY_IDS[0]];
+}
