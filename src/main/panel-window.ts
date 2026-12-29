@@ -112,6 +112,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-auto-walk':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-auto-walk', enabled: command.enabled };
+    case 'set-auto-check-update':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-auto-check-update', enabled: command.enabled };
     case 'set-follow-click':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-follow-click', enabled: command.enabled };

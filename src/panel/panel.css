@@ -2528,7 +2528,8 @@ button:focus-visible {
 }
 
 .foot-link-btn:hover,
-.foot-link-btn.is-update {
+.foot-link-btn.is-update,
+.foot-link-btn[aria-pressed='true'] {
   border-color: var(--picked-border);
   background: var(--surface-picked);
   color: var(--sage-deep);

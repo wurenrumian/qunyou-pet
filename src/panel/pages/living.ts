@@ -105,6 +105,7 @@ const quitAppButton = el<HTMLButtonElement>('quitApp');
 const repoLinkButton = el<HTMLButtonElement>('repoLinkBtn');
 const starRepoButton = el<HTMLButtonElement>('starRepoBtn');
 const checkUpdateButton = el<HTMLButtonElement>('checkUpdateBtn');
+const autoUpdateButton = el<HTMLButtonElement>('autoUpdateBtn');
 const updateToast = el<HTMLDivElement>('updateToast');
 
 const petScaleControl = bindSliderDebounced(petScaleSlider, {
@@ -169,6 +170,10 @@ export function syncStatusChip(next: PanelModel): void {
 export function syncLiving(next: PanelModel): void {
   setSwitch(autoStartButton, next.autoStart);
   setSwitch(autoWalkButton, next.autoWalk);
+  autoUpdateButton.setAttribute('aria-pressed', String(next.autoCheckUpdate));
+  autoUpdateButton.title = next.autoCheckUpdate
+    ? '自动检查更新：开（启动后与每 6 小时检查一次）'
+    : '自动检查更新：关（点击开启）';
   setSwitch(followClickButton, next.followClick);
   setSwitch(followKeyboardButton, next.followKeyboard);
   kbStyleRow.dataset.disabled = String(!next.followKeyboard);
@@ -315,6 +320,10 @@ async function refreshUpdateStatus(showError = false): Promise<void> {
       };
       pendingUpdate = null;
       showDownloadedUpdateButton();
+    } else if (status.available) {
+      pendingUpdate = { latest: status.available.latest, hasAsset: status.available.hasAsset };
+      updateReleaseUrl = status.available.url ?? `${REPO_URL}/releases/latest`;
+      showPendingUpdateButton();
     } else if (pendingUpdate) {
       showPendingUpdateButton();
     } else {
@@ -551,6 +560,10 @@ export function initLiving(): void {
   autoWalkButton.addEventListener('click', () => {
     if (!state.model) return;
     invoke({ type: 'set-auto-walk', enabled: !state.model.autoWalk });
+  });
+  autoUpdateButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-auto-check-update', enabled: !state.model.autoCheckUpdate });
   });
   followClickButton.addEventListener('click', () => {
     if (!state.model) return;

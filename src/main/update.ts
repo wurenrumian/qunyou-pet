@@ -50,6 +50,27 @@ let cachedRelease: { value: LatestRelease; fetchedAt: number } | null = null;
 let downloadedUpdate: DownloadedUpdate | null = null;
 let downloadInFlight = false;
 let lastDownloadError: string | null = null;
+let availableUpdate: UpdateStatus['available'] = null;
+
+export function compareUpdateVersions(a: string, b: string): number {
+  const parts = (value: string): number[] =>
+    value
+      .trim()
+      .replace(/^v/i, '')
+      .split(/[.+-]/)
+      .map((part) => {
+        const match = /^\d+/.exec(part);
+        return match ? Number(match[0]) : 0;
+      });
+  const left = parts(a);
+  const right = parts(b);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
 
 interface ActiveDownload {
   latest: string;
@@ -177,6 +198,10 @@ export async function checkForUpdate(current: string): Promise<UpdateCheckResult
     const release = await fetchLatestRelease();
     cachedRelease = { value: release, fetchedAt: Date.now() };
     const asset = selectAssetForCurrentPlatform(release.assets);
+    availableUpdate =
+      compareUpdateVersions(release.tag, current) > 0
+        ? { latest: release.tag, hasAsset: Boolean(asset), url: release.url }
+        : null;
     return {
       ok: true,
       current,
@@ -378,6 +403,7 @@ export async function downloadUpdate(): Promise<UpdateDownloadResult> {
     await fs.rename(tempPath, finalPath);
     tempPath = null;
     downloadedUpdate = { version: release.tag, filePath: finalPath, fileName };
+    availableUpdate = null;
     return { ok: true, latest: release.tag, fileName, size };
   } catch (error) {
     const message = error instanceof Error ? error.message : '下载失败';
@@ -401,6 +427,7 @@ export function getUpdateStatus(): UpdateStatus {
     downloaded: downloadedUpdate
       ? { latest: downloadedUpdate.version, fileName: downloadedUpdate.fileName }
       : null,
+    available: availableUpdate,
     error: lastDownloadError,
   };
 }

@@ -668,6 +668,7 @@ export interface PanelModel {
   version: string;
   autoStart: boolean;
   autoWalk: boolean;
+  autoCheckUpdate: boolean;
   followClick: boolean;
   followKeyboard: boolean;
   followKeyboardStyle: FollowKeyboardStyle;
@@ -755,6 +756,7 @@ export type PanelCommand =
   | { type: 'set-autostart'; enabled: boolean }
   | { type: 'set-menu-action'; action: MenuAction; enabled: boolean }
   | { type: 'set-auto-walk'; enabled: boolean }
+  | { type: 'set-auto-check-update'; enabled: boolean }
   | { type: 'set-follow-click'; enabled: boolean }
   | { type: 'set-follow-keyboard'; enabled: boolean }
   | { type: 'set-follow-keyboard-style'; style: FollowKeyboardStyle }
@@ -844,6 +846,12 @@ export interface UpdateDownloadedInfo {
   fileName: string;
 }
 
+export interface UpdateAvailableInfo {
+  latest: string;
+  hasAsset: boolean;
+  url: string | null;
+}
+
 /** Main-process update state surfaced to newly opened settings panels. */
 export interface UpdateStatus {
   downloading: boolean;
@@ -851,6 +859,8 @@ export interface UpdateStatus {
   received: number;
   total: number;
   downloaded: UpdateDownloadedInfo | null;
+  /** Newer release discovered by a manual or automatic check. */
+  available?: UpdateAvailableInfo | null;
   /** Last failed download reason, if any (cleared when a new download starts). */
   error?: string | null;
 }

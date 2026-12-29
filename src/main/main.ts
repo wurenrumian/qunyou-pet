@@ -1,10 +1,11 @@
-import { app, ipcMain, screen, shell } from 'electron';
+import { app, ipcMain, Notification, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   cancelUpdateDownload,
   checkForUpdate,
+  compareUpdateVersions,
   downloadUpdate,
   getUpdateStatus,
   installDownloadedUpdate,
@@ -198,6 +199,7 @@ let stateFile = '';
 let currentPosition = { x: 0, y: 0 };
 let menuActions: MenuAction[] = [...DEFAULT_MENU_ACTIONS];
 let autoWalk = true;
+let autoCheckUpdate = false;
 let followClick = true;
 let followKeyboard = true;
 let followKeyboardStyle: FollowKeyboardStyle = FOLLOW_KEYBOARD_STYLE_DEFAULT;
@@ -212,6 +214,10 @@ let chargeBurstMode: ChargeBurstMode = 'random';
 let chargeBurstFoods: FoodId[] = [...CHARGE_BURST_FOODS_DEFAULT];
 let chargeBurstFoodRatio = CHARGE_BURST_FOOD_RATIO_DEFAULT;
 let chargeBurstEdgeMode: ChargeBurstEdgeMode = CHARGE_BURST_EDGE_DEFAULT;
+let autoUpdateStartTimer: NodeJS.Timeout | null = null;
+let autoUpdateInterval: NodeJS.Timeout | null = null;
+let autoUpdateCheckInFlight = false;
+let autoUpdateNotifiedVersion: string | null = null;
 let feedFood: FeedFoodChoice = FEED_FOOD_DEFAULT;
 let lastRandomFood: FoodId | null = null;
 
@@ -259,6 +265,51 @@ function effectiveQuickMusicMode(): QuickMusicMode {
   return MEDIA_KEYS_SUPPORTED ? quickMusicMode : 'builtin';
 }
 
+function runAutoUpdateCheck(): void {
+  if (!autoCheckUpdate || autoUpdateCheckInFlight) return;
+  autoUpdateCheckInFlight = true;
+  void checkForUpdate(app.getVersion())
+    .then((result) => {
+      autoUpdateCheckInFlight = false;
+      if (!result.ok || !result.latest) return;
+      if (compareUpdateVersions(result.latest, result.current) <= 0) return;
+      if (autoUpdateNotifiedVersion === result.latest) return;
+      autoUpdateNotifiedVersion = result.latest;
+      if (process.env.QUNYOU_NO_UPDATE_NOTIFICATION === '1' || !Notification.isSupported()) return;
+      const notification = new Notification({
+        title: '群友有新版本',
+        body: `v${result.latest} 已发布，打开设置可下载安装`,
+      });
+      notification.on('click', () => {
+        panel?.open();
+      });
+      notification.show();
+    })
+    .catch(() => {
+      autoUpdateCheckInFlight = false;
+    });
+}
+
+const AUTO_CHECK_START_DELAY_MS = 4000;
+const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function scheduleAutoUpdateCheck(): void {
+  if (autoUpdateStartTimer !== null) {
+    clearTimeout(autoUpdateStartTimer);
+    autoUpdateStartTimer = null;
+  }
+  if (autoUpdateInterval !== null) {
+    clearInterval(autoUpdateInterval);
+    autoUpdateInterval = null;
+  }
+  if (!autoCheckUpdate) return;
+  autoUpdateStartTimer = setTimeout(() => {
+    autoUpdateStartTimer = null;
+    runAutoUpdateCheck();
+  }, AUTO_CHECK_START_DELAY_MS);
+  autoUpdateInterval = setInterval(runAutoUpdateCheck, AUTO_CHECK_INTERVAL_MS);
+}
+
 function persistAppState(sync = false): void {
   if (!stateFile) return;
   const savedMusic = music?.getPersisted();
@@ -273,6 +324,7 @@ function persistAppState(sync = false): void {
     position: currentPosition,
     menuActions,
     autoWalk,
+    autoCheckUpdate,
     followClick,
     followKeyboard,
     followKeyboardStyle,
@@ -490,6 +542,8 @@ if (!gotSingleInstanceLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     persistAppState(true);
+    if (autoUpdateStartTimer !== null) clearTimeout(autoUpdateStartTimer);
+    if (autoUpdateInterval !== null) clearInterval(autoUpdateInterval);
     mouseClickWatcher?.dispose();
     keyboardPressWatcher?.dispose();
     music?.dispose();
@@ -564,6 +618,7 @@ function start(): void {
   const saved = savedState.position;
   menuActions = savedState.menuActions ? [...savedState.menuActions] : [...DEFAULT_MENU_ACTIONS];
   autoWalk = savedState.autoWalk ?? true;
+  autoCheckUpdate = savedState.autoCheckUpdate ?? false;
   followClick = savedState.followClick ?? true;
   followKeyboard = savedState.followKeyboard ?? true;
   followKeyboardStyle = savedState.followKeyboardStyle ?? FOLLOW_KEYBOARD_STYLE_DEFAULT;
@@ -773,6 +828,7 @@ function start(): void {
   };
   pet.window.on('focus', reassertLayers);
   pet.window.on('show', reassertLayers);
+  scheduleAutoUpdateCheck();
 }
 
 function registerIpcHandlers(petController: PetWindowController): void {
@@ -1349,6 +1405,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     version: app.getVersion(),
     autoStart: isAutoStartEnabled(),
     autoWalk,
+    autoCheckUpdate,
     followClick,
     followKeyboard,
     followKeyboardStyle,
@@ -1450,6 +1507,11 @@ function handlePanelCommand(
       autoWalk = command.enabled;
       persistAppState();
       pushPetConfig();
+      return {};
+    case 'set-auto-check-update':
+      autoCheckUpdate = command.enabled;
+      persistAppState();
+      scheduleAutoUpdateCheck();
       return {};
     case 'set-follow-click':
       followClick = command.enabled;

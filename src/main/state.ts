@@ -153,6 +153,7 @@ export interface PersistedState {
   position: Point | null;
   menuActions: MenuAction[] | null;
   autoWalk: boolean | null;
+  autoCheckUpdate: boolean | null;
   followClick: boolean | null;
   followKeyboard: boolean | null;
   followKeyboardStyle: FollowKeyboardStyle | null;
@@ -516,6 +517,7 @@ export function loadAppState(file: string): PersistedState {
       position,
       menuActions: normalizeMenuActions(raw.menuActions),
       autoWalk: typeof raw.autoWalk === 'boolean' ? raw.autoWalk : null,
+      autoCheckUpdate: typeof raw.autoCheckUpdate === 'boolean' ? raw.autoCheckUpdate : null,
       followClick: typeof raw.followClick === 'boolean' ? raw.followClick : null,
       followKeyboard: typeof raw.followKeyboard === 'boolean' ? raw.followKeyboard : null,
       followKeyboardStyle: isFollowKeyboardStyle(raw.followKeyboardStyle) ? raw.followKeyboardStyle : null,
@@ -579,6 +581,7 @@ export function loadAppState(file: string): PersistedState {
       position: null,
       menuActions: null,
       autoWalk: null,
+      autoCheckUpdate: null,
       followClick: null,
       followKeyboard: null,
       followKeyboardStyle: null,
@@ -670,6 +673,7 @@ export function saveAppState(
     position: Point;
     menuActions: readonly MenuAction[];
     autoWalk: boolean;
+    autoCheckUpdate?: boolean;
     followClick: boolean;
     followKeyboard?: boolean;
     followKeyboardStyle?: FollowKeyboardStyle;
@@ -732,6 +736,7 @@ export function saveAppState(
         y: Math.round(state.position.y),
         menuActions: normalizeMenuActions(state.menuActions) ?? [],
         autoWalk: state.autoWalk,
+        autoCheckUpdate: state.autoCheckUpdate ?? false,
         followClick: state.followClick,
         followKeyboard: state.followKeyboard ?? true,
         followKeyboardStyle: isFollowKeyboardStyle(state.followKeyboardStyle)
