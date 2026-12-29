@@ -356,19 +356,54 @@ body.window-hidden *::after {
   }
 }
 
-/* Subtle grounded rock on the floor stand while music plays with the upright mic. */
+/* Standalone mic layer lives outside #sway, so it rocks on its own while music plays
+   and never inherits the pig's sway/breathe motion. */
+.acc-mic-stand {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  width: 188px;
+  height: 188px;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  transform-origin: 50% 50%;
+  transform: scaleX(var(--flip, 1));
+}
+
+.acc-on-mic .acc-mic-stand {
+  opacity: 1;
+}
+
+.pet[class*="action-"] .acc-mic-stand,
+.pet.sandevistan-hidden .acc-mic-stand {
+  display: none;
+}
+
+/* 33 Max Verstappen opening rams: first 2s hide every accessory and expression. */
+.pet.intro-bare .accessory,
+.pet.intro-bare .acc-mic-stand,
+.pet.intro-bare .headphones,
+.pet.intro-bare .expr-layer,
+.pet.intro-bare .expr-symbol {
+  opacity: 0 !important;
+  transition: none;
+}
+
+/* Self-contained rocking on the floor stand while music plays (independent of pig sway). */
 .acc-on-mic.acc-music .acc-mic {
   transform-box: view-box;
   transform-origin: 10.2px 119px;
-  animation: accMicSing 0.56s ease-in-out infinite alternate;
+  animation: accMicSing 0.68s ease-in-out infinite alternate;
 }
 
 @keyframes accMicSing {
   from {
-    transform: rotate(-1.1deg);
+    transform: rotate(-2.3deg) translateY(0);
   }
   to {
-    transform: rotate(1.1deg);
+    transform: rotate(2.5deg) translateY(-0.4px);
   }
 }
 
@@ -2577,10 +2612,22 @@ body.drop-hover .edge-peek .peek-pig {
   height: 220px;
   opacity: 0;
   pointer-events: none;
-  transform-origin: 50% 50%;
-  transform: scaleX(var(--flip, 1));
-  transition: opacity 280ms ease;
-  will-change: opacity;
+    transform-origin: 50% 50%;
+    transform: scaleX(var(--flip, 1));
+    transition: opacity 280ms ease;
+    will-change: opacity;
+}
+
+.music-cloud-main,
+.music-cloud-front-group {
+  transform-box: fill-box;
+  transform-origin: 50% 88%;
+}
+
+.music-cloud-wisp,
+.music-cloud-stars {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
 }
 
 .pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud {

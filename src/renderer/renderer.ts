@@ -737,6 +737,12 @@ function buildPeekPig(): void {
   const ghost = peek.cloneNode(true) as SVGSVGElement;
   ghost.classList.remove('peek-pig');
   ghost.classList.add('expand-svg');
+  // The upright mic lives outside #pig now; clone it into peek / expand clones too.
+  const micSource = document.querySelector<SVGGElement>('#pet .acc-mic-stand .acc-mic');
+  if (micSource) {
+    peek.appendChild(micSource.cloneNode(true));
+    ghost.appendChild(micSource.cloneNode(true));
+  }
   expandPigEl.replaceChildren(ghost);
   edgeExpandEl.replaceChildren(expandPigEl);
 }
@@ -2017,6 +2023,88 @@ function syncMusicCloud(playing: boolean, trackId: MusicTrackId | null): void {
     trackId !== null &&
     musicTrackById(trackId).behavior?.whilePlayingVisual === 'cloud';
   petEl.classList.toggle('music-cloud-on', wantsCloud);
+  expressionController?.setAmbient(wantsCloud ? 'happy' : null);
+}
+
+const cloudReactions = new WeakMap<Element, Animation>();
+const CLOUD_REDUCED_MOTION =
+  typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+function playCloudReaction(
+  selector: string,
+  frames: Keyframe[],
+  duration: number,
+  delay: number,
+): void {
+  for (const el of petEl.querySelectorAll<SVGElement>(selector)) {
+    const previous = cloudReactions.get(el);
+    if (previous) previous.cancel();
+    const anim = el.animate(frames, {
+      duration,
+      delay,
+      easing: 'cubic-bezier(0.22, 0.68, 0.3, 1)',
+      fill: 'none',
+    });
+    cloudReactions.set(el, anim);
+    anim.addEventListener('finish', () => {
+      if (cloudReactions.get(el) === anim) cloudReactions.delete(el);
+    });
+  }
+}
+
+/** Anchored 云原神 cloud gives a delayed, independent cushion-bounce to pig actions (never moves with it). */
+function pulseMusicCloud(strength: number): void {
+  if (!petEl.classList.contains('music-cloud-on')) return;
+  if (CLOUD_REDUCED_MOTION?.matches) return;
+  const s = Math.max(0.35, Math.min(1.25, strength));
+  const mainFrames: Keyframe[] = [
+    { transform: 'translateY(0px) scale(1, 1)' },
+    {
+      transform: `translateY(${(2.2 * s).toFixed(2)}px) scale(${(1 + 0.028 * s).toFixed(3)}, ${(1 - 0.026 * s).toFixed(3)})`,
+      offset: 0.24,
+    },
+    {
+      transform: `translateY(${(-1.4 * s).toFixed(2)}px) scale(${(1 - 0.012 * s).toFixed(3)}, ${(1 + 0.016 * s).toFixed(3)})`,
+      offset: 0.52,
+    },
+    {
+      transform: `translateY(${(0.5 * s).toFixed(2)}px) scale(${(1 + 0.005 * s).toFixed(3)}, ${(1 - 0.004 * s).toFixed(3)})`,
+      offset: 0.78,
+    },
+    { transform: 'translateY(0px) scale(1, 1)' },
+  ];
+  playCloudReaction('.music-cloud-main', mainFrames, 520, 80);
+  playCloudReaction('.music-cloud-front-group', mainFrames, 560, 120);
+  playCloudReaction(
+    '.music-cloud-wisp',
+    [
+      { transform: 'translate(0px, 0px) rotate(0deg)' },
+      {
+        transform: `translate(${(2.6 * s).toFixed(2)}px, ${(-3.2 * s).toFixed(2)}px) rotate(${(1.4 * s).toFixed(2)}deg)`,
+        offset: 0.45,
+      },
+      { transform: 'translate(0px, 0px) rotate(0deg)' },
+    ],
+    720,
+    110,
+  );
+  playCloudReaction(
+    '.music-cloud-stars',
+    [
+      { transform: 'scale(1)', opacity: 0.9 },
+      { transform: `scale(${(1 + 0.1 * s).toFixed(3)})`, opacity: 1, offset: 0.4 },
+      { transform: 'scale(1)', opacity: 0.9 },
+    ],
+    620,
+    130,
+  );
+}
+
+function cloudReactionStrength(name: TransientAction): number {
+  if (name === 'ram' || name === 'fall') return 1.15;
+  if (name === 'hop' || name === 'toss' || name === 'spin' || name === 'spinReverse') return 0.9;
+  if (name === 'heart' || name === 'wiggle' || name === 'shake' || name === 'tremble') return 0.7;
+  return 0.55;
 }
 
 function startSun(): void {
@@ -3604,6 +3692,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   randomIdleScheduler.sync();
   updateTitleBubble();
   if (name === 'roll') bubbleVoice?.trigger('roll');
+  pulseMusicCloud(cloudReactionStrength(name));
 
   let hopParts: { sway: Animation; shadow: Animation } | null = null;
   let deferredOverlayReveal = false;
@@ -4111,12 +4200,25 @@ function runFollowTap(): void {
   runTransient('tap', 1);
 }
 
+const KEYBOARD_BUBBLE_STREAK = 8;
+const KEYBOARD_BUBBLE_WINDOW_MS = 5000;
+let keyboardBubbleStreak = 0;
+let keyboardBubbleWindowStart = 0;
+
 function runFollowKeyboard(): void {
   if (!canReactPassively() || transient !== null) return;
   const now = performance.now();
   if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
   lastHoofTapAt = now;
   if (!musicHooves?.isActive()) tapFrontHoof();
+  // Only roll the keyboard bubble during sustained typing (8 keys within 5s), not on lone keystrokes.
+  if (now - keyboardBubbleWindowStart > KEYBOARD_BUBBLE_WINDOW_MS) {
+    keyboardBubbleWindowStart = now;
+    keyboardBubbleStreak = 0;
+  }
+  keyboardBubbleStreak += 1;
+  if (keyboardBubbleStreak < KEYBOARD_BUBBLE_STREAK) return;
+  keyboardBubbleStreak = 0;
   bubbleVoice?.trigger('keyboard');
 }
 
@@ -4842,11 +4944,43 @@ function clearIntroCueTimers(): void {
   introCueTimers = [];
 }
 
+let introAutoWearTimer: number | null = null;
+
+function releaseIntroAutoWearHold(): void {
+  if (introAutoWearTimer !== null) {
+    window.clearTimeout(introAutoWearTimer);
+    introAutoWearTimer = null;
+  }
+  petEl.classList.remove('intro-bare');
+  expressionController?.setBlockers({ introBare: false });
+  accessoryController?.setMusicAutoSuppressed(false);
+}
+
+/** Track intro bare-look window: first 2s of 33 Max Verstappen hides all accessories & expressions. */
+function holdIntroAutoWear(trackId: MusicTrackId, holdMs: number): void {
+  if (introAutoWearTimer !== null) {
+    window.clearTimeout(introAutoWearTimer);
+    introAutoWearTimer = null;
+  }
+  petEl.classList.add('intro-bare');
+  expressionController?.setBlockers({ introBare: true });
+  accessoryController?.setMusicAutoSuppressed(true);
+  introAutoWearTimer = window.setTimeout(() => {
+    introAutoWearTimer = null;
+    if (currentMusicTrackId === trackId && musicIsPlaying) {
+      petEl.classList.remove('intro-bare');
+      expressionController?.setBlockers({ introBare: false });
+      accessoryController?.setMusicAutoSuppressed(false);
+    }
+  }, Math.max(300, holdMs));
+}
+
 function cancelIntroCues(): void {
   const wasActive = introCueActive;
   introCueToken += 1;
   clearIntroCueTimers();
   introCueActive = false;
+  releaseIntroAutoWearHold();
   if (wasActive && transient === 'ram') {
     actionToken += 1;
     clearTransientTimer();
@@ -4882,6 +5016,7 @@ function startIntroRamCues(trackId: MusicTrackId, cuesMs: readonly number[]): vo
   musicHooves?.suspend();
   introCueActive = true;
   transient = 'ram';
+  holdIntroAutoWear(trackId, 2000);
   const cueToken = (introCueToken += 1);
   let lastRevealAt = 0;
 
@@ -4992,7 +5127,10 @@ musicAudio = new RendererMusicAudio(
     const startedPlayback = playing && !musicWasPlaying;
     const trackChanged = trackId !== currentMusicTrackId;
     musicWasPlaying = playing;
-    if (!playing || trackChanged) cancelIntroCues();
+    if (!playing || trackChanged) {
+      cancelIntroCues();
+      releaseIntroAutoWearHold();
+    }
     if (trackId && musicTrackById(trackId).behavior?.introRounds?.action === 'ram') {
       warmRamOverlayAsset();
     }

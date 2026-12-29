@@ -103,7 +103,7 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     label: '敲键',
     alwaysShow: false,
     allowCustom: true,
-    cooldownMs: 45_000,
+    cooldownMs: 180_000,
     builtinLines: ['打字这么快，在写什么呢？', '键盘要冒烟啦！', '带我一个，我也来敲两下~'],
   },
   wake: {

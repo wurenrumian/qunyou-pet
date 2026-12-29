@@ -29,6 +29,7 @@ export class AccessoryController {
   private musicPlaying = false;
   private trackId: string | null = null;
   private sunActive = false;
+  private autoSuppressed = false;
   private activeIds: AccessoryId[] = [];
 
   constructor(private readonly pet: HTMLElement) {
@@ -60,6 +61,13 @@ export class AccessoryController {
     this.apply();
   }
 
+  /** Temporarily hold back track auto-wear (e.g. hide the Red Bull cap during the opening rams). */
+  setMusicAutoSuppressed(suppressed: boolean): void {
+    if (this.autoSuppressed === suppressed) return;
+    this.autoSuppressed = suppressed;
+    this.apply();
+  }
+
   /** Golden-sun action auto-equips sunglasses; ending it drops them unless manually worn or 《赌神》 plays. */
   setSun(active: boolean): void {
     const nextActive = active === true;
@@ -74,7 +82,12 @@ export class AccessoryController {
   }
 
   private apply(): void {
-    const active = resolveActiveAccessories(this.manual, this.musicPlaying, this.trackId, this.sunActive);
+    const active = resolveActiveAccessories(
+      this.manual,
+      this.musicPlaying && !this.autoSuppressed,
+      this.trackId,
+      this.sunActive,
+    );
     this.activeIds = active;
     const activeSet = new Set(active);
     const targets: Element[] = [this.pet];

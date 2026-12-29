@@ -149,6 +149,8 @@ export interface ExpressionBlockers {
   laserCharging: boolean;
   heartEyes: boolean;
   rasterOverlay: boolean;
+  /** Track intro bare-look window (33 Max Verstappen opening rams hide expressions). */
+  introBare: boolean;
 }
 
 export interface TimedExpressionState {
@@ -161,6 +163,8 @@ export interface ResolveExpressionInput {
   blockers: ExpressionBlockers;
   hoverDrool: boolean;
   timed: TimedExpressionState | null;
+  /** Persistent track-driven expression (e.g. 云原神 smile) while music plays. */
+  ambient?: ExpressionId | null;
 }
 
 /**
@@ -170,14 +174,16 @@ export interface ResolveExpressionInput {
  * 3. Explicit combo expression bypasses the auto-reaction switch.
  * 4. Persistent drag-hover drool applies while auto reactions are enabled.
  * 5. Automatic timed expression applies while auto reactions are enabled.
+ * 6. Persistent track-driven ambient expression (e.g. 云原神 smile) applies while enabled.
  */
 export function resolveExpression(input: ResolveExpressionInput): ExpressionId | null {
-  const { enabled, blockers, hoverDrool, timed } = input;
+  const { enabled, blockers, hoverDrool, timed, ambient } = input;
   if (
     blockers.sleeping ||
     blockers.laserCharging ||
     blockers.heartEyes ||
-    blockers.rasterOverlay
+    blockers.rasterOverlay ||
+    blockers.introBare
   ) {
     return null;
   }
@@ -185,6 +191,7 @@ export function resolveExpression(input: ResolveExpressionInput): ExpressionId |
   if (timed?.source === 'combo') return timed.id;
   if (hoverDrool && enabled) return 'drool';
   if (timed && enabled) return timed.id;
+  if (ambient && enabled) return ambient;
   return null;
 }
 

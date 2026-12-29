@@ -143,6 +143,63 @@
           </g>
         </svg>
 
+        <!-- Standalone mic layer anchored to #pet (outside #sway) so the mic rocks on its own
+             while the pig sways/breathes. Cloned into side-peek / expand ghosts by renderer.ts. -->
+        <svg class="acc-mic-stand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" aria-hidden="true">
+          <!-- Vintage upright studio stand microphone inspired by the Never Gonna Give You Up MV (pure layered vector, zero defs/IDs). -->
+          <g class="accessory acc-mic" aria-hidden="true">
+            <g transform="translate(10.2 119)">
+              <!-- Ground contact shadow beneath weighted round studio base -->
+              <ellipse cx="0.6" cy="1.1" rx="9.4" ry="2.6" fill="#5e3628" opacity="0.22" />
+              <!-- Heavy cast-iron round floor stand base -->
+              <ellipse cx="0" cy="0.2" rx="8.6" ry="2.4" fill="#23262e" stroke="#14161b" stroke-width="0.65" />
+              <ellipse cx="0" cy="-0.45" rx="7.3" ry="1.85" fill="#3b404c" />
+              <path d="M-5.8 -0.6 C-3.8 -1.6 0.8 -1.8 3.6 -1.1" fill="none" stroke="#6c7484" stroke-width="0.6" stroke-linecap="round" opacity="0.72" />
+              <!-- Chrome mounting ferrule at center of base -->
+              <ellipse cx="0" cy="-1.25" rx="2.3" ry="0.85" fill="#cfd6e0" stroke="#3e4552" stroke-width="0.45" />
+              <!-- Lower outer chrome stand tube -->
+              <rect x="-1.1" y="-16.4" width="2.2" height="15.2" rx="0.5" fill="#9ea7b6" stroke="#3a414e" stroke-width="0.52" />
+              <path d="M-0.42 -15.9 V-1.6" fill="none" stroke="#f2f6fc" stroke-width="0.65" stroke-linecap="round" opacity="0.88" />
+              <!-- Knurled matte-black telescopic height clutch -->
+              <rect x="-1.85" y="-18.6" width="3.7" height="2.7" rx="0.75" fill="#272b33" stroke="#14161b" stroke-width="0.48" />
+              <path d="M-1.2 -17.3 H1.2" fill="none" stroke="#6d7585" stroke-width="0.55" opacity="0.8" />
+              <!-- Slender upper chrome stand pole -->
+              <rect x="-0.82" y="-30.4" width="1.64" height="12.0" rx="0.4" fill="#c5cdd9" stroke="#3f4654" stroke-width="0.48" />
+              <path d="M-0.3 -29.8 V-18.8" fill="none" stroke="#ffffff" stroke-width="0.55" stroke-linecap="round" opacity="0.9" />
+              <!-- Vintage chrome swivel mount collar + U-yoke framing the capsule -->
+              <rect x="-2.15" y="-32.0" width="4.3" height="2.2" rx="0.7" fill="#d3dae4" stroke="#3c4350" stroke-width="0.48" />
+              <path d="M-5.7 -37.2 V-33.0 C-5.7 -31.1 -3.8 -30.5 0 -30.5 C3.8 -30.5 5.7 -31.1 5.7 -33.0 V-37.2" fill="none" stroke="#3b424f" stroke-width="1.8" stroke-linecap="round" />
+              <path d="M-5.7 -37.2 V-33.0 C-5.7 -31.1 -3.8 -30.5 0 -30.5 C3.8 -30.5 5.7 -31.1 5.7 -33.0 V-37.2" fill="none" stroke="#dde3ec" stroke-width="0.95" stroke-linecap="round" />
+              <!-- Side yoke thumb-screw caps -->
+              <circle cx="-5.8" cy="-37.2" r="0.95" fill="#e6ecf4" stroke="#3d4452" stroke-width="0.4" />
+              <circle cx="5.8" cy="-37.2" r="0.95" fill="#b4bdc9" stroke="#3d4452" stroke-width="0.4" />
+              <!-- Iconic vintage upright rectangular chrome studio capsule (Rick Astley MV silhouette) -->
+              <rect x="-4.75" y="-49.0" width="9.5" height="16.4" rx="2.35" fill="#d0d7e2" stroke="#3a414e" stroke-width="0.72" />
+              <!-- Right-side metallic cylinder shade & left specular chrome frame sheen -->
+              <path d="M2.2 -48.6 H2.4 C3.6 -48.6 4.4 -47.8 3.6 -46.6 V-35.0 C4.4 -33.8 3.6 -33.0 2.4 -33.0 H2.2 Z" fill="#99a3b2" opacity="0.6" />
+              <path d="M-3.85 -47.2 V-34.4" fill="none" stroke="#ffffff" stroke-width="0.85" stroke-linecap="round" opacity="0.92" />
+              <!-- Top and bottom bright chrome cap rims -->
+              <path d="M-3.6 -48.1 H3.6" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-linecap="round" opacity="0.9" />
+              <rect x="-3.9" y="-34.4" width="7.8" height="1.35" rx="0.55" fill="#eef2f8" stroke="#626b7a" stroke-width="0.3" />
+              <!-- Recessed dark gunmetal rectangular acoustic grille window -->
+              <rect x="-3.25" y="-46.6" width="6.5" height="11.8" rx="1.15" fill="#3a3f49" stroke="#242830" stroke-width="0.48" />
+              <!-- Subtle metallic vertical reflection behind the acoustic mesh -->
+              <rect x="-2.45" y="-46.1" width="1.75" height="10.8" rx="0.55" fill="#6b7485" opacity="0.56" />
+              <!-- Horizontal brushed-silver studio grille louvers -->
+              <g fill="none" stroke="#d9e0ea" stroke-width="0.62" stroke-linecap="round" opacity="0.88">
+                <path d="M-2.7 -44.8 H2.7" />
+                <path d="M-2.7 -43.0 H2.7" />
+                <path d="M-2.7 -41.2 H2.7" />
+                <path d="M-2.7 -39.4 H2.7" />
+                <path d="M-2.7 -37.6 H2.7" />
+                <path d="M-2.7 -35.8 H2.7" />
+              </g>
+              <!-- Fine vertical center spine echoing classic vintage broadcast grille -->
+              <path d="M0 -46.2 V-35.2" fill="none" stroke="#aeb7c6" stroke-width="0.45" opacity="0.65" />
+            </g>
+          </g>
+        </svg>
+
         <div id="sway" class="sway">
           <div id="breathe" class="breathe">
             <!-- Noto Emoji U+1F416 (Apache-2.0, googlefonts/noto-emoji 2D/svg/emoji_u1f416.svg), inlined for eyelid blink -->
@@ -849,107 +906,47 @@
                 </g>
               </g>
 
-              <!-- 欢乐斗地主 fanned playing cards held in front of the chest/hooves (pure layered vector, zero defs/IDs). -->
+              <!-- 欢乐斗地主 fanned playing cards showing card backs only (pure layered vector, zero defs/IDs). -->
               <g class="accessory acc-cards" aria-hidden="true">
                 <g transform="translate(27.5 103.5)">
                   <!-- Soft warm contact shadow beneath the card fan -->
                   <ellipse cx="0.5" cy="7.5" rx="18" ry="3.8" fill="#683d2c" opacity="0.2" />
-                  <!-- Card 1 (back-left): ♠ A -->
+                  <!-- Card 1 (back-left) -->
                   <g transform="rotate(-28 0 8)">
-                    <rect x="-8" y="-17.5" width="16" height="23.5" rx="2.1" fill="#fffdf8" stroke="#9e9183" stroke-width="0.9" />
-                    <path d="M-4.6 -15.4 L-3.1 -11.4 L-6.1 -11.4 Z" fill="none" />
-                    <text x="-5.2" y="-11.7" font-family="Arial, sans-serif" font-size="4.9" font-weight="800" fill="#23232a" text-anchor="middle">A</text>
-                    <path d="M-5.2 -9.5 C-5.2 -9.5 -7.1 -7.6 -7.1 -6.5 C-7.1 -5.8 -6.4 -5.4 -5.7 -5.9 L-5.9 -4.7 L-4.5 -4.7 L-4.7 -5.9 C-4.0 -5.4 -3.3 -5.8 -3.3 -6.5 C-3.3 -7.6 -5.2 -9.5 -5.2 -9.5 Z" fill="#23232a" />
+                    <rect x="-8" y="-17.8" width="16" height="23.8" rx="2.1" fill="#fffaf0" stroke="#9e8f7e" stroke-width="0.9" />
+                    <rect x="-6.9" y="-16.7" width="13.8" height="21.6" rx="1.4" fill="#b3222b" />
+                    <rect x="-6.1" y="-15.9" width="12.2" height="20" rx="1.05" fill="none" stroke="#f3d79f" stroke-width="0.5" opacity="0.95" />
+                    <circle cx="0" cy="-5.9" r="3.2" fill="#f6e3b8" stroke="#e2b25c" stroke-width="0.4" />
+                    <path d="M0 -8.3 L1.7 -5.9 L0 -3.5 L-1.7 -5.9 Z" fill="#b3222b" />
+                    <path d="M-4.4 -12.6 L-3 -11.2 L-4.4 -9.8 L-5.8 -11.2 Z M4.4 -12.6 L5.8 -11.2 L4.4 -9.8 L3 -11.2 Z" fill="#f3d79f" opacity="0.8" />
                   </g>
-                  <!-- Card 2 (mid-left): ♦ 2 -->
+                  <!-- Card 2 (mid-left) -->
                   <g transform="rotate(-10 0 8)">
-                    <rect x="-8" y="-18.5" width="16" height="24" rx="2.1" fill="#fffdf8" stroke="#9e9183" stroke-width="0.9" />
-                    <text x="-5.0" y="-12.5" font-family="Arial, sans-serif" font-size="5.0" font-weight="800" fill="#d82a38" text-anchor="middle">2</text>
-                    <path d="M-5.0 -10.5 L-3.1 -8.1 L-5.0 -5.7 L-6.9 -8.1 Z" fill="#d82a38" />
+                    <rect x="-8" y="-18.5" width="16" height="24" rx="2.1" fill="#fffaf0" stroke="#9e8f7e" stroke-width="0.9" />
+                    <rect x="-6.9" y="-17.4" width="13.8" height="21.8" rx="1.4" fill="#b3222b" />
+                    <rect x="-6.1" y="-16.6" width="12.2" height="20.2" rx="1.05" fill="none" stroke="#f3d79f" stroke-width="0.5" opacity="0.95" />
+                    <circle cx="0" cy="-6.5" r="3.2" fill="#f6e3b8" stroke="#e2b25c" stroke-width="0.4" />
+                    <path d="M0 -8.9 L1.7 -6.5 L0 -4.1 L-1.7 -6.5 Z" fill="#b3222b" />
+                    <path d="M-4.4 -13.3 L-3 -11.9 L-4.4 -10.5 L-5.8 -11.9 Z M4.4 -13.3 L5.8 -11.9 L4.4 -10.5 L3 -11.9 Z" fill="#f3d79f" opacity="0.8" />
                   </g>
-                  <!-- Card 3 (mid-right): ♣ 2 -->
+                  <!-- Card 3 (mid-right) -->
                   <g transform="rotate(8 0 8)">
-                    <rect x="-8" y="-18.5" width="16" height="24" rx="2.1" fill="#fffdf8" stroke="#9e9183" stroke-width="0.9" />
-                    <text x="-5.0" y="-12.5" font-family="Arial, sans-serif" font-size="5.0" font-weight="800" fill="#23232a" text-anchor="middle">2</text>
-                    <circle cx="-5.0" cy="-9.2" r="1.2" fill="#23232a" />
-                    <circle cx="-6.1" cy="-7.6" r="1.2" fill="#23232a" />
-                    <circle cx="-3.9" cy="-7.6" r="1.2" fill="#23232a" />
-                    <path d="M-5.3 -7.5 L-5.7 -5.5 L-4.3 -5.5 L-4.7 -7.5 Z" fill="#23232a" />
+                    <rect x="-8" y="-18.5" width="16" height="24" rx="2.1" fill="#fffaf0" stroke="#9e8f7e" stroke-width="0.9" />
+                    <rect x="-6.9" y="-17.4" width="13.8" height="21.8" rx="1.4" fill="#b3222b" />
+                    <rect x="-6.1" y="-16.6" width="12.2" height="20.2" rx="1.05" fill="none" stroke="#f3d79f" stroke-width="0.5" opacity="0.95" />
+                    <circle cx="0" cy="-6.5" r="3.2" fill="#f6e3b8" stroke="#e2b25c" stroke-width="0.4" />
+                    <path d="M0 -8.9 L1.7 -6.5 L0 -4.1 L-1.7 -6.5 Z" fill="#b3222b" />
+                    <path d="M-4.4 -13.3 L-3 -11.9 L-4.4 -10.5 L-5.8 -11.9 Z M4.4 -13.3 L5.8 -11.9 L4.4 -10.5 L3 -11.9 Z" fill="#f3d79f" opacity="0.8" />
                   </g>
-                  <!-- Card 4 (front-right): 大王 / Red Heart Joker centerpiece -->
+                  <!-- Card 4 (front-right) -->
                   <g transform="rotate(24 0 8)">
-                    <rect x="-8" y="-18.5" width="16" height="24" rx="2.1" fill="#ffffff" stroke="#948678" stroke-width="0.95" />
-                    <rect x="-6.6" y="-17.1" width="13.2" height="21.2" rx="1.2" fill="none" stroke="#f0d7d8" stroke-width="0.6" />
-                    <!-- Top-left crimson 王 / red-joker index -->
-                    <text x="-4.5" y="-12.4" font-family="'Microsoft YaHei', Arial, sans-serif" font-size="4.4" font-weight="900" fill="#d82a38" text-anchor="middle">王</text>
-                    <!-- Center classic crimson Joker crown & heart pip -->
-                    <path
-                      d="M-3.5 -3.6 L-4.2 -8.2 L-1.6 -5.8 L0 -9.4 L1.6 -5.8 L4.2 -8.2 L3.5 -3.6 Z"
-                      fill="#e5323e"
-                      stroke="#a61924"
-                      stroke-width="0.45"
-                      stroke-linejoin="round"
-                    />
-                    <circle cx="-4.2" cy="-8.5" r="0.85" fill="#f7c034" />
-                    <circle cx="0" cy="-9.7" r="0.95" fill="#f7c034" />
-                    <circle cx="4.2" cy="-8.5" r="0.85" fill="#f7c034" />
-                    <rect x="-3.4" y="-3.2" width="6.8" height="1.6" rx="0.6" fill="#f7c034" stroke="#b87e0e" stroke-width="0.35" />
-                    <!-- Small heart pip below the crown -->
-                    <path d="M0 3.0 C0 3.0 -3.2 1.0 -3.2 -0.6 C-3.2 -1.6 -2.3 -2.2 -1.3 -2.2 C-0.6 -2.2 -0.2 -1.8 0 -1.3 C0.2 -1.8 0.6 -2.2 1.3 -2.2 C2.3 -2.2 3.2 -1.6 3.2 -0.6 C3.2 1.0 0 3.0 0 3.0 Z" fill="#d82a38" transform="translate(0 1.4) scale(0.88)" />
+                    <rect x="-8" y="-18.5" width="16" height="24" rx="2.1" fill="#fffaf0" stroke="#9e8f7e" stroke-width="0.9" />
+                    <rect x="-6.9" y="-17.4" width="13.8" height="21.8" rx="1.4" fill="#b3222b" />
+                    <rect x="-6.1" y="-16.6" width="12.2" height="20.2" rx="1.05" fill="none" stroke="#f3d79f" stroke-width="0.5" opacity="0.95" />
+                    <circle cx="0" cy="-6.5" r="3.2" fill="#f6e3b8" stroke="#e2b25c" stroke-width="0.4" />
+                    <path d="M0 -8.9 L1.7 -6.5 L0 -4.1 L-1.7 -6.5 Z" fill="#b3222b" />
+                    <path d="M-4.4 -13.3 L-3 -11.9 L-4.4 -10.5 L-5.8 -11.9 Z M4.4 -13.3 L5.8 -11.9 L4.4 -10.5 L3 -11.9 Z" fill="#f3d79f" opacity="0.8" />
                   </g>
-                </g>
-              </g>
-
-              <!-- Vintage upright studio stand microphone inspired by the Never Gonna Give You Up MV (pure layered vector, zero defs/IDs). -->
-              <g class="accessory acc-mic" aria-hidden="true">
-                <g transform="translate(10.2 119)">
-                  <!-- Ground contact shadow beneath weighted round studio base -->
-                  <ellipse cx="0.6" cy="1.1" rx="9.4" ry="2.6" fill="#5e3628" opacity="0.22" />
-                  <!-- Heavy cast-iron round floor stand base -->
-                  <ellipse cx="0" cy="0.2" rx="8.6" ry="2.4" fill="#23262e" stroke="#14161b" stroke-width="0.65" />
-                  <ellipse cx="0" cy="-0.45" rx="7.3" ry="1.85" fill="#3b404c" />
-                  <path d="M-5.8 -0.6 C-3.8 -1.6 0.8 -1.8 3.6 -1.1" fill="none" stroke="#6c7484" stroke-width="0.6" stroke-linecap="round" opacity="0.72" />
-                  <!-- Chrome mounting ferrule at center of base -->
-                  <ellipse cx="0" cy="-1.25" rx="2.3" ry="0.85" fill="#cfd6e0" stroke="#3e4552" stroke-width="0.45" />
-                  <!-- Lower outer chrome stand tube -->
-                  <rect x="-1.1" y="-16.4" width="2.2" height="15.2" rx="0.5" fill="#9ea7b6" stroke="#3a414e" stroke-width="0.52" />
-                  <path d="M-0.42 -15.9 V-1.6" fill="none" stroke="#f2f6fc" stroke-width="0.65" stroke-linecap="round" opacity="0.88" />
-                  <!-- Knurled matte-black telescopic height clutch -->
-                  <rect x="-1.85" y="-18.6" width="3.7" height="2.7" rx="0.75" fill="#272b33" stroke="#14161b" stroke-width="0.48" />
-                  <path d="M-1.2 -17.3 H1.2" fill="none" stroke="#6d7585" stroke-width="0.55" opacity="0.8" />
-                  <!-- Slender upper chrome stand pole -->
-                  <rect x="-0.82" y="-30.4" width="1.64" height="12.0" rx="0.4" fill="#c5cdd9" stroke="#3f4654" stroke-width="0.48" />
-                  <path d="M-0.3 -29.8 V-18.8" fill="none" stroke="#ffffff" stroke-width="0.55" stroke-linecap="round" opacity="0.9" />
-                  <!-- Vintage chrome swivel mount collar + U-yoke framing the capsule -->
-                  <rect x="-2.15" y="-32.0" width="4.3" height="2.2" rx="0.7" fill="#d3dae4" stroke="#3c4350" stroke-width="0.48" />
-                  <path d="M-5.7 -37.2 V-33.0 C-5.7 -31.1 -3.8 -30.5 0 -30.5 C3.8 -30.5 5.7 -31.1 5.7 -33.0 V-37.2" fill="none" stroke="#3b424f" stroke-width="1.8" stroke-linecap="round" />
-                  <path d="M-5.7 -37.2 V-33.0 C-5.7 -31.1 -3.8 -30.5 0 -30.5 C3.8 -30.5 5.7 -31.1 5.7 -33.0 V-37.2" fill="none" stroke="#dde3ec" stroke-width="0.95" stroke-linecap="round" />
-                  <!-- Side yoke thumb-screw caps -->
-                  <circle cx="-5.8" cy="-37.2" r="0.95" fill="#e6ecf4" stroke="#3d4452" stroke-width="0.4" />
-                  <circle cx="5.8" cy="-37.2" r="0.95" fill="#b4bdc9" stroke="#3d4452" stroke-width="0.4" />
-                  <!-- Iconic vintage upright rectangular chrome studio capsule (Rick Astley MV silhouette) -->
-                  <rect x="-4.75" y="-49.0" width="9.5" height="16.4" rx="2.35" fill="#d0d7e2" stroke="#3a414e" stroke-width="0.72" />
-                  <!-- Right-side metallic cylinder shade & left specular chrome frame sheen -->
-                  <path d="M2.2 -48.6 H2.4 C3.6 -48.6 4.4 -47.8 4.4 -46.6 V-35.0 C4.4 -33.8 3.6 -33.0 2.4 -33.0 H2.2 Z" fill="#99a3b2" opacity="0.6" />
-                  <path d="M-3.85 -47.2 V-34.4" fill="none" stroke="#ffffff" stroke-width="0.85" stroke-linecap="round" opacity="0.92" />
-                  <!-- Top and bottom bright chrome cap rims -->
-                  <path d="M-3.6 -48.1 H3.6" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-linecap="round" opacity="0.9" />
-                  <rect x="-3.9" y="-34.4" width="7.8" height="1.35" rx="0.55" fill="#eef2f8" stroke="#626b7a" stroke-width="0.3" />
-                  <!-- Recessed dark gunmetal rectangular acoustic grille window -->
-                  <rect x="-3.25" y="-46.6" width="6.5" height="11.8" rx="1.15" fill="#3a3f49" stroke="#242830" stroke-width="0.48" />
-                  <!-- Subtle metallic vertical reflection behind the acoustic mesh -->
-                  <rect x="-2.45" y="-46.1" width="1.75" height="10.8" rx="0.55" fill="#6b7485" opacity="0.56" />
-                  <!-- Horizontal brushed-silver studio grille louvers -->
-                  <g fill="none" stroke="#d9e0ea" stroke-width="0.62" stroke-linecap="round" opacity="0.88">
-                    <path d="M-2.7 -44.8 H2.7" />
-                    <path d="M-2.7 -43.0 H2.7" />
-                    <path d="M-2.7 -41.2 H2.7" />
-                    <path d="M-2.7 -39.4 H2.7" />
-                    <path d="M-2.7 -37.6 H2.7" />
-                    <path d="M-2.7 -35.8 H2.7" />
-                  </g>
-                  <!-- Fine vertical center spine echoing classic vintage broadcast grille -->
-                  <path d="M0 -46.2 V-35.2" fill="none" stroke="#aeb7c6" stroke-width="0.45" opacity="0.65" />
                 </g>
               </g>
 

@@ -48,8 +48,10 @@ export class ExpressionController {
     laserCharging: false,
     heartEyes: false,
     rasterOverlay: false,
+    introBare: false,
   };
   private hoverDrool = false;
+  private ambient: ExpressionId | null = null;
   private timed: TimedExpressionState | null = null;
   private timer: number | null = null;
   private activeId: ExpressionId | null = null;
@@ -97,6 +99,7 @@ export class ExpressionController {
       'laserCharging',
       'heartEyes',
       'rasterOverlay',
+      'introBare',
     ];
     for (const key of keys) {
       const value = patch[key];
@@ -109,6 +112,14 @@ export class ExpressionController {
     if (enteredBlocker && this.timed && this.timed.source !== 'preview') {
       this.clearTimed();
     }
+    this.apply();
+  }
+
+  /** Persistent track-driven expression (e.g. 云原神 smile) shown until cleared or blocked. */
+  setAmbient(id: ExpressionId | null): void {
+    const next = id && isExpressionId(id) ? id : null;
+    if (this.ambient === next) return;
+    this.ambient = next;
     this.apply();
   }
 
@@ -181,7 +192,8 @@ export class ExpressionController {
       this.blockers.sleeping ||
       this.blockers.laserCharging ||
       this.blockers.heartEyes ||
-      this.blockers.rasterOverlay
+      this.blockers.rasterOverlay ||
+      this.blockers.introBare
     );
   }
 
@@ -201,6 +213,7 @@ export class ExpressionController {
           blockers: this.blockers,
           hoverDrool: this.hoverDrool,
           timed: this.timed,
+          ambient: this.ambient,
         });
     this.activeId = resolved;
     if (resolved !== null && EXPRESSION_META[resolved].replacesEyes) {
