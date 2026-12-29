@@ -37,6 +37,7 @@ const petScaleValue = el<HTMLSpanElement>('petScaleValue');
 const edgePeekScaleSlider = el<HTMLInputElement>('edgePeekScale');
 const edgePeekScaleValue = el<HTMLSpanElement>('edgePeekScaleValue');
 const accessoryPicker = el<HTMLDivElement>('accessoryPicker');
+const accessoryCount = el<HTMLSpanElement>('accessoryCount');
 const accessoryRandomBtn = el<HTMLButtonElement>('accessoryRandomBtn');
 const accessoryRandomExprBtn = el<HTMLButtonElement>('accessoryRandomExprBtn');
 const accessoryRandomStyleBtn = el<HTMLButtonElement>('accessoryRandomStyleBtn');
@@ -132,6 +133,19 @@ const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
     '<rect x="3.2" y="9.4" width="17.6" height="5.2" rx="2.6" />' +
     '<path d="M7.4 12h9.2" />' +
     '<circle cx="15.4" cy="6.2" r="2.4" />' +
+    '</svg>',
+  chefhat:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M7.2 11.9c-1.5 0-2.7-1.1-2.7-2.5 0-1.3.9-2.3 2.2-2.5C7 5.2 8.4 4.2 10 4.2c.5 0 1 .1 1.4.3.5-.8 1.4-1.3 2.4-1.3 1.5 0 2.7 1.2 2.7 2.7 1.1.2 1.9 1.2 1.9 2.3 0 1.4-1.1 2.5-2.5 2.5" />' +
+    '<path d="M7.2 11.9h9.4v5.4a1.2 1.2 0 0 1-1.2 1.2H8.4a1.2 1.2 0 0 1-1.2-1.2z" />' +
+    '<path d="M10 14v1.8M12.4 13.8v2.2M14.8 14v1.8" />' +
+    '</svg>',
+  tophat:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M7.6 4.4h8.8l1 11.2H6.6z" />' +
+    '<path d="M4.2 16.4c0 1.2 3.5 2.2 7.8 2.2s7.8-1 7.8-2.2c0-.9-2-1.6-4.8-1.8H9c-2.8.2-4.8.9-4.8 1.8z" />' +
+    '<path d="M6.8 12.4h10.4" />' +
+    '<rect x="10.7" y="11.3" width="2.6" height="2.2" rx="0.5" />' +
     '</svg>',
 };
 const penPig = el<HTMLElement | null>('penPig');
@@ -240,6 +254,10 @@ export function syncLiving(next: PanelModel): void {
     chip.title = `${meta.label}：${meta.hint}${selected ? '（点击摘下）' : '（点击佩戴）'}`;
   }
   const hasAccessories = next.accessories.length > 0;
+  accessoryCount.textContent = hasAccessories
+    ? `已戴 ${next.accessories.length}/${ACCESSORY_IDS.length}`
+    : '未佩戴';
+  accessoryCount.classList.toggle('has-active', hasAccessories);
   accessoryClearBtn.disabled = !hasAccessories;
   accessoryClearBtn.title = hasAccessories ? '摘下全部手动饰品' : '当前未佩戴手动饰品';
   const sleepingNow = next.items.some((item) => item.kind === 'sleep' && item.active === true);
@@ -259,25 +277,64 @@ function toggleAccessory(id: AccessoryId): void {
   invoke({ type: 'set-accessory', id, enabled: !state.model.accessories.includes(id) });
 }
 
+const ACCESSORY_GROUPS: readonly { title: string; ids: readonly AccessoryId[] }[] = [
+  { title: '头饰与帽子', ids: ['halo', 'rbcap', 'caishenhat', 'chefhat', 'tophat'] },
+  { title: '穿戴与印记', ids: ['sunglasses', 'scarf', 'wings', 'jersey24', 'fusticker', 'piggybank'] },
+  { title: '手持道具', ids: ['guitar', 'cards', 'mic'] },
+];
+
+function createAccessoryChip(id: AccessoryId): HTMLButtonElement {
+  const meta = ACCESSORY_META[id];
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'accessory-chip';
+  chip.dataset.accessory = id;
+  chip.setAttribute('aria-pressed', 'false');
+  const icon = document.createElement('span');
+  icon.className = 'accessory-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = ACCESSORY_ICON_SVG[id];
+  const name = document.createElement('span');
+  name.className = 'accessory-name';
+  name.textContent = meta.label;
+  chip.append(icon, name);
+  chip.addEventListener('click', () => toggleAccessory(id));
+  accessoryChips.set(id, chip);
+  return chip;
+}
+
 function initAccessoryPicker(): void {
-  for (const id of ACCESSORY_IDS) {
-    const meta = ACCESSORY_META[id];
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'accessory-chip';
-    chip.dataset.accessory = id;
-    chip.setAttribute('aria-pressed', 'false');
-    const icon = document.createElement('span');
-    icon.className = 'accessory-icon';
-    icon.setAttribute('aria-hidden', 'true');
-    icon.innerHTML = ACCESSORY_ICON_SVG[id];
-    const name = document.createElement('span');
-    name.className = 'accessory-name';
-    name.textContent = meta.label;
-    chip.append(icon, name);
-    chip.addEventListener('click', () => toggleAccessory(id));
-    accessoryPicker.appendChild(chip);
-    accessoryChips.set(id, chip);
+  const seen = new Set<AccessoryId>();
+  for (const group of ACCESSORY_GROUPS) {
+    const section = document.createElement('div');
+    section.className = 'accessory-group';
+    const heading = document.createElement('span');
+    heading.className = 'accessory-group-title';
+    heading.textContent = group.title;
+    const grid = document.createElement('div');
+    grid.className = 'accessory-grid';
+    for (const id of group.ids) {
+      if (!ACCESSORY_IDS.includes(id) || seen.has(id)) continue;
+      seen.add(id);
+      grid.appendChild(createAccessoryChip(id));
+    }
+    if (grid.childElementCount > 0) {
+      section.append(heading, grid);
+      accessoryPicker.appendChild(section);
+    }
+  }
+  const rest = ACCESSORY_IDS.filter((id) => !seen.has(id));
+  if (rest.length > 0) {
+    const section = document.createElement('div');
+    section.className = 'accessory-group';
+    const heading = document.createElement('span');
+    heading.className = 'accessory-group-title';
+    heading.textContent = '其他';
+    const grid = document.createElement('div');
+    grid.className = 'accessory-grid';
+    for (const id of rest) grid.appendChild(createAccessoryChip(id));
+    section.append(heading, grid);
+    accessoryPicker.appendChild(section);
   }
 }
 

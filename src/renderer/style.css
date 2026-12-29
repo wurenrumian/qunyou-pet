@@ -294,7 +294,9 @@ body.window-hidden *::after {
 .acc-on-rbcap .acc-rbcap,
 .acc-on-caishenhat .acc-caishenhat,
 .acc-on-fusticker .acc-fusticker,
-.acc-on-piggybank .acc-piggybank {
+.acc-on-piggybank .acc-piggybank,
+.acc-on-chefhat .acc-chefhat,
+.acc-on-tophat .acc-tophat {
   opacity: 1;
 }
 
@@ -436,6 +438,26 @@ body.window-hidden *::after {
 .pet.headphones-on .acc-on-caishenhat .acc-halo,
 .pet.headphones-on.acc-on-caishenhat .acc-halo {
   translate: 0 -13.1px;
+}
+
+.acc-on-chefhat .acc-halo,
+.acc-on-chefhat.acc-on-halo .acc-halo {
+  translate: 0 -14.6px;
+}
+
+.pet.headphones-on .acc-on-chefhat .acc-halo,
+.pet.headphones-on.acc-on-chefhat .acc-halo {
+  translate: 0 -15.2px;
+}
+
+.acc-on-tophat .acc-halo,
+.acc-on-tophat.acc-on-halo .acc-halo {
+  translate: 0 -14.6px;
+}
+
+.pet.headphones-on .acc-on-tophat .acc-halo,
+.pet.headphones-on.acc-on-tophat .acc-halo {
+  translate: 0 -15.2px;
 }
 
 @keyframes accHaloFloat {
@@ -1611,17 +1633,17 @@ body.purple-release .speech-bubble {
   animation: ram-slam-shadow 0.7s linear both;
 }
 
-/* Meepo gang mode: real pig keeps Gopher white eyes + buck teeth only, never `if err != nil`. */
-.pet.flight-meepo .expr-gopher-eyes,
-.pet.flight-meepo .expr-gopher-teeth {
+/* Meepo gang mode: when Gopher face is enabled, real pig keeps Gopher white eyes + buck teeth only, never `if err != nil`. */
+.pet.flight-meepo-gopher .expr-gopher-eyes,
+.pet.flight-meepo-gopher .expr-gopher-teeth {
   opacity: 1 !important;
 }
 
-.pet.flight-meepo .eye-shape,
-.pet.flight-meepo .eyelids,
-.pet.flight-meepo .expr-layer:not(.expr-gopher-eyes):not(.expr-gopher-teeth),
-.pet.flight-meepo .expr-symbol,
-.pet.flight-meepo .expr-symbol-gopher {
+.pet.flight-meepo-gopher .eye-shape,
+.pet.flight-meepo-gopher .eyelids,
+.pet.flight-meepo-gopher .expr-layer:not(.expr-gopher-eyes):not(.expr-gopher-teeth),
+.pet.flight-meepo-gopher .expr-symbol,
+.pet.flight-meepo-gopher .expr-symbol-gopher {
   opacity: 0 !important;
 }
 

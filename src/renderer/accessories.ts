@@ -18,6 +18,8 @@ const ACCESSORY_ON_CLASS: Record<AccessoryId, string> = {
   caishenhat: 'acc-on-caishenhat',
   fusticker: 'acc-on-fusticker',
   piggybank: 'acc-on-piggybank',
+  chefhat: 'acc-on-chefhat',
+  tophat: 'acc-on-tophat',
 };
 
 /**

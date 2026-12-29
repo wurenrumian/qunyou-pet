@@ -120,6 +120,7 @@ import {
   type MusicLoopMode,
   type MusicTrackId,
 } from '../shared/music';
+import { MEEPO_GOPHER_ENABLED_DEFAULT, normalizeMeepoGopherEnabled } from '../shared/meepo';
 import {
   BUBBLE_CHANCE_DEFAULT,
   BUBBLE_ENABLED_DEFAULT,
@@ -169,6 +170,7 @@ export interface PersistedState {
   longPressMode: LongPressMode | null;
   longPressPool: LongPressEffectMode[];
   longPressTuning: LongPressTuning | null;
+  meepoGopherEnabled: boolean | null;
   chargeBurstMode: ChargeBurstMode | null;
   chargeBurstFoods: FoodId[] | null;
   chargeBurstFoodRatio: number | null;
@@ -523,6 +525,7 @@ export interface SaveableAppState {
   longPressMode: LongPressMode;
   longPressPool: readonly LongPressEffectMode[];
   longPressTuning: LongPressTuning;
+  meepoGopherEnabled?: boolean;
   chargeBurstMode: ChargeBurstMode;
   chargeBurstFoods: readonly FoodId[];
   chargeBurstFoodRatio: number;
@@ -588,6 +591,7 @@ export function defaultPersistedState(): PersistedState {
     longPressMode: null,
     longPressPool: [...LONG_PRESS_POOL_DEFAULT],
     longPressTuning: null,
+    meepoGopherEnabled: null,
     chargeBurstMode: null,
     chargeBurstFoods: null,
     chargeBurstFoodRatio: null,
@@ -667,6 +671,7 @@ export function normalizeStateRecord(input: unknown): PersistedState | null {
     longPressMode: isLongPressMode(raw.longPressMode) ? raw.longPressMode : null,
     longPressPool: normalizeLongPressPool(raw.longPressPool),
     longPressTuning: normalizeLongPressTuning(raw.longPressTuning),
+    meepoGopherEnabled: normalizeMeepoGopherEnabled(raw.meepoGopherEnabled),
     chargeBurstMode: isChargeBurstMode(raw.chargeBurstMode) ? raw.chargeBurstMode : null,
     chargeBurstFoods: normalizeChargeBurstFoods(raw.chargeBurstFoods),
     chargeBurstFoodRatio: normalizeChargeBurstFoodRatio(raw.chargeBurstFoodRatio),
@@ -878,6 +883,8 @@ export function serializeAppState(state: SaveableAppState): string {
       longPressTuning: normalizeLongPressTuning(state.longPressTuning) ?? {
         ...LONG_PRESS_TUNING_DEFAULTS,
       },
+      meepoGopherEnabled:
+        normalizeMeepoGopherEnabled(state.meepoGopherEnabled) ?? MEEPO_GOPHER_ENABLED_DEFAULT,
       chargeBurstMode: isChargeBurstMode(state.chargeBurstMode) ? state.chargeBurstMode : 'random',
       chargeBurstFoods:
         normalizeChargeBurstFoods(state.chargeBurstFoods) ?? [...CHARGE_BURST_FOODS_DEFAULT],

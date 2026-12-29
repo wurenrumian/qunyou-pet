@@ -69,6 +69,8 @@ export interface EffectsExecutePayload {
   maxBounces: number;
   /** Herd pig count; 0 for other modes. */
   count: number;
+  /** Optional meepo Gopher-face toggle (white eyes + buck teeth); defaults to true when omitted. */
+  gopher?: boolean;
 }
 
 export interface EffectsSunPayload {
@@ -190,6 +192,7 @@ function parseExecutePayload(value: unknown): EffectsExecutePayload | null {
     durationMs: raw.durationMs,
     maxBounces: Math.round(raw.maxBounces),
     count: Math.round(raw.count),
+    ...(typeof raw.gopher === 'boolean' ? { gopher: raw.gopher } : {}),
   };
 }
 

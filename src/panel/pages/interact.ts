@@ -227,6 +227,7 @@ let selectedFood: FeedFoodChoice = FEED_FOOD_DEFAULT;
 let interactPane: InteractPane = 'burst';
 let renderedTuningMode: LongPressMode | null = null;
 const tuningRows = new Map<LongPressTuningKey, TuningRowRefs>();
+let meepoGopherSwitch: HTMLButtonElement | null = null;
 
 /* T-0050: custom title editor state (draft survives XP pushes; reset on save/restore). */
 let titleDraftDirty = false;
@@ -314,14 +315,25 @@ function changeLongPressTuning(key: LongPressTuningKey, delta: number): void {
   invoke({ type: 'set-long-press-tuning', key, value: next });
 }
 
-function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): void {
+function toggleMeepoGopher(): void {
+  if (state.busy || !state.model) return;
+  invoke({ type: 'set-meepo-gopher', enabled: !state.model.meepoGopherEnabled });
+}
+
+function renderLongPressTuning(
+  mode: LongPressMode,
+  tuning: LongPressTuning,
+  meepoGopherEnabled: boolean,
+): void {
   if (renderedTuningMode !== mode) {
     renderedTuningMode = mode;
     tuningRows.clear();
+    meepoGopherSwitch = null;
     longPressTuningEl.replaceChildren();
     const fields = mode === 'burst' || mode === 'random' ? [] : TUNING_FIELDS[mode];
-    longPressTuningEl.hidden = fields.length === 0;
-    if (fields.length > 0) {
+    const hasExtras = mode === 'meepo';
+    longPressTuningEl.hidden = fields.length === 0 && !hasExtras;
+    if (fields.length > 0 || hasExtras) {
       const head = document.createElement('div');
       head.className = 'tuning-head';
       head.textContent = '招式参数';
@@ -362,9 +374,32 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
         format: field.format,
       });
     }
+    if (mode === 'meepo') {
+      const row = document.createElement('div');
+      row.className = 'option-row tuning-row';
+      row.title = '开启后群殴时显示 Gopher 白眼与门牙表情，关闭则显示普通小猪脸';
+      const label = document.createElement('span');
+      label.className = 'option-label';
+      label.textContent = 'Gopher 表情';
+      const toggle = document.createElement('button');
+      toggle.id = 'meepoGopherEnabled';
+      toggle.type = 'button';
+      toggle.className = 'switch';
+      toggle.setAttribute('role', 'switch');
+      toggle.setAttribute('aria-checked', String(meepoGopherEnabled));
+      toggle.setAttribute('aria-label', '群殴 Gopher 表情');
+      const knob = document.createElement('span');
+      knob.className = 'switch-knob';
+      toggle.append(knob);
+      toggle.addEventListener('click', toggleMeepoGopher);
+      row.append(label, toggle);
+      longPressTuningEl.append(row);
+      meepoGopherSwitch = toggle;
+    }
   }
   const fields = mode === 'burst' || mode === 'random' ? [] : TUNING_FIELDS[mode];
-  longPressTuningEl.hidden = fields.length === 0;
+  const hasExtras = mode === 'meepo';
+  longPressTuningEl.hidden = fields.length === 0 && !hasExtras;
   longPressWalkHint.hidden = mode !== 'walk';
   for (const field of fields) {
     const refs = tuningRows.get(field.key);
@@ -376,6 +411,9 @@ function renderLongPressTuning(mode: LongPressMode, tuning: LongPressTuning): vo
     refs.minus.disabled = current <= range.min;
     refs.plus.disabled = current >= range.max;
     refs.value.parentElement?.setAttribute('aria-label', `${refs.label}：${text}`);
+  }
+  if (meepoGopherSwitch) {
+    setSwitch(meepoGopherSwitch, meepoGopherEnabled);
   }
 }
 
@@ -840,7 +878,7 @@ function setInteractPane(pane: InteractPane): void {
     const mode = isLongPressMode(state.model.longPressMode)
       ? state.model.longPressMode
       : LONG_PRESS_MODE_DEFAULT;
-    renderLongPressTuning(mode, state.model.longPressTuning);
+    renderLongPressTuning(mode, state.model.longPressTuning, state.model.meepoGopherEnabled);
   }
 }
 
@@ -921,7 +959,7 @@ export function syncInteract(next: PanelModel): void {
           ? `${refs.label}：已加入随机招式池`
           : `${refs.label}：点击加入随机招式池`;
   }
-  renderLongPressTuning(longPressMode, next.longPressTuning);
+  renderLongPressTuning(longPressMode, next.longPressTuning, next.meepoGopherEnabled);
   setSegmented(burstModeButtons, next.chargeBurstMode);
   for (const [food, chip] of burstFoodChips) {
     const selected = next.chargeBurstFoods.includes(food);

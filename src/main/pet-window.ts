@@ -148,6 +148,7 @@ export interface PetWindowController {
     fightMs: number;
     cloneCount: number;
     charge: number;
+    gopher?: boolean;
     onArrive: (safeTarget: { x: number; y: number }, approachMs: number) => void;
     onCancel?: () => void;
   }): void;
@@ -1348,6 +1349,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     fightMs: number;
     cloneCount: number;
     charge: number;
+    gopher?: boolean;
     onArrive: (safeTarget: { x: number; y: number }, approachMs: number) => void;
     onCancel?: () => void;
   }): void {
@@ -1387,6 +1389,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const distance = Math.hypot(dx, dy);
     const approachMs = meepoApproachMs(distance);
     const runFacing: WalkDirection = realSlot.faceRight ? 'right' : 'left';
+    const gopher = meepoOptions.gopher !== false;
     const realHits = schedule.hits.filter((hit) => hit.actorIndex === 0);
 
     let phase: 'run' | 'supervise' | 'return' = approachMs > 0 ? 'run' : 'supervise';
@@ -1419,7 +1422,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       const cur = win.isDestroyed() ? home : win.getBounds();
       returnFromX = cur.x + halfW;
       returnFromY = cur.y + halfH;
-      sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: runFacing });
+      sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: runFacing, gopher });
       stopFlightTimer();
       step();
     };
@@ -1439,6 +1442,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         cloneCount: meepoOptions.cloneCount,
         charge: meepoOptions.charge,
         facing: runFacing,
+        gopher,
       });
       try {
         meepoOptions.onArrive({ x: meepoOptions.target.x, y: meepoOptions.target.y }, approachMs);
@@ -1475,7 +1479,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
           phaseStart = now;
           returnFromX = standoffX;
           returnFromY = standoffY;
-          sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: runFacing });
+          sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: runFacing, gopher });
           flightTimer = setTimeout(step, 16);
         } else {
           // Real pig lunges on its own turns (actorIndex 0), matching the overlay clones' beat.
@@ -1526,6 +1530,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         cloneCount: meepoOptions.cloneCount,
         charge: meepoOptions.charge,
         facing: runFacing,
+        gopher,
       });
       emitArrive();
       flightTimer = setTimeout(step, 16);
@@ -1539,6 +1544,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         cloneCount: meepoOptions.cloneCount,
         charge: meepoOptions.charge,
         facing: runFacing,
+        gopher,
       });
       step();
     }

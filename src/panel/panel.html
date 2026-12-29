@@ -294,15 +294,43 @@
                   <div id="livingAccessoryPanel" class="living-panel" role="group" aria-label="饰品" hidden>
                     <div class="accessory-card" role="group" aria-labelledby="accessoryHeading">
                       <div class="accessory-head">
-                        <span id="accessoryHeading" class="accessory-title">饰品</span>
-                        <div class="accessory-head-actions" role="group" aria-label="随机换装与表情">
-                          <button id="accessoryRandomBtn" class="accessory-action-btn" type="button" title="随机搭配 1–3 件饰品">随机服饰</button>
-                          <button id="accessoryRandomExprBtn" class="accessory-action-btn" type="button" title="随机试看一个小猪表情">随机表情</button>
-                          <button id="accessoryRandomStyleBtn" class="accessory-action-btn is-accent" type="button" title="同时随机搭配饰品并切换一个表情">随机一套</button>
-                          <button id="accessoryClearBtn" class="accessory-action-btn is-clear" type="button" title="当前未佩戴手动饰品" disabled>清空</button>
+                        <div class="accessory-title-wrap">
+                          <span id="accessoryHeading" class="accessory-title">饰品搭配</span>
+                          <span id="accessoryCount" class="accessory-count" aria-live="polite">未佩戴</span>
                         </div>
+                        <button id="accessoryClearBtn" class="accessory-action-btn is-clear" type="button" title="当前未佩戴手动饰品" disabled>清空</button>
                       </div>
                       <div id="accessoryPicker" class="accessory-picker"></div>
+                    </div>
+                    <div class="accessory-quick-card" role="group" aria-label="快捷搭配">
+                      <span class="accessory-group-title">快捷搭配</span>
+                      <div class="accessory-quick-grid" role="group" aria-label="随机换装与表情">
+                        <button id="accessoryRandomBtn" class="accessory-quick-btn" type="button" title="随机搭配 1–3 件饰品">
+                          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="4" y="4" width="16" height="16" rx="4" />
+                            <circle cx="8.8" cy="8.8" r="1.1" fill="currentColor" stroke="none" />
+                            <circle cx="15.2" cy="15.2" r="1.1" fill="currentColor" stroke="none" />
+                            <circle cx="15.2" cy="8.8" r="1.1" fill="currentColor" stroke="none" />
+                            <circle cx="8.8" cy="15.2" r="1.1" fill="currentColor" stroke="none" />
+                          </svg>
+                          <span>随机服饰</span>
+                        </button>
+                        <button id="accessoryRandomExprBtn" class="accessory-quick-btn" type="button" title="随机试看一个小猪表情">
+                          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="8.2" />
+                            <circle cx="9.2" cy="10.2" r="1" fill="currentColor" stroke="none" />
+                            <circle cx="14.8" cy="10.2" r="1" fill="currentColor" stroke="none" />
+                            <path d="M8.8 14.4c.9 1.3 2 2 3.2 2s2.3-.7 3.2-2" />
+                          </svg>
+                          <span>随机表情</span>
+                        </button>
+                        <button id="accessoryRandomStyleBtn" class="accessory-quick-btn is-accent" type="button" title="同时随机搭配饰品并切换一个表情">
+                          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 3.4 14 9l5.6 2-5.6 2-2 5.6-2-5.6L4.4 11 10 9Z" />
+                          </svg>
+                          <span>随机一套</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <div id="livingBehaviorPanel" class="living-panel" role="group" aria-label="行为" hidden>

@@ -4642,7 +4642,7 @@ api.onCommand((command) => {
     if (command.mode === 'sonic') {
       if (prevMode === 'meepo') {
         stopMeepoSound();
-        petEl.classList.remove('flight-meepo');
+        petEl.classList.remove('flight-meepo', 'flight-meepo-gopher');
         clearAimFacing();
       }
       petEl.classList.remove('flight-ram');
@@ -4678,6 +4678,7 @@ api.onCommand((command) => {
       stopSonicFlightSpin();
       petEl.classList.remove('flight-ram');
       petEl.classList.add('flight-meepo');
+      petEl.classList.toggle('flight-meepo-gopher', command.gopher !== false);
       if (command.facing === 'left' || command.facing === 'right') {
         applyAimFacing(command.facing);
       }
@@ -4696,7 +4697,7 @@ api.onCommand((command) => {
       stopSonicFlightSpin();
       if (prevMode === 'meepo') {
         stopMeepoSound();
-        petEl.classList.remove('flight-meepo');
+        petEl.classList.remove('flight-meepo', 'flight-meepo-gopher');
         clearAimFacing();
       }
       petEl.classList.toggle('flight-ram', command.mode === 'ram');
@@ -4747,7 +4748,7 @@ api.onCommand((command) => {
     document.body.classList.toggle('window-hidden', command.hidden);
     if (command.hidden) {
       stopMeepoSound();
-      petEl.classList.remove('flight-meepo');
+      petEl.classList.remove('flight-meepo', 'flight-meepo-gopher');
       stopNetSound();
       clearBlinkTimers();
       clearLyricBursts();
@@ -5102,7 +5103,7 @@ window.addEventListener('pagehide', () => {
   clearSandevistanHide();
   stopPurpleSound();
   stopMeepoSound();
-  petEl.classList.remove('flight-meepo');
+  petEl.classList.remove('flight-meepo', 'flight-meepo-gopher');
   stopNetSound();
   stopSpecialEventSounds();
   clearPurpleBubbleState(false);

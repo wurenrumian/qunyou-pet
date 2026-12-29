@@ -4,6 +4,13 @@
  * and renderer WebAudio synth (`synth-sfx.ts`) so audio and visuals stay strictly on-beat.
  */
 
+/** Default for the persisted meepo Gopher-face setting (white eyes + buck teeth on). */
+export const MEEPO_GOPHER_ENABLED_DEFAULT = true;
+
+export function normalizeMeepoGopherEnabled(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
 export const MEEPO_MIN_CLONES = 1;
 export const MEEPO_MAX_CLONES = 5;
 export const MEEPO_DEFAULT_CLONES = 3;
@@ -30,7 +37,7 @@ export const MEEPO_EMERGE_STAGGER_MS = 50;
 export const MEEPO_EMERGE_DURATION_MS = 150;
 export const MEEPO_NET_START_OFFSET_MS = 40;
 export const MEEPO_NET_STAGGER_MS = 60;
-export const MEEPO_NET_FLIGHT_MS = 140;
+export const MEEPO_NET_FLIGHT_MS = 280;
 /** First lunge starts right as the first net lands so clones throw nets while piling on. */
 export const MEEPO_FIRST_HIT_MS = 260;
 export const MEEPO_MIN_HIT_INTERVAL_MS = 100;

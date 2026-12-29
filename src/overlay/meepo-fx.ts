@@ -89,17 +89,26 @@ export function updateMeepoAimDots(
   }
 }
 
-/** Build a Gopher-styled clone of the existing piglet SVG template (eyes + buck teeth only). */
-function createGopherClone(template: HTMLTemplateElement, sizePx: number, faceRight: boolean): SVGSVGElement {
+/** Build a clone of the existing piglet SVG template; adds Gopher white eyes + buck teeth when enabled. */
+function createMeepoClone(
+  template: HTMLTemplateElement,
+  sizePx: number,
+  faceRight: boolean,
+  gopherEnabled: boolean,
+): SVGSVGElement {
   const proto = template.content.firstElementChild as SVGSVGElement | null;
   const pig = proto
     ? (proto.cloneNode(true) as SVGSVGElement)
     : svgEl('svg', { viewBox: '0 0 128 128' });
   pig.classList.remove('piglet');
-  pig.classList.add('lp-meepo-pig', 'lp-meepo-gopher');
+  pig.classList.add('lp-meepo-pig');
   pig.style.width = `${sizePx.toFixed(1)}px`;
   pig.style.height = `${sizePx.toFixed(1)}px`;
   if (faceRight) pig.classList.add('is-right');
+
+  if (!gopherEnabled) return pig;
+
+  pig.classList.add('lp-meepo-gopher');
 
   // Hide the default dot eyes so only Gopher white eyes show.
   pig.querySelectorAll('ellipse').forEach((ellipse) => {
@@ -310,6 +319,7 @@ export function runMeepoFx(
   clearMeepoFx();
 
   const cloneCount = clampMeepoClones(payload.count);
+  const gopherEnabled = payload.gopher !== false;
   // Shared arena layout: actor 0 is the real pig window, actors 1..cloneCount are the clones.
   const layout = meepoFightLayout(
     cloneCount,
@@ -324,6 +334,7 @@ export function runMeepoFx(
   const layer = document.createElement('div');
   layer.className = 'lp-layer lp-meepo';
   layer.dataset.clones = String(cloneCount);
+  layer.dataset.gopher = String(gopherEnabled);
 
   // Layer ordering (bottom -> top): mound/dust -> clones -> sandbag -> nets -> starbursts.
   const moundLayer = document.createElement('div');
@@ -500,7 +511,7 @@ export function runMeepoFx(
     mover.className = 'lp-meepo-mover';
     mover.style.transform = 'translateY(100%)';
 
-    const pig = createGopherClone(template, cloneSize, faceRight);
+    const pig = createMeepoClone(template, cloneSize, faceRight, gopherEnabled);
     mover.appendChild(pig);
     slot.appendChild(mover);
     cloneLayer.appendChild(slot);
@@ -542,8 +553,8 @@ export function runMeepoFx(
     });
   }
 
-  // Round-robin rope-net throws: the real pig and clones take turns tossing nets onto the sandbag.
-  const netDiameter = Math.max(56, Math.round(cloneSize * 0.62));
+  // Round-robin rope-net throws: the real pig and clones whip nets from their tails in a high arc onto the sandbag.
+  const netDiameter = Math.max(76, Math.round(cloneSize * 0.78));
   for (const netEvent of schedule.netEvents) {
     const actor = actors[netEvent.actorIndex];
     if (!actor) continue;
@@ -553,50 +564,147 @@ export function runMeepoFx(
       (netEvent.index % 2 === 0 ? -6 : 6) +
       netEvent.round * 12;
     scheduleAt(netAt, () => {
+      // Launch from the pig's curly tail (right side when facing left, left side when facing right).
+      const tailX = actor.pos.x + (actor.faceRight ? -0.36 : 0.36) * cloneSize;
+      const tailY = actor.pos.y - 0.25 * cloneSize;
+      const startDx = tailX - center.x;
+      const startDy = tailY - center.y;
+      const ctrlX = (tailX + center.x) * 0.5;
+      const ctrlY = Math.min(tailY, center.y) - cloneSize * 0.42;
+      // Midpoint along the quadratic arc (t = 0.5): 0.25*P0 + 0.5*P1 + 0.25*P2
+      const midDx = 0.25 * tailX + 0.5 * ctrlX + 0.25 * center.x - center.x;
+      const midDy = 0.25 * tailY + 0.5 * ctrlY + 0.25 * center.y - center.y;
+
+      // Subtle tail-whip kick on clone actors as they fling the net.
+      if (actor.mover) {
+        const kickTilt = actor.faceRight ? -9 : 9;
+        trackAnim(
+          actor.mover.animate(
+            [
+              { transform: 'translate(0px, 0px) rotate(0deg)' },
+              { transform: `translate(0px, -4px) rotate(${kickTilt}deg)`, offset: 0.4 },
+              { transform: 'translate(0px, 0px) rotate(0deg)' },
+            ],
+            { duration: 150, easing: 'ease-out', fill: 'none' },
+          ),
+        );
+      }
+
+      // Brief curved motion arc trail from the tail to the sandbag so the throw reads unmistakably.
+      const pad = 16;
+      const minX = Math.min(tailX, ctrlX, center.x) - pad;
+      const minY = Math.min(tailY, ctrlY, center.y) - pad;
+      const maxX = Math.max(tailX, ctrlX, center.x) + pad;
+      const maxY = Math.max(tailY, ctrlY, center.y) + pad;
+      const trailW = Math.max(24, maxX - minX);
+      const trailH = Math.max(24, maxY - minY);
+      const trailSvg = svgEl('svg', {
+        class: 'lp-meepo-net-trail',
+        viewBox: `0 0 ${trailW.toFixed(1)} ${trailH.toFixed(1)}`,
+        'aria-hidden': 'true',
+      });
+      trailSvg.style.left = `${minX.toFixed(1)}px`;
+      trailSvg.style.top = `${minY.toFixed(1)}px`;
+      trailSvg.style.width = `${trailW.toFixed(1)}px`;
+      trailSvg.style.height = `${trailH.toFixed(1)}px`;
+      const arcD = `M ${(tailX - minX).toFixed(1)} ${(tailY - minY).toFixed(1)} Q ${(ctrlX - minX).toFixed(1)} ${(ctrlY - minY).toFixed(1)} ${(center.x - minX).toFixed(1)} ${(center.y - minY).toFixed(1)}`;
+      trailSvg.append(
+        svgEl('path', {
+          d: arcD,
+          fill: 'none',
+          stroke: 'rgba(38, 22, 10, 0.55)',
+          'stroke-width': 5.2,
+          'stroke-linecap': 'round',
+          'stroke-dasharray': '7 6',
+        }),
+        svgEl('path', {
+          d: arcD,
+          fill: 'none',
+          stroke: '#f5cb7a',
+          'stroke-width': 2.6,
+          'stroke-linecap': 'round',
+          'stroke-dasharray': '7 6',
+        }),
+      );
+      netLayer.appendChild(trailSvg);
+      const trailAnim = trackAnim(
+        trailSvg.animate(
+          [
+            { opacity: 0 },
+            { opacity: 0.92, offset: 0.25 },
+            { opacity: 0.78, offset: 0.72 },
+            { opacity: 0 },
+          ],
+          { duration: schedule.netFlightMs + 130, easing: 'ease-out', fill: 'forwards' },
+        ),
+      );
+      trailAnim.finished.then(
+        () => trailSvg.remove(),
+        () => trailSvg.remove(),
+      );
+
       const net = createSpiderWebNetSvg(netDiameter, netRot);
       net.style.left = `${center.x.toFixed(1)}px`;
       net.style.top = `${center.y.toFixed(1)}px`;
       netLayer.appendChild(net);
-      landedNets.push(net);
-      const startDx = actor.pos.x - center.x;
-      const startDy = actor.pos.y - center.y;
-      const midDx = startDx * 0.48;
-      const midDy = startDy * 0.48 - cloneSize * 0.16;
+      const spinDir = actor.faceRight ? 1 : -1;
       trackAnim(
         net.animate(
           [
             {
-              transform: `translate(calc(-50% + ${startDx.toFixed(1)}px), calc(-50% + ${startDy.toFixed(1)}px)) scale(0.28) rotate(${(netRot - 42).toFixed(1)}deg)`,
-              opacity: 0.7,
+              transform: `translate(calc(-50% + ${startDx.toFixed(1)}px), calc(-50% + ${startDy.toFixed(1)}px)) scale(0.38) rotate(${(netRot - 120 * spinDir).toFixed(1)}deg)`,
+              opacity: 0.88,
             },
             {
-              transform: `translate(calc(-50% + ${midDx.toFixed(1)}px), calc(-50% + ${midDy.toFixed(1)}px)) scale(0.86) rotate(${(netRot - 12).toFixed(1)}deg)`,
-              opacity: 0.96,
-              offset: 0.52,
+              transform: `translate(calc(-50% + ${midDx.toFixed(1)}px), calc(-50% + ${midDy.toFixed(1)}px)) scale(0.96) rotate(${(netRot - 34 * spinDir).toFixed(1)}deg)`,
+              opacity: 1,
+              offset: 0.5,
             },
             {
-              transform: `translate(-50%, -50%) scale(1.06) rotate(${netRot.toFixed(1)}deg)`,
-              opacity: 0.98,
-              offset: 0.85,
+              transform: `translate(-50%, -50%) scale(1.16) rotate(${netRot.toFixed(1)}deg)`,
+              opacity: 1,
+              offset: 0.86,
             },
             {
               transform: `translate(-50%, -50%) scale(1) rotate(${netRot.toFixed(1)}deg)`,
-              opacity: 0.92,
+              opacity: 0.95,
             },
           ],
-          { duration: schedule.netFlightMs, easing: 'cubic-bezier(0.2, 0.7, 0.28, 1)', fill: 'forwards' },
+          { duration: schedule.netFlightMs, easing: 'cubic-bezier(0.22, 0.74, 0.3, 1)', fill: 'forwards' },
         ),
       );
-      // Light squash on the sandbag as each net lands.
+
+      // Snappy landing ring pulse + sandbag squash right as the net slaps down.
       scheduleAt(schedule.netFlightMs, () => {
+        landedNets.push(net);
+        const ring = document.createElement('div');
+        ring.className = 'lp-meepo-net-ring';
+        ring.style.width = `${netDiameter}px`;
+        ring.style.height = `${netDiameter}px`;
+        ring.style.left = `${center.x.toFixed(1)}px`;
+        ring.style.top = `${center.y.toFixed(1)}px`;
+        topFxLayer.appendChild(ring);
+        const ringAnim = trackAnim(
+          ring.animate(
+            [
+              { transform: 'translate(-50%, -50%) scale(0.62)', opacity: 0.95 },
+              { transform: 'translate(-50%, -50%) scale(1.26)', opacity: 0 },
+            ],
+            { duration: 200, easing: 'ease-out', fill: 'forwards' },
+          ),
+        );
+        ringAnim.finished.then(
+          () => ring.remove(),
+          () => ring.remove(),
+        );
         trackAnim(
           bag.animate(
             [
               { transform: 'translate(-50%, -55%) scale(1, 1)' },
-              { transform: 'translate(-50%, -53%) scale(1.08, 0.9)', offset: 0.45 },
+              { transform: 'translate(-50%, -53%) scale(1.12, 0.86)', offset: 0.45 },
               { transform: 'translate(-50%, -55%) scale(1, 1)' },
             ],
-            { duration: 120, easing: 'ease-out', fill: 'none' },
+            { duration: 130, easing: 'ease-out', fill: 'none' },
           ),
         );
       });

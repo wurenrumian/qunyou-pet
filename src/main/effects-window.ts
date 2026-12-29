@@ -44,6 +44,7 @@ export interface EffectsExecuteSettings {
   durationMs: number;
   maxBounces: number;
   count: number;
+  gopher?: boolean;
 }
 
 export interface EffectsController {
@@ -651,6 +652,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         durationMs: Number.isFinite(settings.durationMs) ? Math.max(100, settings.durationMs) : 1700,
         maxBounces: Number.isFinite(settings.maxBounces) ? Math.max(0, Math.round(settings.maxBounces)) : 0,
         count: Number.isFinite(settings.count) ? Math.max(0, Math.round(settings.count)) : 0,
+        ...(typeof settings.gopher === 'boolean' ? { gopher: settings.gopher } : {}),
       };
       const effectMs = Math.max(1200, payload.durationMs + 900);
       entry.effectUntil = Math.max(entry.effectUntil, Date.now() + effectMs);

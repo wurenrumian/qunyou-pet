@@ -140,18 +140,15 @@ export function prewarmSonicPig(pigTemplate: HTMLTemplateElement): void {
   if (cachedSprites && cachedSvgSource === source) return;
   if (spritePromise && cachedSvgSource === source) return;
   cachedSvgSource = source;
-  const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
   spritePromise = new Promise<SonicSprites | null>((resolve) => {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      URL.revokeObjectURL(url);
       cachedSprites = bakeSprites(img);
       resolve(cachedSprites);
     };
     img.onerror = () => {
-      URL.revokeObjectURL(url);
       spritePromise = null;
       resolve(null);
     };

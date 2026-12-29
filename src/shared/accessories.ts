@@ -18,6 +18,8 @@ export const ACCESSORY_IDS = [
   'caishenhat',
   'fusticker',
   'piggybank',
+  'chefhat',
+  'tophat',
 ] as const;
 export type AccessoryId = (typeof ACCESSORY_IDS)[number];
 
@@ -88,6 +90,18 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
     label: '存钱缝',
     hint: '猪背上的投币口 · cosplay 存钱罐',
     glyph: '▭',
+  },
+  chefhat: {
+    id: 'chefhat',
+    label: '厨师帽',
+    hint: '白色高筒厨师帽，蓬松云朵褶皱',
+    glyph: '厨',
+  },
+  tophat: {
+    id: 'tophat',
+    label: '黑色高礼帽',
+    hint: '黑色高礼帽配深红缎带与金扣',
+    glyph: '礼',
   },
 };
 

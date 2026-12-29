@@ -206,6 +206,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
       if (value === null) return null;
       return { type: 'set-long-press-tuning', key: command.key, value };
     }
+    case 'set-meepo-gopher':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-meepo-gopher', enabled: command.enabled };
     case 'set-charge-burst-mode':
       if (!isChargeBurstMode(command.mode)) return null;
       return { type: 'set-charge-burst-mode', mode: command.mode };

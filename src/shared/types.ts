@@ -768,6 +768,8 @@ export interface PanelModel {
   longPressMode: LongPressMode;
   longPressPool: LongPressEffectMode[];
   longPressTuning: LongPressTuning;
+  /** Whether meepo clones (and real pig) wear the Gopher face (white eyes + buck teeth); persisted, default on. */
+  meepoGopherEnabled: boolean;
   chargeBurstMode: ChargeBurstMode;
   chargeBurstFoods: FoodId[];
   chargeBurstFoodRatio: number;
@@ -870,6 +872,7 @@ export type PanelCommand =
   | { type: 'set-long-press-mode'; mode: LongPressMode }
   | { type: 'set-long-press-pool'; pool: LongPressEffectMode[] }
   | { type: 'set-long-press-tuning'; key: LongPressTuningKey; value: number }
+  | { type: 'set-meepo-gopher'; enabled: boolean }
   | { type: 'set-charge-burst-mode'; mode: ChargeBurstMode }
   | { type: 'set-charge-burst-food'; food: FoodId; enabled: boolean }
   | { type: 'set-charge-burst-food-ratio'; ratio: number }
@@ -1133,6 +1136,8 @@ export type PetCommand =
       cloneCount?: number;
       charge?: number;
       facing?: WalkDirection;
+      /** Whether the real pig wears the Gopher face during meepo mode (default true). */
+      gopher?: boolean;
     }
   | {
       /** Sonic Spin-Dash hit a wall/floor edge: play the impact SFX on the exact collision frame. */

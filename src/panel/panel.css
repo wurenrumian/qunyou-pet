@@ -2468,9 +2468,9 @@ button:focus-visible {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 5px;
+  gap: 10px;
   margin-top: 6px;
-  padding: 6px 10px 7px;
+  padding: 12px 13px 13px;
   border-radius: 16px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-card);
@@ -2484,11 +2484,31 @@ button:focus-visible {
   min-width: 0;
 }
 
-.accessory-head-actions {
-  display: flex;
-  flex: none;
+.accessory-title-wrap {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 7px;
+  min-width: 0;
+}
+
+.accessory-count {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--paper-soft);
+  border: 1px solid var(--hairline);
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.accessory-count.has-active {
+  border-color: var(--picked-border);
+  background: var(--surface-picked);
+  color: var(--sage-deep);
 }
 
 .accessory-action-btn {
@@ -2496,8 +2516,8 @@ button:focus-visible {
   flex: none;
   align-items: center;
   justify-content: center;
-  height: 20px;
-  padding: 0 7px;
+  height: 22px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--chip-border);
   background: var(--chip-bg);
@@ -2523,18 +2543,6 @@ button:focus-visible {
   transform: scale(0.96);
 }
 
-.accessory-action-btn.is-accent {
-  border-color: var(--picked-border);
-  background: var(--surface-picked);
-  color: var(--sage-deep);
-}
-
-.accessory-action-btn.is-accent:hover:not(:disabled) {
-  border-color: var(--accent-strong);
-  background: var(--accent-strong);
-  color: var(--on-fill);
-}
-
 .accessory-action-btn.is-clear:hover:not(:disabled) {
   border-color: var(--terracotta-border);
   background: var(--terracotta-soft);
@@ -2554,38 +2562,64 @@ button:focus-visible {
 .accessory-title {
   flex: none;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
 }
 
 .accessory-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.accessory-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.accessory-group-title {
+  padding-left: 2px;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+}
+
+.accessory-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
 }
 
 .accessory-chip {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  height: 28px;
-  padding: 0 6px;
+  height: 35px;
+  padding: 0 8px;
   border-radius: 10px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-soft);
   color: var(--ink-soft);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
   transition:
     border-color 0.16s ease,
     background-color 0.16s ease,
     color 0.16s ease,
-    box-shadow 0.16s ease;
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
 }
 
 .accessory-chip .accessory-icon {
@@ -2606,18 +2640,38 @@ button:focus-visible {
 
 .accessory-chip:hover {
   border-color: var(--accent);
+  background: var(--paper-card);
   color: var(--ink);
+}
+
+.accessory-chip:active {
+  transform: scale(0.97);
 }
 
 .accessory-chip[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--tint);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 0.5px var(--accent);
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-fill);
+  font-weight: 800;
+  box-shadow:
+    0 2px 8px rgba(var(--shadow-rgb), 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.accessory-chip[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--on-fill);
+  opacity: 0.9;
 }
 
 .accessory-chip[aria-pressed="true"] .accessory-icon {
-  color: var(--accent);
+  color: var(--on-fill);
 }
 
 .accessory-chip:focus-visible {
@@ -2629,6 +2683,95 @@ button:focus-visible {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.accessory-quick-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 13px 11px;
+  border-radius: 16px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-card);
+}
+
+.accessory-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+}
+
+.accessory-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.12s ease;
+}
+
+.accessory-quick-btn .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-muted);
+  transition: color 0.16s ease;
+}
+
+.accessory-quick-btn:hover:not(:disabled) {
+  border-color: var(--picked-border);
+  background: var(--surface-picked);
+  color: var(--sage-deep);
+}
+
+.accessory-quick-btn:hover:not(:disabled) .icon {
+  color: var(--sage-deep);
+}
+
+.accessory-quick-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.accessory-quick-btn.is-accent {
+  border-color: var(--picked-border);
+  background: var(--surface-picked);
+  color: var(--sage-deep);
+  font-weight: 800;
+}
+
+.accessory-quick-btn.is-accent .icon {
+  color: var(--sage-deep);
+}
+
+.accessory-quick-btn.is-accent:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-fill);
+}
+
+.accessory-quick-btn.is-accent:hover:not(:disabled) .icon {
+  color: var(--on-fill);
+}
+
+.accessory-quick-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .living-foot {
@@ -2784,7 +2927,8 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  align-self: start;
+  align-self: stretch;
+  min-height: 0;
   padding: 5px;
   border-radius: 14px;
   border: 1px solid var(--hairline);

@@ -2,7 +2,11 @@ import { app, ipcMain, Notification, powerMonitor, screen, shell } from 'electro
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { meepoFightMs } from '../shared/meepo';
+import {
+  MEEPO_GOPHER_ENABLED_DEFAULT,
+  meepoFightMs,
+  normalizeMeepoGopherEnabled,
+} from '../shared/meepo';
 import { railgunDurationMsForCharge } from '../shared/sonic';
 import {
   cancelUpdateDownload,
@@ -227,6 +231,7 @@ let actionRounds: ActionRounds = {};
 let longPressMode: LongPressMode = LONG_PRESS_MODE_DEFAULT;
 let longPressPool: LongPressEffectMode[] = [...LONG_PRESS_POOL_DEFAULT];
 let longPressTuning: LongPressTuning = { ...LONG_PRESS_TUNING_DEFAULTS };
+let meepoGopherEnabled: boolean = MEEPO_GOPHER_ENABLED_DEFAULT;
 let chargeBurstMode: ChargeBurstMode = 'random';
 let chargeBurstFoods: FoodId[] = [...CHARGE_BURST_FOODS_DEFAULT];
 let chargeBurstFoodRatio = CHARGE_BURST_FOOD_RATIO_DEFAULT;
@@ -344,6 +349,7 @@ function buildDefaultSaveState(): SaveableAppState {
     longPressMode: LONG_PRESS_MODE_DEFAULT,
     longPressPool: [...LONG_PRESS_POOL_DEFAULT],
     longPressTuning: { ...LONG_PRESS_TUNING_DEFAULTS },
+    meepoGopherEnabled: MEEPO_GOPHER_ENABLED_DEFAULT,
     chargeBurstMode: 'random',
     chargeBurstFoods: [...CHARGE_BURST_FOODS_DEFAULT],
     chargeBurstFoodRatio: CHARGE_BURST_FOOD_RATIO_DEFAULT,
@@ -415,6 +421,7 @@ function snapshotSaveableState(): SaveableAppState {
     longPressMode,
     longPressPool: [...longPressPool],
     longPressTuning: { ...longPressTuning },
+    meepoGopherEnabled,
     chargeBurstMode,
     chargeBurstFoods: [...chargeBurstFoods],
     chargeBurstFoodRatio,
@@ -482,6 +489,8 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
   longPressTuning = savedState.longPressTuning
     ? { ...savedState.longPressTuning }
     : { ...LONG_PRESS_TUNING_DEFAULTS };
+  meepoGopherEnabled =
+    normalizeMeepoGopherEnabled(savedState.meepoGopherEnabled) ?? MEEPO_GOPHER_ENABLED_DEFAULT;
   chargeBurstMode = savedState.chargeBurstMode ?? 'random';
   chargeBurstFoods = savedState.chargeBurstFoods
     ? [...savedState.chargeBurstFoods]
@@ -1259,6 +1268,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
     if (request.mode === 'meepo') {
       effects?.clearAim();
       const cloneCount = longPressTuning.meepoClones;
+      const gopher = meepoGopherEnabled;
       petController.playMeepoApproach({
         target,
         facing: request.facing,
@@ -1266,12 +1276,13 @@ function registerIpcHandlers(petController: PetWindowController): void {
         fightMs: durationMs,
         cloneCount,
         charge: request.charge,
+        gopher,
         onArrive: (safeTarget) => {
           effects?.execute(
             { ...request, target: safeTarget },
             origin,
             petScale / 100,
-            { durationMs, maxBounces: 0, count: cloneCount },
+            { durationMs, maxBounces: 0, count: cloneCount, gopher },
           );
         },
         onCancel: () => {
@@ -1698,6 +1709,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     longPressMode,
     longPressPool: [...longPressPool],
     longPressTuning: { ...longPressTuning },
+    meepoGopherEnabled,
     chargeBurstMode,
     chargeBurstFoods: [...chargeBurstFoods],
     chargeBurstFoodRatio,
@@ -1950,6 +1962,13 @@ function handlePanelCommand(
       longPressTuning = { ...longPressTuning, [command.key]: value };
       persistAppState();
       pushPetConfig();
+      return {};
+    }
+    case 'set-meepo-gopher': {
+      if (typeof command.enabled !== 'boolean') return {};
+      if (meepoGopherEnabled === command.enabled) return {};
+      meepoGopherEnabled = command.enabled;
+      persistAppState();
       return {};
     }
     case 'set-charge-burst-mode':

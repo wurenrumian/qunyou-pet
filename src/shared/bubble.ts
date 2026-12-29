@@ -119,7 +119,12 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     alwaysShow: false,
     allowCustom: true,
     cooldownMs: 30_000,
-    builtinLines: ['换好新装扮啦！', '这套好看吗？', '镜子镜子，谁是最可爱的猪？'],
+    builtinLines: [
+      '换好新装扮啦！',
+      '这套好看吗？',
+      '镜子镜子，谁是最可爱的猪？',
+      '有人想要帽子吗？我这里可以批发哦',
+    ],
   },
   music: {
     id: 'music',
