@@ -4,12 +4,13 @@
  */
 
 import { volumeToGain } from '../shared/bubble';
-import { railgunCoinMs } from '../shared/sonic';
+import { RAILGUN_COIN_TOSS_RATIO, RAILGUN_IGNITE_FREEZE_MS, railgunCoinMs } from '../shared/sonic';
 
 let ctx: AudioContext | null = null;
 let activeFireSource: AudioBufferSourceNode | null = null;
 let activeFireGain: GainNode | null = null;
 let activeRailgunMaster: GainNode | null = null;
+let activeRailgunCompressor: DynamicsCompressorNode | null = null;
 let activeRailgunSources: AudioScheduledSourceNode[] = [];
 let activeRailgunTimer: number | null = null;
 
@@ -185,8 +186,10 @@ function releaseRailgunSound(): void {
     activeRailgunTimer = null;
   }
   const master = activeRailgunMaster;
+  const compressor = activeRailgunCompressor;
   const sources = activeRailgunSources;
   activeRailgunMaster = null;
+  activeRailgunCompressor = null;
   activeRailgunSources = [];
   for (const source of sources) {
     try {
@@ -205,6 +208,7 @@ function releaseRailgunSound(): void {
     window.setTimeout(() => {
       try {
         master.disconnect();
+        compressor?.disconnect();
       } catch {
         // Already disconnected.
       }
@@ -213,8 +217,10 @@ function releaseRailgunSound(): void {
 }
 
 /**
- * Synthesized railgun long-press SFX: metallic coin pings + toss whoosh, electric charge hum,
- * then a bass/noise electromagnetic blast aligned with `railgunCoinMs(durationMs)`.
+ * Synthesized railgun long-press SFX synchronized with `railgunCoinMs(durationMs)`:
+ * crisp metallic arcade coin flick & spin pings → escalating HV crackling charge + brief
+ * pre-ignition tension dip → soft-limited Mach 3 sonic boom, wide plasma roar, electric tear,
+ * and dying arc crackles.
  * Caller applies sfxEnabled/voiceMuted; `volumePercent` is the 0..100 settings volume.
  */
 export function playRailgunSound(durationMs: number, volumePercent: number): void {
@@ -225,213 +231,269 @@ export function playRailgunSound(durationMs: number, volumePercent: number): voi
   if (!context) return;
   const total = Math.min(4.6, Math.max(1.0, durationMs / 1000));
   const coinSec = railgunCoinMs(durationMs) / 1000;
+  const freezeSec = RAILGUN_IGNITE_FREEZE_MS / 1000;
+  const lockStartSec = coinSec * RAILGUN_COIN_TOSS_RATIO;
   const now = context.currentTime + 0.02;
+
+  // Soft dynamics limiter prevents clipping on the massive ignition transient.
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 6;
+  compressor.attack.value = 0.002;
+  compressor.release.value = 0.14;
+  compressor.connect(context.destination);
+
   const master = context.createGain();
-  master.gain.value = 0.36 * level;
-  master.connect(context.destination);
+  master.gain.value = 0.42 * level;
+  master.connect(compressor);
   activeRailgunMaster = master;
+  activeRailgunCompressor = compressor;
+
   const sources: AudioScheduledSourceNode[] = [];
   activeRailgunSources = sources;
   const trackSource = <T extends AudioScheduledSourceNode>(source: T): T => {
     sources.push(source);
     return source;
   };
-
-  const coinPing = (at: number, strength: number): void => {
-    for (const [ratio, gainScale, decay] of [
-      [1, 0.5, 0.22],
-      [1.51, 0.24, 0.16],
-      [2.03, 0.14, 0.12],
-    ] as const) {
-      const osc = trackSource(context.createOscillator());
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(2360 * ratio, at);
-      const env = context.createGain();
-      const peak = Math.max(0.0002, 0.12 * strength * gainScale);
-      env.gain.setValueAtTime(0.0001, at);
-      env.gain.exponentialRampToValueAtTime(peak, at + 0.006);
-      env.gain.exponentialRampToValueAtTime(0.0001, at + decay);
-      osc.connect(env);
-      env.connect(master);
-      osc.start(at);
-      osc.stop(at + decay + 0.02);
-      osc.onended = () => {
+  const cleanupLater = (nodes: AudioNode[], afterMs: number): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
         try {
-          env.disconnect();
-          osc.disconnect();
+          n.disconnect();
         } catch {
           // Already disconnected.
         }
-      };
+      }
+    }, Math.max(60, Math.round(afterMs)));
+  };
+
+  // Helper: metallic arcade coin harmonic ping (inharmonic bell ratios for brass coin shimmer).
+  const coinPing = (at: number, strength: number, baseFreq = 2580, decayScale = 1): void => {
+    for (const [ratio, gainScale, decay] of [
+      [1, 0.46, 0.28],
+      [1.495, 0.26, 0.22],
+      [2.06, 0.16, 0.16],
+      [2.84, 0.09, 0.11],
+    ] as const) {
+      const osc = trackSource(context.createOscillator());
+      osc.type = ratio < 1.8 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(baseFreq * ratio, at);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * ratio * 0.992, at + decay * decayScale);
+      const env = context.createGain();
+      const peak = Math.max(0.0002, 0.16 * strength * gainScale);
+      env.gain.setValueAtTime(0.0001, at);
+      env.gain.exponentialRampToValueAtTime(peak, at + 0.003);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + decay * decayScale);
+      osc.connect(env);
+      env.connect(master);
+      osc.start(at);
+      osc.stop(at + decay * decayScale + 0.02);
+      osc.onended = () => cleanupLater([env, osc], 20);
     }
   };
 
-  // Metallic pings while the coin leaves the hoof, spins, and gets caught/charged.
-  coinPing(now + 0.05, 1);
-  coinPing(now + coinSec * 0.38, 0.55);
-  coinPing(now + coinSec * 0.72, 0.75);
+  // Act 1: crisp flick ding, mid-air glint, and lock-in catch ping.
+  coinPing(now + 0.008, 1.0, 2680, 1.05);
+  coinPing(now + lockStartSec * 0.45, 0.36, 3120, 0.65);
+  coinPing(now + lockStartSec + 0.01, 0.68, 2420, 0.78);
 
-  // Coin toss air whoosh.
+  // Brief upward thumb-flick air whoosh.
   {
-    const length = Math.max(1, Math.floor(context.sampleRate * 0.28));
-    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const len = 0.24;
+    const buffer = context.createBuffer(1, Math.max(1, Math.floor(context.sampleRate * len)), context.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i += 1) {
+    for (let i = 0; i < data.length; i += 1) {
       const t = i / context.sampleRate;
-      const env = Math.sin(Math.min(1, t / 0.08) * (Math.PI / 2)) * Math.exp(-t * 9);
-      data[i] = (Math.random() * 2 - 1) * env;
+      data[i] = (Math.random() * 2 - 1) * Math.sin(Math.min(1, t / 0.04) * (Math.PI / 2)) * Math.exp(-t * 11);
     }
     const source = trackSource(context.createBufferSource());
     source.buffer = buffer;
     const filter = context.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.value = 1.6;
-    filter.frequency.setValueAtTime(700, now);
-    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.2);
+    filter.Q.value = 1.9;
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.exponentialRampToValueAtTime(3400, now + 0.16);
     const gain = context.createGain();
-    gain.gain.value = 0.3;
+    gain.gain.value = 0.24;
     source.connect(filter);
     filter.connect(gain);
     gain.connect(master);
     source.start(now);
-    source.stop(now + 0.3);
-    source.onended = () => {
-      try {
-        source.disconnect();
-        filter.disconnect();
-        gain.disconnect();
-      } catch {
-        // Already disconnected.
-      }
-    };
+    source.stop(now + len + 0.02);
+    source.onended = () => cleanupLater([source, filter, gain], 20);
   }
 
-  // Electric charge-up hum.
+  // Helper: sharp short electric crackle pop.
+  const electricSnap = (at: number, strength: number, centerHz = 2800): void => {
+    const len = 0.028;
+    const buffer = context.createBuffer(1, Math.max(1, Math.floor(context.sampleRate * len)), context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) {
+      const t = i / context.sampleRate;
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 115);
+    }
+    const src = trackSource(context.createBufferSource());
+    src.buffer = buffer;
+    const hp = context.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.Q.value = 2.4;
+    hp.frequency.setValueAtTime(centerHz, at);
+    const g = context.createGain();
+    g.gain.setValueAtTime(Math.max(0.0002, 0.22 * strength), at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(master);
+    src.start(at);
+    src.stop(at + len + 0.01);
+    src.onended = () => cleanupLater([src, hp, g], 20);
+  };
+
+  // Act 2: escalating dual-oscillator electromagnetic whine + accelerating crackles + pre-ignition dip.
   {
-    const at = now + Math.max(0, coinSec - 0.42);
-    const len = Math.max(0.12, coinSec - Math.max(0, coinSec - 0.42));
-    const osc = trackSource(context.createOscillator());
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(90, at);
-    osc.frequency.exponentialRampToValueAtTime(460 + 180 * (total > 1.5 ? 1 : 0.5), at + len);
-    const filter = context.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 1200;
-    filter.Q.value = 3;
-    const env = context.createGain();
-    env.gain.setValueAtTime(0.0001, at);
-    env.gain.exponentialRampToValueAtTime(0.085, at + len * 0.75);
-    env.gain.setValueAtTime(0.085, at + len * 0.94);
-    env.gain.exponentialRampToValueAtTime(0.0001, at + len);
-    osc.connect(filter);
-    filter.connect(env);
-    env.connect(master);
-    osc.start(at);
-    osc.stop(at + len + 0.02);
-    osc.onended = () => {
-      try {
-        osc.disconnect();
-        filter.disconnect();
-        env.disconnect();
-      } catch {
-        // Already disconnected.
-      }
-    };
+    const chargeStart = now + Math.max(0.08, lockStartSec - 0.06);
+    const chargeEnd = now + Math.max(lockStartSec + 0.08, coinSec - freezeSec);
+    const len = Math.max(0.12, chargeEnd - chargeStart);
+    const freqs: Array<[OscillatorType, number, number, number]> = [
+      ['sawtooth', 120, 880, 0.068],
+      ['triangle', 240, 1780, 0.058],
+    ];
+    for (const [type, f0, f1, peak] of freqs) {
+      const osc = trackSource(context.createOscillator());
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, chargeStart);
+      osc.frequency.exponentialRampToValueAtTime(f1, chargeEnd);
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 2.8;
+      filter.frequency.setValueAtTime(f0 * 2.4, chargeStart);
+      filter.frequency.exponentialRampToValueAtTime(f1 * 1.6, chargeEnd);
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, chargeStart);
+      env.gain.exponentialRampToValueAtTime(peak, chargeEnd - 0.02);
+      // Tension dip right before the Mach 3 drop.
+      env.gain.exponentialRampToValueAtTime(0.0001, chargeEnd + 0.01);
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(master);
+      osc.start(chargeStart);
+      osc.stop(chargeEnd + 0.02);
+      osc.onended = () => cleanupLater([osc, filter, env], 20);
+    }
+    // Accelerating bio-electric spark crackles converging into the locked coin.
+    let cursor = lockStartSec * 0.92;
+    let step = 0.068;
+    let idx = 0;
+    while (cursor < coinSec - freezeSec - 0.015 && idx < 9) {
+      const prog = Math.min(1, Math.max(0, (cursor - lockStartSec * 0.92) / Math.max(0.08, len)));
+      electricSnap(now + cursor, 0.42 + 0.58 * prog, 2200 + 2600 * prog);
+      step = Math.max(0.026, step * 0.8);
+      cursor += step;
+      idx += 1;
+    }
   }
 
   const blast = now + coinSec;
+  const blastLen = Math.min(2.6, Math.max(0.45, total - coinSec));
 
-  // Electromagnetic blast: sub thump + swept bright noise + electric whine.
+  // Act 3: sub-bass punch + mid-bass thump + sonic boom transient + wide plasma roar + electric tear.
   {
-    const osc = trackSource(context.createOscillator());
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(180, blast);
-    osc.frequency.exponentialRampToValueAtTime(42, blast + 0.3);
-    const env = context.createGain();
-    env.gain.setValueAtTime(0.0001, blast);
-    env.gain.exponentialRampToValueAtTime(0.5, blast + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, blast + 0.42);
-    osc.connect(env);
-    env.connect(master);
-    osc.start(blast);
-    osc.stop(blast + 0.44);
-    osc.onended = () => {
-      try {
-        osc.disconnect();
-        env.disconnect();
-      } catch {
-        // Already disconnected.
-      }
-    };
+    const sub = trackSource(context.createOscillator());
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(195, blast);
+    sub.frequency.exponentialRampToValueAtTime(34, blast + 0.34);
+    const subEnv = context.createGain();
+    subEnv.gain.setValueAtTime(0.0001, blast);
+    subEnv.gain.exponentialRampToValueAtTime(0.58, blast + 0.008);
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, blast + 0.48);
+    sub.connect(subEnv);
+    subEnv.connect(master);
+    sub.start(blast);
+    sub.stop(blast + 0.52);
+    sub.onended = () => cleanupLater([sub, subEnv], 20);
   }
   {
-    const len = Math.min(1.4, Math.max(0.35, total - coinSec));
-    const length = Math.max(1, Math.floor(context.sampleRate * len));
+    const mid = trackSource(context.createOscillator());
+    mid.type = 'triangle';
+    mid.frequency.setValueAtTime(360, blast);
+    mid.frequency.exponentialRampToValueAtTime(64, blast + 0.19);
+    const midEnv = context.createGain();
+    midEnv.gain.setValueAtTime(0.0001, blast);
+    midEnv.gain.exponentialRampToValueAtTime(0.28, blast + 0.005);
+    midEnv.gain.exponentialRampToValueAtTime(0.0001, blast + 0.24);
+    mid.connect(midEnv);
+    midEnv.connect(master);
+    mid.start(blast);
+    mid.stop(blast + 0.26);
+    mid.onended = () => cleanupLater([mid, midEnv], 20);
+  }
+  // Filtered wide-band plasma beam roar spanning the sustained blast & collapse.
+  {
+    const length = Math.max(1, Math.floor(context.sampleRate * blastLen));
     const buffer = context.createBuffer(1, length, context.sampleRate);
     const data = buffer.getChannelData(0);
-    let last = 0;
+    let lp = 0;
     for (let i = 0; i < length; i += 1) {
       const t = i / context.sampleRate;
       const white = Math.random() * 2 - 1;
-      const bright = white - last * 0.55;
-      last = white;
-      const attack = Math.min(1, t / 0.006);
-      const decay = Math.exp(-t * (2.4 + 1.6 / len));
-      const shimmer = 0.7 + 0.3 * Math.sin(t * 95);
-      data[i] = bright * attack * decay * shimmer;
+      lp = lp * 0.48 + white * 0.52;
+      const bright = white - lp * 0.35;
+      const attack = Math.min(1, t / 0.004);
+      const frac = t / blastLen;
+      const sustain = frac < 0.62 ? 1 - frac * 0.28 : Math.max(0, 0.82 * Math.pow(1 - (frac - 0.62) / 0.38, 1.8));
+      const rumble = 0.78 + 0.14 * Math.sin(t * 72) + 0.08 * Math.sin(t * 141);
+      data[i] = bright * attack * sustain * rumble;
     }
     const source = trackSource(context.createBufferSource());
     source.buffer = buffer;
     const filter = context.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.value = 0.85;
-    filter.frequency.setValueAtTime(3400, blast);
-    filter.frequency.exponentialRampToValueAtTime(720, blast + Math.min(0.5, len));
+    filter.Q.value = 0.65;
+    filter.frequency.setValueAtTime(4200, blast);
+    filter.frequency.exponentialRampToValueAtTime(1150, blast + Math.min(0.28, blastLen * 0.3));
+    filter.frequency.exponentialRampToValueAtTime(460, blast + blastLen);
     const gain = context.createGain();
-    gain.gain.setValueAtTime(0.5, blast);
-    gain.gain.exponentialRampToValueAtTime(0.0001, blast + len);
+    gain.gain.setValueAtTime(0.62, blast);
+    gain.gain.setValueAtTime(0.42, blast + Math.min(0.22, blastLen * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, blast + blastLen);
     source.connect(filter);
     filter.connect(gain);
     gain.connect(master);
     source.start(blast);
-    source.stop(blast + len + 0.02);
-    source.onended = () => {
-      try {
-        source.disconnect();
-        filter.disconnect();
-        gain.disconnect();
-      } catch {
-        // Already disconnected.
-      }
-    };
+    source.stop(blast + blastLen + 0.02);
+    source.onended = () => cleanupLater([source, filter, gain], 20);
   }
+  // Sharp electric tear / supersonic whistle snap.
   {
     const osc = trackSource(context.createOscillator());
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(1800, blast);
-    osc.frequency.exponentialRampToValueAtTime(240, blast + 0.24);
+    osc.frequency.setValueAtTime(2650, blast);
+    osc.frequency.exponentialRampToValueAtTime(340, blast + 0.28);
     const filter = context.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.value = 4;
-    filter.frequency.value = 1100;
+    filter.Q.value = 3.8;
+    filter.frequency.setValueAtTime(1900, blast);
+    filter.frequency.exponentialRampToValueAtTime(760, blast + 0.26);
     const env = context.createGain();
     env.gain.setValueAtTime(0.0001, blast);
-    env.gain.exponentialRampToValueAtTime(0.16, blast + 0.015);
-    env.gain.exponentialRampToValueAtTime(0.0001, blast + 0.28);
+    env.gain.exponentialRampToValueAtTime(0.18, blast + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, blast + 0.32);
     osc.connect(filter);
     filter.connect(env);
     env.connect(master);
     osc.start(blast);
-    osc.stop(blast + 0.3);
-    osc.onended = () => {
-      try {
-        osc.disconnect();
-        filter.disconnect();
-        env.disconnect();
-      } catch {
-        // Already disconnected.
-      }
-    };
+    osc.stop(blast + 0.34);
+    osc.onended = () => cleanupLater([osc, filter, env], 20);
+  }
+
+  // Act 4: dying stray electric arc crackles as embers cool.
+  const tailStart = blastLen * 0.6;
+  for (let i = 0; i < 4; i += 1) {
+    const at = blast + tailStart + i * (blastLen * 0.085) + Math.random() * 0.03;
+    if (at < blast + blastLen - 0.02) {
+      electricSnap(at, 0.34 - i * 0.06, 3200 - i * 420);
+    }
   }
 
   activeRailgunTimer = window.setTimeout(
@@ -439,14 +501,16 @@ export function playRailgunSound(durationMs: number, volumePercent: number): voi
       activeRailgunTimer = null;
       if (activeRailgunMaster === master) {
         activeRailgunMaster = null;
+        activeRailgunCompressor = null;
         activeRailgunSources = [];
         try {
           master.disconnect();
+          compressor.disconnect();
         } catch {
           // Already disconnected.
         }
       }
     },
-    Math.ceil((total + 0.5) * 1000),
+    Math.ceil((total + 0.6) * 1000),
   );
 }

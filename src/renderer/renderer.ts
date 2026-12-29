@@ -2195,13 +2195,28 @@ function applyProceduralCharge(dt: number): void {
     const rot = Math.sin(ph * 1.6 + seed * 2) * (0.3 + 1.0 * p) * dir;
     transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 + 0.035 * p).toFixed(3)}, ${(1 + 0.02 * p).toFixed(3)})`;
   } else if (chargeMode === 'railgun') {
-    // 超电磁炮: brace low with a crisp electric shiver as the coin/charge builds.
-    const amp = 0.35 + 1.5 * Math.pow(p, 1.4);
-    const ph = t * (38 + 52 * p);
-    const jx = Math.sin(ph * 1.35 + seed) * amp * 0.55;
-    const jy = Math.cos(ph * 1.7 + seed) * amp * 0.35;
-    const rot = Math.sin(ph * 0.85 + seed) * (0.25 + 0.8 * p) * dir;
-    transform = `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 - 0.015 * p).toFixed(3)}, ${(1 + 0.03 * p).toFixed(3)})`;
+    // 超电磁炮: progressively crouch, coil back slightly, tilt nose up to lock target,
+    // and overlay a tight high-frequency bio-electric tremor.
+    const cx = window.screenX + window.innerWidth / 2;
+    const cy = window.screenY + window.innerHeight / 2;
+    const aimDx = chargeTarget.x - cx;
+    const aimDy = chargeTarget.y - cy;
+    const aimDist = Math.hypot(aimDx, aimDy);
+    const aimDir = resolveDirectionalFacing(chargeTarget.x) === 'right' ? 1 : -1;
+    const aimPitch = aimDist > 20 ? Math.max(-1, Math.min(1, -aimDy / aimDist)) : 0;
+    const coil = Math.pow(p, 0.9);
+    const readyBoost = p >= 0.995 ? 1.25 : 1;
+    const buzzAmp = (0.28 + 1.35 * Math.pow(p, 1.65)) * readyBoost;
+    const jx = (Math.sin(t * 73 + seed) + 0.5 * Math.sin(t * 117 + seed * 1.7)) * buzzAmp * 0.58;
+    const jy = (Math.cos(t * 89 + seed * 0.7) + 0.45 * Math.sin(t * 131 + seed)) * buzzAmp * 0.36;
+    const baseX = -aimDir * 4.8 * coil;
+    const baseY = 3.8 * coil;
+    const rot = -aimDir * (2.2 + 4.4 * coil + 3.2 * aimPitch * coil) + Math.sin(t * 67 + seed) * (0.25 + 0.55 * p) * readyBoost;
+    const sx = 1 + 0.036 * coil;
+    const sy = 1 - 0.042 * coil;
+    transform =
+      `translate(${(baseX + jx).toFixed(2)}px, ${(baseY + jy).toFixed(2)}px) ` +
+      `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
   } else {
     // herd: heavier ground-shaking buildup.
     const amp = 0.8 + 4.2 * Math.pow(p, 1.4);
@@ -2429,29 +2444,83 @@ function beginCharge(): void {
   void startCharging(true, longPressMode);
 }
 
-function playRailgunRecoil(direction: number, delayMs: number): void {
+function playRailgunRecoil(direction: number, coinMs: number): void {
   cancelBurstRecoil();
+  const leadMs = Math.max(240, Math.round(coinMs));
+  const kickMs = 520;
+  const totalMs = leadMs + kickMs;
+  const u = (ms: number): number => Math.min(1, Math.max(0, ms / totalMs));
+  const flickPeakAt = u(leadMs * 0.16);
+  const lockSettleAt = u(leadMs * 0.56);
+  const freezeAt = u(Math.max(leadMs * 0.6, leadMs - 34));
+  const igniteAt = u(leadMs);
+  const recoilPeakAt = u(leadMs + 56);
+  const recoilHoldAt = u(leadMs + 150);
+  const reboundAt = u(leadMs + 310);
+
+  // Three-beat choreography locked to the coin timeline:
+  // (1) quick upward coin-flick → (2) taut braced lock-on & pre-ignition freeze → (3) hard kickback & squash rebound.
   const recoil = swayEl.animate(
     [
-      { offset: 0, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
       {
-        offset: 0.12,
-        transform: `translate(${(-direction * 9).toFixed(1)}px, -1.5px) rotate(${(-direction * 9).toFixed(1)}deg) scale(0.93, 1.07)`,
+        offset: 0,
+        transform: `translate(${(-direction * 4.5).toFixed(1)}px, 3.6px) rotate(${(-direction * 6.0).toFixed(1)}deg) scale(1.03, 0.96)`,
       },
       {
-        offset: 0.42,
-        transform: `translate(${(-direction * 4).toFixed(1)}px, 1px) rotate(${(-direction * 4).toFixed(1)}deg) scale(1.03, 0.97)`,
+        offset: flickPeakAt,
+        transform: `translate(${(direction * 3.0).toFixed(1)}px, -4.2px) rotate(${(-direction * 8.2).toFixed(1)}deg) scale(0.95, 1.07)`,
       },
-      { offset: 1, transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)' },
+      {
+        offset: lockSettleAt,
+        transform: `translate(${(direction * 2.0).toFixed(1)}px, 2.2px) rotate(${(-direction * 3.4).toFixed(1)}deg) scale(1.03, 0.97)`,
+      },
+      {
+        offset: freezeAt,
+        transform: `translate(${(direction * 2.2).toFixed(1)}px, 2.8px) rotate(${(-direction * 4.2).toFixed(1)}deg) scale(1.045, 0.955)`,
+      },
+      {
+        offset: igniteAt,
+        transform: `translate(${(direction * 2.2).toFixed(1)}px, 2.8px) rotate(${(-direction * 4.2).toFixed(1)}deg) scale(1.045, 0.955)`,
+      },
+      {
+        offset: recoilPeakAt,
+        transform: `translate(${(-direction * 13.5).toFixed(1)}px, -1.6px) rotate(${(-direction * 11.4).toFixed(1)}deg) scale(0.89, 1.11)`,
+      },
+      {
+        offset: recoilHoldAt,
+        transform: `translate(${(-direction * 8.5).toFixed(1)}px, 2.2px) rotate(${(-direction * 6.2).toFixed(1)}deg) scale(1.06, 0.94)`,
+      },
+      {
+        offset: reboundAt,
+        transform: `translate(${(-direction * 2.8).toFixed(1)}px, 0.8px) rotate(${(-direction * 1.8).toFixed(1)}deg) scale(1.02, 0.98)`,
+      },
+      {
+        offset: 1,
+        transform: 'translate(0px, 0px) rotate(0deg) scale(1, 1)',
+      },
     ],
     {
-      duration: 460,
-      delay: Math.max(0, Math.round(delayMs)),
-      easing: 'cubic-bezier(0.16, 0.78, 0.28, 1)',
+      duration: totalMs,
+      easing: 'linear',
       fill: 'none',
     },
   );
   trackAnimation(burstAnimations, recoil);
+  animateShadow(
+    burstAnimations,
+    'shadow-railgun',
+    shadowFrames([
+      { at: 0, x: -direction * 4.0, scaleX: 1.05, opacity: 0.94 },
+      { at: flickPeakAt, x: direction * 2.6, scaleX: 0.88, opacity: 0.72 },
+      { at: lockSettleAt, x: direction * 1.8, scaleX: 1.05, opacity: 0.96 },
+      { at: igniteAt, x: direction * 1.8, scaleX: 1.06, opacity: 0.98 },
+      { at: recoilPeakAt, x: -direction * 12.0, scaleX: 0.9, opacity: 0.82 },
+      { at: recoilHoldAt, x: -direction * 7.5, scaleX: 1.1, opacity: 1 },
+      { at: reboundAt, x: -direction * 2.2, scaleX: 1.03, opacity: 0.96 },
+      { at: 1 },
+    ]),
+    { duration: totalMs, easing: 'linear', fill: 'none' },
+  );
   recoil.finished.then(
     () => {
       if (burstAnimations.includes(recoil)) cancelBurstRecoil();

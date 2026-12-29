@@ -68,6 +68,10 @@ export function sonicSpeedIntensity(linearSpeed: number): number {
 /** Railgun lead-in (coin toss + electric charge-up) before the beam fires. */
 export const RAILGUN_COIN_MIN_MS = 540;
 export const RAILGUN_COIN_MAX_MS = 900;
+/** Fraction of `railgunCoinMs` spent on the upward flick, parabolic toss & 3D flip before EM lock. */
+export const RAILGUN_COIN_TOSS_RATIO = 0.62;
+/** Brief anticipation freeze right before the coin ignites into the electromagnetic beam. */
+export const RAILGUN_IGNITE_FREEZE_MS = 32;
 export function railgunCoinMs(durationMs: number): number {
   const total = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 2200;
   return Math.round(clamp(total * 0.36, RAILGUN_COIN_MIN_MS, RAILGUN_COIN_MAX_MS));
