@@ -4927,7 +4927,10 @@ function tickLyrics(force: boolean): void {
   const line = lines[idx];
   const nextAt = lines[idx + 1]?.atMs ?? Number.POSITIVE_INFINITY;
   const endAt = musicTrackById(trackId).durationMs;
-  const hold = Math.max(900, Math.min(4600, Math.min(nextAt, endAt) - line.atMs - 90));
+  const naturalHold = Math.min(nextAt, endAt) - line.atMs - 90;
+  const holdSource =
+    typeof line.holdMs === 'number' && Number.isFinite(line.holdMs) ? line.holdMs : naturalHold;
+  const hold = Math.max(900, Math.min(4600, Math.round(holdSource)));
   bubbleVoice?.showSpecialLine(line.text, hold, 'lyric');
 }
 

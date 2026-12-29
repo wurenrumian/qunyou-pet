@@ -771,8 +771,8 @@ export const TRACKS: Track[] = [
     duration: '3:55',
     bpm: 121,
     tags: ['彩蛋', '华语'],
-    note: '带 52 句时间戳歌词，播到哪句冒哪句气泡。',
-    egg: '时间戳歌词气泡'
+    note: '带 52 句繁体时间戳歌词，播到哪句冒哪句气泡。',
+    egg: '繁體时间戳歌词气泡'
   },
   {
     id: 'doudizhu',
@@ -818,7 +818,9 @@ export const TRACKS: Track[] = [
     artist: 'n-buna feat. 初音ミク',
     duration: '3:54',
     bpm: 120,
-    tags: ['日系']
+    tags: ['日系', '彩蛋'],
+    note: '唱到「僕の歌を笑わないで」时弹出同句日语气泡。',
+    egg: '日语气泡'
   },
   {
     id: 'god-of-gamblers',
