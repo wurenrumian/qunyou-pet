@@ -486,6 +486,15 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     }, MENU_IDLE_DESTROY_MS);
   }
 
+  function sendToEntry(entry: PanelEntry, channel: string, payload: unknown): void {
+    if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) return;
+    try {
+      entry.window.webContents.send(channel, payload);
+    } catch {
+      // Window may have been destroyed between the check and send.
+    }
+  }
+
   function hideEntry(entry: PanelEntry): void {
     clearBlurTimer(entry);
     if (!entry.window.isDestroyed()) {
@@ -493,7 +502,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       if (entry.view === 'menu' && !entry.window.webContents.isDestroyed()) {
         // Park the hidden reused menu at opacity 0 and flush one off-screen frame so
         // DWM never shows the previous resting ring on the next show().
-        entry.window.webContents.send(IPC.panelModelChanged, {
+        sendToEntry(entry, IPC.panelModelChanged, {
           ...options.buildModel('menu'),
           menuParked: true,
         });
@@ -508,8 +517,16 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
             return;
           }
           void entry.window.webContents.capturePage().catch(() => {}).finally(() => {
-            if (!entry.window.isDestroyed() && !entry.window.isVisible()) {
-              entry.window.webContents.setBackgroundThrottling(true);
+            if (
+              !entry.window.isDestroyed() &&
+              !entry.window.isVisible() &&
+              !entry.window.webContents.isDestroyed()
+            ) {
+              try {
+                entry.window.webContents.setBackgroundThrottling(true);
+              } catch {
+                // Target webContents closed right before throttling toggle.
+              }
             }
           });
         }, 25);
@@ -602,12 +619,24 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   }
 
   function revealMenu(entry: PanelEntry): void {
-    if (destroying || active !== entry || entry.window.isDestroyed() || !entry.ready) return;
+    if (
+      destroying ||
+      active !== entry ||
+      entry.window.isDestroyed() ||
+      entry.window.webContents.isDestroyed() ||
+      !entry.ready
+    ) {
+      return;
+    }
     clearMenuIdleTimer();
-    entry.window.webContents.setBackgroundThrottling(false);
+    try {
+      entry.window.webContents.setBackgroundThrottling(false);
+    } catch {
+      return;
+    }
     const bounds = boundsFor('menu');
     entry.window.setBounds(bounds, false);
-    entry.window.webContents.send(IPC.panelModelChanged, {
+    sendToEntry(entry, IPC.panelModelChanged, {
       ...options.buildModel('menu'),
       openSeq,
       menuParked: false,
@@ -638,7 +667,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       to.window.moveTop();
       to.window.focus();
       options.onRaised?.();
-      to.window.webContents.send(IPC.panelModelChanged, options.buildModel('settings'));
+      sendToEntry(to, IPC.panelModelChanged, options.buildModel('settings'));
     }
     options.onOpenChange(true, 'settings');
     resolvePending();
@@ -698,7 +727,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       // viewReady IPC reveals it. This 120ms fallback covers a missed did-finish handshake.
       panel.webContents.once('did-finish-load', () => {
         setTimeout(() => {
-          if (panel.isDestroyed()) return;
+          if (destroying || panel.isDestroyed()) return;
           // Fallback if the viewReady IPC was missed: the page is loaded, so mark it usable.
           if (!entry.ready) entry.ready = true;
           if (active === entry) revealMenu(entry);
@@ -784,7 +813,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
 
   function refresh(): void {
     if (!active || active.window.isDestroyed() || destroying) return;
-    active.window.webContents.send(IPC.panelModelChanged, options.buildModel(active.view));
+    sendToEntry(active, IPC.panelModelChanged, options.buildModel(active.view));
   }
 
   function pushMusic(music: MusicState): void {
@@ -792,8 +821,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     for (const entry of entries.values()) {
       if (entry.view !== 'settings') continue;
       if (entry !== active && entry !== settingsPreload) continue;
-      if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) continue;
-      entry.window.webContents.send(IPC.panelMusic, music);
+      sendToEntry(entry, IPC.panelMusic, music);
     }
   }
 

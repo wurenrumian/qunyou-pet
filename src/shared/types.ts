@@ -852,6 +852,8 @@ export interface UpdateAvailableInfo {
   url: string | null;
 }
 
+export type UpdateDownloadEvent = 'idle' | 'downloading' | 'downloaded' | 'cancelled' | 'error';
+
 /** Main-process update state surfaced to newly opened settings panels. */
 export interface UpdateStatus {
   downloading: boolean;
@@ -863,10 +865,16 @@ export interface UpdateStatus {
   available?: UpdateAvailableInfo | null;
   /** Last failed download reason, if any (cleared when a new download starts). */
   error?: string | null;
+  /** Release page URL when the latest release has no matching installer for this platform. */
+  fallbackUrl?: string | null;
+  /** Most recent update lifecycle event emitted by the main-process updater. */
+  lastEvent?: UpdateDownloadEvent;
 }
 
 export interface UpdateDownloadResult {
   ok: boolean;
+  /** True when the main process started the download in the background. */
+  started?: boolean;
   latest?: string;
   fileName?: string;
   size?: number;
@@ -891,9 +899,11 @@ export interface PanelApi {
   openExternal(url: string): Promise<boolean>;
   /** Query GitHub Releases for the latest version and compare against the app version. */
   checkUpdate(): Promise<UpdateCheckResult>;
-  /** Progress notifications while downloadUpdate() is streaming the installer. */
+  /** Progress notifications while a background update download is streaming. */
   onUpdateProgress(listener: (progress: UpdateDownloadProgress) => void): () => void;
-  /** Download the latest release installer matching this platform into the downloads folder. */
+  /** Status transition notifications (start, completion, failure, cancellation) from main. */
+  onUpdateStatus(listener: (status: UpdateStatus) => void): () => void;
+  /** Start downloading the latest release installer in the background; returns immediately. */
   downloadUpdate(): Promise<UpdateDownloadResult>;
   /** Current main-process download state (survives settings panel close/reopen). */
   getUpdateStatus(): Promise<UpdateStatus>;

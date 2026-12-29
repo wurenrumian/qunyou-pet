@@ -33,6 +33,12 @@ const api: PanelApi = {
     ipcRenderer.on(IPC.panelUpdateProgress, wrapped);
     return () => ipcRenderer.removeListener(IPC.panelUpdateProgress, wrapped);
   },
+  onUpdateStatus: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, status: UpdateStatus) =>
+      listener(status);
+    ipcRenderer.on(IPC.panelUpdateStatus, wrapped);
+    return () => ipcRenderer.removeListener(IPC.panelUpdateStatus, wrapped);
+  },
   downloadUpdate: () =>
     ipcRenderer.invoke(IPC.panelDownloadUpdate) as Promise<UpdateDownloadResult>,
   getUpdateStatus: () => ipcRenderer.invoke(IPC.panelUpdateStatus) as Promise<UpdateStatus>,

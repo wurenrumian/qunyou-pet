@@ -1,4 +1,4 @@
-import type { FollowKeyboardStyle, PanelModel } from '../../shared/types';
+import type { FollowKeyboardStyle, PanelModel, UpdateStatus } from '../../shared/types';
 import {
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
@@ -248,18 +248,34 @@ function initAccessoryPicker(): void {
 const REPO_URL = 'https://github.com/wurenrumian/qunyou-pet';
 let updateCheckBusy = false;
 let updateDownloading = false;
+let updateCancelling = false;
 let updateInstalling = false;
 let updateResetTimer: number | null = null;
+let updateCancelCheckTimer: number | null = null;
 let updateReleaseUrl: string | null = null;
 let pendingUpdate: { latest: string; hasAsset: boolean } | null = null;
 let downloadedUpdate: { latest: string; fileName: string } | null = null;
 let downloadingLatest: string | null = null;
 let updateToastTimer: number | null = null;
+let updateProgressUnsub: (() => void) | null = null;
+let updateStatusUnsub: (() => void) | null = null;
+let updateUnloadBound = false;
 
-function wait(ms: number): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  window.setTimeout(resolve, ms);
-  return promise;
+function clearUpdateCancelCheckTimer(): void {
+  if (updateCancelCheckTimer !== null) {
+    window.clearTimeout(updateCancelCheckTimer);
+    updateCancelCheckTimer = null;
+  }
+}
+
+function cleanupUpdateListeners(): void {
+  clearUpdateResetTimer();
+  clearUpdateCancelCheckTimer();
+  hideUpdateToast();
+  updateProgressUnsub?.();
+  updateProgressUnsub = null;
+  updateStatusUnsub?.();
+  updateStatusUnsub = null;
 }
 
 function hideUpdateToast(): void {
@@ -282,6 +298,12 @@ function showUpdateToast(message: string, isError = false): void {
 }
 
 function applyDownloadButton(received: number, total: number): void {
+  if (updateCancelling) {
+    checkUpdateButton.classList.add('is-update');
+    checkUpdateButton.disabled = true;
+    setCheckUpdateButton('取消中…', '正在取消下载更新安装包');
+    return;
+  }
   const percent =
     total > 0 ? Math.max(0, Math.min(100, Math.round((received / total) * 100))) : null;
   const toMb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -289,10 +311,97 @@ function applyDownloadButton(received: number, total: number): void {
     total > 0 ? `${toMb(received)} / ${toMb(total)}` : toMb(received);
   checkUpdateButton.classList.add('is-update');
   checkUpdateButton.disabled = false;
+  if (received === 0 && total === 0) {
+    setCheckUpdateButton(
+      '准备下载…',
+      `正在下载${downloadingLatest ? ` v${downloadingLatest}` : ''} 安装包（点击取消下载）`,
+    );
+    return;
+  }
   setCheckUpdateButton(
     percent === null ? '下载中…' : `下载 ${percent}%`,
     `正在下载${downloadingLatest ? ` v${downloadingLatest}` : ''} 安装包：${detail}（点击取消下载）`,
   );
+}
+
+function applyIdleUpdateStatus(status: UpdateStatus): void {
+  if (status.downloaded) {
+    downloadedUpdate = {
+      latest: status.downloaded.latest,
+      fileName: status.downloaded.fileName,
+    };
+    pendingUpdate = null;
+    showDownloadedUpdateButton();
+  } else if (status.available) {
+    pendingUpdate = { latest: status.available.latest, hasAsset: status.available.hasAsset };
+    updateReleaseUrl = status.available.url ?? `${REPO_URL}/releases/latest`;
+    showPendingUpdateButton();
+  } else if (pendingUpdate) {
+    showPendingUpdateButton();
+  } else {
+    showDefaultUpdateButton();
+  }
+}
+
+function handleUpdateStatusPush(status: UpdateStatus): void {
+  if (status.downloading) {
+    clearUpdateResetTimer();
+    updateDownloading = true;
+    downloadingLatest = status.latest;
+    applyDownloadButton(status.received, status.total);
+    return;
+  }
+
+  const wasActive = updateDownloading || updateCancelling;
+  clearUpdateCancelCheckTimer();
+  updateDownloading = false;
+  updateCancelling = false;
+  downloadingLatest = null;
+  checkUpdateButton.disabled = false;
+
+  if (!wasActive) {
+    applyIdleUpdateStatus(status);
+    return;
+  }
+
+  if (status.lastEvent === 'downloaded' && status.downloaded) {
+    downloadedUpdate = {
+      latest: status.downloaded.latest,
+      fileName: status.downloaded.fileName,
+    };
+    pendingUpdate = null;
+    showDownloadedUpdateButton();
+    showUpdateToast(`v${status.downloaded.latest} 安装包已下载`);
+    return;
+  }
+
+  if (status.lastEvent === 'cancelled') {
+    applyIdleUpdateStatus(status);
+    showUpdateToast('已取消下载');
+    return;
+  }
+
+  if (status.lastEvent === 'error') {
+    if (status.fallbackUrl) {
+      const latest = status.available?.latest ?? pendingUpdate?.latest ?? status.latest;
+      if (latest) pendingUpdate = { latest, hasAsset: false };
+      updateReleaseUrl = status.fallbackUrl;
+      showPendingUpdateButton();
+      showUpdateToast(status.error ?? '当前系统暂无对应安装包');
+      return;
+    }
+    if (status.available) {
+      pendingUpdate = { latest: status.available.latest, hasAsset: status.available.hasAsset };
+      updateReleaseUrl = status.available.url ?? `${REPO_URL}/releases/latest`;
+    }
+    const message = status.error ?? '网络不可用';
+    setCheckUpdateButton('下载失败', `下载更新失败：${message}（点击重试）`);
+    showUpdateToast(`下载失败：${message}`, true);
+    resetCheckUpdateButton(3200);
+    return;
+  }
+
+  applyIdleUpdateStatus(status);
 }
 
 async function refreshUpdateStatus(showError = false): Promise<void> {
@@ -301,34 +410,15 @@ async function refreshUpdateStatus(showError = false): Promise<void> {
     if (status.downloading) {
       updateDownloading = true;
       downloadingLatest = status.latest;
-      checkUpdateButton.classList.add('is-update');
-      checkUpdateButton.disabled = false;
       applyDownloadButton(status.received, status.total);
-      if (status.received === 0 && status.total === 0) {
-        setCheckUpdateButton(
-          '准备下载…',
-          `正在下载${status.latest ? ` v${status.latest}` : ''} 安装包（点击取消下载）`,
-        );
-      }
       return;
     }
+    clearUpdateCancelCheckTimer();
     updateDownloading = false;
-    if (status.downloaded) {
-      downloadedUpdate = {
-        latest: status.downloaded.latest,
-        fileName: status.downloaded.fileName,
-      };
-      pendingUpdate = null;
-      showDownloadedUpdateButton();
-    } else if (status.available) {
-      pendingUpdate = { latest: status.available.latest, hasAsset: status.available.hasAsset };
-      updateReleaseUrl = status.available.url ?? `${REPO_URL}/releases/latest`;
-      showPendingUpdateButton();
-    } else if (pendingUpdate) {
-      showPendingUpdateButton();
-    } else {
-      showDefaultUpdateButton();
-    }
+    updateCancelling = false;
+    downloadingLatest = null;
+    checkUpdateButton.disabled = false;
+    applyIdleUpdateStatus(status);
     if (showError && status.error) showUpdateToast(`上次下载失败：${status.error}`, true);
   } catch {
     // Status query is best-effort; keep the default button when the panel reconnects.
@@ -336,23 +426,23 @@ async function refreshUpdateStatus(showError = false): Promise<void> {
 }
 
 async function cancelActiveDownload(): Promise<void> {
+  if (updateCancelling) return;
+  updateCancelling = true;
+  clearUpdateCancelCheckTimer();
+  applyDownloadButton(0, 0);
+  showUpdateToast('正在取消下载…');
   const cancelled = await api.cancelUpdateDownload().catch(() => false);
   if (!cancelled) {
+    updateCancelling = false;
+    checkUpdateButton.disabled = false;
     await refreshUpdateStatus();
     return;
   }
-  showUpdateToast('正在取消下载…');
-  let stopped = false;
-  for (let attempt = 0; attempt < 15; attempt += 1) {
-    await wait(80);
-    const status = await api.getUpdateStatus().catch(() => null);
-    if (status && !status.downloading) {
-      stopped = true;
-      break;
-    }
-  }
-  await refreshUpdateStatus();
-  showUpdateToast(stopped ? '已取消下载' : '正在取消下载…', !stopped);
+  // Safety fallback in case the terminal broadcast was missed while window was busy.
+  updateCancelCheckTimer = window.setTimeout(() => {
+    updateCancelCheckTimer = null;
+    if (updateCancelling) void refreshUpdateStatus();
+  }, 1500);
 }
 
 function parseVersionParts(version: string): number[] {
@@ -438,44 +528,46 @@ function resetCheckUpdateButton(delay: number): void {
 }
 
 async function startUpdateDownload(): Promise<void> {
-  if (!pendingUpdate || updateDownloading || updateInstalling) return;
+  if (!pendingUpdate || updateDownloading || updateCancelling || updateInstalling) return;
   const latest = pendingUpdate.latest;
   clearUpdateResetTimer();
   hideUpdateToast();
   updateDownloading = true;
+  updateCancelling = false;
   downloadingLatest = latest;
-  checkUpdateButton.classList.add('is-update');
-  checkUpdateButton.disabled = false;
-  setCheckUpdateButton('准备下载…', `正在下载 v${latest} 安装包（点击取消下载）`);
+  applyDownloadButton(0, 0);
   try {
     const result = await api.downloadUpdate();
-    if (result.ok) {
-      const version = result.latest ?? latest;
-      downloadedUpdate = { latest: version, fileName: result.fileName ?? '' };
-      pendingUpdate = null;
-      showDownloadedUpdateButton();
-      showUpdateToast(`v${version} 安装包已下载`);
-    } else if (result.fallbackUrl) {
-      pendingUpdate = { latest, hasAsset: false };
-      updateReleaseUrl = result.fallbackUrl;
-      showPendingUpdateButton();
-      showUpdateToast(result.error ?? '当前系统暂无对应安装包');
-    } else if (result.error === '已取消下载') {
-      showPendingUpdateButton();
-      showUpdateToast('已取消下载');
-    } else {
-      const message = result.error ?? '网络不可用';
-      setCheckUpdateButton('下载失败', `下载更新失败：${message}（点击重试）`);
-      showUpdateToast(`下载失败：${message}`, true);
-      resetCheckUpdateButton(3200);
+    if (!result.ok) {
+      updateDownloading = false;
+      downloadingLatest = null;
+      if (result.error === '正在下载中') {
+        await refreshUpdateStatus();
+        return;
+      }
+      if (result.fallbackUrl) {
+        pendingUpdate = { latest, hasAsset: false };
+        updateReleaseUrl = result.fallbackUrl;
+        showPendingUpdateButton();
+        showUpdateToast(result.error ?? '当前系统暂无对应安装包');
+      } else {
+        const message = result.error ?? '网络不可用';
+        setCheckUpdateButton('下载失败', `下载更新失败：${message}（点击重试）`);
+        showUpdateToast(`下载失败：${message}`, true);
+        resetCheckUpdateButton(3200);
+      }
+      return;
+    }
+    // Main process runs the download independently; progress & terminal states arrive via IPC events.
+    if (result.latest && updateDownloading && !downloadingLatest) {
+      downloadingLatest = result.latest;
     }
   } catch {
+    updateDownloading = false;
+    downloadingLatest = null;
     setCheckUpdateButton('下载失败', '下载更新失败：网络不可用（点击重试）');
     showUpdateToast('下载失败：网络不可用', true);
     resetCheckUpdateButton(3200);
-  } finally {
-    updateDownloading = false;
-    checkUpdateButton.disabled = false;
   }
 }
 
@@ -628,10 +720,17 @@ export function initLiving(): void {
     }
     await startUpdateCheck();
   });
-  api.onUpdateProgress((progress) => {
+  updateProgressUnsub?.();
+  updateProgressUnsub = api.onUpdateProgress((progress) => {
     if (!updateDownloading) return;
     applyDownloadButton(progress.received, progress.total);
   });
+  updateStatusUnsub?.();
+  updateStatusUnsub = api.onUpdateStatus(handleUpdateStatusPush);
+  if (!updateUnloadBound) {
+    updateUnloadBound = true;
+    window.addEventListener('beforeunload', cleanupUpdateListeners, { once: true });
+  }
   void refreshUpdateStatus(true);
   initAccessoryPicker();
   accessoryRandomBtn.addEventListener('click', () => {
