@@ -50,7 +50,15 @@ import {
   type MusicHeadphonesMode,
   type MusicTrackId,
 } from '../shared/music';
-import { activeLyricIndex, lyricLinesForTrack } from '../shared/lyrics';
+import { BUBBLE_ENABLED_DEFAULT } from '../shared/bubble';
+import {
+  activeLyricIndex,
+  createLyricBurstCursor,
+  lyricBurstsForTrack,
+  lyricLinesForTrack,
+  stepLyricBursts,
+  type LyricBurstCursor,
+} from '../shared/lyrics';
 import { progressionFor } from '../shared/progression';
 import {
   PURPLE_RELEASE_LINE,
@@ -77,6 +85,7 @@ import { MusicHoofController } from './music-hooves';
 import { MusicNotes } from './music-notes';
 import { RhythmBounce, dampFramesForHalo } from './rhythm';
 import { BubbleVoiceController } from './bubble-voice';
+import { LyricStackController } from './lyric-stack';
 import {
   playFireSound,
   playFireworkSound,
@@ -277,6 +286,7 @@ const quickMediaButtons: Record<MediaKeyAction, HTMLButtonElement> = {
   playPause: byId<HTMLButtonElement>('quickMediaPlayPause'),
   next: byId<HTMLButtonElement>('quickMediaNext'),
 };
+const lyricStackEl = byId<HTMLDivElement>('lyricStack');
 const hoofAEl = document.querySelector<SVGPathElement>('#pig .front-hoof-a');
 const hoofBEl = document.querySelector<SVGPathElement>('#pig .front-hoof-b');
 const expandPigEl = document.createElement('div');
@@ -353,6 +363,10 @@ let ramWarmImg: HTMLImageElement | null = null;
 let currentMusicTrackId: MusicTrackId | null = null;
 let lyricTimer: number | null = null;
 let lyricLineIndex = -1;
+let lyricTrackId: MusicTrackId | null = null;
+let lyricBurstCursor: LyricBurstCursor = createLyricBurstCursor();
+let lyricStack: LyricStackController | null = null;
+let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
 let accessoryController: AccessoryController | null = null;
 let expressionController: ExpressionController | null = null;
 const petEvents = new PetEventBus();
@@ -3848,6 +3862,7 @@ function applySleeping(next: boolean): void {
     interruptWalk();
     if (dancing) applyDancing(false);
     petEl.classList.remove('blinking');
+    clearLyricBursts();
     bubbleVoice?.trigger('sleep');
   } else {
     bubbleVoice?.trigger('wake');
@@ -4280,6 +4295,8 @@ api.onCommand((command) => {
     followKeyboardStyle = isFollowKeyboardStyle(command.followKeyboardStyle)
       ? command.followKeyboardStyle
       : FOLLOW_KEYBOARD_STYLE_DEFAULT;
+    bubbleEnabled = command.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
+    if (!bubbleEnabled) clearLyricBursts();
     bubbleVoice?.setConfig({
       bubbleEnabled: command.bubbleEnabled,
       bubbleChance: command.bubbleChance,
@@ -4504,7 +4521,10 @@ api.onCommand((command) => {
   } else if (command.type === 'panel') {
     panelOpen = command.open;
     panelView = command.open ? (command.view ?? null) : null;
-    if (command.open) bubbleVoice?.dismissBubble();
+    if (command.open) {
+      bubbleVoice?.dismissBubble();
+      clearLyricBursts();
+    }
     updateTitleBubble();
     rhythm?.refresh();
     musicHooves?.refresh();
@@ -4514,6 +4534,7 @@ api.onCommand((command) => {
     document.body.classList.toggle('window-hidden', command.hidden);
     if (command.hidden) {
       clearBlinkTimers();
+      clearLyricBursts();
       expressionController?.clearTransient();
       expressionReactions?.reset();
       if (idleTimer !== null) {
@@ -4847,6 +4868,8 @@ window.addEventListener('pagehide', () => {
   musicHooves?.dispose();
   cancelIntroCues();
   clearLyricTimer();
+  clearLyricBursts();
+  lyricStack?.dispose();
   clearAimFacing();
   musicAudio?.dispose();
   if (ramImpactSfxTimer !== null) {
@@ -4913,11 +4936,34 @@ function clearLyricTimer(): void {
   lyricTimer = null;
 }
 
+function clearLyricBursts(): void {
+  lyricBurstCursor = createLyricBurstCursor();
+  lyricStack?.clear();
+}
+
+function tickLyricBursts(): void {
+  if (!musicIsPlaying || !musicAudio || sleeping || windowHidden || !bubbleEnabled) return;
+  const trackId = currentMusicTrackId;
+  if (!trackId) return;
+  const bursts = lyricBurstsForTrack(trackId);
+  if (!bursts) return;
+  const { cursor, fired } = stepLyricBursts(
+    bursts,
+    lyricBurstCursor,
+    musicAudio.getPositionMs(),
+  );
+  lyricBurstCursor = cursor;
+  for (const burst of fired) {
+    lyricStack?.push(burst.text, burst.ttlMs);
+  }
+}
+
 /** Show the lyric line matching the current audio position, holding it until the next line. */
 function tickLyrics(force: boolean): void {
   if (!musicIsPlaying || !musicAudio) return;
   const trackId = currentMusicTrackId;
   if (!trackId) return;
+  tickLyricBursts();
   const lines = lyricLinesForTrack(trackId);
   if (!lines) return;
   const idx = activeLyricIndex(lines, musicAudio.getPositionMs());
@@ -4936,12 +4982,18 @@ function tickLyrics(force: boolean): void {
 
 /** Start/stop lyric polling when playback state or the current track changes. */
 function syncLyricsPlayback(playing: boolean, trackId: MusicTrackId | null): void {
+  const trackChanged = trackId !== lyricTrackId;
   currentMusicTrackId = trackId;
+  lyricTrackId = trackId;
+  if (!playing || trackChanged) clearLyricBursts();
   const lines = lyricLinesForTrack(trackId);
-  if (playing && lines) {
-    if (lyricTimer === null) {
+  const bursts = lyricBurstsForTrack(trackId);
+  if (playing && (lines || bursts)) {
+    if (lyricTimer === null || trackChanged) {
       lyricLineIndex = -1;
       tickLyrics(true);
+    }
+    if (lyricTimer === null) {
       lyricTimer = window.setInterval(() => tickLyrics(false), LYRIC_POLL_MS);
     }
     return;
@@ -5199,9 +5251,11 @@ musicAudio = new RendererMusicAudio(
     rhythm?.resync();
     musicHooves?.resync();
     lyricLineIndex = -1;
+    clearLyricBursts();
     if (lyricTimer !== null) tickLyrics(true);
   },
 );
+lyricStack = new LyricStackController(lyricStackEl);
 bubbleVoice = new BubbleVoiceController({
   readVoiceAsset: (key) => api.readVoiceAsset(key),
   onBubbleVisibilityChange: (visible) => {

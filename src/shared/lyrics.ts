@@ -106,3 +106,121 @@ export function activeLyricIndex(lines: readonly LyricLine[], positionMs: number
   }
   return found;
 }
+
+export interface LyricBurst {
+  atMs: number;
+  text: string;
+  /** Optional per-burst lifetime override in ms (defaults to LYRIC_BURST_TTL_MS). */
+  ttlMs?: number;
+}
+
+export const LYRIC_BURST_TTL_MS = 1400;
+export const LYRIC_BURST_FADE_MS = 200;
+export const LYRIC_BURST_MAX_VISIBLE = 4;
+export const LYRIC_BURST_STEP_PX = 18;
+/** Maximum forward poll jump (ms) across which crossed bursts still fire. */
+export const LYRIC_BURST_CATCHUP_MS = 350;
+/** Grace window (ms) when starting or seeking right onto a burst timestamp. */
+export const LYRIC_BURST_SEEK_WINDOW_MS = 150;
+/** Ignore tiny backward audio jitter (ms) so the same burst never re-triggers. */
+const LYRIC_BURST_JITTER_BACK_MS = 50;
+
+/**
+ * Rapid-fire stacked lyric callouts (independent of the main `#speechBubble`),
+ * in ms from the start of the shipped MP3.
+ * `umi-yuri-kaiteitan`: 三处连声「僕は 僕は 僕は」→ `bokufa`（末段 202.34s 为「君は」，不发）。
+ */
+export const MUSIC_LYRIC_BURSTS: Partial<Record<MusicTrackId, readonly LyricBurst[]>> = {
+  'umi-yuri-kaiteitan': [
+    // 第一段副歌
+    { atMs: 5790, text: 'bokufa' },
+    { atMs: 6290, text: 'bokufa' },
+    { atMs: 6720, text: 'bokufa' },
+    // 第二段副歌
+    { atMs: 71840, text: 'bokufa' },
+    { atMs: 72320, text: 'bokufa' },
+    { atMs: 72700, text: 'bokufa' },
+    // 末段（202.34s 为「君は」，不发）
+    { atMs: 201790, text: 'bokufa' },
+    { atMs: 202820, text: 'bokufa' },
+  ],
+};
+
+export function lyricBurstsForTrack(trackId: string | null | undefined): readonly LyricBurst[] | null {
+  if (!trackId) return null;
+  return (MUSIC_LYRIC_BURSTS as Record<string, readonly LyricBurst[] | undefined>)[trackId] ?? null;
+}
+
+export interface LyricBurstCursor {
+  /** Index of the next burst eligible to fire (0..bursts.length). */
+  nextIndex: number;
+  /** Last observed playback position in ms, or null after reset/track start/seek. */
+  lastPositionMs: number | null;
+}
+
+export interface LyricBurstStepResult {
+  cursor: LyricBurstCursor;
+  fired: LyricBurst[];
+}
+
+export function createLyricBurstCursor(): LyricBurstCursor {
+  return { nextIndex: 0, lastPositionMs: null };
+}
+
+/**
+ * Advance the lyric burst cursor to `positionMs` and return the bursts that should fire on this tick.
+ * - Normal forward polling (delta <= `catchupMs`) fires every crossed burst exactly once.
+ * - Large forward seeks skip historical bursts and only keep/fire a beat landing within `seekWindowMs`.
+ * - Backward seeks / single-track loop wraps (backward delta > 50ms) reset the cursor to the new position.
+ * - Tiny backward audio jitter (<= 50ms) keeps the cursor monotonic so a beat never double-fires.
+ */
+export function stepLyricBursts(
+  bursts: readonly LyricBurst[],
+  cursor: LyricBurstCursor,
+  positionMs: number,
+  catchupMs = LYRIC_BURST_CATCHUP_MS,
+  seekWindowMs = LYRIC_BURST_SEEK_WINDOW_MS,
+): LyricBurstStepResult {
+  const pos = Number.isFinite(positionMs) ? Math.max(0, positionMs) : 0;
+  if (bursts.length === 0) {
+    return { cursor: { nextIndex: 0, lastPositionMs: pos }, fired: [] };
+  }
+
+  const effectiveSeekWindow = Math.max(0, Math.min(seekWindowMs, catchupMs));
+  const seekFrom = (targetPos: number): LyricBurstStepResult => {
+    let idx = 0;
+    while (idx < bursts.length && bursts[idx].atMs < targetPos - effectiveSeekWindow) {
+      idx += 1;
+    }
+    const fired: LyricBurst[] = [];
+    while (idx < bursts.length && bursts[idx].atMs <= targetPos) {
+      fired.push(bursts[idx]);
+      idx += 1;
+    }
+    return { cursor: { nextIndex: idx, lastPositionMs: targetPos }, fired };
+  };
+
+  if (cursor.lastPositionMs === null) {
+    return seekFrom(pos);
+  }
+
+  const delta = pos - cursor.lastPositionMs;
+  if (delta < 0) {
+    if (-delta > LYRIC_BURST_JITTER_BACK_MS) {
+      return seekFrom(pos);
+    }
+    return { cursor, fired: [] };
+  }
+
+  if (delta > catchupMs) {
+    return seekFrom(pos);
+  }
+
+  let idx = Math.max(0, Math.min(cursor.nextIndex, bursts.length));
+  const fired: LyricBurst[] = [];
+  while (idx < bursts.length && bursts[idx].atMs <= pos) {
+    fired.push(bursts[idx]);
+    idx += 1;
+  }
+  return { cursor: { nextIndex: idx, lastPositionMs: pos }, fired };
+}
