@@ -1044,6 +1044,146 @@ body {
   }
 }
 
+/* Meepo gang mode: Gopher cyan aim dots, mounds, clipped clones, sandbag, rope nets, starbursts. */
+.lp-aim[data-mode="meepo"] .aim-ring-under {
+  fill: rgba(14, 52, 66, 0.14);
+  stroke: rgba(12, 34, 42, 0.56);
+}
+
+.lp-aim[data-mode="meepo"][data-ready="true"] .aim-ring {
+  stroke: #e8fbff;
+}
+
+.aim-meepo-dot {
+  stroke: rgba(14, 34, 44, 0.72);
+  stroke-width: 1.2;
+}
+
+.lp-meepo {
+  pointer-events: none;
+}
+
+.lp-meepo-sublayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lp-meepo-mounds {
+  z-index: 1;
+}
+
+.lp-meepo-dusts {
+  z-index: 2;
+}
+
+.lp-meepo-clones {
+  z-index: 3;
+}
+
+.lp-meepo-bag-wrap {
+  z-index: 4;
+}
+
+.lp-meepo-nets {
+  z-index: 5;
+}
+
+.lp-meepo-topfx {
+  z-index: 6;
+}
+
+.lp-meepo-mound {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 85%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-slot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.lp-meepo-mover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-pig {
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 50%;
+}
+
+.lp-meepo-pig.is-right {
+  transform: scaleX(-1);
+}
+
+.lp-meepo-gopher .lp-meepo-normal-eye {
+  opacity: 0;
+}
+
+.lp-meepo-gopher .expr-gopher-eyes,
+.lp-meepo-gopher .expr-gopher-teeth {
+  opacity: 1;
+}
+
+.lp-meepo-gopher .expr-symbol-gopher {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+.lp-meepo-sandbag {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -55%);
+  transform-origin: 50% 90%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-net {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-star {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-dust {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 42% 40%,
+    rgba(255, 246, 226, 0.94) 0%,
+    rgba(218, 194, 158, 0.78) 46%,
+    rgba(166, 136, 98, 0.34) 72%,
+    rgba(166, 136, 98, 0) 100%
+  );
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lp-candle-emoji,
   .lp-candle-halo,

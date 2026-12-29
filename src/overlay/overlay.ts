@@ -476,6 +476,7 @@ const longPressFx = createLongPressFx(stage, template);
 window.effects.onBurst(spawn);
 window.effects.onAim((payload) => longPressFx.setAim(payload));
 window.effects.onExecute((payload) => longPressFx.execute(payload));
+window.effects.onClearMeepo(() => longPressFx.clearMeepo());
 window.effects.onSun((payload) => {
   if (payload) startSunFx(payload);
   else clearSunFx();

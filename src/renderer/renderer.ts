@@ -60,6 +60,7 @@ import {
   type LyricBurstCursor,
 } from '../shared/lyrics';
 import { progressionFor } from '../shared/progression';
+import { meepoHitSchedule } from '../shared/meepo';
 import {
   PURPLE_RELEASE_LINE,
   fireworkShellSchedule,
@@ -90,6 +91,8 @@ import {
   playFireSound,
   playFireworkSound,
   playLaserSound,
+  playMeepoApproachSteps,
+  playMeepoSound,
   playPurpleCancelSound,
   playPurpleChantStep,
   playPurpleReleaseSound,
@@ -103,6 +106,7 @@ import {
   stopFireSound,
   stopFireworkSound,
   stopLaserSound,
+  stopMeepoSound,
   stopPurpleSound,
   stopRailgunSound,
   stopRamImpactSound,
@@ -387,7 +391,7 @@ function syncQuickMusicMode(): void {
 }
 let charging = false;
 let burstFired = false;
-let flightMode: 'sonic' | 'ram' | null = null;
+let flightMode: 'sonic' | 'ram' | 'meepo' | null = null;
 let suppressClick = false;
 let chargeHoldTimer: number | null = null;
 let chargeRaf: number | null = null;
@@ -410,6 +414,8 @@ let sandevistanHideTimer: number | null = null;
 let sandevistanReturnTimer: number | null = null;
 let purpleDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.purpleDurationMs;
 let purpleChantMs: number = LONG_PRESS_TUNING_DEFAULTS.purpleChantMs;
+let meepoDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.meepoDurationMs;
+let meepoClones: number = LONG_PRESS_TUNING_DEFAULTS.meepoClones;
 let purpleChantStep = -1;
 let purpleBubbleTimer: number | null = null;
 let purpleBubbleMode: 'chant' | 'ready' | 'release' | 'cancel' | null = null;
@@ -2530,6 +2536,13 @@ function applyProceduralCharge(dt: number): void {
     transform =
       `translate(${readyShakeX.toFixed(2)}px, ${(hoverY + readyShakeY).toFixed(2)}px) ` +
       `rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)}, ${scale.toFixed(3)})`;
+  } else if (chargeMode === 'meepo') {
+    // 群殴（米波）: light expectant crouch lean while aiming.
+    const aimDir = resolveDirectionalFacing(chargeTarget.x) === 'right' ? 1 : -1;
+    const bob = Math.sin(t * 14 + seed) * (1.2 + 1.4 * p);
+    const leanX = aimDir * 3.0 * p;
+    const leanY = 2.0 * p + bob * 0.5;
+    transform = `translate(${leanX.toFixed(2)}px, ${leanY.toFixed(2)}px) rotate(${(aimDir * 3.2 * p).toFixed(2)}deg)`;
   } else {
     // herd: heavier ground-shaking buildup.
     const amp = 0.8 + 4.2 * Math.pow(p, 1.4);
@@ -3127,7 +3140,8 @@ function releaseCharge(): void {
     mode === 'railgun' ||
     mode === 'firework' ||
     mode === 'sandevistan' ||
-    mode === 'purple';
+    mode === 'purple' ||
+    mode === 'meepo';
   const facing = directional ? resolveDirectionalFacing(target.x) : mirrored ? 'right' : 'left';
   const handoffAngle = sonicAngle;
   const handoffOmega =
@@ -3135,10 +3149,16 @@ function releaseCharge(): void {
       ? sonicChargeSignedOmega
       : sonicChargeOmega(charge) * (mirrored ? 1 : -1);
   if (mode !== 'walk') {
-    markFxBusy(mode === 'sandevistan' ? sandevistanDurationMs + 140 : undefined);
+    markFxBusy(
+      mode === 'sandevistan'
+        ? sandevistanDurationMs + 140
+        : mode === 'meepo'
+          ? meepoDurationMs + 650
+          : undefined,
+    );
   }
   cancelCharge();
-  if (directional) {
+  if (directional && mode !== 'meepo') {
     const holdMs =
       mode === 'fire'
         ? fireDurationMs
@@ -4324,6 +4344,7 @@ api.onCommand((command) => {
       stopFireworkSound();
       stopSandevistanSound();
       stopPurpleSound();
+      stopMeepoSound();
     }
     sonicDurationMs = Number.isFinite(command.sonicDurationMs)
       ? Math.min(4000, Math.max(800, command.sonicDurationMs))
@@ -4358,6 +4379,12 @@ api.onCommand((command) => {
     purpleChantMs = Number.isFinite(command.purpleChantMs)
       ? Math.min(4000, Math.max(1600, command.purpleChantMs))
       : LONG_PRESS_TUNING_DEFAULTS.purpleChantMs;
+    meepoDurationMs = Number.isFinite(command.meepoDurationMs)
+      ? Math.min(3600, Math.max(1000, command.meepoDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.meepoDurationMs;
+    meepoClones = Number.isFinite(command.meepoClones)
+      ? Math.min(5, Math.max(1, Math.round(command.meepoClones)))
+      : LONG_PRESS_TUNING_DEFAULTS.meepoClones;
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
@@ -4458,6 +4485,11 @@ api.onCommand((command) => {
     const prevMode = flightMode;
     flightMode = command.mode;
     if (command.mode === 'sonic') {
+      if (prevMode === 'meepo') {
+        stopMeepoSound();
+        petEl.classList.remove('flight-meepo');
+        clearAimFacing();
+      }
       petEl.classList.remove('flight-ram');
       if (typeof command.glow === 'number' && Number.isFinite(command.glow)) {
         petEl.style.setProperty('--sonic-glow', Math.min(1, Math.max(0.12, command.glow)).toFixed(3));
@@ -4487,8 +4519,31 @@ api.onCommand((command) => {
           sonicFlightTargetOmega = nextOmega;
         }
       }
+    } else if (command.mode === 'meepo') {
+      stopSonicFlightSpin();
+      petEl.classList.remove('flight-ram');
+      petEl.classList.add('flight-meepo');
+      if (command.facing === 'left' || command.facing === 'right') {
+        applyAimFacing(command.facing);
+      }
+      const percent = bubbleVoice?.effectGainPercent() ?? 0;
+      if (command.phase === 'fly' && command.approachMs && command.approachMs > 0 && percent > 0) {
+        playMeepoApproachSteps(command.approachMs, percent);
+      } else if (command.phase === 'supervise' && percent > 0) {
+        const schedule = meepoHitSchedule(
+          command.cloneCount ?? meepoClones,
+          command.charge ?? 1,
+          command.fightMs ?? meepoDurationMs,
+        );
+        playMeepoSound(schedule, percent);
+      }
     } else {
       stopSonicFlightSpin();
+      if (prevMode === 'meepo') {
+        stopMeepoSound();
+        petEl.classList.remove('flight-meepo');
+        clearAimFacing();
+      }
       petEl.classList.toggle('flight-ram', command.mode === 'ram');
     }
     if (command.mode !== null) lastClickAt = 0;
@@ -4533,6 +4588,8 @@ api.onCommand((command) => {
     windowHidden = command.hidden;
     document.body.classList.toggle('window-hidden', command.hidden);
     if (command.hidden) {
+      stopMeepoSound();
+      petEl.classList.remove('flight-meepo');
       clearBlinkTimers();
       clearLyricBursts();
       expressionController?.clearTransient();
@@ -4885,6 +4942,8 @@ window.addEventListener('pagehide', () => {
   stopSandevistanSound();
   clearSandevistanHide();
   stopPurpleSound();
+  stopMeepoSound();
+  petEl.classList.remove('flight-meepo');
   clearPurpleBubbleState(false);
   bubbleVoice?.dispose();
   expressionReactions?.dispose();

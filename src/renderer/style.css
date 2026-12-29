@@ -1570,6 +1570,20 @@ body.purple-release .speech-bubble {
   animation: ram-slam-shadow 0.7s linear both;
 }
 
+/* Meepo gang mode: real pig keeps Gopher white eyes + buck teeth only, never `if err != nil`. */
+.pet.flight-meepo .expr-gopher-eyes,
+.pet.flight-meepo .expr-gopher-teeth {
+  opacity: 1 !important;
+}
+
+.pet.flight-meepo .eye-shape,
+.pet.flight-meepo .eyelids,
+.pet.flight-meepo .expr-layer:not(.expr-gopher-eyes):not(.expr-gopher-teeth),
+.pet.flight-meepo .expr-symbol,
+.pet.flight-meepo .expr-symbol-gopher {
+  opacity: 0 !important;
+}
+
 @keyframes ram-slam {
   0%,
   100% {

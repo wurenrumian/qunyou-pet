@@ -51,9 +51,11 @@ export interface EffectsController {
   prewarmBurst(origin: { x: number; y: number }): void;
   burst(request: EffectsBurstRequest, origin: { x: number; y: number }): void;
   /** Show/update the dashed aim arrow; repeat calls while holding keep the overlay alive. */
-  aim(request: LongPressAimRequest, origin: { x: number; y: number }, unit: number): void;
+  aim(request: LongPressAimRequest, origin: { x: number; y: number }, unit: number, count?: number): void;
   /** Remove the aim arrow and let the overlay idle out. */
   clearAim(): void;
+  /** Cancel any running meepo gang overlay immediately. */
+  clearMeepo(): void;
   /** Execute the released long-press mode; clears any aim arrow first. */
   execute(
     request: LongPressExecuteRequest,
@@ -84,7 +86,8 @@ type Outbound =
   | { kind: 'burst'; payload: EffectsBurstPayload }
   | { kind: 'aim'; payload: EffectsAimPayload | null }
   | { kind: 'execute'; payload: EffectsExecutePayload }
-  | { kind: 'sun'; payload: EffectsSunPayload | null };
+  | { kind: 'sun'; payload: EffectsSunPayload | null }
+  | { kind: 'clear-meepo' };
 
 interface OverlayEntry {
   readonly displayId: number;
@@ -293,6 +296,9 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         showEntry(entry);
         raiseEntry(entry);
       } else if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
+    } else if (outbound.kind === 'clear-meepo') {
+      contents.send(IPC.effectsClearMeepo);
+      if (!entry.aimActive && Date.now() >= entry.effectUntil) hideEntry(entry);
     } else {
       contents.send(IPC.effectsExecute, outbound.payload);
       showEntry(entry);
@@ -526,7 +532,7 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
       armIdle(entry);
     },
 
-    aim(request, origin, unit) {
+    aim(request, origin, unit, count) {
       if (closed) return;
       if (!isValidAimRequest(request) || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
         return;
@@ -563,6 +569,9 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         unit: normalizeUnit(unit),
         width: bounds.width,
         height: bounds.height,
+        ...(typeof count === 'number' && Number.isFinite(count) && count >= 0
+          ? { count: Math.round(count) }
+          : {}),
       };
       entry.aimActive = true;
       deliverAim(entry, payload);
@@ -571,6 +580,21 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     clearAim() {
       if (closed) return;
       stopAim(true);
+    },
+
+    clearMeepo() {
+      if (closed) return;
+      for (const entry of overlays.values()) {
+        if (entry.win.isDestroyed()) continue;
+        if (entry.loaded) {
+          sendNow(entry, { kind: 'clear-meepo' });
+        } else {
+          for (let i = entry.queue.length - 1; i >= 0; i -= 1) {
+            const item = entry.queue[i];
+            if (item.kind === 'execute' && item.payload.mode === 'meepo') entry.queue.splice(i, 1);
+          }
+        }
+      }
     },
 
     execute(request, origin, unit, settings) {

@@ -1,7 +1,8 @@
-import { app, ipcMain, Notification, screen, shell } from 'electron';
+import { app, ipcMain, Notification, powerMonitor, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { meepoFightMs } from '../shared/meepo';
 import { railgunDurationMsForCharge } from '../shared/sonic';
 import {
   cancelUpdateDownload,
@@ -401,6 +402,8 @@ function currentPetConfig(): PetConfig {
     sandevistanDurationMs: longPressTuning.sandevistanDurationMs,
     purpleDurationMs: longPressTuning.purpleDurationMs,
     purpleChantMs: longPressTuning.purpleChantMs,
+    meepoDurationMs: longPressTuning.meepoDurationMs,
+    meepoClones: longPressTuning.meepoClones,
     chargeBurstMode,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
@@ -558,6 +561,13 @@ if (!gotSingleInstanceLock) {
     // Intentionally empty.
   });
 
+  const cancelActiveMeepo = (): void => {
+    pet?.cancelFlight();
+    effects?.clearMeepo();
+  };
+  powerMonitor.on('suspend', cancelActiveMeepo);
+  powerMonitor.on('lock-screen', cancelActiveMeepo);
+
   void app.whenReady().then(start);
 }
 
@@ -597,6 +607,10 @@ function quit(): void {
 
 function setLockScreenActive(enabled: boolean): void {
   const next = !!enabled;
+  if (next) {
+    pet?.cancelFlight();
+    effects?.clearMeepo();
+  }
   lockScreenActive = next;
   lockScreen?.setActive(next);
   panel?.refresh();
@@ -817,6 +831,10 @@ function start(): void {
     buildModel: buildPanelModel,
     onCommand: handlePanelCommand,
     onOpenChange: (open, view) => {
+      if (open) {
+        pet?.cancelFlight();
+        effects?.clearMeepo();
+      }
       panelViewOpen = open ? view : null;
       pet?.setMenuOpen(open, view);
       pushIdleBlockers();
@@ -975,6 +993,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
       request,
       { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
       petScale / 100,
+      request.mode === 'meepo' ? longPressTuning.meepoClones : undefined,
     );
   });
   ipcMain.on(IPC.longPressAimEnd, (event) => {
@@ -991,6 +1010,8 @@ function registerIpcHandlers(petController: PetWindowController): void {
       y: Math.round(origin.y),
     });
     const target = resolveAimTarget(origin, request.target, request.facing, display.bounds);
+    petController.cancelFlight();
+    effects?.clearMeepo();
     if (request.mode === 'walk') {
       // "走过去": walk the real pet window straight to the pointer; no overlay effect.
       effects?.clearAim();
@@ -1011,11 +1032,37 @@ function registerIpcHandlers(petController: PetWindowController): void {
       firework: longPressTuning.fireworkDurationMs,
       sandevistan: longPressTuning.sandevistanDurationMs,
       purple: longPressTuning.purpleDurationMs,
+      meepo: longPressTuning.meepoDurationMs,
     };
     const durationMs =
       request.mode === 'railgun'
         ? railgunDurationMsForCharge(durationByMode.railgun, request.charge)
-        : durationByMode[request.mode];
+        : request.mode === 'meepo'
+          ? meepoFightMs(durationByMode.meepo, request.charge)
+          : durationByMode[request.mode];
+    if (request.mode === 'meepo') {
+      effects?.clearAim();
+      const cloneCount = longPressTuning.meepoClones;
+      petController.playMeepoApproach({
+        target,
+        facing: request.facing,
+        fightMs: durationMs,
+        cloneCount,
+        charge: request.charge,
+        onArrive: (safeTarget) => {
+          effects?.execute(
+            { ...request, target: safeTarget },
+            origin,
+            petScale / 100,
+            { durationMs, maxBounces: 0, count: cloneCount },
+          );
+        },
+        onCancel: () => {
+          effects?.clearMeepo();
+        },
+      });
+      return;
+    }
     if (request.mode === 'sonic') {
       // The real pet window flies: spin + gravity + bounces, then returns home untouched;
       // emit a launch sonic ring and cyan bounce shockwaves scaled by actual launch/impact speed.
@@ -1641,6 +1688,10 @@ function handlePanelCommand(
     case 'set-long-press-mode': {
       const next = normalizeLongPressMode(command.mode);
       if (next === null) return {};
+      if (next !== longPressMode) {
+        pet?.cancelFlight();
+        effects?.clearMeepo();
+      }
       longPressMode = next;
       persistAppState();
       pushPetConfig();

@@ -4,6 +4,7 @@
  */
 
 import { volumeToGain } from '../shared/bubble';
+import type { MeepoSchedule } from '../shared/meepo';
 import {
   RAILGUN_COIN_TOSS_RATIO,
   RAILGUN_IGNITE_FREEZE_MS,
@@ -46,6 +47,10 @@ let activeSquealMaster: GainNode | null = null;
 let activeSquealCompressor: DynamicsCompressorNode | null = null;
 let activeSquealSources: AudioScheduledSourceNode[] = [];
 let activeSquealTimer: number | null = null;
+let activeMeepoMaster: GainNode | null = null;
+let activeMeepoCompressor: DynamicsCompressorNode | null = null;
+let activeMeepoSources: AudioScheduledSourceNode[] = [];
+let activeMeepoTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -2358,5 +2363,246 @@ export function playSquealSound(durationMs: number, volumePercent: number): void
       }
     },
     Math.ceil((total + 0.4) * 1000),
+  );
+}
+
+/** Silences any running "群殴（米波）" approach steps or gang-fight SFX immediately. */
+export function stopMeepoSound(): void {
+  if (activeMeepoTimer !== null) {
+    window.clearTimeout(activeMeepoTimer);
+    activeMeepoTimer = null;
+  }
+  const master = activeMeepoMaster;
+  const compressor = activeMeepoCompressor;
+  const sources = activeMeepoSources;
+  activeMeepoMaster = null;
+  activeMeepoCompressor = null;
+  activeMeepoSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.012);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 90);
+  }
+}
+
+function createMeepoBus(level: number, gainScalar: number): {
+  context: AudioContext;
+  master: GainNode;
+  compressor: DynamicsCompressorNode;
+  sources: AudioScheduledSourceNode[];
+} | null {
+  const context = getContext();
+  if (!context) return null;
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -14;
+  compressor.knee.value = 10;
+  compressor.ratio.value = 4;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.14;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = gainScalar * level;
+  master.connect(compressor);
+  const sources: AudioScheduledSourceNode[] = [];
+  activeMeepoMaster = master;
+  activeMeepoCompressor = compressor;
+  activeMeepoSources = sources;
+  return { context, master, compressor, sources };
+}
+
+/** 2-3 soft quick footsteps while the real pig runs to the target standoff. */
+export function playMeepoApproachSteps(approachMs: number, volumePercent: number): void {
+  stopMeepoSound();
+  if (!Number.isFinite(approachMs) || approachMs <= 0) return;
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const bus = createMeepoBus(level, 0.22);
+  if (!bus) return;
+  const { context, master, compressor, sources } = bus;
+  const now = context.currentTime + 0.01;
+  const stepCount = approachMs >= 250 ? 3 : 2;
+  const stepSpacing = Math.max(0.075, (approachMs / 1000) / (stepCount + 0.4));
+  for (let i = 0; i < stepCount; i += 1) {
+    const at = now + i * stepSpacing;
+    const osc = context.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240 + (i % 2) * 35, at);
+    osc.frequency.exponentialRampToValueAtTime(110, at + 0.045);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(0.28, at + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.055);
+    osc.connect(env);
+    env.connect(master);
+    sources.push(osc);
+    osc.start(at);
+    osc.stop(at + 0.065);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        env.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    };
+  }
+  activeMeepoTimer = window.setTimeout(
+    () => {
+      activeMeepoTimer = null;
+      if (activeMeepoMaster === master) {
+        activeMeepoMaster = null;
+        activeMeepoCompressor = null;
+        activeMeepoSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil(approachMs + 160),
+  );
+}
+
+/**
+ * Synchronized WebAudio SFX for the "群殴（米波）" gang fight phase.
+ * Strictly follows `schedule`: emerge pops -> net whooshes + 1 land slap ->
+ * 4-pitch cycling short bonks (<= 80ms each) -> tighten swoosh + deflate pop.
+ */
+export function playMeepoSound(schedule: MeepoSchedule, volumePercent: number): void {
+  stopMeepoSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const bus = createMeepoBus(level, 0.24);
+  if (!bus) return;
+  const { context, master, compressor, sources } = bus;
+  const now = context.currentTime + 0.012;
+
+  const cleanupLater = (nodes: AudioNode[]): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, 35);
+  };
+
+  const popAt = (at: number, f0: number, f1: number, dur: number, peak: number): void => {
+    const osc = context.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f0, at);
+    osc.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(peak, at + 0.005);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(env);
+    env.connect(master);
+    sources.push(osc);
+    osc.start(at);
+    osc.stop(at + dur + 0.015);
+    osc.onended = () => cleanupLater([osc, env]);
+  };
+
+  // Shared short noise buffer for net whooshes and tighten swoosh.
+  const noiseLen = Math.max(1, Math.floor(context.sampleRate * 0.14));
+  const noiseBuf = context.createBuffer(1, noiseLen, context.sampleRate);
+  const noiseData = noiseBuf.getChannelData(0);
+  for (let i = 0; i < noiseLen; i += 1) {
+    const u = i / noiseLen;
+    noiseData[i] = (Math.random() * 2 - 1) * Math.sin(u * Math.PI);
+  }
+
+  const whooshAt = (at: number, f0: number, f1: number, dur: number, peak: number): void => {
+    const src = context.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.1;
+    bp.frequency.setValueAtTime(f0, at);
+    bp.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const env = context.createGain();
+    env.gain.setValueAtTime(peak, at);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(bp);
+    bp.connect(env);
+    env.connect(master);
+    sources.push(src);
+    src.start(at);
+    src.stop(at + dur + 0.02);
+    src.onended = () => cleanupLater([src, bp, env]);
+  };
+
+  // 1. Clone emerge "噗" pops (capped gently).
+  for (let i = 0; i < schedule.cloneCount; i += 1) {
+    const at = now + (schedule.moundMs + i * schedule.emergeStaggerMs) / 1000;
+    popAt(at, 190 + i * 28, 360 + i * 32, 0.068, 0.2);
+  }
+
+  // 2. Rope net throws ("嗖") + 1 soft landing slap ("啪").
+  for (let i = 0; i < schedule.cloneCount; i += 1) {
+    const at = now + (schedule.netStartMs + i * schedule.netStaggerMs) / 1000;
+    whooshAt(at, 1400, 3200, 0.075, 0.14);
+  }
+  const firstLandAt = now + (schedule.netStartMs + schedule.netFlightMs) / 1000;
+  popAt(firstLandAt, 260, 120, 0.052, 0.2);
+
+  // 3. Synchronized playful hit bonks cycling 4 pitches by actorIndex (<= 80ms each).
+  const bonkPitches = [
+    [320, 165],
+    [380, 195],
+    [280, 142],
+    [435, 225],
+  ] as const;
+  for (const hit of schedule.hits) {
+    const [f0, f1] = bonkPitches[hit.actorIndex % bonkPitches.length];
+    const impactAt = now + (hit.atMs + 55) / 1000;
+    popAt(impactAt, f0, f1, 0.062, 0.18);
+  }
+
+  // 4. Cleanup: net tighten "唰" + sandbag deflate "噗".
+  const endAt = now + schedule.finishAtMs / 1000;
+  whooshAt(endAt, 2600, 720, 0.11, 0.17);
+  popAt(endAt + 0.08, 220, 88, 0.078, 0.22);
+
+  activeMeepoTimer = window.setTimeout(
+    () => {
+      activeMeepoTimer = null;
+      if (activeMeepoMaster === master) {
+        activeMeepoMaster = null;
+        activeMeepoCompressor = null;
+        activeMeepoSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil(schedule.totalMs + 280),
   );
 }

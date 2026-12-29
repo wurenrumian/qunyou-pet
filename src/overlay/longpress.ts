@@ -20,7 +20,8 @@ import {
 } from './purple-fx';
 import { runLaserCanvas } from './laser-fx';
 import { runRamCanvas } from './ram-fx';
-import { buildCandle, candlePose, pickFireBlue, runFireCanvas } from './fire-fx';
+import { runFireCanvas, buildCandle, candlePose, pickFireBlue } from './fire-fx';
+import { clearMeepoFx, runMeepoFx, updateMeepoAimDots } from './meepo-fx';
 import { prewarmSonicPig, runSonicCanvas } from './sonic-fx';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -41,6 +42,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   firework: '#ffb84d',
   sandevistan: '#00f0d8',
   purple: '#c084fc',
+  meepo: '#4ec7e0',
 };
 
 const BLESSING_FADE_MS = 340;
@@ -145,6 +147,7 @@ function railgunLaunchPoint(payload: AimLike): Point {
 export interface LongPressFx {
   setAim(payload: EffectsAimPayload | null): void;
   execute(payload: EffectsExecutePayload): void;
+  clearMeepo(): void;
   dispose(): void;
 }
 
@@ -248,6 +251,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimSdBrackets: SVGGElement | null = null;
   let aimSdBracketUnder: SVGPathElement | null = null;
   let aimSdBracketTop: SVGPathElement | null = null;
+  const aimMeepoDotsRef: { current: SVGGElement | null } = { current: null };
   let aimRgState: {
     origin: Point;
     coin: Point;
@@ -708,6 +712,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const isSqueal = payload.mode === 'squeal';
     const isFirework = payload.mode === 'firework';
     const isSandevistan = payload.mode === 'sandevistan';
+    const isMeepo = payload.mode === 'meepo';
     const accent = AIM_ACCENTS[payload.mode];
     const headLength = 14 + 3 * charge + 4 * unit;
     const headHalf = 7 + 1.8 * charge + 2.4 * unit;
@@ -817,6 +822,17 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimDot.setAttribute('cx', tipX.toFixed(1));
     aimDot.setAttribute('cy', tipY.toFixed(1));
     aimDot.setAttribute('r', isWalk ? '3.4' : isRailgun ? String((2.2 + 0.9 * charge).toFixed(2)) : String((2.6 + 1.2 * charge).toFixed(2)));
+    updateMeepoAimDots(
+      svg,
+      aimMeepoDotsRef,
+      isMeepo,
+      tipX,
+      tipY,
+      ringRadius,
+      payload.count ?? 3,
+      charge,
+      charge >= 0.99,
+    );
 
     if (aimRgTicks) {
       if (isRailgun) {
@@ -3817,6 +3833,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     else if (payload.mode === 'firework') runFirework(payload);
     else if (payload.mode === 'sandevistan') {
       runSandevistanCanvas(fxLayer, template, payload, registerCleanup);
+    } else if (payload.mode === 'meepo') {
+      runMeepoFx(fxLayer, template, payload, registerCleanup);
     } else if (payload.mode === 'purple') {
       let removeRef: (() => void) | null = null;
       runPurpleCanvas(stage, payload, (fn) => {
@@ -3837,6 +3855,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     if (rafId !== 0) cancelAnimationFrame(rafId);
     rafId = 0;
     lastTs = 0;
+    clearMeepoFx();
     clearPurpleAimCanvas();
     for (const fn of [...externalCleanups]) fn();
     externalCleanups.clear();
@@ -3880,10 +3899,11 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimSdBrackets = null;
     aimSdBracketUnder = null;
     aimSdBracketTop = null;
+    aimMeepoDotsRef.current = null;
     aimRgState = null;
     aimRgTask = null;
     fireTintBlue = null;
   }
 
-  return { setAim, execute, dispose };
+  return { setAim, execute, clearMeepo: clearMeepoFx, dispose };
 }

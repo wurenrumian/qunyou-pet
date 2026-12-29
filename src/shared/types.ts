@@ -89,6 +89,7 @@ export const IPC = {
   effectsAim: 'effects:aim',
   effectsExecute: 'effects:execute',
   effectsSun: 'effects:sun',
+  effectsClearMeepo: 'effects:clear-meepo',
   lockScreenState: 'lockscreen:state',
   mediaKey: 'pet:media-key',
 } as const;
@@ -357,6 +358,7 @@ export const LONG_PRESS_MODES = [
   'firework',
   'sandevistan',
   'purple',
+  'meepo',
 ] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
@@ -389,6 +391,8 @@ export const LONG_PRESS_TUNING_KEYS = [
   'sandevistanDurationMs',
   'purpleDurationMs',
   'purpleChantMs',
+  'meepoDurationMs',
+  'meepoClones',
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
@@ -421,6 +425,8 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   sandevistanDurationMs: { min: 1000, max: 3600, step: 200 },
   purpleDurationMs: { min: 1400, max: 4000, step: 200 },
   purpleChantMs: { min: 1600, max: 4000, step: 200 },
+  meepoDurationMs: { min: 1000, max: 3600, step: 200 },
+  meepoClones: { min: 1, max: 5, step: 1 },
 };
 
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
@@ -441,6 +447,8 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   sandevistanDurationMs: 2000,
   purpleDurationMs: 2400,
   purpleChantMs: 2400,
+  meepoDurationMs: 2000,
+  meepoClones: 3,
 };
 
 /** Snap a tuning value to its step and reject values outside the range. */
@@ -949,6 +957,9 @@ export type PetCommand =
       purpleDurationMs: number;
       /** 虚式「茈」 mandatory incantation charge duration. */
       purpleChantMs: number;
+      /** 群殴（米波）full-charge fight duration and clone count. */
+      meepoDurationMs: number;
+      meepoClones: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];
@@ -1006,15 +1017,21 @@ export type PetCommand =
     }
   | { type: 'edge-dock-cancel' }
   | {
-      /** The real pet window is playing the sonic bounce / ram dash; toggle its flight pose. */
+      /** The real pet window is playing the sonic bounce / ram dash / meepo relay; toggle its flight pose. */
       type: 'long-press-flight';
-      mode: 'sonic' | 'ram' | null;
+      mode: 'sonic' | 'ram' | 'meepo' | null;
       /** Signed angular velocity (rad/s) for sonic flight spin. */
       omega?: number;
       /** 0..1 glow intensity proportional to live sonic speed. */
       glow?: number;
-      /** Sonic flight phase: active bouncing flight vs smooth upright return glide. */
-      phase?: 'fly' | 'return';
+      /** Flight phase: active dash/fly vs meepo supervise vs smooth upright return glide. */
+      phase?: 'fly' | 'supervise' | 'return';
+      /** Meepo relay timing parameters synced from main. */
+      approachMs?: number;
+      fightMs?: number;
+      cloneCount?: number;
+      charge?: number;
+      facing?: WalkDirection;
     }
   | {
       /** Sonic Spin-Dash hit a wall/floor edge: play the impact SFX on the exact collision frame. */

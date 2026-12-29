@@ -48,6 +48,8 @@ export interface EffectsAimPayload {
   unit: number;
   width: number;
   height: number;
+  /** Optional count hint for aim reticle indicators (e.g. meepo clone dots). */
+  count?: number;
 }
 
 /** Long-press release effect executed in the overlay, in overlay CSS px. */
@@ -89,6 +91,8 @@ export interface EffectsApi {
   onExecute(listener: (payload: EffectsExecutePayload) => void): () => void;
   /** Subscribe to the golden-sun action overlay (`null` clears it). */
   onSun(listener: (payload: EffectsSunPayload | null) => void): () => void;
+  /** Subscribe to explicit cancellation of an active meepo gang overlay. */
+  onClearMeepo(listener: () => void): () => void;
 }
 
 declare global {
@@ -131,6 +135,10 @@ function parseAimPayload(value: unknown): EffectsAimPayload | null {
   const target = finitePoint(raw.target);
   const viewport = parseViewport(raw);
   if (!origin || !target || !viewport) return null;
+  const count =
+    typeof raw.count === 'number' && Number.isFinite(raw.count) && raw.count >= 0
+      ? Math.round(raw.count)
+      : undefined;
   return {
     mode: raw.mode,
     charge: Math.min(1, Math.max(0, raw.charge)),
@@ -140,6 +148,7 @@ function parseAimPayload(value: unknown): EffectsAimPayload | null {
     unit: raw.unit,
     width: viewport.width,
     height: viewport.height,
+    ...(count !== undefined ? { count } : {}),
   };
 }
 
@@ -289,6 +298,13 @@ const api: EffectsApi = {
     ipcRenderer.on(IPC.effectsSun, wrapped);
     return () => {
       ipcRenderer.removeListener(IPC.effectsSun, wrapped);
+    };
+  },
+  onClearMeepo(listener) {
+    const wrapped = () => listener();
+    ipcRenderer.on(IPC.effectsClearMeepo, wrapped);
+    return () => {
+      ipcRenderer.removeListener(IPC.effectsClearMeepo, wrapped);
     };
   },
 };
