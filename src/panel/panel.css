@@ -1717,8 +1717,7 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
-.combo-effect-select option,
-.combo-add-select option {
+.combo-effect-select option {
   background: var(--paper-card);
   color: var(--ink);
 }
@@ -1874,22 +1873,17 @@ button:focus-visible {
 }
 
 .combo-extra-select {
-  flex: 1 1 78px;
+  flex: 1 1 82px;
   min-width: 72px;
   max-width: 118px;
   height: 24px;
-  padding: 0 4px;
+  padding: 0 5px 0 7px;
   border-radius: 7px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-soft);
   color: var(--ink-soft);
   font-size: 11px;
   font-weight: 600;
-}
-
-.combo-extra-select option {
-  background: var(--paper-card);
-  color: var(--ink);
 }
 
 .combo-extra-select:focus-visible,
@@ -2024,7 +2018,7 @@ button:focus-visible {
   flex: 1;
   min-width: 0;
   height: 34px;
-  padding: 0 8px;
+  padding: 0 8px 0 10px;
   border-radius: 10px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-card);
@@ -2036,6 +2030,198 @@ button:focus-visible {
 .combo-add-btn {
   height: 34px;
   padding: 0 14px;
+}
+
+/* Custom themed select (combobox + fixed listbox) */
+
+.custom-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.custom-select-trigger:hover:not(:disabled) {
+  border-color: var(--picked-border);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.custom-select-trigger.is-open {
+  border-color: var(--picked-border);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 2px var(--picked-ring);
+}
+
+.custom-select-trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.custom-select-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-select-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-muted);
+  transition:
+    transform 0.16s ease,
+    color 0.15s ease;
+}
+
+.custom-select-chevron {
+  width: 13px;
+  height: 13px;
+}
+
+.custom-select-trigger.is-open .custom-select-arrow {
+  transform: rotate(180deg);
+  color: var(--sage-deep);
+}
+
+.custom-select-popup {
+  position: fixed;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-card);
+  color: var(--ink);
+  box-shadow:
+    0 12px 28px rgba(var(--shadow-rgb), 0.24),
+    0 1px 0 var(--inset-highlight) inset;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transition:
+    opacity 0.13s ease,
+    transform 0.13s ease;
+}
+
+.custom-select-popup[data-placement="top"] {
+  transform: translateY(4px) scale(0.98);
+}
+
+.custom-select-popup.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.custom-select-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.custom-select-group + .custom-select-group,
+.custom-select-option + .custom-select-group {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--hairline);
+}
+
+.custom-select-group-label {
+  flex: none;
+  padding: 5px 8px 3px;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.custom-select-option {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 27px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.1s ease,
+    color 0.1s ease;
+}
+
+.custom-select-option-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-select-option-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--sage-deep);
+  opacity: 0;
+}
+
+.custom-select-check {
+  width: 13px;
+  height: 13px;
+}
+
+.custom-select-option.is-active {
+  background: var(--paper-soft);
+  color: var(--ink);
+}
+
+.custom-select-option.is-selected {
+  background: var(--sage-soft);
+  color: var(--sage-deep);
+  font-weight: 700;
+}
+
+.custom-select-option.is-selected .custom-select-option-check {
+  opacity: 1;
+}
+
+.custom-select-option.is-selected.is-active {
+  background: var(--surface-picked);
+  color: var(--sage-deep);
+  box-shadow: inset 0 0 0 1px var(--picked-border);
 }
 
 /* Living: single grouped surface */
