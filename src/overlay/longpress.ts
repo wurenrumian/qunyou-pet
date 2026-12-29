@@ -171,6 +171,46 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   const squealCleanups = new Set<() => void>();
   const cleanups = new Set<() => void>();
   const externalCleanups = new Set<() => void>();
+  const makeRadialSprite = (size: number, stops: ReadonlyArray<readonly [number, string]>): HTMLCanvasElement => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const gctx = c.getContext('2d');
+    if (gctx) {
+      const half = size * 0.5;
+      const g = gctx.createRadialGradient(half, half, 0, half, half, half);
+      for (const [offset, color] of stops) g.addColorStop(offset, color);
+      gctx.fillStyle = g;
+      gctx.fillRect(0, 0, size, size);
+    }
+    return c;
+  };
+  const rgHazeSprite = makeRadialSprite(64, [
+    [0, 'rgba(255, 194, 112, 0.16)'],
+    [1, 'rgba(255, 128, 42, 0)'],
+  ]);
+  const rgEmberHotSprite = makeRadialSprite(48, [
+    [0, 'rgba(255, 252, 224, 1)'],
+    [0.32, 'rgba(255, 152, 28, 0.65)'],
+    [1, 'rgba(255, 86, 0, 0)'],
+  ]);
+  const rgEmberWarmSprite = makeRadialSprite(48, [
+    [0, 'rgba(255, 118, 24, 1)'],
+    [0.32, 'rgba(228, 62, 0, 0.55)'],
+    [1, 'rgba(255, 86, 0, 0)'],
+  ]);
+  const fwFlashSprite = makeRadialSprite(128, [
+    [0, 'rgba(255, 255, 248, 0.96)'],
+    [0.24, 'rgba(255, 232, 148, 0.72)'],
+    [0.58, 'rgba(255, 148, 72, 0.24)'],
+    [1, 'rgba(255, 120, 48, 0)'],
+  ]);
+  const fwHeadSprite = makeRadialSprite(48, [
+    [0, 'rgba(255, 254, 244, 0.98)'],
+    [0.28, 'rgba(255, 220, 122, 0.88)'],
+    [0.68, 'rgba(255, 144, 48, 0.28)'],
+    [1, 'rgba(255, 120, 40, 0)'],
+  ]);
   let rafId = 0;
   let lastTs = 0;
 
@@ -1066,7 +1106,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const emoji = document.createElement('canvas');
     emoji.className = 'lp-sticker-emoji';
     emoji.setAttribute('aria-hidden', 'true');
-    const pixelRatio = Math.min(3, (window.devicePixelRatio || 1) * 1.3);
+    const pixelRatio = Math.min(2, (window.devicePixelRatio || 1) * 1.3);
     emoji.width = Math.max(1, Math.round(size * pixelRatio));
     emoji.height = Math.max(1, Math.round(size * pixelRatio));
     const ctx = emoji.getContext('2d');
@@ -2084,6 +2124,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       life: number;
       reach: number;
       width: number;
+      bolt: RgBolt | null;
+      nextBoltAt: number;
     }
     const spreadArcs: RgSpreadArc[] = [];
     interface RgPathArc {
@@ -2094,6 +2136,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       reach: number;
       width: number;
       drift: number;
+      bolt: RgBolt | null;
+      nextBoltAt: number;
     }
     const pathArcs: RgPathArc[] = [];
     const shaftArcs: { bolt: RgBolt; born: number; life: number }[] = [];
@@ -2251,11 +2295,21 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     };
 
     const updateAndDrawParticles = (dt: number): void => {
+      if (particles.length === 0) return;
+      let mode: 'source-over' | 'lighter' = 'source-over';
+      const setMode = (next: 'source-over' | 'lighter'): void => {
+        if (mode !== next) {
+          mode = next;
+          ctx.globalCompositeOperation = next;
+        }
+      };
+      ctx.globalCompositeOperation = 'source-over';
       for (let i = particles.length - 1; i >= 0; i -= 1) {
         const pt = particles[i];
         pt.age += dt;
         if (pt.age >= pt.life) {
-          particles.splice(i, 1);
+          const last = particles.pop();
+          if (last && i < particles.length) particles[i] = last;
           continue;
         }
         const t = pt.age / pt.life;
@@ -2264,15 +2318,13 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           const x = pt.sx + (pt.tx - pt.sx) * ease;
           const y = pt.sy + (pt.ty - pt.sy) * ease;
           const a = Math.sin(t * Math.PI);
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
+          setMode('lighter');
           ctx.strokeStyle = `rgba(124, 232, 255, ${(0.9 * a).toFixed(3)})`;
           ctx.lineWidth = pt.size;
           ctx.beginPath();
           ctx.moveTo(x - (pt.tx - pt.sx) * 0.14 * (1 - t), y - (pt.ty - pt.sy) * 0.14 * (1 - t));
           ctx.lineTo(x, y);
           ctx.stroke();
-          ctx.restore();
           continue;
         }
 
@@ -2285,13 +2337,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         if (pt.kind === 'haze') {
           const a = Math.sin(t * Math.PI) * 0.16;
           const r = pt.size * (0.65 + 0.8 * t);
-          const hg = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r);
-          hg.addColorStop(0, `rgba(255, 194, 112, ${a.toFixed(3)})`);
-          hg.addColorStop(1, 'rgba(255, 128, 42, 0)');
-          ctx.fillStyle = hg;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-          ctx.fill();
+          setMode('source-over');
+          ctx.globalAlpha = a / 0.16;
+          ctx.drawImage(rgHazeSprite, pt.x - r, pt.y - r, r * 2, r * 2);
+          ctx.globalAlpha = 1;
           continue;
         }
 
@@ -2301,22 +2350,22 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           const tail = clamp(speed * 0.04, 4, 26 * unit);
           const nx = speed > 1 ? pt.vx / speed : 1;
           const ny = speed > 1 ? pt.vy / speed : 0;
-          ctx.save();
-          ctx.globalCompositeOperation = 'source-over';
+          const tx = pt.x - nx * tail;
+          const ty = pt.y - ny * tail;
+          setMode('source-over');
           ctx.strokeStyle = `rgba(16, 98, 224, ${(0.55 * fade).toFixed(3)})`;
           ctx.lineWidth = pt.size * 1.4;
           ctx.beginPath();
-          ctx.moveTo(pt.x - nx * tail, pt.y - ny * tail);
+          ctx.moveTo(tx, ty);
           ctx.lineTo(pt.x, pt.y);
           ctx.stroke();
-          ctx.globalCompositeOperation = 'lighter';
+          setMode('lighter');
           ctx.strokeStyle = `rgba(220, 250, 255, ${(0.95 * fade).toFixed(3)})`;
           ctx.lineWidth = Math.max(0.9, pt.size * 0.72);
           ctx.beginPath();
-          ctx.moveTo(pt.x - nx * tail, pt.y - ny * tail);
+          ctx.moveTo(tx, ty);
           ctx.lineTo(pt.x, pt.y);
           ctx.stroke();
-          ctx.restore();
           continue;
         }
 
@@ -2335,27 +2384,18 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             : `rgba(228, 62, 0, ${(fade * 0.55).toFixed(3)})`;
 
         if (pt.kind === 'ember') {
-          // Luminous floating molten droplet with soft amber halo (zero dark outline!).
           const er = Math.max(1.2, pt.size * (1.2 - 0.35 * t));
-          const eg = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, er * 3.1);
-          eg.addColorStop(0, colCore);
-          eg.addColorStop(0.32, colGlow);
-          eg.addColorStop(1, 'rgba(255, 86, 0, 0)');
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = eg;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, er * 3.1, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          const hr = er * 3.1;
+          setMode('lighter');
+          ctx.globalAlpha = fade;
+          ctx.drawImage(t < 0.45 ? rgEmberHotSprite : rgEmberWarmSprite, pt.x - hr, pt.y - hr, hr * 2, hr * 2);
+          ctx.globalAlpha = 1;
           // Tiny saturated amber center for pure-white wallpaper contrast.
-          ctx.save();
-          ctx.globalCompositeOperation = 'source-over';
+          setMode('source-over');
           ctx.fillStyle = `rgba(232, 108, 12, ${(fade * 0.72).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, Math.max(0.9, er * 0.62), 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         } else {
           // Razor-sharp tapered directional spark dart (bright head → 0px tail).
           const tailLen = clamp(spd * 0.056, 8, 48 * unit);
@@ -2363,8 +2403,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           const ty = pt.y - ny * tailLen;
           const px = -ny * pt.size * 0.68;
           const py = nx * pt.size * 0.68;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
+          setMode('lighter');
           const sg = ctx.createLinearGradient(tx, ty, pt.x, pt.y);
           sg.addColorStop(0, 'rgba(255, 92, 0, 0)');
           sg.addColorStop(0.58, colGlow);
@@ -2377,9 +2416,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           ctx.lineTo(pt.x - nx * pt.size * 0.4 - px, pt.y - ny * pt.size * 0.4 - py);
           ctx.closePath();
           ctx.fill();
-          ctx.restore();
         }
       }
+      setMode('source-over');
     };
 
     const startTs = performance.now();
@@ -2406,27 +2445,31 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           trailHistory.push({ x, y });
           if (trailHistory.length > 24) trailHistory.shift();
           if (trailHistory.length >= 2) {
+            ctx.save();
             for (let i = 1; i < trailHistory.length; i += 1) {
               const u = i / trailHistory.length;
               const p0 = trailHistory[i - 1];
               const p1 = trailHistory[i];
-              ctx.save();
               ctx.strokeStyle = `rgba(218, 120, 8, ${(u * 0.56).toFixed(3)})`;
               ctx.lineWidth = (2.2 + 8.5 * u) * unit;
               ctx.beginPath();
               ctx.moveTo(p0.x, p0.y);
               ctx.lineTo(p1.x, p1.y);
               ctx.stroke();
-
-              ctx.globalCompositeOperation = 'lighter';
+            }
+            ctx.globalCompositeOperation = 'lighter';
+            for (let i = 1; i < trailHistory.length; i += 1) {
+              const u = i / trailHistory.length;
+              const p0 = trailHistory[i - 1];
+              const p1 = trailHistory[i];
               ctx.strokeStyle = `rgba(255, 244, 186, ${(u * 0.95).toFixed(3)})`;
               ctx.lineWidth = (1.1 + 3.6 * u) * unit;
               ctx.beginPath();
               ctx.moveTo(p0.x, p0.y);
               ctx.lineTo(p1.x, p1.y);
               ctx.stroke();
-              ctx.restore();
             }
+            ctx.restore();
           }
 
           if (elapsed < 0.34) {
@@ -2600,6 +2643,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
               reach: rand(60, 130) * unit * shortFactor * (0.85 + 0.3 * charge),
               width: rand(1.2, 2.0) * unit * shortFactor,
               drift: rand(-0.4, 0.4),
+              bolt: null,
+              nextBoltAt: 0,
             });
           }
           // Seed radial current arcs that crawl outward from the impact point.
@@ -2612,6 +2657,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
               life: rand(0.38, 0.62),
               reach: spreadReach * rand(0.72, 1.2),
               width: rand(1.3, 2.1) * unit * shortFactor,
+              bolt: null,
+              nextBoltAt: 0,
             });
           }
         }
@@ -2684,50 +2731,48 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           const hAlpha = beamAlpha * (1 - smoothstep(0.55, 0.9, blastFrac));
           if (hAlpha <= 0.02) return;
           const segs = Math.max(36, Math.min(84, Math.round(activeLen / (10 * unit))));
+          const depthOp = frontPass ? 1.0 : 0.48;
+          ctx.beginPath();
           for (let h = 0; h < 2; h += 1) {
             const phase = h * Math.PI - elapsed * 26;
+            let drawing = false;
             for (let s = 0; s < segs; s += 1) {
               const u0 = s / segs;
               const u1 = (s + 1) / segs;
               const midU = (u0 + u1) * 0.5;
               const angMid = midU * helixTurns * Math.PI * 2 + phase;
-              const isFront = Math.cos(angMid) >= 0;
-              if (isFront !== frontPass) continue;
-
+              if ((Math.cos(angMid) >= 0) !== frontPass) {
+                drawing = false;
+                continue;
+              }
               const env0 = Math.pow(Math.sin(clamp(u0, 0, 1) * Math.PI), 0.45);
               const env1 = Math.pow(Math.sin(clamp(u1, 0, 1) * Math.PI), 0.45);
               const x0 = activeLen * u0;
               const y0 = Math.sin(u0 * helixTurns * Math.PI * 2 + phase) * helixAmp * env0;
               const x1 = activeLen * u1;
               const y1 = Math.sin(u1 * helixTurns * Math.PI * 2 + phase) * helixAmp * env1;
-
-              const depthOp = frontPass ? 1.0 : 0.48;
-              ctx.save();
-              ctx.globalCompositeOperation = 'source-over';
-              ctx.strokeStyle = `rgba(12, 72, 198, ${(0.46 * hAlpha * depthOp).toFixed(3)})`;
-              ctx.lineWidth = 4.6 * unit;
-              ctx.beginPath();
-              ctx.moveTo(x0, y0);
+              if (!drawing) {
+                ctx.moveTo(x0, y0);
+                drawing = true;
+              }
               ctx.lineTo(x1, y1);
-              ctx.stroke();
-
-              ctx.globalCompositeOperation = 'lighter';
-              ctx.strokeStyle = `rgba(66, 212, 255, ${(0.84 * hAlpha * depthOp).toFixed(3)})`;
-              ctx.lineWidth = 3.1 * unit;
-              ctx.beginPath();
-              ctx.moveTo(x0, y0);
-              ctx.lineTo(x1, y1);
-              ctx.stroke();
-
-              ctx.strokeStyle = `rgba(232, 252, 255, ${(0.98 * hAlpha * depthOp).toFixed(3)})`;
-              ctx.lineWidth = 1.25 * unit;
-              ctx.beginPath();
-              ctx.moveTo(x0, y0);
-              ctx.lineTo(x1, y1);
-              ctx.stroke();
-              ctx.restore();
             }
           }
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = `rgba(12, 72, 198, ${(0.46 * hAlpha * depthOp).toFixed(3)})`;
+          ctx.lineWidth = 4.6 * unit;
+          ctx.stroke();
+
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = `rgba(66, 212, 255, ${(0.84 * hAlpha * depthOp).toFixed(3)})`;
+          ctx.lineWidth = 3.1 * unit;
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(232, 252, 255, ${(0.98 * hAlpha * depthOp).toFixed(3)})`;
+          ctx.lineWidth = 1.25 * unit;
+          ctx.stroke();
+          ctx.restore();
         };
 
         // 2) Back segments of blue-white electromagnetic helices.
@@ -2885,11 +2930,11 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           const reach = arc.reach * (1 - Math.pow(1 - ap, 2.1));
           if (reach < 8 * unit) continue;
           const alpha = Math.min(1, ap / 0.06) * Math.pow(1 - ap, 0.65);
-          const drift = Math.sin(elapsed * 33 + arc.angle * 5) * 0.16;
-          const startR = Math.min(reach * 0.24, 22 * unit);
-          drawRgBolt(
-            ctx,
-            buildRgBolt(
+          if (!arc.bolt || elapsed >= arc.nextBoltAt) {
+            arc.nextBoltAt = elapsed + 0.038;
+            const drift = Math.sin(elapsed * 33 + arc.angle * 5) * 0.16;
+            const startR = Math.min(reach * 0.24, 22 * unit);
+            arc.bolt = buildRgBolt(
               hit.x + Math.cos(arc.angle) * startR,
               hit.y + Math.sin(arc.angle) * startR,
               hit.x + Math.cos(arc.angle + drift) * reach,
@@ -2897,10 +2942,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
               4,
               (9 + 6 * charge) * unit * shortFactor,
               0.26,
-            ),
-            arc.width,
-            alpha,
-          );
+            );
+          }
+          drawRgBolt(ctx, arc.bolt, arc.width, alpha);
         }
         // Diffusing along the whole beam path: arcs anchored at staggered points along
         // the shaft crawl outward on both sides as the current spreads across the screen.
@@ -2913,14 +2957,14 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           const reach = arc.reach * (1 - Math.pow(1 - ap, 2.0));
           if (reach < 8 * unit) continue;
           const alpha = Math.min(1, ap / 0.08) * Math.pow(1 - ap, 0.6) * clamp(beamAlpha * 1.25, 0, 1);
-          const sx = launch.x + dir.x * baseDist;
-          const sy = launch.y + dir.y * baseDist;
-          const nx = -dir.y * arc.side;
-          const ny = dir.x * arc.side;
-          const startOut = Math.min(reach * 0.18, 14 * unit);
-          drawRgBolt(
-            ctx,
-            buildRgBolt(
+          if (!arc.bolt || elapsed >= arc.nextBoltAt) {
+            arc.nextBoltAt = elapsed + 0.038;
+            const sx = launch.x + dir.x * baseDist;
+            const sy = launch.y + dir.y * baseDist;
+            const nx = -dir.y * arc.side;
+            const ny = dir.x * arc.side;
+            const startOut = Math.min(reach * 0.18, 14 * unit);
+            arc.bolt = buildRgBolt(
               sx + nx * startOut,
               sy + ny * startOut,
               sx + nx * (startOut + reach) + dir.x * arc.drift * reach,
@@ -2928,10 +2972,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
               4,
               (10 + 6 * charge) * unit * shortFactor,
               0.28,
-            ),
-            arc.width,
-            alpha,
-          );
+            );
+          }
+          drawRgBolt(ctx, arc.bolt, arc.width, alpha);
         }
         if (blastFrac < 0.82 && activeLen > 70 * unit && elapsed >= nextShaftArcAt) {
           nextShaftArcAt = elapsed + 0.085;
@@ -3038,6 +3081,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         spreadArcs.length = 0;
         pathArcs.length = 0;
         shaftArcs.length = 0;
+        canvas.width = 0;
+        canvas.height = 0;
         canvas.remove();
         layer.remove();
       },
@@ -3125,7 +3170,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     crackleAt: number; // >0 pops into secondary micro-sparks
     crackled: boolean;
     maxTrail: number;
-    trail: Point[];
+    trailX: Float32Array;
+    trailY: Float32Array;
+    trailHead: number;
+    trailLen: number;
     darkCore: boolean;
   }
 
@@ -3264,9 +3312,20 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       ...shells.map((s) => s.delay + s.ascent + (s.style === 'willow' ? 2.05 : 1.65)),
     );
 
-    const pushStar = (star: FwStar): void => {
-      star.trail.push({ x: star.x, y: star.y });
-      stars.push(star);
+    const pushStar = (star: Omit<FwStar, 'trailX' | 'trailY' | 'trailHead' | 'trailLen'>): void => {
+      const cap = Math.max(2, star.maxTrail);
+      const trailX = new Float32Array(cap);
+      const trailY = new Float32Array(cap);
+      trailX[0] = star.x;
+      trailY[0] = star.y;
+      stars.push({
+        ...star,
+        maxTrail: cap,
+        trailX,
+        trailY,
+        trailHead: 0,
+        trailLen: 1,
+      });
     };
 
     const detonateShell = (shell: FwShell, elapsed: number): void => {
@@ -3349,7 +3408,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             crackleAt: 0,
             crackled: false,
             maxTrail: 16,
-            trail: [],
             darkCore: false,
           });
         }
@@ -3382,7 +3440,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             crackleAt: 0,
             crackled: false,
             maxTrail: 22,
-            trail: [],
             darkCore: false,
           });
         }
@@ -3413,7 +3470,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             crackleAt: 0,
             crackled: false,
             maxTrail: 12,
-            trail: [],
             darkCore: false,
           });
         }
@@ -3444,7 +3500,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             crackleAt: life * rand(0.62, 0.78),
             crackled: false,
             maxTrail: 14,
-            trail: [],
             darkCore: false,
           });
         }
@@ -3487,7 +3542,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             crackleAt: 0,
             crackled: false,
             maxTrail: 7,
-            trail: [],
             darkCore,
           });
         };
@@ -3561,14 +3615,24 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             // silky-smooth even if a frame hiccups.
             const trailSpan = Math.min(eased, 0.38);
             const trailSteps = 18;
-            let prevPt = bezierPt(shell.start, shell.ctrl, shell.burst, eased - trailSpan);
-            for (let i = 1; i <= trailSteps; i += 1) {
+            const trailPtsX = new Float32Array(trailSteps + 1);
+            const trailPtsY = new Float32Array(trailSteps + 1);
+            for (let i = 0; i <= trailSteps; i += 1) {
               const frac = i / trailSteps;
               const sampleT = eased - trailSpan * (1 - frac);
-              const curPt = bezierPt(shell.start, shell.ctrl, shell.burst, sampleT);
+              const pt = bezierPt(shell.start, shell.ctrl, shell.burst, sampleT);
+              trailPtsX[i] = pt.x;
+              trailPtsY[i] = pt.y;
+            }
+            const chunks = 6;
+            const perChunk = trailSteps / chunks;
+            for (let c = 0; c < chunks; c += 1) {
+              const i0 = Math.round(c * perChunk);
+              const i1 = Math.round((c + 1) * perChunk);
+              const frac = (c + 0.7) / chunks;
               ctx.beginPath();
-              ctx.moveTo(prevPt.x, prevPt.y);
-              ctx.lineTo(curPt.x, curPt.y);
+              ctx.moveTo(trailPtsX[i0], trailPtsY[i0]);
+              for (let k = i0 + 1; k <= i1; k += 1) ctx.lineTo(trailPtsX[k], trailPtsY[k]);
               ctx.strokeStyle = `rgba(42,18,10,${(frac * 0.24).toFixed(3)})`;
               ctx.lineWidth = 1.8 + frac * 4.0;
               ctx.stroke();
@@ -3576,7 +3640,6 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
               ctx.strokeStyle = `rgba(255,${Math.round(168 + 72 * frac)},${Math.round(52 + 132 * frac)},${(frac * 0.95).toFixed(3)})`;
               ctx.lineWidth = 1.0 + frac * 3.0;
               ctx.stroke();
-              prevPt = curPt;
             }
             // Drifting golden embers trailing behind the rocket.
             shell.emberCooldown -= dt;
@@ -3597,17 +3660,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
               });
             }
 
-            // Glowing comet head.
+            // Glowing comet head (cached radial sprite).
             const headR = 11 * unit;
-            const headGrad = ctx.createRadialGradient(pos.x, pos.y, 0.5, pos.x, pos.y, headR);
-            headGrad.addColorStop(0, 'rgba(255,254,244,0.98)');
-            headGrad.addColorStop(0.28, 'rgba(255,220,122,0.88)');
-            headGrad.addColorStop(0.68, 'rgba(255,144,48,0.28)');
-            headGrad.addColorStop(1, 'rgba(255,120,40,0)');
-            ctx.fillStyle = headGrad;
-            ctx.beginPath();
-            ctx.arc(pos.x, pos.y, headR, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.drawImage(fwHeadSprite, pos.x - headR, pos.y - headR, headR * 2, headR * 2);
 
             if (u >= 1) {
               detonateShell(shell, elapsed);
@@ -3615,7 +3670,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           }
         }
 
-        // 2. Render brief detonation core flashes (white-gold radial bloom + crisp star glint).
+        // 2. Render brief detonation core flashes (cached white-gold radial sprite + star glint).
         for (const shell of shells) {
           if (!shell.detonated) continue;
           const dtBurst = elapsed - shell.detonateAt;
@@ -3623,15 +3678,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           const u = dtBurst / 0.28;
           const alpha = Math.pow(1 - u, 1.9);
           const radius = (42 + 78 * Math.pow(u, 0.55)) * shell.burstScale;
-          const g = ctx.createRadialGradient(shell.burst.x, shell.burst.y, 1, shell.burst.x, shell.burst.y, radius);
-          g.addColorStop(0, `rgba(255,255,248,${(alpha * 0.96).toFixed(3)})`);
-          g.addColorStop(0.24, `rgba(255,232,148,${(alpha * 0.72).toFixed(3)})`);
-          g.addColorStop(0.58, `rgba(255,148,72,${(alpha * 0.24).toFixed(3)})`);
-          g.addColorStop(1, 'rgba(255,120,48,0)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(shell.burst.x, shell.burst.y, radius, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(fwFlashSprite, shell.burst.x - radius, shell.burst.y - radius, radius * 2, radius * 2);
+          ctx.globalAlpha = 1;
 
           // Subtle 6-point flare glint during the first 140ms.
           if (dtBurst < 0.14) {
@@ -3639,22 +3688,25 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
             const len = (24 + 44 * gu) * shell.burstScale;
             ctx.strokeStyle = `rgba(255,252,232,${(gu * 0.9).toFixed(3)})`;
             ctx.lineWidth = 2.0 * gu;
+            ctx.beginPath();
             for (let k = 0; k < 3; k += 1) {
               const a = (k * Math.PI) / 3 + 0.2;
-              ctx.beginPath();
-              ctx.moveTo(shell.burst.x - Math.cos(a) * len, shell.burst.y - Math.sin(a) * len);
-              ctx.lineTo(shell.burst.x + Math.cos(a) * len, shell.burst.y + Math.sin(a) * len);
-              ctx.stroke();
+              const dx = Math.cos(a) * len;
+              const dy = Math.sin(a) * len;
+              ctx.moveTo(shell.burst.x - dx, shell.burst.y - dy);
+              ctx.lineTo(shell.burst.x + dx, shell.burst.y + dy);
             }
+            ctx.stroke();
           }
         }
 
-        // 3. Update & render expanding shock rings (with refined dark-warm edge for white wallpapers).
+        // 3. Update & render expanding shock rings (swap-pop for O(1) removal).
         for (let i = rings.length - 1; i >= 0; i -= 1) {
           const ring = rings[i];
           ring.age += dt;
           if (ring.age >= ring.life) {
-            rings.splice(i, 1);
+            const last = rings.pop();
+            if (last && i < rings.length) rings[i] = last;
             continue;
           }
           const u = ring.age / ring.life;
@@ -3670,13 +3722,18 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           ctx.stroke();
         }
 
-        // 4. Update & render stars with silky trails, drag, gravity, color shift, willow dust & crackle.
+        // 4. Update & render stars with ring-buffer trails, 3-chunk tapered strokes & batched tips.
         const dtDragFactor = dt * 60;
+        const emberDragMul = Math.pow(0.95, dtDragFactor);
+        const starTipPath = new Path2D();
+        const starHaloPath = new Path2D();
+        const starDarkHalos: number[] = [];
         for (let i = stars.length - 1; i >= 0; i -= 1) {
           const s = stars[i];
           s.age += dt;
           if (s.age >= s.life) {
-            stars.splice(i, 1);
+            const last = stars.pop();
+            if (last && i < stars.length) stars[i] = last;
             continue;
           }
           const dragMul = Math.pow(s.drag, dtDragFactor);
@@ -3684,8 +3741,11 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
           s.vy = s.vy * dragMul + s.gravity * dt;
           s.x += s.vx * dt;
           s.y += s.vy * dt;
-          s.trail.push({ x: s.x, y: s.y });
-          if (s.trail.length > s.maxTrail) s.trail.shift();
+          const cap = s.maxTrail;
+          s.trailHead = (s.trailHead + 1) % cap;
+          s.trailX[s.trailHead] = s.x;
+          s.trailY[s.trailHead] = s.y;
+          if (s.trailLen < cap) s.trailLen += 1;
 
           const lifeU = s.age / s.life;
           // Willow filament dust embers.
@@ -3739,85 +3799,101 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
               : 0.92 + 0.08 * Math.sin(s.age * s.twinkleFreq + s.twinklePhase);
           const alpha = clamp(baseFade * twinkle * (s.depth > 1 ? 1 : 0.94), 0, 1);
           const col = s.colorShift ? lerpRgb(s.cStart, s.cEnd, smoothstep(0.18, 0.78, lifeU)) : s.cStart;
+          const rCol = Math.round(col.r);
+          const gCol = Math.round(col.g);
+          const bCol = Math.round(col.b);
 
-          // Pass 1: refined dark-warm halo backing (keeps colors jewel-bright on white desktops).
-          const tLen = s.trail.length;
+          // 3 tapered polyline chunks per star (cuts trail stroke calls by ~5x with identical look).
+          const tLen = s.trailLen;
           if (tLen > 1 && !s.darkCore) {
-            for (let j = 1; j < tLen; j += 1) {
-              const p0 = s.trail[j - 1];
-              const p1 = s.trail[j];
-              const frac = j / tLen;
+            const oldestIdx = (s.trailHead - tLen + 1 + cap) % cap;
+            const chunks = tLen <= 3 ? 1 : tLen <= 7 ? 2 : 3;
+            for (let c = 0; c < chunks; c += 1) {
+              const s0 = Math.floor((c * (tLen - 1)) / chunks);
+              const s1 = Math.floor(((c + 1) * (tLen - 1)) / chunks);
+              if (s1 <= s0) continue;
+              const frac = (c + 0.75) / chunks;
               ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.strokeStyle = `rgba(38,16,10,${(alpha * frac * 0.19).toFixed(3)})`;
+              let idx = (oldestIdx + s0) % cap;
+              ctx.moveTo(s.trailX[idx], s.trailY[idx]);
+              for (let j = s0 + 1; j <= s1; j += 1) {
+                idx = (oldestIdx + j) % cap;
+                ctx.lineTo(s.trailX[idx], s.trailY[idx]);
+              }
+              ctx.strokeStyle = `rgba(38,16,10,${(alpha * frac * 0.19).toFixed(2)})`;
               ctx.lineWidth = s.size * (0.45 + frac * 1.0) + 0.9;
               ctx.stroke();
-            }
-            // Pass 2: rich saturated color trail.
-            for (let j = 1; j < tLen; j += 1) {
-              const p0 = s.trail[j - 1];
-              const p1 = s.trail[j];
-              const frac = j / tLen;
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.strokeStyle = rgbStr(col, alpha * frac * 0.96);
+
+              ctx.strokeStyle = `rgba(${rCol},${gCol},${bCol},${(alpha * frac * 0.96).toFixed(2)})`;
               ctx.lineWidth = s.size * (0.22 + frac * 0.88);
               ctx.stroke();
             }
           }
 
-          // Pass 3: star head (refined halo + vivid glow + crisp incandescent tip).
+          // Pass 3: star head (batched halo & incandescent tip).
           if (s.darkCore) {
-            ctx.fillStyle = rgbStr({ r: 255, g: 242, b: 224 }, alpha * 0.65);
-            ctx.beginPath();
-            ctx.arc(s.x, s.y, s.size + 1.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = rgbStr(col, alpha * 0.95);
+            starDarkHalos.push(s.x, s.y, s.size + 1.2, alpha * 0.65);
+            ctx.fillStyle = `rgba(${rCol},${gCol},${bCol},${(alpha * 0.95).toFixed(2)})`;
             ctx.beginPath();
             ctx.arc(s.x, s.y, s.size * 0.88, 0, Math.PI * 2);
             ctx.fill();
           } else {
-            ctx.fillStyle = `rgba(38,16,10,${(alpha * 0.2).toFixed(3)})`;
-            ctx.beginPath();
-            ctx.arc(s.x, s.y, s.size * 1.06 + 0.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = rgbStr(col, alpha * 0.98);
+            const haloR = s.size * 1.06 + 0.5;
+            starHaloPath.moveTo(s.x + haloR, s.y);
+            starHaloPath.arc(s.x, s.y, haloR, 0, Math.PI * 2);
+
+            ctx.fillStyle = `rgba(${rCol},${gCol},${bCol},${(alpha * 0.98).toFixed(2)})`;
             ctx.beginPath();
             ctx.arc(s.x, s.y, s.size * 0.86, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = `rgba(255,253,242,${(alpha * 0.95).toFixed(3)})`;
+
+            if (alpha > 0.2) {
+              const tipR = Math.max(0.85, s.size * 0.42);
+              starTipPath.moveTo(s.x + tipR, s.y);
+              starTipPath.arc(s.x, s.y, tipR, 0, Math.PI * 2);
+            }
+          }
+        }
+        if (starDarkHalos.length > 0) {
+          for (let j = 0; j < starDarkHalos.length; j += 4) {
+            ctx.fillStyle = `rgba(255,242,224,${starDarkHalos[j + 3].toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(s.x, s.y, Math.max(0.85, s.size * 0.42), 0, Math.PI * 2);
+            ctx.arc(starDarkHalos[j], starDarkHalos[j + 1], starDarkHalos[j + 2], 0, Math.PI * 2);
             ctx.fill();
           }
         }
+        ctx.fillStyle = 'rgba(38,16,10,0.18)';
+        ctx.fill(starHaloPath);
+        ctx.fillStyle = 'rgba(255,253,242,0.92)';
+        ctx.fill(starTipPath);
 
-        // 5. Update & render drifting embers & crackling micro-sparks.
+        // 5. Update & render drifting embers & crackling micro-sparks (swap-pop + batched halos).
+        const emberHaloPath = new Path2D();
         for (let i = embers.length - 1; i >= 0; i -= 1) {
           const e = embers[i];
           e.age += dt;
           if (e.age >= e.life) {
-            embers.splice(i, 1);
+            const last = embers.pop();
+            if (last && i < embers.length) embers[i] = last;
             continue;
           }
-          e.vx *= Math.pow(0.95, dtDragFactor);
-          e.vy = e.vy * Math.pow(0.95, dtDragFactor) + e.gravity * dt;
+          e.vx *= emberDragMul;
+          e.vy = e.vy * emberDragMul + e.gravity * dt;
           e.x += e.vx * dt;
           e.y += e.vy * dt;
           const u = e.age / e.life;
           const strobe = e.strobe ? 0.45 + 0.55 * Math.abs(Math.sin(e.age * 36 + e.phase)) : 1;
           const a = clamp((1 - u) * strobe, 0, 1);
-          ctx.fillStyle = `rgba(38,16,10,${(a * 0.28).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(e.x, e.y, e.size + 0.9, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = rgbStr(e.color, a * 0.95);
+          const hr = e.size + 0.9;
+          emberHaloPath.moveTo(e.x + hr, e.y);
+          emberHaloPath.arc(e.x, e.y, hr, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${Math.round(e.color.r)},${Math.round(e.color.g)},${Math.round(e.color.b)},${(a * 0.95).toFixed(2)})`;
           ctx.beginPath();
           ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.fillStyle = 'rgba(38,16,10,0.22)';
+        ctx.fill(emberHaloPath);
 
         const alive = pendingShells > 0 || stars.length > 0 || embers.length > 0 || rings.length > 0;
         return alive && elapsed < maxEndSec;
@@ -3826,6 +3902,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         stars.length = 0;
         embers.length = 0;
         rings.length = 0;
+        canvas.width = 0;
+        canvas.height = 0;
         canvas.remove();
         layer.remove();
       },

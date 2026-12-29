@@ -332,6 +332,8 @@ export function runLaserCanvas(
     }
     if (typeof unregister === 'function') unregister();
     sparks.length = 0;
+    canvas.width = 0;
+    canvas.height = 0;
     canvas.remove();
     layer.remove();
   };

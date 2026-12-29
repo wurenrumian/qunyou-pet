@@ -623,6 +623,8 @@ export function updatePurpleAimCanvas(aimLayer: HTMLElement, payload: EffectsAim
     aimLayer.appendChild(canvas);
     const ctx = canvas.getContext('2d');
     if (!ctx) {
+      canvas.width = 0;
+      canvas.height = 0;
       canvas.remove();
       return;
     }
@@ -650,6 +652,8 @@ export function updatePurpleAimCanvas(aimLayer: HTMLElement, payload: EffectsAim
 export function clearPurpleAimCanvas(): void {
   if (!aimRuntime) return;
   if (aimRuntime.rafId !== 0) cancelAnimationFrame(aimRuntime.rafId);
+  aimRuntime.canvas.width = 0;
+  aimRuntime.canvas.height = 0;
   aimRuntime.canvas.remove();
   aimRuntime = null;
 }
@@ -758,6 +762,8 @@ export function runPurpleCanvas(
     shards.length = 0;
     embers.length = 0;
     bolts.length = 0;
+    canvas.width = 0;
+    canvas.height = 0;
     canvas.remove();
     layer.remove();
   };
@@ -996,66 +1002,75 @@ export function runPurpleCanvas(
       }
     }
 
-    // Update & render crackling bolts.
+    // Update & render crackling bolts (swap-pop for O(1) removal).
     for (let i = bolts.length - 1; i >= 0; i -= 1) {
       const b = bolts[i];
       b.life += dt;
-      if (b.life >= b.maxLife) bolts.splice(i, 1);
-      else strokeBolt(ctx, b, 0.96);
+      if (b.life >= b.maxLife) {
+        const last = bolts.pop();
+        if (last && i < bolts.length) bolts[i] = last;
+      } else {
+        strokeBolt(ctx, b, 0.96);
+      }
     }
 
-    // Update & render tumbling luminescent space-debris shards.
-    for (let i = shards.length - 1; i >= 0; i -= 1) {
-      const s = shards[i];
-      s.life += dt;
-      if (s.life >= s.maxLife) {
-        shards.splice(i, 1);
-        continue;
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vx *= 0.96;
-      s.vy *= 0.96;
-      s.rot += s.vRot * dt;
-      const a = 1 - s.life / s.maxLife;
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.translate(s.x, s.y);
-      ctx.rotate(s.rot);
+    // Update & render tumbling luminescent space-debris shards (avoid per-shard save/restore).
+    if (shards.length > 0) {
       ctx.fillStyle = 'rgba(22, 6, 46, 0.9)';
-      ctx.strokeStyle = s.tint;
       ctx.lineWidth = 1.6 * unit;
-      ctx.beginPath();
-      ctx.moveTo(0, -s.size);
-      ctx.lineTo(s.size * 0.65, s.size * 0.2);
-      ctx.lineTo(-s.size * 0.35, s.size * 0.85);
-      ctx.lineTo(-s.size * 0.72, -s.size * 0.15);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
+      for (let i = shards.length - 1; i >= 0; i -= 1) {
+        const s = shards[i];
+        s.life += dt;
+        if (s.life >= s.maxLife) {
+          const last = shards.pop();
+          if (last && i < shards.length) shards[i] = last;
+          continue;
+        }
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vx *= 0.96;
+        s.vy *= 0.96;
+        s.rot += s.vRot * dt;
+        const a = 1 - s.life / s.maxLife;
+        ctx.globalAlpha = a;
+        ctx.setTransform(dpr, 0, 0, dpr, s.x * dpr, s.y * dpr);
+        ctx.rotate(s.rot);
+        ctx.strokeStyle = s.tint;
+        ctx.beginPath();
+        ctx.moveTo(0, -s.size);
+        ctx.lineTo(s.size * 0.65, s.size * 0.2);
+        ctx.lineTo(-s.size * 0.35, s.size * 0.85);
+        ctx.lineTo(-s.size * 0.72, -s.size * 0.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 1;
     }
 
-    // Update & render drifting glowing embers.
-    for (let i = embers.length - 1; i >= 0; i -= 1) {
-      const e = embers[i];
-      e.life += dt;
-      if (e.life >= e.maxLife) {
-        embers.splice(i, 1);
-        continue;
+    // Update & render drifting glowing embers (avoid per-ember save/restore).
+    if (embers.length > 0) {
+      for (let i = embers.length - 1; i >= 0; i -= 1) {
+        const e = embers[i];
+        e.life += dt;
+        if (e.life >= e.maxLife) {
+          const last = embers.pop();
+          if (last && i < embers.length) embers[i] = last;
+          continue;
+        }
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.vx *= 0.95;
+        e.vy *= 0.95;
+        const a = Math.pow(1 - e.life / e.maxLife, 1.3);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.size * (0.45 + 0.55 * a), 0, Math.PI * 2);
+        ctx.fill();
       }
-      e.x += e.vx * dt;
-      e.y += e.vy * dt;
-      e.vx *= 0.95;
-      e.vy *= 0.95;
-      const a = Math.pow(1 - e.life / e.maxLife, 1.3);
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.fillStyle = e.color;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.size * (0.45 + 0.55 * a), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      ctx.globalAlpha = 1;
     }
 
     rafId = requestAnimationFrame(tick);
