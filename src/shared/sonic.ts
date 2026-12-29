@@ -72,6 +72,14 @@ export const RAILGUN_COIN_MAX_MS = 900;
 export const RAILGUN_COIN_TOSS_RATIO = 0.62;
 /** Brief anticipation freeze right before the coin ignites into the electromagnetic beam. */
 export const RAILGUN_IGNITE_FREEZE_MS = 32;
+/** Full-charge upward flick height (canvas units) of the tossed railgun coin. */
+export const RAILGUN_COIN_LIFT_UNITS = 114;
+/** Coin toss height scales linearly with charge time (50% at zero charge → 100% at full charge). */
+export function railgunCoinLift(unit: number, charge: number): number {
+  const u = Number.isFinite(unit) ? clamp(unit, 0.55, 1.4) : 1;
+  const c = clamp(charge, 0, 1);
+  return RAILGUN_COIN_LIFT_UNITS * (0.5 + 0.5 * c) * u;
+}
 export function railgunCoinMs(durationMs: number): number {
   const total = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 2200;
   return Math.round(clamp(total * 0.36, RAILGUN_COIN_MIN_MS, RAILGUN_COIN_MAX_MS));

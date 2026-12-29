@@ -6,6 +6,7 @@ import {
   RAILGUN_COIN_TOSS_RATIO,
   RAILGUN_IGNITE_FREEZE_MS,
   fireworkShellSchedule,
+  railgunCoinLift,
   railgunCoinMs,
 } from '../shared/sonic';
 import type { LongPressMode } from '../shared/types';
@@ -2367,7 +2368,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         // ================= ACT 1: COIN FLICK & 3D FLIP =================
         if (elapsed < tossEnd) {
           const p = clamp(elapsed / tossEnd, 0, 1);
-          const lift = (96 + 18 * charge) * unit;
+          const lift = railgunCoinLift(unit, charge);
           const arc = Math.sin(Math.PI * Math.pow(p, 0.85));
           const x = launch.x + dir.x * 24 * unit * arc;
           const y = launch.y - lift * arc;
