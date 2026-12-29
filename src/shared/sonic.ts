@@ -135,3 +135,284 @@ export function fireworkShellSchedule(
   }
   return schedule;
 }
+
+/* ---------- Sandevistan (斯安维斯坦) spectral palette & trajectory helpers ---------- */
+
+/** Iconic Cyberpunk: Edgerunners 7-stop rainbow spectral afterimage palette (tail -> head). */
+export const SANDEVISTAN_PALETTE = [
+  '#2dff7a', // neon emerald
+  '#00f0d8', // cyber cyan
+  '#2585ff', // electric blue
+  '#9048ff', // neon violet
+  '#ff2ea6', // hot magenta
+  '#ff3b4e', // crimson
+  '#ffb82e', // amber-gold
+] as const;
+
+/** Normalized 4-act timeline boundaries (fraction of `sandevistanDurationMs`). */
+export const SANDEVISTAN_ACT_IGNITE = 0.14;
+export const SANDEVISTAN_ACT_BLITZ_END = 0.68;
+export const SANDEVISTAN_ACT_HOLD_END = 0.78;
+export const SANDEVISTAN_ACT_CASCADE_END = 0.91;
+
+export interface SandevistanPoint {
+  x: number;
+  y: number;
+}
+
+export interface SandevistanWaypoint {
+  x: number;
+  y: number;
+  /** Arc-length fraction 0..1 where this waypoint occurs along the blitz path. */
+  u: number;
+  isTarget: boolean;
+}
+
+export interface SandevistanPath {
+  points: SandevistanPoint[];
+  /** Cumulative arc length matching `points`. */
+  cumLen: number[];
+  totalLen: number;
+  waypoints: SandevistanWaypoint[];
+  /** Number of dynamic blink legs (2..4). */
+  blinkCount: number;
+}
+
+export interface SandevistanSample {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  facingLeft: boolean;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const n = Number.parseInt(clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+const SANDEVISTAN_RGB = SANDEVISTAN_PALETTE.map(parseHexRgb);
+
+/** Smoothly interpolate an RGB hex color across the 7-stop Edgerunners spectral palette. */
+export function sandevistanColorAt(t: number): string {
+  const u = clamp(Number.isFinite(t) ? t : 0, 0, 1);
+  const scaled = u * (SANDEVISTAN_RGB.length - 1);
+  const i = Math.min(SANDEVISTAN_RGB.length - 2, Math.floor(scaled));
+  const f = scaled - i;
+  const a = SANDEVISTAN_RGB[i];
+  const b = SANDEVISTAN_RGB[i + 1];
+  const r = Math.round(a[0] + (b[0] - a[0]) * f);
+  const g = Math.round(a[1] + (b[1] - a[1]) * f);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * f);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+/** Number of dynamic blink legs driven by charge (2 at low charge, up to 4 at full charge). */
+export function sandevistanBlinkCount(charge: number): number {
+  const c = clamp(Number.isFinite(charge) ? charge : 0.6, 0, 1);
+  if (c >= 0.72) return 4;
+  if (c >= 0.36) return 3;
+  return 2;
+}
+
+/** Evaluate one Catmull-Rom spline span (t in [0, 1]) between p1 and p2. */
+function catmullRom(
+  p0: SandevistanPoint,
+  p1: SandevistanPoint,
+  p2: SandevistanPoint,
+  p3: SandevistanPoint,
+  t: number,
+): SandevistanPoint {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return {
+    x:
+      0.5 *
+      (2 * p1.x +
+        (-p0.x + p2.x) * t +
+        (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+        (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+    y:
+      0.5 *
+      (2 * p1.y +
+        (-p0.y + p2.y) * t +
+        (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+        (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+  };
+}
+
+/**
+ * Build a dramatic multi-blink S-curve/zigzag Sandevistan dash path from `origin`,
+ * slicing directly through `target`, sweeping across the desktop, and snapping back to `origin`.
+ */
+export function buildSandevistanPath(
+  origin: SandevistanPoint,
+  target: SandevistanPoint,
+  width: number,
+  height: number,
+  charge: number,
+  unit: number,
+): SandevistanPath {
+  const safeW = Math.max(320, Number.isFinite(width) ? width : 1280);
+  const safeH = Math.max(240, Number.isFinite(height) ? height : 720);
+  const margin = Math.max(72, 92 * clamp(unit, 0.6, 1.4));
+  const padX = Math.min(safeW * 0.2, margin);
+  const padY = Math.min(safeH * 0.2, margin);
+  const clampPt = (x: number, y: number): SandevistanPoint => ({
+    x: clamp(x, padX, safeW - padX),
+    y: clamp(y, padY, safeH - padY),
+  });
+
+  const dx = target.x - origin.x;
+  const dy = target.y - origin.y;
+  const rawDist = Math.hypot(dx, dy);
+  const dist = rawDist > 20 ? rawDist : Math.min(safeW * 0.34, 340);
+  const ux = rawDist > 20 ? dx / rawDist : 1;
+  const uy = rawDist > 20 ? dy / rawDist : -0.15;
+  const nx = -uy;
+  const ny = ux;
+  const blinkCount = sandevistanBlinkCount(charge);
+  const hitTarget = clampPt(
+    rawDist > 20 ? target.x : origin.x + ux * dist,
+    rawDist > 20 ? target.y : origin.y + uy * dist,
+  );
+
+  // Wide kinetic Edgerunners S-curve / lightning Z-blitz (never a cramped oval loop).
+  const testPos = { x: hitTarget.x + nx * 160, y: hitTarget.y + ny * 160 };
+  const testNeg = { x: hitTarget.x - nx * 160, y: hitTarget.y - ny * 160 };
+  const room = (p: SandevistanPoint): number =>
+    Math.min(p.x - padX, safeW - padX - p.x, p.y - padY, safeH - padY - p.y);
+  const flankSide = room(testPos) >= room(testNeg) ? 1 : -1;
+  const sideSpan = clamp(dist * 0.48, 125, Math.min(safeW, safeH) * 0.34);
+
+  const anchors: Array<{ p: SandevistanPoint; isTarget: boolean }> = [
+    { p: { x: origin.x, y: origin.y }, isTarget: false },
+  ];
+
+  if (blinkCount === 2) {
+    // Crisp high-low S-curve: origin -> target -> wide opposite-side return -> origin
+    anchors.push({ p: hitTarget, isTarget: true });
+    anchors.push({
+      p: clampPt(
+        origin.x + dx * 0.52 + nx * flankSide * sideSpan * 1.12,
+        origin.y + dy * 0.52 + ny * flankSide * sideSpan * 1.12,
+      ),
+      isTarget: false,
+    });
+  } else if (blinkCount === 3) {
+    // Lightning Z-dash: origin -> crisp low flank -> upper target -> high counter-arc -> origin
+    anchors.push({
+      p: clampPt(
+        origin.x + dx * 0.34 + nx * flankSide * sideSpan * 0.88,
+        origin.y + dy * 0.34 + ny * flankSide * sideSpan * 0.88,
+      ),
+      isTarget: false,
+    });
+    anchors.push({ p: hitTarget, isTarget: true });
+    anchors.push({
+      p: clampPt(
+        origin.x + dx * 0.58 - nx * flankSide * sideSpan * 0.96,
+        origin.y + dy * 0.58 - ny * flankSide * sideSpan * 0.96,
+      ),
+      isTarget: false,
+    });
+  } else {
+    // 4-leg full Edgerunners lightning cross-slash: wide kinetic spread across the desktop!
+    anchors.push({
+      p: clampPt(
+        origin.x + dx * 0.3 + nx * flankSide * sideSpan * 0.95,
+        origin.y + dy * 0.3 + ny * flankSide * sideSpan * 0.95,
+      ),
+      isTarget: false,
+    });
+    anchors.push({ p: hitTarget, isTarget: true });
+    anchors.push({
+      p: clampPt(
+        hitTarget.x + ux * clamp(dist * 0.24, 65, 160) + nx * flankSide * sideSpan * 1.05,
+        hitTarget.y + uy * clamp(dist * 0.24, 65, 160) + ny * flankSide * sideSpan * 1.05,
+      ),
+      isTarget: false,
+    });
+    anchors.push({
+      p: clampPt(
+        origin.x + dx * 0.38 - nx * flankSide * sideSpan * 0.82,
+        origin.y + dy * 0.38 - ny * flankSide * sideSpan * 0.82,
+      ),
+      isTarget: false,
+    });
+  }
+  anchors.push({ p: { x: origin.x, y: origin.y }, isTarget: false });
+
+  // Sample smooth Catmull-Rom curve with snappy cyber-dash corner tension.
+  const pts: SandevistanPoint[] = [];
+  const cumLen: number[] = [];
+  const wpIndices: Array<{ idx: number; isTarget: boolean }> = [];
+  const samplesPerSpan = 22;
+
+  for (let i = 0; i < anchors.length - 1; i += 1) {
+    const p0 = anchors[Math.max(0, i - 1)].p;
+    const p1 = anchors[i].p;
+    const p2 = anchors[i + 1].p;
+    const p3 = anchors[Math.min(anchors.length - 1, i + 2)].p;
+    if (i > 0) wpIndices.push({ idx: pts.length, isTarget: anchors[i].isTarget });
+    const count = i === anchors.length - 2 ? samplesPerSpan + 1 : samplesPerSpan;
+    for (let s = 0; s < count; s += 1) {
+      const t = s / samplesPerSpan;
+      // Snappier linear blend (0.48) gives crisp lightning-blink corners while keeping arcs sleek.
+      const cr = catmullRom(p0, p1, p2, p3, t);
+      const lx = p1.x + (p2.x - p1.x) * t;
+      const ly = p1.y + (p2.y - p1.y) * t;
+      const pt = {
+        x: clamp(lx * 0.48 + cr.x * 0.52, padX * 0.45, safeW - padX * 0.45),
+        y: clamp(ly * 0.48 + cr.y * 0.52, padY * 0.45, safeH - padY * 0.45),
+      };
+      if (pts.length === 0) {
+        cumLen.push(0);
+      } else {
+        const prev = pts[pts.length - 1];
+        cumLen.push(cumLen[cumLen.length - 1] + Math.hypot(pt.x - prev.x, pt.y - prev.y));
+      }
+      pts.push(pt);
+    }
+  }
+
+  const totalLen = Math.max(1, cumLen[cumLen.length - 1] ?? 1);
+  const waypoints: SandevistanWaypoint[] = wpIndices.map(({ idx, isTarget }) => ({
+    x: pts[idx].x,
+    y: pts[idx].y,
+    u: (cumLen[idx] ?? 0) / totalLen,
+    isTarget,
+  }));
+
+  return { points: pts, cumLen, totalLen, waypoints, blinkCount };
+}
+
+/** Sample position, tangent direction and horizontal facing along a `SandevistanPath`. */
+export function sampleSandevistanPath(path: SandevistanPath, u: number): SandevistanSample {
+  const targetLen = clamp(Number.isFinite(u) ? u : 0, 0, 1) * path.totalLen;
+  const { points, cumLen } = path;
+  let lo = 0;
+  let hi = cumLen.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cumLen[mid] < targetLen) lo = mid + 1;
+    else hi = mid;
+  }
+  const idx = Math.max(1, Math.min(points.length - 1, lo));
+  const l0 = cumLen[idx - 1];
+  const l1 = cumLen[idx];
+  const span = Math.max(1e-4, l1 - l0);
+  const frac = clamp((targetLen - l0) / span, 0, 1);
+  const a = points[idx - 1];
+  const b = points[idx];
+  const x = a.x + (b.x - a.x) * frac;
+  const y = a.y + (b.y - a.y) * frac;
+  const prevIdx = Math.max(0, idx - 2);
+  const nextIdx = Math.min(points.length - 1, idx + 1);
+  const vx = points[nextIdx].x - points[prevIdx].x;
+  const vy = points[nextIdx].y - points[prevIdx].y;
+  const angle = Math.atan2(vy, vx);
+  return { x, y, vx, vy, angle, facingLeft: vx < -0.5 };
+}

@@ -11,6 +11,7 @@ import {
 import type { LongPressMode } from '../shared/types';
 import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 import { runSquealCanvas } from './squeal-fx';
+import { prewarmSandevistanPig, runSandevistanCanvas } from './sandevistan-fx';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -27,6 +28,7 @@ const AIM_ACCENTS: Record<LongPressMode, string> = {
   squeal: '#ff4f97',
   railgun: '#52d8ff',
   firework: '#ffb84d',
+  sandevistan: '#00f0d8',
 };
 
 const BLESSING_FADE_MS = 340;
@@ -198,8 +200,16 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
 
   const tasks = new Set<Task>();
   const squealCleanups = new Set<() => void>();
+  const cleanups = new Set<() => void>();
   let rafId = 0;
   let lastTs = 0;
+
+  function registerCleanup(fn: () => void): () => void {
+    cleanups.add(fn);
+    return () => {
+      cleanups.delete(fn);
+    };
+  }
 
   function frame(ts: number): void {
     rafId = 0;
@@ -275,6 +285,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
   let aimFwBurst: SVGGElement | null = null;
   let aimFwBurstUnder: SVGPathElement | null = null;
   let aimFwBurstTop: SVGPathElement | null = null;
+  let aimSdBrackets: SVGGElement | null = null;
+  let aimSdBracketUnder: SVGPathElement | null = null;
+  let aimSdBracketTop: SVGPathElement | null = null;
   let aimRgState: {
     origin: Point;
     coin: Point;
@@ -655,6 +668,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimFwBurstUnder = svgNode('path', { class: 'aim-fw-burst-under' });
     aimFwBurstTop = svgNode('path', { class: 'aim-fw-burst-top' });
     aimFwBurst.append(aimFwBurstUnder, aimFwBurstTop);
+    aimSdBrackets = svgNode('g', { class: 'aim-sd-brackets' });
+    aimSdBracketUnder = svgNode('path', { class: 'aim-sd-bracket-under' });
+    aimSdBracketTop = svgNode('path', { class: 'aim-sd-bracket-top' });
+    aimSdBrackets.append(aimSdBracketUnder, aimSdBracketTop);
     svg.append(
       defs,
       aimSquealFan,
@@ -666,6 +683,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       aimRing,
       aimRgTicks,
       aimFwBurst,
+      aimSdBrackets,
       aimHead,
       aimDot,
     );
@@ -685,6 +703,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     else hideAimCandle();
     if (payload.mode === 'railgun') setAimCoin(payload);
     else hideAimCoin();
+    if (payload.mode === 'sandevistan') prewarmSandevistanPig(template);
     const svg = aimSvg;
     if (
       !svg ||
@@ -718,6 +737,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     const isRailgun = payload.mode === 'railgun';
     const isSqueal = payload.mode === 'squeal';
     const isFirework = payload.mode === 'firework';
+    const isSandevistan = payload.mode === 'sandevistan';
     const accent = AIM_ACCENTS[payload.mode];
     const headLength = 14 + 3 * charge + 4 * unit;
     const headHalf = 7 + 1.8 * charge + 2.4 * unit;
@@ -747,7 +767,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       sy = origin.y + uy * startDistance;
     }
     const ringRadius = isWalk ? 15 + 3 * unit : 20 - 5.5 * charge + 3 * unit;
-    const lineTrim = isWalk ? ringRadius + 2 : headLength * 0.85;
+    const lineTrim = isWalk || isSandevistan ? ringRadius + 3 : headLength * 0.85;
     const lineEndX = length > lineTrim + startDistance ? tipX - ux * lineTrim : tipX;
     const lineEndY = length > lineTrim + startDistance ? tipY - uy * lineTrim : tipY;
 
@@ -850,6 +870,22 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
         aimRgTicks.style.display = 'none';
       }
     }
+    if (aimSdBrackets && aimSdBracketUnder && aimSdBracketTop) {
+      if (isSandevistan) {
+        const r = ringRadius + 7.5 - 3.0 * charge;
+        const arm = 8.5 + 2.5 * unit;
+        const d =
+          `M ${(tipX - r).toFixed(1)} ${(tipY - r + arm).toFixed(1)} V ${(tipY - r).toFixed(1)} H ${(tipX - r + arm).toFixed(1)} ` +
+          `M ${(tipX + r - arm).toFixed(1)} ${(tipY - r).toFixed(1)} H ${(tipX + r).toFixed(1)} V ${(tipY - r + arm).toFixed(1)} ` +
+          `M ${(tipX + r).toFixed(1)} ${(tipY + r - arm).toFixed(1)} V ${(tipY + r).toFixed(1)} H ${(tipX + r - arm).toFixed(1)} ` +
+          `M ${(tipX - r + arm).toFixed(1)} ${(tipY + r).toFixed(1)} H ${(tipX - r).toFixed(1)} V ${(tipY + r - arm).toFixed(1)}`;
+        aimSdBracketUnder.setAttribute('d', d);
+        aimSdBracketTop.setAttribute('d', d);
+        aimSdBrackets.setAttribute('data-active', 'true');
+      } else {
+        aimSdBrackets.setAttribute('data-active', 'false');
+      }
+    }
 
     if (aimSquealFan && aimSquealGrad && aimSquealWedge && aimSquealEdgeTopUnder && aimSquealEdgeBotUnder && aimSquealEdgeTop && aimSquealEdgeBot) {
       if (isSqueal) {
@@ -927,7 +963,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
       }
     }
 
-    if (isWalk || isFirework) {
+    if (isWalk || isFirework || isSandevistan) {
       aimHead.style.display = 'none';
     } else {
       aimHead.style.display = '';
@@ -4139,6 +4175,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     else if (payload.mode === 'squeal') runSqueal(payload);
     else if (payload.mode === 'railgun') runRailgun(payload);
     else if (payload.mode === 'firework') runFirework(payload);
+    else if (payload.mode === 'sandevistan') {
+      runSandevistanCanvas(fxLayer, template, payload, registerCleanup);
+    }
   }
 
   function dispose(): void {
@@ -4149,6 +4188,8 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     tasks.clear();
     for (const cleanup of [...squealCleanups]) cleanup();
     squealCleanups.clear();
+    for (const fn of [...cleanups]) fn();
+    cleanups.clear();
     fxLayer.replaceChildren();
     aimLayer.replaceChildren();
     aimSvg = null;
@@ -4180,6 +4221,9 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     aimFwBurst = null;
     aimFwBurstUnder = null;
     aimFwBurstTop = null;
+    aimSdBrackets = null;
+    aimSdBracketUnder = null;
+    aimSdBracketTop = null;
     aimRgState = null;
     aimRgTask = null;
     fireTintBlue = null;

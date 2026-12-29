@@ -66,6 +66,7 @@ export interface PetConfig {
   railgunDurationMs: number;
   fireworkDurationMs: number;
   fireworkCount: number;
+  sandevistanDurationMs: number;
   chargeBurstMode: ChargeBurstMode;
   randomIdleEnabled: boolean;
   randomIdleActions: RandomIdleAction[];
@@ -698,6 +699,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       railgunDurationMs: config.railgunDurationMs,
       fireworkDurationMs: config.fireworkDurationMs,
       fireworkCount: config.fireworkCount,
+      sandevistanDurationMs: config.sandevistanDurationMs,
       chargeBurstMode: config.chargeBurstMode,
       randomIdleEnabled: config.randomIdleEnabled,
       randomIdleActions: [...config.randomIdleActions],

@@ -352,6 +352,7 @@ export const LONG_PRESS_MODES = [
   'squeal',
   'railgun',
   'firework',
+  'sandevistan',
 ] as const;
 export type LongPressMode = (typeof LONG_PRESS_MODES)[number];
 export type LongPressEffectMode = Exclude<LongPressMode, 'burst'>;
@@ -380,6 +381,7 @@ export const LONG_PRESS_TUNING_KEYS = [
   'railgunDurationMs',
   'fireworkDurationMs',
   'fireworkCount',
+  'sandevistanDurationMs',
 ] as const;
 export type LongPressTuningKey = (typeof LONG_PRESS_TUNING_KEYS)[number];
 export type LongPressTuning = Record<LongPressTuningKey, number>;
@@ -408,6 +410,7 @@ export const LONG_PRESS_TUNING_RANGES: Record<LongPressTuningKey, LongPressTunin
   railgunDurationMs: { min: 1200, max: 4000, step: 200 },
   fireworkDurationMs: { min: 1600, max: 4600, step: 200 },
   fireworkCount: { min: 1, max: 5, step: 1 },
+  sandevistanDurationMs: { min: 1000, max: 3600, step: 200 },
 };
 
 export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
@@ -424,6 +427,7 @@ export const LONG_PRESS_TUNING_DEFAULTS: LongPressTuning = {
   railgunDurationMs: 2200,
   fireworkDurationMs: 2800,
   fireworkCount: 3,
+  sandevistanDurationMs: 2000,
 };
 
 /** Snap a tuning value to its step and reject values outside the range. */
@@ -880,6 +884,8 @@ export type PetCommand =
       /** 放烟花 total salvo duration and shell count. */
       fireworkDurationMs: number;
       fireworkCount: number;
+      /** 斯安维斯坦 total effect duration (ignition + multi-blink blitz + freeze + cascade dissolve). */
+      sandevistanDurationMs: number;
       chargeBurstMode: ChargeBurstMode;
       randomIdleEnabled: boolean;
       randomIdleActions: RandomIdleAction[];

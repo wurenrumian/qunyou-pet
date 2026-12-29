@@ -764,6 +764,76 @@ body {
   }
 }
 
+/* Sandevistan (斯安维斯坦) — Cyberpunk: Edgerunners high-DPI canvas + HUD aim reticle. */
+.lp-sandevistan-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-under {
+  stroke: rgba(8, 16, 36, 0.62);
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-dash {
+  stroke-dasharray: 9 6;
+  animation-duration: 0.42s;
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-ring-under {
+  fill: rgba(0, 240, 216, 0.08);
+  stroke: rgba(8, 16, 36, 0.62);
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-ring {
+  stroke: #00f0d8;
+  stroke-dasharray: 10 4 4 4;
+  animation-duration: 1.8s;
+}
+
+.lp-aim[data-mode="sandevistan"][data-ready="true"] .aim-ring {
+  stroke: #2dff7a;
+  filter: drop-shadow(0 0 5px rgba(45, 255, 122, 0.92));
+}
+
+.lp-aim .aim-sd-brackets {
+  display: none;
+}
+
+.lp-aim .aim-sd-brackets[data-active="true"] {
+  display: inline;
+}
+
+.lp-aim .aim-sd-bracket-under {
+  fill: none;
+  stroke: rgba(8, 16, 36, 0.76);
+  stroke-width: 4.4;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.lp-aim .aim-sd-bracket-top {
+  fill: none;
+  stroke: #00f0d8;
+  stroke-width: 2.1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.lp-aim[data-ready="true"] .aim-sd-bracket-top {
+  stroke: #ff2ea6;
+  filter: drop-shadow(0 0 4px rgba(255, 46, 166, 0.9));
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-dot {
+  fill: #2dff7a;
+  stroke: rgba(8, 16, 36, 0.75);
+}
+
 /* ---------- 金太阳 action: warm glow + gratitude emoji crowd (🙌 over 😭) ---------- */
 
 .sun-fx {

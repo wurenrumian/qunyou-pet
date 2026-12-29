@@ -22,6 +22,10 @@ let activeFireworkMaster: GainNode | null = null;
 let activeFireworkCompressor: DynamicsCompressorNode | null = null;
 let activeFireworkSources: AudioScheduledSourceNode[] = [];
 let activeFireworkTimer: number | null = null;
+let activeSandevistanMaster: GainNode | null = null;
+let activeSandevistanCompressor: DynamicsCompressorNode | null = null;
+let activeSandevistanSources: AudioScheduledSourceNode[] = [];
+let activeSandevistanTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -809,5 +813,253 @@ export function playFireworkSound(
       }
     },
     Math.ceil((maxEndSec + 0.5) * 1000),
+  );
+}
+
+/** Silences a running Sandevistan time-dilation SFX sequence immediately. */
+export function stopSandevistanSound(): void {
+  if (activeSandevistanTimer !== null) {
+    window.clearTimeout(activeSandevistanTimer);
+    activeSandevistanTimer = null;
+  }
+  const master = activeSandevistanMaster;
+  const compressor = activeSandevistanCompressor;
+  const sources = activeSandevistanSources;
+  activeSandevistanMaster = null;
+  activeSandevistanCompressor = null;
+  activeSandevistanSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.015);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 90);
+  }
+}
+
+/**
+ * Synthesized Cyberpunk: Edgerunners Sandevistan SFX:
+ * 1. Iconic time-slow sub-bass drop ("BWOOOM" 180Hz -> 42Hz) + resonant cyber-whine sweep.
+ * 2. Rapid rhythmic hyper-dash air-cuts / blink zaps synced to blitz waypoints.
+ * 3. Crisp upward time-resume chime snapping time back to normal.
+ * Soft-limited through DynamicsCompressorNode; caller applies sfxEnabled/voiceMuted.
+ */
+export function playSandevistanSound(
+  durationMs: number,
+  volumePercent: number,
+  charge = 0.7,
+): void {
+  stopSandevistanSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+
+  const total = Math.min(4.0, Math.max(0.9, durationMs / 1000));
+  const c = Math.min(1, Math.max(0, Number.isFinite(charge) ? charge : 0.7));
+  const now = context.currentTime + 0.02;
+
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 6;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.16;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = 0.42 * level;
+  master.connect(compressor);
+  activeSandevistanMaster = master;
+  activeSandevistanCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activeSandevistanSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(source: T): T => {
+    sources.push(source);
+    return source;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs: number): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(60, Math.round(afterMs)));
+  };
+
+  // Act 1: Iconic time-dilation sub-bass drop ("BWOOOM" 180Hz -> 42Hz).
+  {
+    const sub = track(context.createOscillator());
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(182, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.52);
+    const subEnv = context.createGain();
+    subEnv.gain.setValueAtTime(0.0001, now);
+    subEnv.gain.exponentialRampToValueAtTime(0.62, now + 0.018);
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.74);
+    sub.connect(subEnv);
+    subEnv.connect(master);
+    sub.start(now);
+    sub.stop(now + 0.78);
+    sub.onended = () => cleanupLater([sub, subEnv], 20);
+
+    // Subtle harmonic growl backing the sub drop.
+    const tri = track(context.createOscillator());
+    tri.type = 'triangle';
+    tri.frequency.setValueAtTime(360, now);
+    tri.frequency.exponentialRampToValueAtTime(84, now + 0.42);
+    const triEnv = context.createGain();
+    triEnv.gain.setValueAtTime(0.0001, now);
+    triEnv.gain.exponentialRampToValueAtTime(0.18, now + 0.015);
+    triEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    tri.connect(triEnv);
+    triEnv.connect(master);
+    tri.start(now);
+    tri.stop(now + 0.52);
+    tri.onended = () => cleanupLater([tri, triEnv], 20);
+
+    // Metallic resonant cyber-whine downward sweep.
+    const whine = track(context.createOscillator());
+    whine.type = 'sawtooth';
+    whine.frequency.setValueAtTime(1480, now);
+    whine.frequency.exponentialRampToValueAtTime(240, now + 0.48);
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 5.2;
+    bp.frequency.setValueAtTime(1850, now);
+    bp.frequency.exponentialRampToValueAtTime(320, now + 0.46);
+    const wEnv = context.createGain();
+    wEnv.gain.setValueAtTime(0.0001, now);
+    wEnv.gain.exponentialRampToValueAtTime(0.24, now + 0.02);
+    wEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+    whine.connect(bp);
+    bp.connect(wEnv);
+    wEnv.connect(master);
+    whine.start(now);
+    whine.stop(now + 0.56);
+    whine.onended = () => cleanupLater([whine, bp, wEnv], 20);
+  }
+
+  // Act 2: Rapid rhythmic hyper-dash air-cuts / blink zaps synced across 14%..68%.
+  const blinkCount = c >= 0.72 ? 5 : c >= 0.36 ? 4 : 3;
+  const blitzStart = total * 0.14;
+  const blitzSpan = total * 0.52;
+  for (let i = 0; i < blinkCount; i += 1) {
+    const at = now + blitzStart + (blitzSpan * i) / Math.max(1, blinkCount);
+    const len = 0.095;
+    const buffer = context.createBuffer(1, Math.max(1, Math.floor(context.sampleRate * len)), context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let s = 0; s < data.length; s += 1) {
+      const t = s / context.sampleRate;
+      data[s] = (Math.random() * 2 - 1) * Math.sin(Math.min(1, t / 0.012) * (Math.PI / 2)) * Math.exp(-t * 28);
+    }
+    const noise = track(context.createBufferSource());
+    noise.buffer = buffer;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 2.4;
+    const fBase = 1600 + i * 340;
+    filter.frequency.setValueAtTime(fBase * 2.2, at);
+    filter.frequency.exponentialRampToValueAtTime(fBase * 0.55, at + len);
+    const g = context.createGain();
+    g.gain.setValueAtTime(0.32, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    noise.connect(filter);
+    filter.connect(g);
+    g.connect(master);
+    noise.start(at);
+    noise.stop(at + len + 0.015);
+    noise.onended = () => cleanupLater([noise, filter, g], 20);
+
+    // Snappy cyber-zip sine blip layered on each blink cut.
+    const zip = track(context.createOscillator());
+    zip.type = 'sine';
+    zip.frequency.setValueAtTime(980 + i * 190, at);
+    zip.frequency.exponentialRampToValueAtTime(340 + i * 50, at + 0.075);
+    const zEnv = context.createGain();
+    zEnv.gain.setValueAtTime(0.0001, at);
+    zEnv.gain.exponentialRampToValueAtTime(0.14, at + 0.006);
+    zEnv.gain.exponentialRampToValueAtTime(0.0001, at + 0.085);
+    zip.connect(zEnv);
+    zEnv.connect(master);
+    zip.start(at);
+    zip.stop(at + 0.095);
+    zip.onended = () => cleanupLater([zip, zEnv], 20);
+  }
+
+  // Act 3: Crisp upward time-resume snap chime as time unfreezes.
+  {
+    const resumeAt = now + total * 0.72;
+    const rise = track(context.createOscillator());
+    rise.type = 'triangle';
+    rise.frequency.setValueAtTime(320, resumeAt);
+    rise.frequency.exponentialRampToValueAtTime(1480, resumeAt + 0.24);
+    const rEnv = context.createGain();
+    rEnv.gain.setValueAtTime(0.0001, resumeAt);
+    rEnv.gain.exponentialRampToValueAtTime(0.18, resumeAt + 0.04);
+    rEnv.gain.exponentialRampToValueAtTime(0.0001, resumeAt + 0.34);
+    rise.connect(rEnv);
+    rEnv.connect(master);
+    rise.start(resumeAt);
+    rise.stop(resumeAt + 0.38);
+    rise.onended = () => cleanupLater([rise, rEnv], 20);
+
+    // Sparkling twin chime overtone on snap-in completion.
+    const chimeAt = now + total * 0.78;
+    for (const [freq, peak, decay] of [
+      [1174.66, 0.14, 0.38],
+      [1760.0, 0.09, 0.32],
+    ] as const) {
+      const osc = track(context.createOscillator());
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, chimeAt);
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, chimeAt);
+      env.gain.exponentialRampToValueAtTime(peak, chimeAt + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, chimeAt + decay);
+      osc.connect(env);
+      env.connect(master);
+      osc.start(chimeAt);
+      osc.stop(chimeAt + decay + 0.03);
+      osc.onended = () => cleanupLater([osc, env], 20);
+    }
+  }
+
+  activeSandevistanTimer = window.setTimeout(
+    () => {
+      activeSandevistanTimer = null;
+      if (activeSandevistanMaster === master) {
+        activeSandevistanMaster = null;
+        activeSandevistanCompressor = null;
+        activeSandevistanSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((total + 0.6) * 1000),
   );
 }

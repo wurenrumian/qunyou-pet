@@ -93,6 +93,7 @@ const TUNING_FIELDS: Record<TuningMode, readonly TuningFieldDef[]> = {
     { key: 'fireworkDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` },
     { key: 'fireworkCount', label: '礼花数量', format: (v) => `${v} 枚` },
   ],
+  sandevistan: [{ key: 'sandevistanDurationMs', label: '持续时间', format: (v) => `${(v / 1000).toFixed(1)} 秒` }],
 };
 
 interface RandomIdleChipRefs {

@@ -75,10 +75,12 @@ import {
   playFireSound,
   playFireworkSound,
   playRailgunSound,
+  playSandevistanSound,
   playUpgradeChime,
   stopFireSound,
   stopFireworkSound,
   stopRailgunSound,
+  stopSandevistanSound,
 } from './synth-sfx';
 
 declare global {
@@ -366,6 +368,9 @@ let fireDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireDurationMs;
 let railgunDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
 let fireworkDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireworkDurationMs;
 let fireworkCount: number = LONG_PRESS_TUNING_DEFAULTS.fireworkCount;
+let sandevistanDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.sandevistanDurationMs;
+let sandevistanHideTimer: number | null = null;
+let sandevistanReturnTimer: number | null = null;
 let aimFacing: 'left' | 'right' | null = null;
 let aimFacingTimer: number | null = null;
 let lastRenderedXp = -1;
@@ -2129,6 +2134,33 @@ function resolveDirectionalFacing(targetX: number): 'left' | 'right' {
   return aimFacing ?? (mirrored ? 'right' : 'left');
 }
 
+function clearSandevistanHide(): void {
+  if (sandevistanHideTimer !== null) {
+    window.clearTimeout(sandevistanHideTimer);
+    sandevistanHideTimer = null;
+  }
+  if (sandevistanReturnTimer !== null) {
+    window.clearTimeout(sandevistanReturnTimer);
+    sandevistanReturnTimer = null;
+  }
+  petEl.classList.remove('sandevistan-hidden', 'sandevistan-return');
+}
+
+function hidePigForSandevistan(durationMs: number): void {
+  clearSandevistanHide();
+  const safeMs = Math.max(900, Math.round(durationMs));
+  petEl.classList.add('sandevistan-hidden');
+  sandevistanHideTimer = window.setTimeout(() => {
+    sandevistanHideTimer = null;
+    petEl.classList.remove('sandevistan-hidden');
+    petEl.classList.add('sandevistan-return');
+    sandevistanReturnTimer = window.setTimeout(() => {
+      sandevistanReturnTimer = null;
+      petEl.classList.remove('sandevistan-return');
+    }, 240);
+  }, safeMs);
+}
+
 /** Send the current aim state to the main-process overlay (pointer-driven charges only). */
 function sendAim(force = false): void {
   if (!chargeAim || !charging) return;
@@ -2139,7 +2171,8 @@ function sendAim(force = false): void {
     chargeMode === 'fire' ||
     chargeMode === 'squeal' ||
     chargeMode === 'railgun' ||
-    chargeMode === 'firework';
+    chargeMode === 'firework' ||
+    chargeMode === 'sandevistan';
   const facing = directional ? resolveDirectionalFacing(chargeTarget.x) : mirrored ? 'right' : 'left';
   if (directional) applyAimFacing(facing);
   api.longPressAim({
@@ -2285,6 +2318,22 @@ function applyProceduralCharge(dt: number): void {
     const sy = 1 - 0.05 * crouch + 0.02 * Math.sin(t * hopFreq + seed) * p;
     transform =
       `translate(${jx.toFixed(2)}px, ${jy.toFixed(2)}px) ` +
+      `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  } else if (chargeMode === 'sandevistan') {
+    // 斯安维斯坦: lean forward low in a sprinter crouch toward aim direction with jittery anticipation.
+    const aimDir = resolveDirectionalFacing(chargeTarget.x) === 'right' ? 1 : -1;
+    const crouch = Math.pow(p, 0.85);
+    const readyBoost = p >= 0.995 ? 1.3 : 1;
+    const amp = (0.35 + 1.65 * Math.pow(p, 1.5)) * readyBoost;
+    const jx = (Math.sin(t * 88 + seed) + 0.5 * Math.sin(t * 141 + seed * 1.4)) * amp * 0.65;
+    const jy = Math.cos(t * 102 + seed * 0.8) * amp * 0.35;
+    const baseX = aimDir * 5.2 * crouch;
+    const baseY = 5.0 * crouch;
+    const rot = aimDir * (5.5 + 5.8 * crouch) + Math.sin(t * 76 + seed) * (0.3 + 0.7 * p) * readyBoost;
+    const sx = 1 + 0.065 * crouch;
+    const sy = 1 - 0.08 * crouch;
+    transform =
+      `translate(${(baseX + jx).toFixed(2)}px, ${(baseY + jy).toFixed(2)}px) ` +
       `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
   } else {
     // herd: heavier ground-shaking buildup.
@@ -2811,14 +2860,16 @@ function releaseCharge(): void {
   const charge = chargeProgress;
   const target = { x: chargeTarget.x, y: chargeTarget.y };
   const directional =
-    mode === 'fire' || mode === 'squeal' || mode === 'railgun' || mode === 'firework';
+    mode === 'fire' || mode === 'squeal' || mode === 'railgun' || mode === 'firework' || mode === 'sandevistan';
   const facing = directional ? resolveDirectionalFacing(target.x) : mirrored ? 'right' : 'left';
   const handoffAngle = sonicAngle;
   const handoffOmega =
     Math.abs(sonicChargeSignedOmega) > 0.1
       ? sonicChargeSignedOmega
       : sonicChargeOmega(charge) * (mirrored ? 1 : -1);
-  if (mode !== 'walk') markFxBusy();
+  if (mode !== 'walk') {
+    markFxBusy(mode === 'sandevistan' ? sandevistanDurationMs + 140 : undefined);
+  }
   cancelCharge();
   if (directional) {
     const holdMs =
@@ -2828,6 +2879,8 @@ function releaseCharge(): void {
           ? squealDurationMs
           : mode === 'firework'
             ? fireworkDurationMs
+            : mode === 'sandevistan'
+              ? sandevistanDurationMs
             : railgunDurationMs;
     holdAimFacing(facing, holdMs);
   }
@@ -2840,9 +2893,12 @@ function releaseCharge(): void {
       if (flightMode !== 'sonic') stopSonicFlightSpin();
     }, 260);
   }
+  if (mode === 'sandevistan') {
+    hidePigForSandevistan(sandevistanDurationMs);
+  }
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge, facing, target });
-  if (mode === 'squeal' || mode === 'fire' || mode === 'railgun' || mode === 'firework') {
+  if (mode === 'squeal' || mode === 'fire' || mode === 'railgun' || mode === 'firework' || mode === 'sandevistan') {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) {
       if (mode === 'squeal') playSqueal(squealDurationMs, percent);
@@ -2853,7 +2909,8 @@ function releaseCharge(): void {
           charge,
           percent,
         );
-      } else playFireSound(fireDurationMs, percent);
+      } else if (mode === 'sandevistan') playSandevistanSound(sandevistanDurationMs, percent, charge);
+      else playFireSound(fireDurationMs, percent);
     }
   }
   if (mode === 'blessing') runTransient('tap');
@@ -3941,6 +3998,7 @@ api.onCommand((command) => {
       stopFireSound();
       stopRailgunSound();
       stopFireworkSound();
+      stopSandevistanSound();
     }
     squealDurationMs = Number.isFinite(command.squealDurationMs)
       ? Math.min(3000, Math.max(500, command.squealDurationMs))
@@ -3957,6 +4015,9 @@ api.onCommand((command) => {
     fireworkCount = Number.isFinite(command.fireworkCount)
       ? Math.min(5, Math.max(1, Math.round(command.fireworkCount)))
       : LONG_PRESS_TUNING_DEFAULTS.fireworkCount;
+    sandevistanDurationMs = Number.isFinite(command.sandevistanDurationMs)
+      ? Math.min(3600, Math.max(1000, command.sandevistanDurationMs))
+      : LONG_PRESS_TUNING_DEFAULTS.sandevistanDurationMs;
     musicNotes?.setEnabled(command.musicNotes === true);
     musicQuickHover = command.musicQuickHover !== false;
     document.body.classList.toggle('quick-music-hover-hidden', !musicQuickHover);
@@ -4465,6 +4526,8 @@ window.addEventListener('pagehide', () => {
   stopSqueal();
   stopRailgunSound();
   stopFireworkSound();
+  stopSandevistanSound();
+  clearSandevistanHide();
   bubbleVoice?.dispose();
   expressionReactions?.dispose();
   petEvents.clear();
