@@ -68,6 +68,22 @@ await Promise.all([
 ]);
 
 for (const [from, to] of staticFiles) {
+  if (from.endsWith('.css')) {
+    const check = await build({
+      entryPoints: [src(from)],
+      write: false,
+      bundle: false,
+      logLevel: 'silent',
+    });
+    const issues = [...check.errors, ...check.warnings];
+    if (issues.length > 0) {
+      for (const issue of issues) {
+        const loc = issue.location ? `${from}:${issue.location.line}:${issue.location.column}` : from;
+        console.error(`[css-check] ${loc}: ${issue.text}`);
+      }
+      throw new Error(`CSS validation failed for ${from} (${issues.length} issue(s))`);
+    }
+  }
   await mkdir(path.dirname(out(to)), { recursive: true });
   await cp(src(from), out(to));
 }

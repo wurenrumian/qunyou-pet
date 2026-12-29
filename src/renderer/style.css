@@ -295,15 +295,18 @@ body.window-hidden *::after {
   opacity: 1;
 }
 
-/* Counter-flip the Lakers #24 jersey number when the pig SVG is mirrored horizontally
-   so "24" always reads forwards whether facing left or right. */
-.acc-jersey24-num {
+/* Counter-flip the Lakers #24 flank number and Red Bull cap front wordmark when the pig SVG
+   is mirrored horizontally so text always reads forwards whether facing left or right. */
+.acc-jersey24-num,
+.acc-rbcap-front {
   transform-box: fill-box;
   transform-origin: center;
 }
 
 .pet.mirrored .acc-jersey24-num,
-.edge-peek[data-side="left"] .acc-jersey24-num {
+.edge-peek[data-side="left"] .acc-jersey24-num,
+.pet.mirrored .acc-rbcap-front,
+.edge-peek[data-side="left"] .acc-rbcap-front {
   transform: scaleX(-1);
 }
 
@@ -1239,6 +1242,7 @@ body.window-hidden *::after {
 .pet.lp-firework.charging .shadow {
   opacity: calc(1 - 0.06 * var(--charge));
   transform: scale(calc(1 + 0.06 * var(--charge)), 1);
+}
 
 /* 斯安维斯坦 (sandevistan): emerald-cyan -> magenta cyber-spine rim glow + clean blitz hide. */
 .pet.lp-sandevistan.charging .charge-aura {
@@ -1303,6 +1307,7 @@ body.window-hidden *::after {
   100% {
     filter: none;
   }
+}
 
 /* 虚式「茈」 (purple): dual-tone Blue/Red cursed aura while chanting, blazing Hollow Purple when ready. */
 .pet.lp-purple.charging .charge-aura {
