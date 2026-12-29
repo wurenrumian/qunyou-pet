@@ -1,6 +1,6 @@
 # 内置音乐来源与处理
 
-本目录收录 21 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
+本目录收录 22 首内置示例曲目，供「群友」桌面宠物个人非商业使用。音频版权归各原作者、演奏者与权利人所有；**不授予商业使用许可**。详见 [`../../ASSETS-LICENSE.md`](../../ASSETS-LICENSE.md)。
 
 | 文件 | 标题 / 作者 | 时长 | 来源 |
 |---|---|---|---|
@@ -25,6 +25,7 @@
 | `only-my-railgun.mp3` | only my railgun / fripSide | 4:10.27 | YouTube [ZhIxg6_Femo](https://www.youtube.com/watch?v=ZhIxg6_Femo)（fripSide - only my railgun (Audio)，fripSide 官方频道；TV 动画《とある科学の超電磁砲》OP） |
 | `ni-cong-dan-dong-lai.mp3` | 你从丹东来 / 将军の交响曲 | 4:18.87 | YouTube [enZIAc_u7SA](https://www.youtube.com/watch?v=enZIAc_u7SA)（《将军の交响曲《你从丹东来》—80周年阅兵版一『恩情回归』》，上传者 sfd liu；按主人指定使用该版本） |
 | `i-really-want-to-stay-at-your-house.mp3` | I Really Want to Stay at Your House / Rosa Walton & Hallie Coggins | 4:04.82 | YouTube [gzbLODUb1sA](https://www.youtube.com/watch?v=gzbLODUb1sA)（Lakeshore Records 官方音频，《Cyberpunk 2077》电台原声 / 《赛博朋克：边缘行者》主题曲） |
+| `gongxi-facai.mp3` | 恭喜发财 / 刘德华 | 3:19.83 | Bilibili [BV1Ut421W72Y](https://www.bilibili.com/video/BV1Ut421W72Y)（【春节快乐】刘德华《恭喜发财》MV (CD音轨)；原曲发行：2005 东亚唱片） |
 
 ## 处理记录（2026-12-27 原 9 首；2026-12-28 追加 11 首）
 
@@ -59,6 +60,13 @@
 - 开头 0.05s、结尾约 2.0s 为静音；裁取 0.03s–244.85s（`-t 244.82`，成片 244.82s / 4:04.82），加 40ms 淡入 / 400ms 淡出。
 - 节拍测量：30–180s 稳态 **125.00 BPM / 480.00 ms / 首拍 448.2 ms**。
 
+### 2026-12-29 追加第 22 首：`gongxi-facai.mp3`
+
+- 源 Bilibili `BV1Ut421W72Y`（【春节快乐】刘德华《恭喜发财》MV (CD音轨)，音频流 `30280`，AAC 44.1 kHz stereo ≈184 kbps / 容器 230 kbps，202.76s）；仅下载音频流后转码 MP3 192 kbps（`libmp3lame`，44.1k），剥离原容器无关元数据并写入 `title=恭喜发财` / `artist=刘德华`。
+- 开头 0.45s、结尾 2.84s 为静音（`-40dB`）；裁取 0.42s–200.25s（`-t 199.83`，成片 199.83s / 3:19.83），加 40ms 淡入 / 350ms 淡出（响度 -7.9 LUFS，与现有曲库一致）。
+- 节拍测量：10–190s 稳态 **132.00 BPM / 454.55 ms / 首拍 350 ms**（半速 66.00 BPM 亦吻合；后半段 100–185s 复测 132.01 BPM / 356.0 ms，中段 30–150s 复测 131.99 BPM / 346.2 ms）。
+- 播放行为：仅在该曲 `playing` 期间由全屏 `effects` overlay 显示轻量红包 + 金元宝雨；暂停/停止/切歌/播完/窗口隐藏/退出时立即停止并清理 DOM。
+
 ### 2026-12-28 追加 9 首
 
 - 同样仅下载音频流（YouTube `-f bestaudio/best` 取 Opus/WebM @48k；Bilibili `-f 30280/30232/30216` 取最高 AAC），ffmpeg 统一转 MP3 192 kbps（`libmp3lame`，保留源采样率 48k / 44.1k），写入 title/artist 标签；源文件与 cookie 未入库、未提交。
@@ -91,4 +99,4 @@
 - 仅作个人桌面宠物功能中的非商业播放演示；请勿转售、付费分发、用于商业产品/服务或再打包公开发布。
 - 肖邦《降E大调夜曲 Op.9 No.2》作品本身已进入公有领域；本文件收录的是上述录音/视频的音轨，录音版权仍归其权利人。
 - 若你是权利人并希望更正署名或移除对应文件，请通过仓库 Issue 联系。
-- 2026-12-28 新增的 11 首（含《only my railgun》《你从丹东来》）同样仅作个人桌面宠物功能中的非商业播放演示，不授予任何商业使用许可；版权归各原作者、演奏者、发行方与权利人所有。
+- 2026-12-28 新增的 11 首（含《only my railgun》《你从丹东来》）以及 2026-12-29 新增的《I Really Want to Stay at Your House》《恭喜发财》同样仅作个人桌面宠物功能中的非商业播放演示，不授予任何商业使用许可；版权归各原作者、演奏者、发行方与权利人所有。

@@ -15,6 +15,8 @@ export const ACCESSORY_IDS = [
   'cards',
   'mic',
   'rbcap',
+  'caishenhat',
+  'fusticker',
 ] as const;
 export type AccessoryId = (typeof ACCESSORY_IDS)[number];
 
@@ -67,6 +69,18 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
     label: '红牛帽',
     hint: '红牛赛车车迷鸭舌帽 · 播放《33 Max Verstappen》时自动戴上',
     glyph: '◠',
+  },
+  caishenhat: {
+    id: 'caishenhat',
+    label: '财神帽',
+    hint: '红金财神乌纱帽，喜庆招财',
+    glyph: '♛',
+  },
+  fusticker: {
+    id: 'fusticker',
+    label: '福字贴',
+    hint: '红底金边菱形福字贴',
+    glyph: '福',
   },
 };
 

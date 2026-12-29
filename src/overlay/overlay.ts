@@ -2,6 +2,7 @@ import type { EffectsBurstPayload, EffectsSunPayload } from '../preload/effects'
 import { renderFoodSvg } from '../shared/foods';
 import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
 import { createLongPressFx } from './longpress';
+import { createNewYearRain } from './newyear-rain';
 import type {
   ChargeBurstEdgeMode,
   FoodId,
@@ -473,6 +474,7 @@ function startSunFx(payload: EffectsSunPayload): void {
 
 preloadBundledEmojis();
 const longPressFx = createLongPressFx(stage, template);
+const newYearRain = createNewYearRain(stage);
 window.effects.onBurst(spawn);
 window.effects.onAim((payload) => longPressFx.setAim(payload));
 window.effects.onExecute((payload) => longPressFx.execute(payload));
@@ -481,11 +483,16 @@ window.effects.onSun((payload) => {
   if (payload) startSunFx(payload);
   else clearSunFx();
 });
+window.effects.onNewYearRain((active) => {
+  if (active) newYearRain.start();
+  else newYearRain.stop();
+});
 window.addEventListener('pagehide', () => {
   if (rafId !== 0) cancelAnimationFrame(rafId);
   rafId = 0;
   for (const p of particles) p.el.remove();
   particles = [];
   clearSunFx();
+  newYearRain.stop();
   longPressFx.dispose();
 });

@@ -15,6 +15,8 @@ const ACCESSORY_ON_CLASS: Record<AccessoryId, string> = {
   cards: 'acc-on-cards',
   mic: 'acc-on-mic',
   rbcap: 'acc-on-rbcap',
+  caishenhat: 'acc-on-caishenhat',
+  fusticker: 'acc-on-fusticker',
 };
 
 /**

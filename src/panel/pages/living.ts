@@ -99,6 +99,19 @@ const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
     '<path d="M4 15.2h15.8c1 0 1.4.8 1 1.5-.6 1.1-2.5 1.7-5.6 1.7H6.2a2.2 2.2 0 0 1-2.2-2.2v-1z" />' +
     '<path d="M11.4 7.6v.6M8.2 12.6a3.4 3.4 0 0 1 5.6 0" />' +
     '</svg>',
+  caishenhat:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M6.4 15.6c0-4.4 2.5-7.4 5.6-7.4s5.6 3 5.6 7.4" />' +
+    '<path d="M5.4 15.6h13.2v2.2H5.4z" />' +
+    '<path d="M5.6 13.8l-3.6-.8v2.6l3.4-.3M18.4 13.8l3.6-.8v2.6l-3.4-.3" />' +
+    '<path d="M9.6 12.2c1.1.8 3.7.8 4.8 0" />' +
+    '<circle cx="12" cy="7.4" r="1.1" />' +
+    '</svg>',
+  fusticker:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 2.6L21.4 12 12 21.4 2.6 12z" />' +
+    '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="central" fill="currentColor" stroke="none" font-size="9.5" font-weight="800" font-family="KaiTi, STKaiti, Microsoft YaHei, serif">福</text>' +
+    '</svg>',
 };
 const penPig = el<HTMLElement | null>('penPig');
 const versionText = el<HTMLSpanElement>('versionText');
