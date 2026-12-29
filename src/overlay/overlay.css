@@ -348,6 +348,17 @@ body {
   will-change: transform, opacity;
 }
 
+.lp-sonic-canvas,
+.lp-fire-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
 .lp-blessing-pop-outer {
   border-color: rgba(255, 124, 112, 0.9);
   box-shadow: 0 0 18px rgba(255, 112, 98, 0.72);

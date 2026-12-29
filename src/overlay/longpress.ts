@@ -9,7 +9,7 @@ import {
   railgunCoinMs,
 } from '../shared/sonic';
 import type { LongPressMode } from '../shared/types';
-import { createBundledEmojiNode, preloadBundledEmojis } from './emoji';
+import { preloadBundledEmojis } from './emoji';
 import { runSquealCanvas } from './squeal-fx';
 import { prewarmSandevistanPig, runSandevistanCanvas } from './sandevistan-fx';
 import {
@@ -19,6 +19,8 @@ import {
 } from './purple-fx';
 import { runLaserCanvas } from './laser-fx';
 import { runRamCanvas } from './ram-fx';
+import { buildCandle, candlePose, pickFireBlue, runFireCanvas } from './fire-fx';
+import { prewarmSonicPig, runSonicCanvas } from './sonic-fx';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -138,60 +140,6 @@ function railgunLaunchPoint(payload: AimLike): Point {
   return { x: payload.origin.x + side * 96 * unit, y: payload.origin.y - 6 * unit };
 }
 
-interface CandlePose {
-  x: number;
-  y: number;
-  deg: number;
-  size: number;
-  /** Candle flame/wick tip in overlay CSS px: the flame emoji stream emits from here. */
-  wickX: number;
-  wickY: number;
-}
-
-/** 🕯️ held in front of the snout (slightly toward the aim) while charging or spraying fire. */
-function candlePose(payload: AimLike, chargeInput: number): CandlePose {
-  const unit = clamp(payload.unit, 0.55, 1.4);
-  const charge = clamp(chargeInput, 0, 1);
-  const side = payload.facing === 'left' ? -1 : 1;
-  const dir = aimDirection(mouthStart(payload), payload);
-  const x = payload.origin.x + side * 68 * unit + dir.x * 7 * unit;
-  const y = payload.origin.y + 24 * unit + dir.y * 5 * unit;
-  const deg = clamp(dir.x * 13 + dir.y * 7, -22, 22);
-  const size = clamp((44 + 8 * charge) * unit, 26, 58);
-  const rad = (deg * Math.PI) / 180;
-  const wickDist = size * 0.31;
-  return {
-    x,
-    y,
-    deg,
-    size,
-    wickX: x + Math.sin(rad) * wickDist,
-    wickY: y - Math.cos(rad) * wickDist,
-  };
-}
-
-type FireTint = 'red' | 'blue';
-
-/** Red candle is the default (~73%); blue candle + blue flames roll ~27% per fire charge. */
-function pickFireBlue(): boolean {
-  return Math.random() < 0.27;
-}
-
-/** Shared candle element (bundled Fluent 3D PNG with emoji fallback) for aim and spray layers. */
-function buildCandle(pose: CandlePose, blue = false): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = blue ? 'lp-candle lp-candle-blue' : 'lp-candle';
-  el.style.left = `${pose.x.toFixed(1)}px`;
-  el.style.top = `${pose.y.toFixed(1)}px`;
-  el.style.fontSize = `${pose.size.toFixed(1)}px`;
-  el.style.transform = `translate(-50%, -50%) rotate(${pose.deg.toFixed(2)}deg)`;
-  const halo = document.createElement('span');
-  halo.className = 'lp-candle-halo';
-  const glyph = createBundledEmojiNode('candle', 'lp-candle-emoji');
-  el.append(halo, glyph);
-  return el;
-}
-
 export interface LongPressFx {
   setAim(payload: EffectsAimPayload | null): void;
   execute(payload: EffectsExecutePayload): void;
@@ -200,6 +148,7 @@ export interface LongPressFx {
 
 export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElement): LongPressFx {
   preloadBundledEmojis();
+  prewarmSonicPig(template);
   const fxLayer = document.createElement('div');
   fxLayer.className = 'lp-fx';
   const aimLayer = document.createElement('div');
@@ -1039,51 +988,10 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     }
   }
 
-  /* ---------- Sonic launch & wall-bounce shockwaves ---------- */
+  /* ---------- Sonic Spin-Dash launch, flight & wall-bounce shockwaves (delegated) ---------- */
 
   function runSonic(payload: EffectsExecutePayload): void {
-    const layer = createLayer('sonic');
-    const x = clamp(payload.origin.x, 0, payload.width);
-    const y = clamp(payload.origin.y, 0, payload.height);
-    const isBounce = payload.maxBounces > 0;
-    const power = clamp(payload.charge, 0.12, 1);
-    const ringCount = power >= 0.42 ? 2 : 1;
-    for (let i = 0; i < ringCount; i += 1) {
-      const ring = document.createElement('div');
-      ring.className = 'lp-sonic-ring';
-      ring.style.left = `${x.toFixed(1)}px`;
-      ring.style.top = `${y.toFixed(1)}px`;
-      layer.appendChild(ring);
-      const endScale = (isBounce ? 1.15 : 1.35) + i * 0.42 + power * (isBounce ? 1.0 : 1.15);
-      const peakOpacity = 0.55 + power * 0.42;
-      waitAnim(
-        ring,
-        [
-          { transform: 'translate(-50%, -50%) scale(0.24)', opacity: peakOpacity },
-          { transform: `translate(-50%, -50%) scale(${endScale.toFixed(2)})`, opacity: 0 },
-        ],
-        {
-          duration: 320 + Math.round(power * 90) + i * 65,
-          delay: i * 45,
-          easing: 'cubic-bezier(0.12, 0.78, 0.25, 1)',
-          fill: 'forwards',
-        },
-      );
-    }
-    const sparkCount = Math.round((isBounce ? 4 : 5) + power * (isBounce ? 10 : 12));
-    spawnSparks(
-      layer,
-      x,
-      y,
-      sparkCount,
-      ['#e6fbff', '#7ce8ff', '#38bdf8', '#a5f3fc'],
-      22 + power * 24,
-      (isBounce ? 60 : 75) + power * (isBounce ? 85 : 100),
-      3 + power * 1.2,
-      6.5 + power * 3,
-      320 + Math.round(power * 90),
-    );
-    window.setTimeout(() => layer.remove(), 540);
+    runSonicCanvas(fxLayer, template, payload, registerCleanup);
   }
 
   /* ---------- Laser eyes ---------- */
@@ -1396,177 +1304,12 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     );
   }
 
-  /* ---------- Fire: 🕯️ candle + 🔥 emoji flames sprayed toward the aim point ---------- */
+  /* ---------- Fire: 60fps high-DPI volumetric dragon-breath plume (delegated) ---------- */
 
   function runFire(payload: EffectsExecutePayload): void {
-    const layer = createLayer('fire');
-    const unit = clamp(payload.unit, 0.55, 1.4);
-    const charge = clamp(payload.charge, 0, 1);
-    const total = clamp(payload.durationMs, 300, 8000) / 1000;
-    const fadeTail = Math.min(0.22, total * 0.28);
     const blue = fireTintBlue ?? pickFireBlue();
     fireTintBlue = null;
-    const tint: FireTint = blue ? 'blue' : 'red';
-    layer.dataset.tint = tint;
-    if (blue) layer.classList.add('lp-fire-blue');
-    const pose = candlePose(payload, charge);
-    const candle = buildCandle(pose, blue);
-
-    const target = payload.target;
-    const targetDist = Math.hypot(target.x - pose.wickX, target.y - pose.wickY);
-    const travelDir = aimDirection({ x: pose.wickX, y: pose.wickY }, payload);
-    const perp = { x: -travelDir.y, y: travelDir.x };
-    const spread = (44 + 42 * charge) * unit;
-    const stopRadius = clamp(targetDist * 0.24, 24 * unit, (72 + 58 * charge) * unit);
-    const spacing = 1 / (11 + 1.5 * charge);
-
-    // Soft wick flare sits behind the candle (gradients only; no blur filters).
-    const wickFlare = document.createElement('div');
-    wickFlare.className = 'lp-fire-wick';
-    const flareSize = (32 + 12 * charge) * unit;
-    wickFlare.style.width = `${flareSize.toFixed(1)}px`;
-    wickFlare.style.height = `${flareSize.toFixed(1)}px`;
-    wickFlare.style.left = `${pose.wickX.toFixed(1)}px`;
-    wickFlare.style.top = `${pose.wickY.toFixed(1)}px`;
-    layer.appendChild(wickFlare);
-    layer.appendChild(candle);
-
-    interface Flame {
-      el: HTMLDivElement;
-      born: number;
-      life: number;
-      flight: number;
-      startX: number;
-      startY: number;
-      ctrlX: number;
-      ctrlY: number;
-      stopX: number;
-      stopY: number;
-      rot0: number;
-      rot1: number;
-      floatAmp: number;
-      floatPhase: number;
-    }
-    const flames: Flame[] = [];
-
-    const spawnFlame = (born: number): void => {
-      const size = clamp((34 + 16 * charge) * unit * rand(0.84, 1.18), 22, 66);
-      const startX = pose.wickX + rand(-5, 5) * unit;
-      const startY = pose.wickY + rand(-5, 5) * unit;
-      const el = document.createElement('div');
-      el.className = 'lp-fire-emoji';
-      el.style.width = `${(size * 1.4).toFixed(1)}px`;
-      el.style.height = `${(size * 1.4).toFixed(1)}px`;
-      el.style.fontSize = `${size.toFixed(1)}px`;
-      // Position at the candle wick and start invisible so delayed companion flames never flash at (0,0).
-      el.style.opacity = '0';
-      el.style.transform = `translate3d(${startX.toFixed(1)}px, ${startY.toFixed(1)}px, 0) translate(-50%, -50%) scale(0.5)`;
-      const glyph = createBundledEmojiNode('fire', 'lp-fire-emoji-glyph');
-      el.appendChild(glyph);
-      layer.appendChild(el);
-
-      // Scatter to rest in a small cluster around the aim point (tightens for close targets).
-      const stopAngle = rand(0, Math.PI * 2);
-      const stopDist = Math.sqrt(Math.random()) * stopRadius;
-      const stopX = target.x + Math.cos(stopAngle) * stopDist;
-      const stopY = target.y + Math.sin(stopAngle) * stopDist;
-      const lateral = rand(-1, 1) * spread;
-      const alongBias = rand(0.42, 0.62);
-      const ctrlX = startX + (stopX - startX) * alongBias + perp.x * lateral;
-      const ctrlY = startY + (stopY - startY) * alongBias + perp.y * lateral;
-      const dist = Math.hypot(stopX - startX, stopY - startY);
-      const speed = (540 + 140 * charge) * unit;
-      const flight = clamp(dist / speed, 0.34, 0.82);
-      const linger = rand(0.55, 0.95);
-      const remaining = Math.max(0.08, total - born);
-      const life = Math.min(flight + linger, remaining);
-      const rot0 = rand(-18, 18);
-      const rot1 = clamp(rot0 + rand(-12, 12), -18, 18);
-      flames.push({
-        el,
-        born,
-        life,
-        flight,
-        startX,
-        startY,
-        ctrlX,
-        ctrlY,
-        stopX,
-        stopY,
-        rot0,
-        rot1,
-        floatAmp: rand(1.5, 4) * unit,
-        floatPhase: rand(0, Math.PI * 2),
-      });
-    };
-
-    const updateFlame = (flame: Flame, elapsed: number): boolean => {
-      const age = elapsed - flame.born;
-      if (age >= flame.life) {
-        flame.el.remove();
-        return false;
-      }
-      if (age < 0) return true;
-      const u = clamp(age / flame.flight, 0, 1);
-      // Ease-out: fast launch, long visible deceleration into the resting cluster.
-      const p = 1 - Math.pow(1 - u, 3);
-      const inv = 1 - p;
-      let x = inv * inv * flame.startX + 2 * inv * p * flame.ctrlX + p * p * flame.stopX;
-      let y = inv * inv * flame.startY + 2 * inv * p * flame.ctrlY + p * p * flame.stopY;
-      if (u >= 1) {
-        const lingerAge = age - flame.flight;
-        x += Math.sin(lingerAge * 2.6 + flame.floatPhase) * flame.floatAmp;
-        y += Math.cos(lingerAge * 2.1 + flame.floatPhase * 1.7) * flame.floatAmp * 0.75 - lingerAge * 5 * unit;
-      }
-      const lifeFrac = clamp(age / flame.life, 0, 1);
-      const fadeIn = clamp(age / 0.05, 0, 1);
-      const fadeOut = 1 - Math.pow(lifeFrac, 1.25);
-      const opacity = fadeIn * fadeOut * (0.94 + 0.06 * Math.sin(age * 19 + flame.floatPhase));
-      const pop = 0.6 + 0.42 * (1 - Math.pow(1 - clamp(age / 0.24, 0, 1), 2));
-      const shrink = 1 - 0.2 * smoothstep(0.55, 1, lifeFrac);
-      const scale = pop * shrink * (1 + 0.03 * Math.sin(age * 14 + flame.floatPhase));
-      const rot = flame.rot0 + (flame.rot1 - flame.rot0) * p + Math.sin(age * 2.4 + flame.floatPhase) * 2.5;
-      flame.el.style.transform =
-        `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) ` +
-        `rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
-      flame.el.style.opacity = opacity.toFixed(3);
-      return true;
-    };
-
-    let spawnAcc = spacing;
-    const startTs = performance.now();
-    addTask(
-      startTs,
-      (elapsed, dt) => {
-        if (elapsed >= total) return false;
-        const fade = elapsed > total - fadeTail ? clamp((total - elapsed) / fadeTail, 0, 1) : 1;
-        layer.style.opacity = fade.toFixed(3);
-        const sway = pose.deg + Math.sin(elapsed * 19) * 2.4;
-        const pulse = 1 + 0.035 * Math.sin(elapsed * 23);
-        candle.style.transform =
-          `translate(-50%, -50%) rotate(${sway.toFixed(2)}deg) scale(${((0.94 + 0.12 * charge) * pulse).toFixed(3)})`;
-        const flarePulse = 0.86 + 0.12 * Math.sin(elapsed * 31) + 0.09 * Math.sin(elapsed * 47 + 1.1);
-        wickFlare.style.transform = `translate(-50%, -50%) scale(${flarePulse.toFixed(3)})`;
-        wickFlare.style.opacity = (0.5 + 0.14 * Math.sin(elapsed * 37)).toFixed(3);
-        spawnAcc += dt;
-        while (spawnAcc >= spacing) {
-          spawnAcc -= spacing;
-          if (elapsed <= total - 0.1) {
-            spawnFlame(elapsed);
-            if (Math.random() < 0.18 + 0.22 * charge) spawnFlame(elapsed + 0.02);
-          }
-        }
-        for (let i = flames.length - 1; i >= 0; i -= 1) {
-          if (!updateFlame(flames[i], elapsed)) flames.splice(i, 1);
-        }
-        return true;
-      },
-      () => {
-        for (const flame of flames) flame.el.remove();
-        flames.length = 0;
-        layer.remove();
-      },
-    );
+    runFireCanvas(fxLayer, payload, blue, registerCleanup);
   }
 
   /* ---------- Squeal: 60fps high-DPI canvas QoP Sonic Wave (delegated) ---------- */

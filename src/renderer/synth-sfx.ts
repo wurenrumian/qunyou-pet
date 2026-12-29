@@ -38,6 +38,10 @@ let activeRamMaster: GainNode | null = null;
 let activeRamCompressor: DynamicsCompressorNode | null = null;
 let activeRamSources: AudioScheduledSourceNode[] = [];
 let activeRamTimer: number | null = null;
+let activeSonicMaster: GainNode | null = null;
+let activeSonicCompressor: DynamicsCompressorNode | null = null;
+let activeSonicSources: AudioScheduledSourceNode[] = [];
+let activeSonicTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -1831,5 +1835,245 @@ export function playRamImpactSound(charge: number, volumePercent: number): void 
       }
     },
     Math.ceil((tailLen + 0.45) * 1000),
+  );
+}
+
+/** Stop any active Sonic Spin-Dash turbine/bounce sound cleanly. */
+export function stopSonicDashSound(): void {
+  if (activeSonicTimer !== null) {
+    window.clearTimeout(activeSonicTimer);
+    activeSonicTimer = null;
+  }
+  const master = activeSonicMaster;
+  const compressor = activeSonicCompressor;
+  const sources = activeSonicSources;
+  activeSonicMaster = null;
+  activeSonicCompressor = null;
+  activeSonicSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.015);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 90);
+  }
+}
+
+/**
+ * Synthesized Sonic Spin-Dash SFX:
+ * 1. Classic high-pitched turbine rev-up whine snapping into a punchy release whoosh.
+ * 2. High-speed air-rush Doppler glide across the flight duration.
+ * 3. Crisp kinetic bounce-thump + ricochet zip accents across the flight window.
+ * Soft-limited through DynamicsCompressorNode; caller applies sfxEnabled/voiceMuted.
+ */
+export function playSonicDashSound(
+  durationMs: number,
+  charge: number,
+  volumePercent: number,
+): void {
+  stopSonicDashSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+
+  const total = Math.min(4.2, Math.max(0.65, durationMs / 1000));
+  const c = Math.min(1, Math.max(0.12, Number.isFinite(charge) ? charge : 0.7));
+  const now = context.currentTime + 0.012;
+  const revEnd = now + 0.11;
+  const flightEnd = now + total;
+
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 6;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.14;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = 0.34 * level;
+  master.connect(compressor);
+  activeSonicMaster = master;
+  activeSonicCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activeSonicSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(s: T): T => {
+    sources.push(s);
+    return s;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs: number): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(60, Math.round(afterMs)));
+  };
+
+  // 1. Classic Spin-Dash turbine rev whine -> launch release sweep.
+  {
+    const osc = track(context.createOscillator());
+    osc.type = 'sawtooth';
+    const peakHz = 760 + 620 * c;
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(peakHz, revEnd);
+    osc.frequency.exponentialRampToValueAtTime(340 + 180 * c, flightEnd);
+
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.6;
+    bp.frequency.setValueAtTime(420, now);
+    bp.frequency.exponentialRampToValueAtTime(peakHz * 1.45, revEnd);
+    bp.frequency.exponentialRampToValueAtTime(520, flightEnd);
+
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.exponentialRampToValueAtTime(0.28 + 0.1 * c, now + 0.045);
+    env.gain.setValueAtTime(0.24 + 0.08 * c, revEnd);
+    env.gain.exponentialRampToValueAtTime(0.06, flightEnd - 0.18);
+    env.gain.exponentialRampToValueAtTime(0.0001, flightEnd);
+
+    osc.connect(bp);
+    bp.connect(env);
+    env.connect(master);
+    osc.start(now);
+    osc.stop(flightEnd + 0.03);
+    osc.onended = () => cleanupLater([osc, bp, env], 20);
+  }
+
+  // Secondary harmonic turbine shimmer (gives unmistakable SEGA speed buzz).
+  {
+    const tri = track(context.createOscillator());
+    tri.type = 'triangle';
+    tri.frequency.setValueAtTime(380, now);
+    tri.frequency.exponentialRampToValueAtTime(1280 + 780 * c, revEnd);
+    tri.frequency.exponentialRampToValueAtTime(560, revEnd + 0.24);
+    const tEnv = context.createGain();
+    tEnv.gain.setValueAtTime(0.0001, now);
+    tEnv.gain.exponentialRampToValueAtTime(0.2, now + 0.055);
+    tEnv.gain.exponentialRampToValueAtTime(0.0001, revEnd + 0.28);
+    tri.connect(tEnv);
+    tEnv.connect(master);
+    tri.start(now);
+    tri.stop(revEnd + 0.3);
+    tri.onended = () => cleanupLater([tri, tEnv], 20);
+  }
+
+  // 2. Release snap bass punch + supersonic air whoosh.
+  {
+    const kick = track(context.createOscillator());
+    kick.type = 'sine';
+    kick.frequency.setValueAtTime(240 + 60 * c, revEnd - 0.01);
+    kick.frequency.exponentialRampToValueAtTime(58, revEnd + 0.14);
+    const kEnv = context.createGain();
+    kEnv.gain.setValueAtTime(0.0001, revEnd - 0.012);
+    kEnv.gain.exponentialRampToValueAtTime(0.62, revEnd + 0.008);
+    kEnv.gain.exponentialRampToValueAtTime(0.0001, revEnd + 0.17);
+    kick.connect(kEnv);
+    kEnv.connect(master);
+    kick.start(revEnd - 0.012);
+    kick.stop(revEnd + 0.19);
+    kick.onended = () => cleanupLater([kick, kEnv], 20);
+
+    const whooshLen = Math.max(0.45, Math.min(1.6, total * 0.65));
+    const buf = context.createBuffer(1, Math.max(1, Math.floor(context.sampleRate * whooshLen)), context.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) {
+      const t = i / context.sampleRate;
+      const frac = t / whooshLen;
+      const shape = frac < 0.06 ? frac / 0.06 : Math.pow(1 - (frac - 0.06) / 0.94, 1.5);
+      data[i] = (Math.random() * 2 - 1) * shape;
+    }
+    const noise = track(context.createBufferSource());
+    noise.buffer = buf;
+    const nFilter = context.createBiquadFilter();
+    nFilter.type = 'bandpass';
+    nFilter.Q.value = 1.4;
+    nFilter.frequency.setValueAtTime(2600 + 900 * c, revEnd - 0.01);
+    nFilter.frequency.exponentialRampToValueAtTime(480, revEnd + whooshLen);
+    const nGain = context.createGain();
+    nGain.gain.value = 0.44 + 0.16 * c;
+    noise.connect(nFilter);
+    nFilter.connect(nGain);
+    nGain.connect(master);
+    noise.start(revEnd - 0.01);
+    noise.stop(revEnd + whooshLen + 0.02);
+    noise.onended = () => cleanupLater([noise, nFilter, nGain], 20);
+  }
+
+  // 3. Crisp kinetic bounce-thump + ricochet zip accents during flight.
+  const accentCount = Math.min(4, Math.max(2, Math.round(1.5 + c * 2.5)));
+  const span = Math.max(0.35, total - 0.45);
+  for (let i = 0; i < accentCount; i += 1) {
+    const at = revEnd + 0.18 + (span * (i + 0.35)) / accentCount;
+    if (at >= flightEnd - 0.08) break;
+    const decay = Math.pow(0.84, i);
+
+    const thump = track(context.createOscillator());
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(195 - i * 14, at);
+    thump.frequency.exponentialRampToValueAtTime(64, at + 0.085);
+    const thEnv = context.createGain();
+    thEnv.gain.setValueAtTime(0.0001, at);
+    thEnv.gain.exponentialRampToValueAtTime(0.38 * decay, at + 0.006);
+    thEnv.gain.exponentialRampToValueAtTime(0.0001, at + 0.1);
+    thump.connect(thEnv);
+    thEnv.connect(master);
+    thump.start(at);
+    thump.stop(at + 0.11);
+    thump.onended = () => cleanupLater([thump, thEnv], 20);
+
+    const zip = track(context.createOscillator());
+    zip.type = 'triangle';
+    zip.frequency.setValueAtTime(860 + i * 150 + 260 * c, at);
+    zip.frequency.exponentialRampToValueAtTime(1580 + i * 110, at + 0.06);
+    const zEnv = context.createGain();
+    zEnv.gain.setValueAtTime(0.0001, at);
+    zEnv.gain.exponentialRampToValueAtTime(0.14 * decay, at + 0.008);
+    zEnv.gain.exponentialRampToValueAtTime(0.0001, at + 0.08);
+    zip.connect(zEnv);
+    zEnv.connect(master);
+    zip.start(at);
+    zip.stop(at + 0.09);
+    zip.onended = () => cleanupLater([zip, zEnv], 20);
+  }
+
+  activeSonicTimer = window.setTimeout(
+    () => {
+      activeSonicTimer = null;
+      if (activeSonicMaster === master) {
+        activeSonicMaster = null;
+        activeSonicCompressor = null;
+        activeSonicSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((total + 0.45) * 1000),
   );
 }

@@ -87,6 +87,7 @@ import {
   playRailgunSound,
   playRamImpactSound,
   playSandevistanSound,
+  playSonicDashSound,
   playUpgradeChime,
   stopFireSound,
   stopFireworkSound,
@@ -95,6 +96,7 @@ import {
   stopRailgunSound,
   stopRamImpactSound,
   stopSandevistanSound,
+  stopSonicDashSound,
 } from './synth-sfx';
 
 declare global {
@@ -3037,6 +3039,7 @@ function releaseCharge(): void {
   api.awardXp('longPress');
   api.longPressExecute({ mode, charge: mode === 'purple' ? 1 : charge, facing, target });
   if (
+    mode === 'sonic' ||
     mode === 'squeal' ||
     mode === 'fire' ||
     mode === 'laser' ||
@@ -3048,7 +3051,9 @@ function releaseCharge(): void {
   ) {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) {
-      if (mode === 'squeal') playSqueal(squealDurationMs, percent);
+      if (mode === 'sonic') {
+        playSonicDashSound(LONG_PRESS_TUNING_DEFAULTS.sonicDurationMs, charge, percent);
+      } else if (mode === 'squeal') playSqueal(squealDurationMs, percent);
       else if (mode === 'laser') {
         playLaserSound(LONG_PRESS_TUNING_DEFAULTS.laserDurationMs, charge, percent);
       } else if (mode === 'ram') {
@@ -4159,6 +4164,7 @@ api.onCommand((command) => {
         window.clearTimeout(ramImpactSfxTimer);
         ramImpactSfxTimer = null;
       }
+      stopSonicDashSound();
       stopSqueal();
       stopFireSound();
       stopLaserSound();
@@ -4701,6 +4707,7 @@ window.addEventListener('pagehide', () => {
     window.clearTimeout(ramImpactSfxTimer);
     ramImpactSfxTimer = null;
   }
+  stopSonicDashSound();
   stopSqueal();
   stopLaserSound();
   stopRamImpactSound();
