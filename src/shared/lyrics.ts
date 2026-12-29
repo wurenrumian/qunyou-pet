@@ -66,6 +66,15 @@ export const MUSIC_LYRICS: Partial<Record<MusicTrackId, readonly LyricLine[]>> =
     { atMs: 229640, text: '皇后大道东转皇后大道中' },
     { atMs: 233500, text: '皇后大道东上为何无皇宫' },
   ],
+  // 欢乐斗地主 BGM 仅 32.57s：按节奏铺开 6 句经典斗地主台词。
+  'happy-landlord': [
+    { atMs: 1400, text: '叫地主' },
+    { atMs: 5000, text: '抢地主' },
+    { atMs: 8600, text: '加倍' },
+    { atMs: 12200, text: '超级加倍' },
+    { atMs: 17200, text: '给阿姨倒一杯卡布奇诺' },
+    { atMs: 23000, text: '十七张牌你能秒我？' },
+  ],
 };
 
 export function lyricLinesForTrack(trackId: string | null | undefined): readonly LyricLine[] | null {
