@@ -15,135 +15,136 @@
         <div id="charge-aura" class="charge-aura" aria-hidden="true"></div>
         <div id="shadow" class="shadow" aria-hidden="true"></div>
 
+        <!-- 云原神 back cloud cushion (anchored to #pet so the cloud stays still while only the pig moves; zero defs IDs) -->
+        <svg
+          class="music-cloud music-cloud-back"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 220 220"
+          aria-hidden="true"
+        >
+          <!-- Soft detached sky-wisp puff floating cleanly in the upper-right sky -->
+          <g class="music-cloud-wisp">
+            <path
+              d="M137 33 C133 33 131 30 132 27.5 C133 25 136 24.5 139 26 C141 21 147 19.5 152 22 C155.5 20.5 160 22 161 25.5 C164.5 25.5 167 28 166 30.8 C165.2 33 162.5 34 159 34 L140 34 C138.8 34 137.8 33.6 137 33 Z"
+              fill="#fffdf8"
+              stroke="#b6cde4"
+              stroke-width="1"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M135 31.2 C143 33.2 154 33.2 163.5 31.2 C162 33.2 159.5 34 156 34 L140 34 C137.5 34 135.8 33 135 31.2 Z"
+              fill="#d9ecff"
+            />
+            <path
+              d="M140.5 26 C143 22 148 21 151.5 23"
+              fill="none"
+              stroke="#f4d99b"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              opacity="0.92"
+            />
+          </g>
+          <!-- Two gentle pale-gold Genshin star sparkles in open sky space -->
+          <g class="music-cloud-stars">
+            <path
+              d="M22 42 L23.9 48.1 L30 50 L23.9 51.9 L22 58 L20.1 51.9 L14 50 L20.1 48.1 Z"
+              fill="#f4d99b"
+              stroke="#d5b262"
+              stroke-width="0.65"
+              stroke-linejoin="round"
+            />
+            <circle cx="22" cy="50" r="1.4" fill="#fffdf8" />
+            <circle cx="34" cy="34" r="1.7" fill="#fffdf8" stroke="#f4d99b" stroke-width="0.9" />
+            <path
+              d="M198 92 L199.6 97.4 L205 99 L199.6 100.6 L198 106 L196.4 100.6 L191 99 L196.4 97.4 Z"
+              fill="#f4d99b"
+              stroke="#d5b262"
+              stroke-width="0.65"
+              stroke-linejoin="round"
+            />
+            <circle cx="198" cy="99" r="1.2" fill="#fffdf8" />
+            <circle cx="203" cy="113" r="1.5" fill="#fffdf8" stroke="#f4d99b" stroke-width="0.85" />
+          </g>
+          <!-- Main soft pillowy cloud bed cradling the pig's hooves and lower body -->
+          <g class="music-cloud-main">
+            <!-- Soft sky-blue outer ambient halo so cloud reads on both light & dark desktops -->
+            <path
+              d="M28 197 C17 195 13 185 18 176 C16 165 24 154 36 155 C40 142 54 136 68 143 C77 132 95 131 107 140 C119 130 139 132 149 144 C162 135 178 139 184 151 C196 150 205 160 203 172 C208 180 204 192 193 196 C181 203 44 203 28 197 Z"
+              fill="#d9ecff"
+              opacity="0.52"
+            />
+            <!-- Primary warm milky-white cloud silhouette -->
+            <path
+              d="M31 195 C20 193 16 184 21 176 C19 165 27 156 38 157 C42 145 55 139 68 146 C77 136 94 135 106 144 C118 134 138 136 147 147 C159 139 175 143 180 154 C192 153 200 162 198 173 C203 181 199 191 189 194 C178 199 45 200 31 195 Z"
+              fill="#fffdf8"
+              stroke="#b3cce6"
+              stroke-width="1.25"
+              stroke-linejoin="round"
+            />
+            <!-- Inner soft azure lower-belly shadow giving plump 3D volume -->
+            <path
+              d="M23 184 C27 190 36 193 48 193 C63 196 86 197 109 195 C132 197 157 196 175 192 C186 192 194 188 198 181 C199 188 194 193 186 195 C173 199 45 199 31 195 C24 193 21 189 23 184 Z"
+              fill="#d9ecff"
+            />
+            <path
+              d="M32 183 C40 189 55 190 68 187 C82 192 104 193 122 189 C138 192 158 191 171 186 C181 188 190 185 194 179 C190 188 178 193 163 193 C139 196 84 196 54 193 C42 192 34 188 32 183 Z"
+              fill="#e7f3ff"
+            />
+            <!-- Delicate pale-gold cloud rim highlights along upper billowing lobes -->
+            <path
+              d="M44 152 C48 144 58 142 66 147"
+              fill="none"
+              stroke="#f4d99b"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              opacity="0.92"
+            />
+            <path
+              d="M153 145 C162 141 172 144 177 152"
+              fill="none"
+              stroke="#f4d99b"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              opacity="0.92"
+            />
+            <path
+              d="M23 172 C24 163 31 158 39 159"
+              fill="none"
+              stroke="#f4d99b"
+              stroke-width="1.45"
+              stroke-linecap="round"
+              opacity="0.82"
+            />
+            <path
+              d="M181 156 C190 155 196 161 196 169"
+              fill="none"
+              stroke="#f4d99b"
+              stroke-width="1.45"
+              stroke-linecap="round"
+              opacity="0.82"
+            />
+            <!-- Crisp inner white top sheen strokes -->
+            <path
+              d="M27 177 C28 170 33 166 40 166"
+              fill="none"
+              stroke="#ffffff"
+              stroke-width="2"
+              stroke-linecap="round"
+              opacity="0.9"
+            />
+            <path
+              d="M182 167 C189 166 194 170 194 176"
+              fill="none"
+              stroke="#ffffff"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              opacity="0.88"
+            />
+          </g>
+        </svg>
+
         <div id="sway" class="sway">
           <div id="breathe" class="breathe">
-            <!-- 云原神 back cloud cushion (pure vector, zero defs IDs, clone-safe, >=12px safe margin inside 220x220) -->
-            <svg
-              class="music-cloud music-cloud-back"
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 220 220"
-              aria-hidden="true"
-            >
-              <!-- Soft detached sky-wisp puff floating cleanly in the upper-right sky -->
-              <g class="music-cloud-wisp">
-                <path
-                  d="M137 33 C133 33 131 30 132 27.5 C133 25 136 24.5 139 26 C141 21 147 19.5 152 22 C155.5 20.5 160 22 161 25.5 C164.5 25.5 167 28 166 30.8 C165.2 33 162.5 34 159 34 L140 34 C138.8 34 137.8 33.6 137 33 Z"
-                  fill="#fffdf8"
-                  stroke="#b6cde4"
-                  stroke-width="1"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M135 31.2 C143 33.2 154 33.2 163.5 31.2 C162 33.2 159.5 34 156 34 L140 34 C137.5 34 135.8 33 135 31.2 Z"
-                  fill="#d9ecff"
-                />
-                <path
-                  d="M140.5 26 C143 22 148 21 151.5 23"
-                  fill="none"
-                  stroke="#f4d99b"
-                  stroke-width="1.2"
-                  stroke-linecap="round"
-                  opacity="0.92"
-                />
-              </g>
-              <!-- Two gentle pale-gold Genshin star sparkles in open sky space -->
-              <g class="music-cloud-stars">
-                <path
-                  d="M22 42 L23.9 48.1 L30 50 L23.9 51.9 L22 58 L20.1 51.9 L14 50 L20.1 48.1 Z"
-                  fill="#f4d99b"
-                  stroke="#d5b262"
-                  stroke-width="0.65"
-                  stroke-linejoin="round"
-                />
-                <circle cx="22" cy="50" r="1.4" fill="#fffdf8" />
-                <circle cx="34" cy="34" r="1.7" fill="#fffdf8" stroke="#f4d99b" stroke-width="0.9" />
-                <path
-                  d="M198 92 L199.6 97.4 L205 99 L199.6 100.6 L198 106 L196.4 100.6 L191 99 L196.4 97.4 Z"
-                  fill="#f4d99b"
-                  stroke="#d5b262"
-                  stroke-width="0.65"
-                  stroke-linejoin="round"
-                />
-                <circle cx="198" cy="99" r="1.2" fill="#fffdf8" />
-                <circle cx="203" cy="113" r="1.5" fill="#fffdf8" stroke="#f4d99b" stroke-width="0.85" />
-              </g>
-              <!-- Main soft pillowy cloud bed cradling the pig's hooves and lower body -->
-              <g class="music-cloud-main">
-                <!-- Soft sky-blue outer ambient halo so cloud reads on both light & dark desktops -->
-                <path
-                  d="M28 197 C17 195 13 185 18 176 C16 165 24 154 36 155 C40 142 54 136 68 143 C77 132 95 131 107 140 C119 130 139 132 149 144 C162 135 178 139 184 151 C196 150 205 160 203 172 C208 180 204 192 193 196 C181 203 44 203 28 197 Z"
-                  fill="#d9ecff"
-                  opacity="0.52"
-                />
-                <!-- Primary warm milky-white cloud silhouette -->
-                <path
-                  d="M31 195 C20 193 16 184 21 176 C19 165 27 156 38 157 C42 145 55 139 68 146 C77 136 94 135 106 144 C118 134 138 136 147 147 C159 139 175 143 180 154 C192 153 200 162 198 173 C203 181 199 191 189 194 C178 199 45 200 31 195 Z"
-                  fill="#fffdf8"
-                  stroke="#b3cce6"
-                  stroke-width="1.25"
-                  stroke-linejoin="round"
-                />
-                <!-- Inner soft azure lower-belly shadow giving plump 3D volume -->
-                <path
-                  d="M23 184 C27 190 36 193 48 193 C63 196 86 197 109 195 C132 197 157 196 175 192 C186 192 194 188 198 181 C199 188 194 193 186 195 C173 199 45 199 31 195 C24 193 21 189 23 184 Z"
-                  fill="#d9ecff"
-                />
-                <path
-                  d="M32 183 C40 189 55 190 68 187 C82 192 104 193 122 189 C138 192 158 191 171 186 C181 188 190 185 194 179 C190 188 178 193 163 193 C139 196 84 196 54 193 C42 192 34 188 32 183 Z"
-                  fill="#e7f3ff"
-                />
-                <!-- Delicate pale-gold cloud rim highlights along upper billowing lobes -->
-                <path
-                  d="M44 152 C48 144 58 142 66 147"
-                  fill="none"
-                  stroke="#f4d99b"
-                  stroke-width="1.7"
-                  stroke-linecap="round"
-                  opacity="0.92"
-                />
-                <path
-                  d="M153 145 C162 141 172 144 177 152"
-                  fill="none"
-                  stroke="#f4d99b"
-                  stroke-width="1.7"
-                  stroke-linecap="round"
-                  opacity="0.92"
-                />
-                <path
-                  d="M23 172 C24 163 31 158 39 159"
-                  fill="none"
-                  stroke="#f4d99b"
-                  stroke-width="1.45"
-                  stroke-linecap="round"
-                  opacity="0.82"
-                />
-                <path
-                  d="M181 156 C190 155 196 161 196 169"
-                  fill="none"
-                  stroke="#f4d99b"
-                  stroke-width="1.45"
-                  stroke-linecap="round"
-                  opacity="0.82"
-                />
-                <!-- Crisp inner white top sheen strokes -->
-                <path
-                  d="M27 177 C28 170 33 166 40 166"
-                  fill="none"
-                  stroke="#ffffff"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  opacity="0.9"
-                />
-                <path
-                  d="M182 167 C189 166 194 170 194 176"
-                  fill="none"
-                  stroke="#ffffff"
-                  stroke-width="1.9"
-                  stroke-linecap="round"
-                  opacity="0.88"
-                />
-              </g>
-            </svg>
             <!-- Noto Emoji U+1F416 (Apache-2.0, googlefonts/noto-emoji 2D/svg/emoji_u1f416.svg), inlined for eyelid blink -->
             <svg
               id="pig"
@@ -899,43 +900,56 @@
                 </g>
               </g>
 
-              <!-- Retro silver stage dynamic microphone for Never Gonna Give You Up (pure layered vector, zero defs/IDs). -->
+              <!-- Vintage upright studio stand microphone inspired by the Never Gonna Give You Up MV (pure layered vector, zero defs/IDs). -->
               <g class="accessory acc-mic" aria-hidden="true">
-                <g transform="translate(15.5 92) rotate(32)">
-                  <!-- Soft shadow cast behind the mic shaft -->
-                  <path d="M-2.2 4.5 L-1.6 25.5 C-1.5 26.8 1.5 26.8 1.6 25.5 L2.2 4.5 Z" fill="#5e3628" opacity="0.18" transform="translate(1.8 1.2)" />
-                  <!-- Tapered matte charcoal-black microphone handle -->
-                  <path d="M-3.5 3.6 L-2.1 24.4 C-2.0 25.6 2.0 25.6 2.1 24.4 L3.5 3.6 Z" fill="#2c2e34" stroke="#18191d" stroke-width="0.65" stroke-linejoin="round" />
-                  <!-- Subtle cylindrical sheen along left side of handle -->
-                  <path d="M-2.5 4.4 L-1.4 23.6" fill="none" stroke="#5c606c" stroke-width="1.05" stroke-linecap="round" opacity="0.72" />
-                  <!-- Tiny brushed-silver XLR bottom connector cap -->
-                  <path d="M-1.9 24.2 L1.9 24.2 L1.6 26.6 C1.5 27.2 -1.5 27.2 -1.6 26.6 Z" fill="#aeb6c2" stroke="#4d5561" stroke-width="0.45" />
-                  <path d="M-1.2 25.2 L1.2 25.2" fill="none" stroke="#eef2f8" stroke-width="0.55" opacity="0.85" />
-                  <!-- Brushed silver flared collar bezel under the grille -->
-                  <path d="M-5.2 0.8 L5.2 0.8 L3.9 4.5 L-3.9 4.5 Z" fill="#b4bcc8" stroke="#4f5663" stroke-width="0.55" stroke-linejoin="round" />
-                  <path d="M-4.2 1.4 L-3.2 4.0" fill="none" stroke="#f4f7fc" stroke-width="1.15" stroke-linecap="round" opacity="0.85" />
-                  <rect x="-3.9" y="3.8" width="7.8" height="1.15" rx="0.5" fill="#5e6573" />
-                  <!-- Iconic round silver mesh ball grille -->
-                  <circle cx="0" cy="-4.6" r="6.7" fill="#9ea7b4" stroke="#4f5764" stroke-width="0.75" />
-                  <!-- Inner dome highlight for convincing metallic volume -->
-                  <circle cx="-1.1" cy="-5.8" r="5.0" fill="#c7cfd9" opacity="0.55" />
-                  <circle cx="-2.1" cy="-7.0" r="2.6" fill="#edf2f8" opacity="0.62" />
-                  <!-- Crisp fine mesh cross-hatch lines clipped manually inside r=6.3 -->
-                  <g fill="none" stroke="#5b6472" stroke-width="0.48" opacity="0.68" stroke-linecap="round">
-                    <path d="M-5.8 -6.8 L5.8 -6.8" />
-                    <path d="M-6.3 -4.6 L6.3 -4.6" />
-                    <path d="M-5.6 -2.4 L5.6 -2.4" />
-                    <path d="M-3.8 -9.8 L3.8 -9.8" />
-                    <path d="M-3.6 -10.2 C-4.8 -6.8 -4.8 -2.4 -3.6 1.0" />
-                    <path d="M-1.5 -11.0 C-2.2 -7.0 -2.2 -2.2 -1.5 1.8" />
-                    <path d="M1.5 -11.0 C2.2 -7.0 2.2 -2.2 1.5 1.8" />
-                    <path d="M3.6 -10.2 C4.8 -6.8 4.8 -2.4 3.6 1.0" />
+                <g transform="translate(10.2 119)">
+                  <!-- Ground contact shadow beneath weighted round studio base -->
+                  <ellipse cx="0.6" cy="1.1" rx="9.4" ry="2.6" fill="#5e3628" opacity="0.22" />
+                  <!-- Heavy cast-iron round floor stand base -->
+                  <ellipse cx="0" cy="0.2" rx="8.6" ry="2.4" fill="#23262e" stroke="#14161b" stroke-width="0.65" />
+                  <ellipse cx="0" cy="-0.45" rx="7.3" ry="1.85" fill="#3b404c" />
+                  <path d="M-5.8 -0.6 C-3.8 -1.6 0.8 -1.8 3.6 -1.1" fill="none" stroke="#6c7484" stroke-width="0.6" stroke-linecap="round" opacity="0.72" />
+                  <!-- Chrome mounting ferrule at center of base -->
+                  <ellipse cx="0" cy="-1.25" rx="2.3" ry="0.85" fill="#cfd6e0" stroke="#3e4552" stroke-width="0.45" />
+                  <!-- Lower outer chrome stand tube -->
+                  <rect x="-1.1" y="-16.4" width="2.2" height="15.2" rx="0.5" fill="#9ea7b6" stroke="#3a414e" stroke-width="0.52" />
+                  <path d="M-0.42 -15.9 V-1.6" fill="none" stroke="#f2f6fc" stroke-width="0.65" stroke-linecap="round" opacity="0.88" />
+                  <!-- Knurled matte-black telescopic height clutch -->
+                  <rect x="-1.85" y="-18.6" width="3.7" height="2.7" rx="0.75" fill="#272b33" stroke="#14161b" stroke-width="0.48" />
+                  <path d="M-1.2 -17.3 H1.2" fill="none" stroke="#6d7585" stroke-width="0.55" opacity="0.8" />
+                  <!-- Slender upper chrome stand pole -->
+                  <rect x="-0.82" y="-30.4" width="1.64" height="12.0" rx="0.4" fill="#c5cdd9" stroke="#3f4654" stroke-width="0.48" />
+                  <path d="M-0.3 -29.8 V-18.8" fill="none" stroke="#ffffff" stroke-width="0.55" stroke-linecap="round" opacity="0.9" />
+                  <!-- Vintage chrome swivel mount collar + U-yoke framing the capsule -->
+                  <rect x="-2.15" y="-32.0" width="4.3" height="2.2" rx="0.7" fill="#d3dae4" stroke="#3c4350" stroke-width="0.48" />
+                  <path d="M-5.7 -37.2 V-33.0 C-5.7 -31.1 -3.8 -30.5 0 -30.5 C3.8 -30.5 5.7 -31.1 5.7 -33.0 V-37.2" fill="none" stroke="#3b424f" stroke-width="1.8" stroke-linecap="round" />
+                  <path d="M-5.7 -37.2 V-33.0 C-5.7 -31.1 -3.8 -30.5 0 -30.5 C3.8 -30.5 5.7 -31.1 5.7 -33.0 V-37.2" fill="none" stroke="#dde3ec" stroke-width="0.95" stroke-linecap="round" />
+                  <!-- Side yoke thumb-screw caps -->
+                  <circle cx="-5.8" cy="-37.2" r="0.95" fill="#e6ecf4" stroke="#3d4452" stroke-width="0.4" />
+                  <circle cx="5.8" cy="-37.2" r="0.95" fill="#b4bdc9" stroke="#3d4452" stroke-width="0.4" />
+                  <!-- Iconic vintage upright rectangular chrome studio capsule (Rick Astley MV silhouette) -->
+                  <rect x="-4.75" y="-49.0" width="9.5" height="16.4" rx="2.35" fill="#d0d7e2" stroke="#3a414e" stroke-width="0.72" />
+                  <!-- Right-side metallic cylinder shade & left specular chrome frame sheen -->
+                  <path d="M2.2 -48.6 H2.4 C3.6 -48.6 4.4 -47.8 4.4 -46.6 V-35.0 C4.4 -33.8 3.6 -33.0 2.4 -33.0 H2.2 Z" fill="#99a3b2" opacity="0.6" />
+                  <path d="M-3.85 -47.2 V-34.4" fill="none" stroke="#ffffff" stroke-width="0.85" stroke-linecap="round" opacity="0.92" />
+                  <!-- Top and bottom bright chrome cap rims -->
+                  <path d="M-3.6 -48.1 H3.6" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-linecap="round" opacity="0.9" />
+                  <rect x="-3.9" y="-34.4" width="7.8" height="1.35" rx="0.55" fill="#eef2f8" stroke="#626b7a" stroke-width="0.3" />
+                  <!-- Recessed dark gunmetal rectangular acoustic grille window -->
+                  <rect x="-3.25" y="-46.6" width="6.5" height="11.8" rx="1.15" fill="#3a3f49" stroke="#242830" stroke-width="0.48" />
+                  <!-- Subtle metallic vertical reflection behind the acoustic mesh -->
+                  <rect x="-2.45" y="-46.1" width="1.75" height="10.8" rx="0.55" fill="#6b7485" opacity="0.56" />
+                  <!-- Horizontal brushed-silver studio grille louvers -->
+                  <g fill="none" stroke="#d9e0ea" stroke-width="0.62" stroke-linecap="round" opacity="0.88">
+                    <path d="M-2.7 -44.8 H2.7" />
+                    <path d="M-2.7 -43.0 H2.7" />
+                    <path d="M-2.7 -41.2 H2.7" />
+                    <path d="M-2.7 -39.4 H2.7" />
+                    <path d="M-2.7 -37.6 H2.7" />
+                    <path d="M-2.7 -35.8 H2.7" />
                   </g>
-                  <!-- Bold chrome equatorial trim band around grille -->
-                  <rect x="-6.9" y="-5.6" width="13.8" height="2.0" rx="0.95" fill="#e6ecf4" stroke="#4f5764" stroke-width="0.55" />
-                  <path d="M-5.6 -4.9 L1.6 -4.9" fill="none" stroke="#ffffff" stroke-width="0.7" stroke-linecap="round" opacity="0.92" />
-                  <!-- Crisp tiny specular pinpoint -->
-                  <circle cx="-2.6" cy="-7.8" r="0.9" fill="#ffffff" opacity="0.92" />
+                  <!-- Fine vertical center spine echoing classic vintage broadcast grille -->
+                  <path d="M0 -46.2 V-35.2" fill="none" stroke="#aeb7c6" stroke-width="0.45" opacity="0.65" />
                 </g>
               </g>
 
@@ -1270,59 +1284,60 @@
                 </g>
               </g>
             </svg>
-            <!-- 云原神 front wispy curl lapping softly across the lower hoof tips (outside #pig, zero defs IDs) -->
-            <svg
-              class="music-cloud music-cloud-front"
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 220 220"
-              aria-hidden="true"
-            >
-              <g class="music-cloud-front-group">
-                <path
-                  d="M34 195 C27 192 26 184 32 180 C37 173 48 172 56 177 C64 171 78 173 84 181 C91 178 100 180 104 186 C111 180 124 180 131 186 C138 177 153 175 162 182 C170 175 182 177 187 184 C193 187 193 194 186 196 C171 201 49 201 34 195 Z"
-                  fill="#fffdf8"
-                  stroke="#bfd5eb"
-                  stroke-width="1"
-                  stroke-linejoin="round"
-                  opacity="0.93"
-                />
-                <path
-                  d="M32 192 C44 197 68 199 98 197 C126 199 162 198 184 193 C181 197 166 200 144 200 C110 201 66 201 41 198 C35 196 32 194 32 192 Z"
-                  fill="#d9ecff"
-                  opacity="0.92"
-                />
-                <path
-                  d="M39 179 C45 174 52 175 56 179"
-                  fill="none"
-                  stroke="#f4d99b"
-                  stroke-width="1.35"
-                  stroke-linecap="round"
-                  opacity="0.88"
-                />
-                <path
-                  d="M140 179 C148 175 156 177 161 182"
-                  fill="none"
-                  stroke="#f4d99b"
-                  stroke-width="1.35"
-                  stroke-linecap="round"
-                  opacity="0.86"
-                />
-                <path
-                  d="M66 177 C71 174 77 176 81 180"
-                  fill="none"
-                  stroke="#ffffff"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  opacity="0.9"
-                />
-              </g>
-            </svg>
           </div>
           <!-- Expression emoji symbols (hidden until .pet.expr-on-* is active on full stage). -->
           <div class="expr-symbol expr-symbol-angry" data-expr="angry" aria-hidden="true">💢</div>
           <div class="expr-symbol expr-symbol-curious" data-expr="curious" aria-hidden="true">❓</div>
           <div class="expr-symbol expr-symbol-gopher" data-expr="gopher" aria-hidden="true">if err != nil</div>
         </div>
+
+        <!-- 云原神 front wispy curl anchored to #pet so the cloud stays still above the pig's hooves -->
+        <svg
+          class="music-cloud music-cloud-front"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 220 220"
+          aria-hidden="true"
+        >
+          <g class="music-cloud-front-group">
+            <path
+              d="M34 195 C27 192 26 184 32 180 C37 173 48 172 56 177 C64 171 78 173 84 181 C91 178 100 180 104 186 C111 180 124 180 131 186 C138 177 153 175 162 182 C170 175 182 177 187 184 C193 187 193 194 186 196 C171 201 49 201 34 195 Z"
+              fill="#fffdf8"
+              stroke="#bfd5eb"
+              stroke-width="1"
+              stroke-linejoin="round"
+              opacity="0.93"
+            />
+            <path
+              d="M32 192 C44 197 68 199 98 197 C126 199 162 198 184 193 C181 197 166 200 144 200 C110 201 66 201 41 198 C35 196 32 194 32 192 Z"
+              fill="#d9ecff"
+              opacity="0.92"
+            />
+            <path
+              d="M39 179 C45 174 52 175 56 179"
+              fill="none"
+              stroke="#f4d99b"
+              stroke-width="1.35"
+              stroke-linecap="round"
+              opacity="0.88"
+            />
+            <path
+              d="M140 179 C148 175 156 177 161 182"
+              fill="none"
+              stroke="#f4d99b"
+              stroke-width="1.35"
+              stroke-linecap="round"
+              opacity="0.86"
+            />
+            <path
+              d="M66 177 C71 174 77 176 81 180"
+              fill="none"
+              stroke="#ffffff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              opacity="0.9"
+            />
+          </g>
+        </svg>
 
         <div id="charge-burst" class="charge-burst" aria-hidden="true"></div>
 

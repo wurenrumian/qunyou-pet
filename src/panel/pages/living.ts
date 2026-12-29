@@ -87,10 +87,10 @@ const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
     '</svg>',
   mic:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<circle cx="15.6" cy="8.2" r="3.8" />' +
-    '<path d="M12.9 10.9l5.4-5.4" />' +
-    '<path d="M12.8 11.2 6.8 17.2a1.4 1.4 0 0 0 2 2l6-6" />' +
-    '<path d="M5.4 20.4l1.4-1.4" />' +
+    '<rect x="8.6" y="3.2" width="6.8" height="9.4" rx="2.2" />' +
+    '<path d="M9.6 6.4h4.8M9.6 9.4h4.8" />' +
+    '<path d="M6.4 9.2v1.2a5.6 5.6 0 0 0 11.2 0V9.2" />' +
+    '<path d="M12 16v4.6M8.2 20.6h7.6" />' +
     '</svg>',
   rbcap:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +

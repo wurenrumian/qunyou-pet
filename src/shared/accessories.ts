@@ -59,7 +59,7 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
   mic: {
     id: 'mic',
     label: '麦克风',
-    hint: '复古舞台麦克风 · 播放《Never Gonna Give You Up》时自动持麦',
+    hint: '复古立式舞台麦克风 · 播放《Never Gonna Give You Up》时自动架麦',
     glyph: '♩',
   },
   rbcap: {

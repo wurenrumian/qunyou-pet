@@ -356,19 +356,19 @@ body.window-hidden *::after {
   }
 }
 
-/* Gentle singing sway while music plays with the stage mic held. */
+/* Subtle grounded rock on the floor stand while music plays with the upright mic. */
 .acc-on-mic.acc-music .acc-mic {
   transform-box: view-box;
-  transform-origin: 9px 109px;
-  animation: accMicSing 0.52s ease-in-out infinite alternate;
+  transform-origin: 10.2px 119px;
+  animation: accMicSing 0.56s ease-in-out infinite alternate;
 }
 
 @keyframes accMicSing {
   from {
-    transform: rotate(-3.2deg) translateY(0);
+    transform: rotate(-1.1deg);
   }
   to {
-    transform: rotate(2.8deg) translateY(-1.5px);
+    transform: rotate(1.1deg);
   }
 }
 
@@ -2568,99 +2568,28 @@ body.drop-hover .edge-peek .peek-pig {
   }
 }
 
-/* ---------- 云原神 ambient cloud visual: pure vector, compositor-only float ---------- */
+/* ---------- 云原神 ambient cloud visual: stationary vector bed anchored to #pet ---------- */
 .music-cloud {
   position: absolute;
-  left: -16px;
-  top: -12px;
+  left: 0;
+  top: 0;
   width: 220px;
   height: 220px;
   opacity: 0;
   pointer-events: none;
   transform-origin: 50% 50%;
-  transform: scaleX(var(--flip, 1)) translateY(6px) scale(0.96);
-  transition:
-    opacity 280ms ease,
-    transform 340ms cubic-bezier(0.22, 0.85, 0.32, 1);
-  will-change: opacity, transform;
-}
-
-.music-cloud-back {
-  z-index: 0;
-}
-
-.music-cloud-front {
-  z-index: 2;
+  transform: scaleX(var(--flip, 1));
+  transition: opacity 280ms ease;
+  will-change: opacity;
 }
 
 .pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud {
   opacity: 1;
-  transform: scaleX(var(--flip, 1)) translateY(0) scale(1);
-}
-
-.pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-main {
-  animation: musicCloudFloat 3.4s ease-in-out infinite;
-  transform-origin: 110px 170px;
-}
-
-.pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-front-group {
-  animation: musicCloudFloat 3.4s ease-in-out infinite;
-  animation-delay: -0.25s;
-  transform-origin: 110px 186px;
-}
-
-.pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-wisp {
-  animation: musicCloudWisp 4.2s ease-in-out infinite;
-  transform-origin: 149px 27px;
-}
-
-.pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-stars {
-  animation: musicCloudStarTwinkle 2.8s ease-in-out infinite alternate;
-  transform-origin: 110px 72px;
-}
-
-@keyframes musicCloudFloat {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes musicCloudWisp {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  50% {
-    transform: translate(-3px, -2.5px);
-  }
-}
-
-@keyframes musicCloudStarTwinkle {
-  0% {
-    opacity: 0.72;
-    transform: translateY(0) scale(0.96);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(-2px) scale(1.04);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .music-cloud {
     transition: none;
-    transform: scaleX(var(--flip, 1));
-  }
-
-  .pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-main,
-  .pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-front-group,
-  .pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-wisp,
-  .pet.music-cloud-on:not(.sleeping):not([class*="action-"]) .music-cloud-stars {
-    animation: none;
   }
 }
 
