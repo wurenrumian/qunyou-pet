@@ -837,7 +837,9 @@ body {
 
 /* Hollow Purple (虚式「茈」) high-DPI canvas layers */
 .lp-purple-aim-canvas,
-.lp-purple-canvas {
+.lp-purple-canvas,
+.lp-laser-canvas,
+.lp-ram-canvas {
   position: absolute;
   inset: 0;
   display: block;

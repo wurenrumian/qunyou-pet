@@ -30,6 +30,14 @@ let activePurpleMaster: GainNode | null = null;
 let activePurpleCompressor: DynamicsCompressorNode | null = null;
 let activePurpleSources: AudioScheduledSourceNode[] = [];
 let activePurpleTimer: number | null = null;
+let activeLaserMaster: GainNode | null = null;
+let activeLaserCompressor: DynamicsCompressorNode | null = null;
+let activeLaserSources: AudioScheduledSourceNode[] = [];
+let activeLaserTimer: number | null = null;
+let activeRamMaster: GainNode | null = null;
+let activeRamCompressor: DynamicsCompressorNode | null = null;
+let activeRamSources: AudioScheduledSourceNode[] = [];
+let activeRamTimer: number | null = null;
 
 function getContext(): AudioContext | null {
   try {
@@ -1406,5 +1414,422 @@ export function playPurpleReleaseSound(durationMs: number, volumePercent: number
       }
     },
     Math.ceil((total + 0.55) * 1000),
+  );
+}
+
+/** Silences a running laser-eye beam immediately (new cast, mute, sfx off). */
+export function stopLaserSound(): void {
+  if (activeLaserTimer !== null) {
+    window.clearTimeout(activeLaserTimer);
+    activeLaserTimer = null;
+  }
+  const master = activeLaserMaster;
+  const compressor = activeLaserCompressor;
+  const sources = activeLaserSources;
+  activeLaserMaster = null;
+  activeLaserCompressor = null;
+  activeLaserSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.012);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 90);
+  }
+}
+
+/**
+ * Twin-beam laser-eye SFX (soft-limited via DynamicsCompressorNode):
+ * sharp high-voltage ignition zap + sizzling resonant plasma burn hum + cooling hiss.
+ */
+export function playLaserSound(
+  durationMs: number,
+  charge: number,
+  volumePercent: number,
+): void {
+  stopLaserSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+
+  const c = Math.max(0, Math.min(1, charge));
+  const total = Math.min(4.0, Math.max(0.32, durationMs / 1000));
+  const coolLen = 0.28;
+  const fullLen = total + coolLen;
+  const now = context.currentTime + 0.01;
+  const pinchAt = now + total * 0.8;
+  const beamEnd = now + total;
+
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 6;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.14;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = (0.36 + 0.1 * c) * level;
+  master.connect(compressor);
+  activeLaserMaster = master;
+  activeLaserCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activeLaserSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(s: T): T => {
+    sources.push(s);
+    return s;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs: number): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(50, Math.round(afterMs)));
+  };
+
+  // 1) Twin high-voltage ignition zap.
+  for (const [f0, f1, peak] of [
+    [3400 + c * 900, 420, 0.24],
+    [2620 + c * 650, 310, 0.19],
+  ] as const) {
+    const osc = track(context.createOscillator());
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f1, now + 0.11);
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.8;
+    bp.frequency.setValueAtTime(f0 * 0.85, now);
+    bp.frequency.exponentialRampToValueAtTime(920, now + 0.11);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.exponentialRampToValueAtTime(peak, now + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    osc.connect(bp);
+    bp.connect(env);
+    env.connect(master);
+    osc.start(now);
+    osc.stop(now + 0.15);
+    osc.onended = () => cleanupLater([osc, bp, env], 20);
+  }
+
+  // 2) Resonant sizzling twin plasma hum.
+  const lfo = track(context.createOscillator());
+  lfo.type = 'sine';
+  lfo.frequency.value = 34 + c * 14;
+  const lfoGain = context.createGain();
+  lfoGain.gain.value = 280 + c * 220;
+  lfo.connect(lfoGain);
+
+  const humFilter = context.createBiquadFilter();
+  humFilter.type = 'bandpass';
+  humFilter.Q.value = 4.2;
+  humFilter.frequency.setValueAtTime(1450 + c * 520, now);
+  humFilter.frequency.exponentialRampToValueAtTime(760 + c * 240, pinchAt);
+  humFilter.frequency.exponentialRampToValueAtTime(260, beamEnd);
+  lfoGain.connect(humFilter.frequency);
+
+  const humGain = context.createGain();
+  humGain.gain.setValueAtTime(0.0001, now);
+  humGain.gain.exponentialRampToValueAtTime(0.28 + 0.08 * c, now + 0.032);
+  humGain.gain.setValueAtTime(0.24 + 0.06 * c, pinchAt);
+  humGain.gain.exponentialRampToValueAtTime(0.0001, beamEnd + 0.03);
+  humFilter.connect(humGain);
+  humGain.connect(master);
+
+  const baseFreq = 98 + c * 28;
+  for (const [type, mult] of [
+    ['sawtooth', 1.0],
+    ['sawtooth', 1.045],
+    ['square', 0.5],
+  ] as const) {
+    const osc = track(context.createOscillator());
+    osc.type = type;
+    osc.frequency.setValueAtTime(baseFreq * mult, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * mult * 0.86, beamEnd);
+    osc.connect(humFilter);
+    osc.start(now);
+    osc.stop(beamEnd + 0.05);
+    osc.onended = () => cleanupLater([osc], 20);
+  }
+  lfo.start(now);
+  lfo.stop(beamEnd + 0.05);
+  lfo.onended = () => cleanupLater([lfo, lfoGain, humFilter, humGain], 20);
+
+  // 3) Sizzling plasma crackle + pinch-off cooling steam hiss.
+  {
+    const len = Math.max(1, Math.floor(context.sampleRate * fullLen));
+    const buffer = context.createBuffer(1, len, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    let hp = 0;
+    let prev = 0;
+    for (let i = 0; i < len; i += 1) {
+      const t = i / context.sampleRate;
+      const white = Math.random() * 2 - 1;
+      hp = 0.72 * (hp + white - prev);
+      prev = white;
+      if (t < total) {
+        const crackle = Math.random() < 0.015 ? 2.4 : 1;
+        const env = t < 0.03 ? t / 0.03 : t < total * 0.8 ? 0.92 : Math.max(0.18, 0.92 - ((t - total * 0.8) / (total * 0.2)) * 0.74);
+        data[i] = hp * env * crackle * 0.85;
+      } else {
+        const p = (t - total) / coolLen;
+        data[i] = white * 0.42 * Math.pow(Math.max(0, 1 - p), 1.85);
+      }
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buffer;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.85;
+    bp.frequency.setValueAtTime(3800 + c * 1100, now);
+    bp.frequency.exponentialRampToValueAtTime(2200, beamEnd);
+    bp.frequency.exponentialRampToValueAtTime(980, now + fullLen);
+    const g = context.createGain();
+    g.gain.value = 0.42 + 0.12 * c;
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(master);
+    src.start(now);
+    src.stop(now + fullLen + 0.03);
+    src.onended = () => cleanupLater([src, bp, g], 20);
+  }
+
+  activeLaserTimer = window.setTimeout(
+    () => {
+      activeLaserTimer = null;
+      if (activeLaserMaster === master) {
+        activeLaserMaster = null;
+        activeLaserCompressor = null;
+        activeLaserSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((fullLen + 0.35) * 1000),
+  );
+}
+
+/** Silences a running ram-impact / glass-shatter SFX immediately. */
+export function stopRamImpactSound(): void {
+  if (activeRamTimer !== null) {
+    window.clearTimeout(activeRamTimer);
+    activeRamTimer = null;
+  }
+  const master = activeRamMaster;
+  const compressor = activeRamCompressor;
+  const sources = activeRamSources;
+  activeRamMaster = null;
+  activeRamCompressor = null;
+  activeRamSources = [];
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // Already stopped.
+    }
+  }
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.012);
+    } catch {
+      // Gain already torn down.
+    }
+    window.setTimeout(() => {
+      try {
+        master.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }, 90);
+  }
+}
+
+/**
+ * Heavy ram impact + crystalline tempered-glass shatter SFX (soft-limited):
+ * sub-bass kinetic thump + crisp glass fracture burst + tier-scaled tumbling tinkle grains.
+ */
+export function playRamImpactSound(charge: number, volumePercent: number): void {
+  stopRamImpactSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const context = getContext();
+  if (!context) return;
+
+  const c = Math.max(0, Math.min(1, charge));
+  const tier = c < 0.4 ? 0 : c < 0.82 ? 1 : 2;
+  const now = context.currentTime + 0.008;
+  const tailLen = [0.68, 0.88, 1.15][tier];
+
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -9;
+  compressor.knee.value = 10;
+  compressor.ratio.value = 6.5;
+  compressor.attack.value = 0.002;
+  compressor.release.value = 0.14;
+  compressor.connect(context.destination);
+
+  const master = context.createGain();
+  master.gain.value = [0.34, 0.42, 0.5][tier] * level;
+  master.connect(compressor);
+  activeRamMaster = master;
+  activeRamCompressor = compressor;
+
+  const sources: AudioScheduledSourceNode[] = [];
+  activeRamSources = sources;
+  const track = <T extends AudioScheduledSourceNode>(s: T): T => {
+    sources.push(s);
+    return s;
+  };
+  const cleanupLater = (nodes: AudioNode[], afterMs: number): void => {
+    window.setTimeout(() => {
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    }, Math.max(50, Math.round(afterMs)));
+  };
+
+  // 1) Heavy kinetic sub-bass thump.
+  {
+    const sub = track(context.createOscillator());
+    sub.type = 'sine';
+    const f0 = [148, 172, 198][tier];
+    const dur = [0.24, 0.34, 0.46][tier];
+    sub.frequency.setValueAtTime(f0, now);
+    sub.frequency.exponentialRampToValueAtTime(30, now + dur);
+    const subEnv = context.createGain();
+    subEnv.gain.setValueAtTime(0.0001, now);
+    subEnv.gain.exponentialRampToValueAtTime([0.7, 0.86, 1.0][tier], now + 0.007);
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.05);
+    sub.connect(subEnv);
+    subEnv.connect(master);
+    sub.start(now);
+    sub.stop(now + dur + 0.08);
+    sub.onended = () => cleanupLater([sub, subEnv], 20);
+  }
+
+  // 2) Mid-bass punch body.
+  {
+    const body = track(context.createOscillator());
+    body.type = 'triangle';
+    body.frequency.setValueAtTime([240, 290, 340][tier], now);
+    body.frequency.exponentialRampToValueAtTime(58, now + 0.14);
+    const bEnv = context.createGain();
+    bEnv.gain.setValueAtTime(0.0001, now);
+    bEnv.gain.exponentialRampToValueAtTime(0.42 + 0.12 * tier, now + 0.004);
+    bEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    body.connect(bEnv);
+    bEnv.connect(master);
+    body.start(now);
+    body.stop(now + 0.18);
+    body.onended = () => cleanupLater([body, bEnv], 20);
+  }
+
+  // 3) Crisp initial glass fracture crunch burst + subtle low rumble tail.
+  {
+    const len = Math.max(1, Math.floor(context.sampleRate * tailLen));
+    const buffer = context.createBuffer(1, len, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    let prev = 0;
+    for (let i = 0; i < len; i += 1) {
+      const t = i / context.sampleRate;
+      const white = Math.random() * 2 - 1;
+      const hp = white - prev * 0.78;
+      prev = white;
+      const burst = t < 0.08 ? Math.pow(1 - t / 0.08, 1.5) * 1.45 : 0;
+      const crackle = t < 0.28 && Math.random() < 0.06 ? Math.pow(1 - t / 0.28, 1.4) * 1.2 : 0;
+      const rumble = white * 0.24 * Math.pow(Math.max(0, 1 - t / tailLen), 2.3);
+      data[i] = hp * (burst + crackle) + rumble;
+    }
+    const src = track(context.createBufferSource());
+    src.buffer = buffer;
+    const hpFilter = context.createBiquadFilter();
+    hpFilter.type = 'highpass';
+    hpFilter.frequency.setValueAtTime(980, now);
+    hpFilter.frequency.exponentialRampToValueAtTime(420, now + tailLen * 0.6);
+    const g = context.createGain();
+    g.gain.value = [0.42, 0.56, 0.7][tier];
+    src.connect(hpFilter);
+    hpFilter.connect(g);
+    g.connect(master);
+    src.start(now);
+    src.stop(now + tailLen + 0.03);
+    src.onended = () => cleanupLater([src, hpFilter, g], 20);
+  }
+
+  // 4) Tier-scaled multi-grain crystalline glass-shatter tinkle partials.
+  const grainCount = [12, 22, 34][tier];
+  for (let i = 0; i < grainCount; i += 1) {
+    const delay =
+      i < grainCount * 0.35
+        ? Math.random() * 0.045
+        : 0.035 + Math.pow(Math.random(), 1.35) * [0.32, 0.44, 0.62][tier];
+    const gStart = now + delay;
+    const gDur = 0.025 + Math.random() * 0.065;
+    const osc = track(context.createOscillator());
+    osc.type = i % 3 === 0 ? 'triangle' : 'sine';
+    const freq = 1850 + Math.random() * 5800;
+    osc.frequency.setValueAtTime(freq, gStart);
+    osc.frequency.exponentialRampToValueAtTime(freq * (0.94 + Math.random() * 0.1), gStart + gDur);
+    const env = context.createGain();
+    const peak = (0.045 + Math.random() * 0.06) * (1 - Math.min(0.65, delay / 0.65));
+    env.gain.setValueAtTime(0.0001, gStart);
+    env.gain.exponentialRampToValueAtTime(peak, gStart + 0.0025);
+    env.gain.exponentialRampToValueAtTime(0.0001, gStart + gDur);
+    osc.connect(env);
+    env.connect(master);
+    osc.start(gStart);
+    osc.stop(gStart + gDur + 0.01);
+    osc.onended = () => cleanupLater([osc, env], 20);
+  }
+
+  activeRamTimer = window.setTimeout(
+    () => {
+      activeRamTimer = null;
+      if (activeRamMaster === master) {
+        activeRamMaster = null;
+        activeRamCompressor = null;
+        activeRamSources = [];
+        try {
+          master.disconnect();
+          compressor.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    },
+    Math.ceil((tailLen + 0.45) * 1000),
   );
 }

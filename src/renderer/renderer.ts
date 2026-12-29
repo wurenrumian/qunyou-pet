@@ -80,16 +80,20 @@ import { playSqueal, stopSqueal } from './squeal-audio';
 import {
   playFireSound,
   playFireworkSound,
+  playLaserSound,
   playPurpleCancelSound,
   playPurpleChantStep,
   playPurpleReleaseSound,
   playRailgunSound,
+  playRamImpactSound,
   playSandevistanSound,
   playUpgradeChime,
   stopFireSound,
   stopFireworkSound,
+  stopLaserSound,
   stopPurpleSound,
   stopRailgunSound,
+  stopRamImpactSound,
   stopSandevistanSound,
 } from './synth-sfx';
 
@@ -379,6 +383,7 @@ let railgunDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.railgunDurationMs;
 let fireworkDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.fireworkDurationMs;
 let fireworkCount: number = LONG_PRESS_TUNING_DEFAULTS.fireworkCount;
 let sandevistanDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.sandevistanDurationMs;
+let ramImpactSfxTimer: number | null = null;
 let sandevistanHideTimer: number | null = null;
 let sandevistanReturnTimer: number | null = null;
 let purpleDurationMs: number = LONG_PRESS_TUNING_DEFAULTS.purpleDurationMs;
@@ -3034,6 +3039,8 @@ function releaseCharge(): void {
   if (
     mode === 'squeal' ||
     mode === 'fire' ||
+    mode === 'laser' ||
+    mode === 'ram' ||
     mode === 'railgun' ||
     mode === 'firework' ||
     mode === 'sandevistan' ||
@@ -3042,7 +3049,16 @@ function releaseCharge(): void {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) {
       if (mode === 'squeal') playSqueal(squealDurationMs, percent);
-      else if (mode === 'railgun') playRailgunSound(railgunDurationMs, percent);
+      else if (mode === 'laser') {
+        playLaserSound(LONG_PRESS_TUNING_DEFAULTS.laserDurationMs, charge, percent);
+      } else if (mode === 'ram') {
+        if (ramImpactSfxTimer !== null) window.clearTimeout(ramImpactSfxTimer);
+        ramImpactSfxTimer = window.setTimeout(() => {
+          ramImpactSfxTimer = null;
+          const livePercent = bubbleVoice?.effectGainPercent() ?? 0;
+          if (livePercent > 0) playRamImpactSound(charge, livePercent);
+        }, 120);
+      } else if (mode === 'railgun') playRailgunSound(railgunDurationMs, percent);
       else if (mode === 'firework') {
         playFireworkSound(
           fireworkShellSchedule(fireworkCount, charge, fireworkDurationMs),
@@ -4139,8 +4155,14 @@ api.onCommand((command) => {
       voiceUrls: command.voiceUrls,
     });
     if (command.voiceMuted || !command.sfxEnabled) {
+      if (ramImpactSfxTimer !== null) {
+        window.clearTimeout(ramImpactSfxTimer);
+        ramImpactSfxTimer = null;
+      }
       stopSqueal();
       stopFireSound();
+      stopLaserSound();
+      stopRamImpactSound();
       stopRailgunSound();
       stopFireworkSound();
       stopSandevistanSound();
@@ -4675,7 +4697,13 @@ window.addEventListener('pagehide', () => {
   clearLyricTimer();
   clearAimFacing();
   musicAudio?.dispose();
+  if (ramImpactSfxTimer !== null) {
+    window.clearTimeout(ramImpactSfxTimer);
+    ramImpactSfxTimer = null;
+  }
   stopSqueal();
+  stopLaserSound();
+  stopRamImpactSound();
   stopRailgunSound();
   stopFireworkSound();
   stopSandevistanSound();
