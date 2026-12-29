@@ -2045,7 +2045,8 @@ button:focus-visible {
 }
 
 .living-page {
-  padding-top: 14px;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 
 .living-group,
@@ -2285,9 +2286,9 @@ button:focus-visible {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   margin-top: 6px;
-  padding: 4px 10px 5px;
+  padding: 6px 10px 7px;
   border-radius: 16px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-card);
@@ -2310,18 +2311,18 @@ button:focus-visible {
 
 .accessory-picker {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px 6px;
 }
 
 .accessory-chip {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  height: 30px;
-  padding: 0 4px;
+  height: 28px;
+  padding: 0 8px;
   border-radius: 10px;
   border: 1px solid var(--hairline-strong);
   background: var(--paper-soft);

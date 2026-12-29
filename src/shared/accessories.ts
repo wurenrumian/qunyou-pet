@@ -5,7 +5,17 @@
  * the currently playing built-in track; track ids stay plain strings so this module does not
  * depend on shared/music.ts.
  */
-export const ACCESSORY_IDS = ['halo', 'wings', 'sunglasses', 'scarf', 'guitar'] as const;
+export const ACCESSORY_IDS = [
+  'halo',
+  'wings',
+  'sunglasses',
+  'scarf',
+  'guitar',
+  'jersey24',
+  'cards',
+  'mic',
+  'rbcap',
+] as const;
 export type AccessoryId = (typeof ACCESSORY_IDS)[number];
 
 export interface AccessoryMeta {
@@ -34,6 +44,30 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
     hint: '抱在身前的电吉他 · 播放 Freebird / 春日影时自动背上',
     glyph: '♪',
   },
+  jersey24: {
+    id: 'jersey24',
+    label: '24号球衣',
+    hint: '紫金 24 号球衣 · 播放《See You Again》时自动穿上',
+    glyph: '24',
+  },
+  cards: {
+    id: 'cards',
+    label: '扑克牌',
+    hint: '斗地主扇形手牌 · 播放《欢乐斗地主》时自动持牌',
+    glyph: '♠',
+  },
+  mic: {
+    id: 'mic',
+    label: '麦克风',
+    hint: '复古舞台麦克风 · 播放《Never Gonna Give You Up》时自动持麦',
+    glyph: '♩',
+  },
+  rbcap: {
+    id: 'rbcap',
+    label: '红牛帽',
+    hint: '红牛赛车车迷鸭舌帽 · 播放《33 Max Verstappen》时自动戴上',
+    glyph: '◠',
+  },
 };
 
 /** Track id → accessory worn automatically while that track is playing. */
@@ -41,6 +75,10 @@ export const ACCESSORY_AUTO_TRACKS: Readonly<Record<string, AccessoryId>> = {
   'god-of-gamblers': 'sunglasses',
   'freebird-solo': 'guitar',
   haruhikage: 'guitar',
+  'see-you-again': 'jersey24',
+  'happy-landlord': 'cards',
+  'never-gonna-give-you-up': 'mic',
+  'max-verstappen-33': 'rbcap',
 };
 
 export function isAccessoryId(value: unknown): value is AccessoryId {

@@ -67,6 +67,30 @@ const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
     '<circle cx="6.7" cy="18" r="2.4" />' +
     '<circle cx="15.5" cy="15.8" r="2.4" />' +
     '</svg>',
+  jersey24:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M7.5 4h2.2a2.3 2.3 0 0 0 4.6 0h2.2l1.4 4.2a2.5 2.5 0 0 1-1.9 3.1V19a1.4 1.4 0 0 1-1.4 1.4H9.4A1.4 1.4 0 0 1 8 19v-7.7a2.5 2.5 0 0 1-1.9-3.1L7.5 4z" />' +
+    '<path d="M10.4 14.8c0-.7.5-1.1 1.1-1.1.5 0 1 .3 1 .9 0 .8-1.1 1.3-2.1 2.2h2.2M14.4 13.7v3.1" />' +
+    '</svg>',
+  cards:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="4.2" y="5.6" width="9.8" height="13.4" rx="1.6" transform="rotate(-10 9.1 12.3)" />' +
+    '<path d="M14.4 5.2l4.4 1.2a1.5 1.5 0 0 1 1.1 1.9l-2.8 10.4a1.5 1.5 0 0 1-1.9 1.1l-1.9-.5" />' +
+    '<path d="M9.6 10.2l1.5 2.1-1.5 2.1-1.5-2.1z" />' +
+    '</svg>',
+  mic:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="15.6" cy="8.2" r="3.8" />' +
+    '<path d="M12.9 10.9l5.4-5.4" />' +
+    '<path d="M12.8 11.2 6.8 17.2a1.4 1.4 0 0 0 2 2l6-6" />' +
+    '<path d="M5.4 20.4l1.4-1.4" />' +
+    '</svg>',
+  rbcap:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4.2 15.2a7.2 7.2 0 0 1 14.3-.6" />' +
+    '<path d="M4 15.2h15.8c1 0 1.4.8 1 1.5-.6 1.1-2.5 1.7-5.6 1.7H6.2a2.2 2.2 0 0 1-2.2-2.2v-1z" />' +
+    '<path d="M11.4 7.6v.6M8.2 12.6a3.4 3.4 0 0 1 5.6 0" />' +
+    '</svg>',
 };
 const penPig = el<HTMLElement | null>('penPig');
 const versionText = el<HTMLSpanElement>('versionText');

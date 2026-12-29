@@ -287,11 +287,27 @@ body.window-hidden *::after {
 .acc-on-wings .acc-wings,
 .acc-on-sunglasses .acc-sunglasses,
 .acc-on-scarf .acc-scarf,
-.acc-on-guitar .acc-guitar {
+.acc-on-guitar .acc-guitar,
+.acc-on-jersey24 .acc-jersey24,
+.acc-on-cards .acc-cards,
+.acc-on-mic .acc-mic,
+.acc-on-rbcap .acc-rbcap {
   opacity: 1;
 }
 
-/* Halo floats gently above the head while worn; nudge slightly higher when headphones are on. */
+/* Counter-flip the Lakers #24 jersey number when the pig SVG is mirrored horizontally
+   so "24" always reads forwards whether facing left or right. */
+.acc-jersey24-num {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.pet.mirrored .acc-jersey24-num,
+.edge-peek[data-side="left"] .acc-jersey24-num {
+  transform: scaleX(-1);
+}
+
+/* Halo floats gently above the head while worn; nudge higher when headphones or Red Bull cap are on. */
 .acc-on-halo .acc-halo {
   animation: accHaloFloat 2.9s ease-in-out infinite;
 }
@@ -299,6 +315,16 @@ body.window-hidden *::after {
 .pet.headphones-on .acc-on-halo .acc-halo,
 .pet.headphones-on.acc-on-halo .acc-halo {
   translate: 0 -5.2px;
+}
+
+.acc-on-rbcap .acc-halo,
+.acc-on-rbcap.acc-on-halo .acc-halo {
+  translate: 0 -9.6px;
+}
+
+.pet.headphones-on .acc-on-rbcap .acc-halo,
+.pet.headphones-on.acc-on-rbcap .acc-halo {
+  translate: 0 -10.2px;
 }
 
 @keyframes accHaloFloat {
@@ -327,6 +353,22 @@ body.window-hidden *::after {
   }
 }
 
+/* Gentle singing sway while music plays with the stage mic held. */
+.acc-on-mic.acc-music .acc-mic {
+  transform-box: view-box;
+  transform-origin: 9px 109px;
+  animation: accMicSing 0.52s ease-in-out infinite alternate;
+}
+
+@keyframes accMicSing {
+  from {
+    transform: rotate(-3.2deg) translateY(0);
+  }
+  to {
+    transform: rotate(2.8deg) translateY(-1.5px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .accessory {
     transition: none;
@@ -334,7 +376,8 @@ body.window-hidden *::after {
   }
 
   .acc-on-halo .acc-halo,
-  .acc-on-guitar.acc-music .acc-guitar {
+  .acc-on-guitar.acc-music .acc-guitar,
+  .acc-on-mic.acc-music .acc-mic {
     animation: none;
   }
 }
