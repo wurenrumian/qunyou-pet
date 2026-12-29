@@ -8,6 +8,7 @@ import {
   type UpdateDownloadProgress,
   type UpdateDownloadResult,
   type UpdateInstallResult,
+  type UpdateStatus,
 } from '../shared/types';
 
 const api: PanelApi = {
@@ -34,6 +35,9 @@ const api: PanelApi = {
   },
   downloadUpdate: () =>
     ipcRenderer.invoke(IPC.panelDownloadUpdate) as Promise<UpdateDownloadResult>,
+  getUpdateStatus: () => ipcRenderer.invoke(IPC.panelUpdateStatus) as Promise<UpdateStatus>,
+  cancelUpdateDownload: () =>
+    ipcRenderer.invoke(IPC.panelCancelUpdate) as Promise<boolean>,
   installUpdate: () => ipcRenderer.invoke(IPC.panelInstallUpdate) as Promise<UpdateInstallResult>,
 };
 

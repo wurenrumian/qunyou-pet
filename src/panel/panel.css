@@ -2450,6 +2450,7 @@ button:focus-visible {
 }
 
 .living-foot {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2457,6 +2458,33 @@ button:focus-visible {
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--hairline);
+}
+
+.update-toast {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  max-width: 300px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-card);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  box-shadow: 0 6px 18px rgba(47, 38, 27, 0.14);
+  pointer-events: none;
+}
+
+.update-toast[hidden] {
+  display: none;
+}
+
+.update-toast.is-error {
+  border-color: rgba(178, 78, 48, 0.45);
+  color: var(--terracotta-deep);
 }
 
 

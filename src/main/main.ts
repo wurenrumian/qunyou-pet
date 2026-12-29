@@ -2,7 +2,13 @@ import { app, ipcMain, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checkForUpdate, downloadUpdate, installDownloadedUpdate } from './update';
+import {
+  cancelUpdateDownload,
+  checkForUpdate,
+  downloadUpdate,
+  getUpdateStatus,
+  installDownloadedUpdate,
+} from './update';
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
@@ -861,8 +867,10 @@ function registerIpcHandlers(petController: PetWindowController): void {
     }
   });
   ipcMain.handle(IPC.panelCheckUpdate, () => checkForUpdate(app.getVersion()));
-  ipcMain.handle(IPC.panelDownloadUpdate, (event) => downloadUpdate(event.sender));
+  ipcMain.handle(IPC.panelDownloadUpdate, () => downloadUpdate());
   ipcMain.handle(IPC.panelInstallUpdate, () => installDownloadedUpdate());
+  ipcMain.handle(IPC.panelUpdateStatus, () => getUpdateStatus());
+  ipcMain.handle(IPC.panelCancelUpdate, () => cancelUpdateDownload());
   ipcMain.on(IPC.chargeBurstPrewarm, (event) => {
     if (!fromPet(event.sender)) return;
     const bounds = petController.window.getBounds();

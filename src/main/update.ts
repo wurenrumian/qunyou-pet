@@ -1,4 +1,4 @@
-import { app, net, shell, type WebContents } from 'electron';
+import { app, net, shell, webContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  type WriteStream,
 } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -18,6 +19,7 @@ import {
   type UpdateDownloadProgress,
   type UpdateDownloadResult,
   type UpdateInstallResult,
+  type UpdateStatus,
 } from '../shared/types';
 import {
   selectUpdateAsset,
@@ -47,6 +49,32 @@ class UpdateError extends Error {}
 let cachedRelease: { value: LatestRelease; fetchedAt: number } | null = null;
 let downloadedUpdate: DownloadedUpdate | null = null;
 let downloadInFlight = false;
+let lastDownloadError: string | null = null;
+
+interface ActiveDownload {
+  latest: string;
+  received: number;
+  total: number;
+  cancelRequested: boolean;
+  controller: AbortController;
+  stream: Readable | null;
+  out: WriteStream | null;
+}
+
+let activeDownload: ActiveDownload | null = null;
+
+/** Broadcast progress to every live panel/preload window so a reopened settings panel stays in sync. */
+function broadcastProgress(received: number, total: number): void {
+  const payload: UpdateDownloadProgress = { received, total };
+  for (const wc of webContents.getAllWebContents()) {
+    if (wc.isDestroyed()) continue;
+    try {
+      wc.send(IPC.panelUpdateProgress, payload);
+    } catch {
+      // Target window closed between the check and send.
+    }
+  }
+}
 
 function isAllowedDownloadUrl(raw: string): boolean {
   try {
@@ -198,73 +226,124 @@ function resolveDownloadDir(): string {
   }
 }
 
+async function closeDownloadStreams(body: Readable | null, out: WriteStream | null): Promise<void> {
+  if (body) {
+    try {
+      body.destroy();
+    } catch {
+      // Already destroyed.
+    }
+  }
+  if (out && !out.closed) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const timer = setTimeout(resolve, 500);
+    out.once('close', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    try {
+      out.destroy();
+    } catch {
+      clearTimeout(timer);
+      resolve();
+    }
+    await promise;
+  }
+}
+
 async function downloadFile(
   asset: UpdateAsset,
-  expectedHash: string | null,
+  expectedHash: string,
   tempPath: string,
-  sender: WebContents,
+  job: ActiveDownload,
 ): Promise<number> {
-  const response = await net.fetch(asset.url, { redirect: 'follow' });
-  if (!response.ok || !response.body) {
-    throw new Error(`下载失败（HTTP ${response.status}）`);
-  }
-
-  const headerLength = Number(response.headers.get('content-length'));
-  const total = Number.isFinite(headerLength) && headerLength > 0 ? headerLength : asset.size;
-  let received = 0;
-  let lastSentAt = 0;
-  const hash = createHash('sha256');
-  const sendProgress = (force = false): void => {
-    if (sender.isDestroyed()) return;
-    const now = Date.now();
-    if (!force && now - lastSentAt < 120) return;
-    lastSentAt = now;
-    const payload: UpdateDownloadProgress = { received, total };
-    sender.send(IPC.panelUpdateProgress, payload);
-  };
-
-  sendProgress(true);
+  let body: Readable | null = null;
+  let out: WriteStream | null = null;
   try {
-    const body = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]);
-    const out = createWriteStream(tempPath);
+    const response = await net.fetch(asset.url, { redirect: 'follow', signal: job.controller.signal });
+    if (job.cancelRequested) throw new UpdateError('已取消下载');
+    if (!response.ok || !response.body) {
+      throw new UpdateError(`下载失败（HTTP ${response.status}）`);
+    }
+
+    const headerLength = Number(response.headers.get('content-length'));
+    const total = Number.isFinite(headerLength) && headerLength > 0 ? headerLength : asset.size;
+    if (total > 0) job.total = total;
+    const hash = createHash('sha256');
+    let lastSentAt = 0;
+    const sendProgress = (force = false): void => {
+      const now = Date.now();
+      if (!force && now - lastSentAt < 120) return;
+      lastSentAt = now;
+      broadcastProgress(job.received, job.total);
+    };
+
+    body = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]);
+    job.stream = body;
+    out = createWriteStream(tempPath);
+    job.out = out;
+    const writer = out;
+    const stream = body;
     const { promise: finished, resolve, reject } = Promise.withResolvers<void>();
     let settled = false;
     const fail = (error: unknown): void => {
       if (settled) return;
       settled = true;
-      out.destroy();
-      body.destroy();
-      reject(error instanceof Error ? error : new Error('下载失败'));
+      writer.destroy();
+      stream.destroy();
+      reject(
+        job.cancelRequested
+          ? new UpdateError('已取消下载')
+          : error instanceof Error
+            ? error
+            : new UpdateError('下载失败'),
+      );
     };
-    body.on('data', (chunk: Buffer) => {
+    stream.on('data', (chunk: Buffer) => {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      received += buffer.length;
+      job.received += buffer.length;
       hash.update(buffer);
       sendProgress();
     });
-    body.on('error', fail);
-    out.on('error', fail);
-    out.on('finish', () => {
+    stream.on('error', fail);
+    writer.on('error', fail);
+    stream.on('close', () => {
+      if (settled || stream.readableEnded) return;
+      fail(new UpdateError(job.cancelRequested ? '已取消下载' : '下载中断'));
+    });
+    writer.on('close', () => {
+      if (settled || writer.writableFinished) return;
+      fail(new UpdateError(job.cancelRequested ? '已取消下载' : '下载中断'));
+    });
+    writer.on('finish', () => {
       if (settled) return;
       settled = true;
       resolve();
     });
-    body.pipe(out);
+    sendProgress(true);
+    stream.pipe(writer);
     await finished;
     sendProgress(true);
+    if (job.cancelRequested) throw new UpdateError('已取消下载');
 
-    if (asset.size > 0 && received !== asset.size) throw new Error('文件大小不符');
-    if (expectedHash && hash.digest('hex') !== expectedHash) throw new Error('文件校验失败');
-    return received;
+    if (asset.size > 0 && job.received !== asset.size) throw new UpdateError('文件大小不符');
+    if (hash.digest('hex') !== expectedHash) throw new UpdateError('文件校验失败');
+    return job.received;
   } catch (error) {
-    await fs.rm(tempPath, { force: true }).catch(() => {});
-    throw error;
+    await closeDownloadStreams(body, out);
+    if (job.cancelRequested) throw new UpdateError('已取消下载');
+    if (error instanceof UpdateError) throw error;
+    throw new UpdateError(error instanceof Error ? error.message : '下载失败');
+  } finally {
+    job.stream = null;
+    job.out = null;
   }
 }
 
-export async function downloadUpdate(sender: WebContents): Promise<UpdateDownloadResult> {
+export async function downloadUpdate(): Promise<UpdateDownloadResult> {
   if (downloadInFlight) return { ok: false, error: '正在下载中' };
   downloadInFlight = true;
+  lastDownloadError = null;
   let tempPath: string | null = null;
   try {
     const release = await getCachedOrFetchRelease();
@@ -277,26 +356,76 @@ export async function downloadUpdate(sender: WebContents): Promise<UpdateDownloa
       };
     }
     const expectedHash = await fetchChecksum(release, asset.name);
+    if (!expectedHash) throw new UpdateError('缺少 SHA256SUMS.txt，无法校验安装包');
     const dir = resolveDownloadDir();
     mkdirSync(dir, { recursive: true });
     const fileName = path.basename(asset.name);
     const finalPath = path.join(dir, fileName);
     tempPath = `${finalPath}.download`;
-    const size = await downloadFile(asset, expectedHash, tempPath, sender);
+    const job: ActiveDownload = {
+      latest: release.tag,
+      received: 0,
+      total: asset.size,
+      cancelRequested: false,
+      controller: new AbortController(),
+      stream: null,
+      out: null,
+    };
+    activeDownload = job;
+    const size = await downloadFile(asset, expectedHash, tempPath, job);
+    if (job.cancelRequested) throw new UpdateError('已取消下载');
     await fs.rm(finalPath, { force: true }).catch(() => {});
     await fs.rename(tempPath, finalPath);
     tempPath = null;
     downloadedUpdate = { version: release.tag, filePath: finalPath, fileName };
     return { ok: true, latest: release.tag, fileName, size };
   } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : '下载失败',
-    };
+    const message = error instanceof Error ? error.message : '下载失败';
+    if (message !== '已取消下载') lastDownloadError = message;
+    return { ok: false, error: message };
   } finally {
+    activeDownload = null;
     if (tempPath) await fs.rm(tempPath, { force: true }).catch(() => {});
     downloadInFlight = false;
   }
+}
+
+/** Return the main-process update state so a reopened settings panel can resume or cancel. */
+export function getUpdateStatus(): UpdateStatus {
+  const job = activeDownload;
+  return {
+    downloading: downloadInFlight,
+    latest: job?.latest ?? downloadedUpdate?.version ?? null,
+    received: job?.received ?? 0,
+    total: job?.total ?? 0,
+    downloaded: downloadedUpdate
+      ? { latest: downloadedUpdate.version, fileName: downloadedUpdate.fileName }
+      : null,
+    error: lastDownloadError,
+  };
+}
+
+/** Abort the active update download; resolves true when a download was in flight. */
+export function cancelUpdateDownload(): boolean {
+  const job = activeDownload;
+  if (!job) return false;
+  job.cancelRequested = true;
+  try {
+    job.controller.abort();
+  } catch {
+    // Controller already aborted.
+  }
+  try {
+    job.stream?.destroy();
+  } catch {
+    // Stream already closed.
+  }
+  try {
+    job.out?.destroy();
+  } catch {
+    // Write stream already closed.
+  }
+  return true;
 }
 
 export async function installDownloadedUpdate(): Promise<UpdateInstallResult> {

@@ -70,6 +70,8 @@ export const IPC = {
   panelDownloadUpdate: 'panel:download-update',
   panelInstallUpdate: 'panel:install-update',
   panelUpdateProgress: 'panel:update-progress',
+  panelUpdateStatus: 'panel:update-status',
+  panelCancelUpdate: 'panel:cancel-update',
   musicEvent: 'pet:music-event',
   musicRandom: 'pet:music-random',
   chargeBurst: 'pet:charge-burst',
@@ -837,6 +839,22 @@ export interface UpdateDownloadProgress {
   total: number;
 }
 
+export interface UpdateDownloadedInfo {
+  latest: string;
+  fileName: string;
+}
+
+/** Main-process update state surfaced to newly opened settings panels. */
+export interface UpdateStatus {
+  downloading: boolean;
+  latest: string | null;
+  received: number;
+  total: number;
+  downloaded: UpdateDownloadedInfo | null;
+  /** Last failed download reason, if any (cleared when a new download starts). */
+  error?: string | null;
+}
+
 export interface UpdateDownloadResult {
   ok: boolean;
   latest?: string;
@@ -867,6 +885,10 @@ export interface PanelApi {
   onUpdateProgress(listener: (progress: UpdateDownloadProgress) => void): () => void;
   /** Download the latest release installer matching this platform into the downloads folder. */
   downloadUpdate(): Promise<UpdateDownloadResult>;
+  /** Current main-process download state (survives settings panel close/reopen). */
+  getUpdateStatus(): Promise<UpdateStatus>;
+  /** Cancel an in-flight update download, if any. */
+  cancelUpdateDownload(): Promise<boolean>;
   /** Launch/install the previously downloaded update (Windows installer restarts the app). */
   installUpdate(): Promise<UpdateInstallResult>;
 }

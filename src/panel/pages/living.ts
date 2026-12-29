@@ -105,6 +105,7 @@ const quitAppButton = el<HTMLButtonElement>('quitApp');
 const repoLinkButton = el<HTMLButtonElement>('repoLinkBtn');
 const starRepoButton = el<HTMLButtonElement>('starRepoBtn');
 const checkUpdateButton = el<HTMLButtonElement>('checkUpdateBtn');
+const updateToast = el<HTMLDivElement>('updateToast');
 
 const petScaleControl = bindSliderDebounced(petScaleSlider, {
   delay: 50,
@@ -247,6 +248,103 @@ let updateResetTimer: number | null = null;
 let updateReleaseUrl: string | null = null;
 let pendingUpdate: { latest: string; hasAsset: boolean } | null = null;
 let downloadedUpdate: { latest: string; fileName: string } | null = null;
+let downloadingLatest: string | null = null;
+let updateToastTimer: number | null = null;
+
+function wait(ms: number): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  window.setTimeout(resolve, ms);
+  return promise;
+}
+
+function hideUpdateToast(): void {
+  if (updateToastTimer !== null) {
+    window.clearTimeout(updateToastTimer);
+    updateToastTimer = null;
+  }
+  updateToast.hidden = true;
+}
+
+function showUpdateToast(message: string, isError = false): void {
+  if (updateToastTimer !== null) window.clearTimeout(updateToastTimer);
+  updateToast.textContent = message;
+  updateToast.classList.toggle('is-error', isError);
+  updateToast.hidden = false;
+  updateToastTimer = window.setTimeout(() => {
+    updateToastTimer = null;
+    updateToast.hidden = true;
+  }, 4200);
+}
+
+function applyDownloadButton(received: number, total: number): void {
+  const percent =
+    total > 0 ? Math.max(0, Math.min(100, Math.round((received / total) * 100))) : null;
+  const toMb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const detail =
+    total > 0 ? `${toMb(received)} / ${toMb(total)}` : toMb(received);
+  checkUpdateButton.classList.add('is-update');
+  checkUpdateButton.disabled = false;
+  setCheckUpdateButton(
+    percent === null ? '下载中…' : `下载 ${percent}%`,
+    `正在下载${downloadingLatest ? ` v${downloadingLatest}` : ''} 安装包：${detail}（点击取消下载）`,
+  );
+}
+
+async function refreshUpdateStatus(showError = false): Promise<void> {
+  try {
+    const status = await api.getUpdateStatus();
+    if (status.downloading) {
+      updateDownloading = true;
+      downloadingLatest = status.latest;
+      checkUpdateButton.classList.add('is-update');
+      checkUpdateButton.disabled = false;
+      applyDownloadButton(status.received, status.total);
+      if (status.received === 0 && status.total === 0) {
+        setCheckUpdateButton(
+          '准备下载…',
+          `正在下载${status.latest ? ` v${status.latest}` : ''} 安装包（点击取消下载）`,
+        );
+      }
+      return;
+    }
+    updateDownloading = false;
+    if (status.downloaded) {
+      downloadedUpdate = {
+        latest: status.downloaded.latest,
+        fileName: status.downloaded.fileName,
+      };
+      pendingUpdate = null;
+      showDownloadedUpdateButton();
+    } else if (pendingUpdate) {
+      showPendingUpdateButton();
+    } else {
+      showDefaultUpdateButton();
+    }
+    if (showError && status.error) showUpdateToast(`上次下载失败：${status.error}`, true);
+  } catch {
+    // Status query is best-effort; keep the default button when the panel reconnects.
+  }
+}
+
+async function cancelActiveDownload(): Promise<void> {
+  const cancelled = await api.cancelUpdateDownload().catch(() => false);
+  if (!cancelled) {
+    await refreshUpdateStatus();
+    return;
+  }
+  showUpdateToast('正在取消下载…');
+  let stopped = false;
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    await wait(80);
+    const status = await api.getUpdateStatus().catch(() => null);
+    if (status && !status.downloading) {
+      stopped = true;
+      break;
+    }
+  }
+  await refreshUpdateStatus();
+  showUpdateToast(stopped ? '已取消下载' : '正在取消下载…', !stopped);
+}
 
 function parseVersionParts(version: string): number[] {
   return version
@@ -334,9 +432,12 @@ async function startUpdateDownload(): Promise<void> {
   if (!pendingUpdate || updateDownloading || updateInstalling) return;
   const latest = pendingUpdate.latest;
   clearUpdateResetTimer();
+  hideUpdateToast();
   updateDownloading = true;
-  checkUpdateButton.disabled = true;
-  setCheckUpdateButton('准备下载…', `正在下载 v${latest} 安装包`);
+  downloadingLatest = latest;
+  checkUpdateButton.classList.add('is-update');
+  checkUpdateButton.disabled = false;
+  setCheckUpdateButton('准备下载…', `正在下载 v${latest} 安装包（点击取消下载）`);
   try {
     const result = await api.downloadUpdate();
     if (result.ok) {
@@ -344,17 +445,25 @@ async function startUpdateDownload(): Promise<void> {
       downloadedUpdate = { latest: version, fileName: result.fileName ?? '' };
       pendingUpdate = null;
       showDownloadedUpdateButton();
+      showUpdateToast(`v${version} 安装包已下载`);
     } else if (result.fallbackUrl) {
       pendingUpdate = { latest, hasAsset: false };
       updateReleaseUrl = result.fallbackUrl;
       showPendingUpdateButton();
+      showUpdateToast(result.error ?? '当前系统暂无对应安装包');
+    } else if (result.error === '已取消下载') {
+      showPendingUpdateButton();
+      showUpdateToast('已取消下载');
     } else {
-      setCheckUpdateButton('下载失败', `下载更新失败：${result.error ?? '网络不可用'}`);
-      resetCheckUpdateButton(2800);
+      const message = result.error ?? '网络不可用';
+      setCheckUpdateButton('下载失败', `下载更新失败：${message}（点击重试）`);
+      showUpdateToast(`下载失败：${message}`, true);
+      resetCheckUpdateButton(3200);
     }
   } catch {
-    setCheckUpdateButton('下载失败', '下载更新失败：网络不可用');
-    resetCheckUpdateButton(2800);
+    setCheckUpdateButton('下载失败', '下载更新失败：网络不可用（点击重试）');
+    showUpdateToast('下载失败：网络不可用', true);
+    resetCheckUpdateButton(3200);
   } finally {
     updateDownloading = false;
     checkUpdateButton.disabled = false;
@@ -381,11 +490,14 @@ async function startUpdateInstall(): Promise<void> {
         resetCheckUpdateButton(2200);
       }
     } else {
-      setCheckUpdateButton('安装失败', `启动安装程序失败：${result.error ?? '未知错误'}`);
+      const message = result.error ?? '未知错误';
+      setCheckUpdateButton('安装失败', `启动安装程序失败：${message}`);
+      showUpdateToast(`安装失败：${message}`, true);
       resetCheckUpdateButton(2400);
     }
   } catch {
     setCheckUpdateButton('安装失败', '启动安装程序失败');
+    showUpdateToast('安装失败：启动安装程序失败', true);
     resetCheckUpdateButton(2400);
   } finally {
     updateInstalling = false;
@@ -395,13 +507,16 @@ async function startUpdateInstall(): Promise<void> {
 
 async function startUpdateCheck(): Promise<void> {
   clearUpdateResetTimer();
+  hideUpdateToast();
   updateCheckBusy = true;
   checkUpdateButton.disabled = true;
   setCheckUpdateButton('检查中…', '正在检查 GitHub Releases 最新版本');
   try {
     const result = await api.checkUpdate();
     if (!result.ok) {
-      setCheckUpdateButton('检查失败', `检查更新失败：${result.error ?? '网络不可用'}`);
+      const message = result.error ?? '网络不可用';
+      setCheckUpdateButton('检查失败', `检查更新失败：${message}`);
+      showUpdateToast(`检查失败：${message}`, true);
       resetCheckUpdateButton(2400);
     } else if (result.latest && compareVersions(result.latest, result.current) > 0) {
       updateReleaseUrl = result.url ?? `${REPO_URL}/releases/latest`;
@@ -420,6 +535,7 @@ async function startUpdateCheck(): Promise<void> {
     }
   } catch {
     setCheckUpdateButton('检查失败', '检查更新失败：网络不可用');
+    showUpdateToast('检查失败：网络不可用', true);
     resetCheckUpdateButton(2400);
   } finally {
     updateCheckBusy = false;
@@ -475,7 +591,11 @@ export function initLiving(): void {
     void api.openExternal(REPO_URL);
   });
   checkUpdateButton.addEventListener('click', async () => {
-    if (updateCheckBusy || updateDownloading || updateInstalling) return;
+    if (updateCheckBusy || updateInstalling) return;
+    if (updateDownloading) {
+      await cancelActiveDownload();
+      return;
+    }
     if (downloadedUpdate) {
       await startUpdateInstall();
       return;
@@ -497,20 +617,9 @@ export function initLiving(): void {
   });
   api.onUpdateProgress((progress) => {
     if (!updateDownloading) return;
-    const percent =
-      progress.total > 0
-        ? Math.max(0, Math.min(100, Math.round((progress.received / progress.total) * 100)))
-        : null;
-    const toMb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    const detail =
-      progress.total > 0
-        ? `${toMb(progress.received)} / ${toMb(progress.total)}`
-        : toMb(progress.received);
-    setCheckUpdateButton(
-      percent === null ? '下载中…' : `下载 ${percent}%`,
-      `正在下载安装包：${detail}`,
-    );
+    applyDownloadButton(progress.received, progress.total);
   });
+  void refreshUpdateStatus(true);
   initAccessoryPicker();
   accessoryRandomBtn.addEventListener('click', () => {
     if (state.busy || !state.model) return;
