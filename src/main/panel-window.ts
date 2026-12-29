@@ -66,6 +66,8 @@ export interface PanelControllerOptions {
   buildModel: (view: PanelView) => PanelModel;
   onCommand: (command: PanelCommand, view: PanelView) => PanelCommandOutcome | void;
   onOpenChange: (open: boolean, view: PanelView | null) => void;
+  /** Called after the panel is shown/focused so the pet and effect overlay can stay above it for preview. */
+  onRaised?: () => void;
 }
 
 export interface PanelController {
@@ -75,8 +77,6 @@ export interface PanelController {
   /** Tear down every panel window (app quit). */
   destroy(): void;
   isOpen(): boolean;
-  /** Re-assert the visible panel above lower always-on-top layers (pet / effect overlay). */
-  raise(): void;
   refresh(): void;
   /** Push a music-only state update to every live panel window (no full re-render). */
   pushMusic(music: MusicState): void;
@@ -618,6 +618,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     }
     entry.window.moveTop();
     entry.window.focus();
+    options.onRaised?.();
     ensureSettingsPreload();
   }
 
@@ -636,6 +637,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       to.window.show();
       to.window.moveTop();
       to.window.focus();
+      options.onRaised?.();
       to.window.webContents.send(IPC.panelModelChanged, options.buildModel('settings'));
     }
     options.onOpenChange(true, 'settings');
@@ -705,6 +707,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     }
     panel.on('focus', () => {
       clearBlurTimer(entry);
+      if (!destroying && active === entry) options.onRaised?.();
     });
     panel.on('blur', () => {
       if (destroying || active !== entry) return;
@@ -757,13 +760,6 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       }
     });
     return entry;
-  }
-
-  function raise(): void {
-    const entry = active;
-    if (destroying || !entry || entry.window.isDestroyed() || !entry.window.isVisible()) return;
-    entry.window.setAlwaysOnTop(true, 'screen-saver');
-    entry.window.moveTop();
   }
 
   function open(): void {
@@ -897,7 +893,6 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     close,
     destroy,
     isOpen: () => active !== null && !active.window.isDestroyed(),
-    raise,
     refresh,
     pushMusic,
   };

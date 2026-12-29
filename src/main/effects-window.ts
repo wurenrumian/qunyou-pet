@@ -76,8 +76,8 @@ export interface EffectsControllerOptions {
   /** dist/overlay/overlay.html */
   htmlPath: string;
   iconPath: string;
-  /** Called after an overlay is raised so higher UI layers (settings panel) can re-assert above it. */
-  onRaised?: () => void;
+  /** Called right before an overlay is moved to the top, so the pet can be lifted above the panel first. */
+  beforeRaise?: () => void;
 }
 
 type Outbound =
@@ -259,8 +259,8 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
     if (closed || entry.win.isDestroyed()) return;
     entry.win.setAlwaysOnTop(true, 'screen-saver');
     if (!entry.win.isVisible()) entry.win.showInactive();
+    options.beforeRaise?.();
     entry.win.moveTop();
-    options.onRaised?.();
   }
 
   function showEntry(entry: OverlayEntry): void {

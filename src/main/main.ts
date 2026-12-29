@@ -737,7 +737,9 @@ function start(): void {
     preloadPath: path.join(__dirname, '../preload/effects.js'),
     htmlPath: path.join(__dirname, '../overlay/overlay.html'),
     iconPath: path.join(assetsDir, 'tray.png'),
-    onRaised: () => panel?.raise(),
+    beforeRaise: () => {
+      if (pet && !pet.window.isDestroyed()) pet.window.moveTop();
+    },
   });
   lockScreen = createLockScreenController({
     preloadPath: path.join(__dirname, '../preload/lockscreen.js'),
@@ -819,16 +821,17 @@ function start(): void {
       pet?.setMenuOpen(open, view);
       pushIdleBlockers();
     },
+    onRaised: () => arrangeLayers(),
   });
 
-  // Deterministic layer order: settings/menu panel > effect overlay > pet window.
-  // Clicking/focusing the pet while settings are open must not lift the pet above either.
-  const reassertLayers = (): void => {
+  // Deterministic layer order: effect overlay (if visible) > pet window > settings/menu panel.
+  // The panel sits at the bottom of the always-on-top stack so it never blocks previewing the pet/effects.
+  function arrangeLayers(): void {
+    if (pet && !pet.window.isDestroyed()) pet.window.moveTop();
     effects?.raiseVisible();
-    panel?.raise();
-  };
-  pet.window.on('focus', reassertLayers);
-  pet.window.on('show', reassertLayers);
+  }
+  pet.window.on('focus', arrangeLayers);
+  pet.window.on('show', arrangeLayers);
   scheduleAutoUpdateCheck();
 }
 
