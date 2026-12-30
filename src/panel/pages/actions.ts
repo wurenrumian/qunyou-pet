@@ -140,6 +140,7 @@ const macroTiles = new Map<string, ActionTileRefs>();
 const roundRows = new Map<RoundAction, RoundRowRefs>();
 let actionsPane: ActionsPane = 'ring';
 let selectedComboId: string | null = null;
+let combosSignature = '';
 
 function ringSelectionCount(next: PanelModel): number {
   return next.menuActions.length + next.menuMacros.length;
@@ -502,6 +503,15 @@ function renderComboList(next: PanelModel): void {
 }
 
 function renderCombos(next: PanelModel): void {
+  const signature = JSON.stringify({
+    selected: selectedComboId,
+    combos: next.combos,
+    comboMacros: next.menuMacros.filter((id) => id.startsWith('combo:')),
+    food: next.feedFood,
+    items: next.items.map((item) => [item.id, item.label, item.hint]),
+  });
+  if (signature === combosSignature) return;
+  combosSignature = signature;
   closeActiveCustomSelect();
   comboCount.textContent = `${next.combos.length} / ${COMBO_LIMIT}`;
   comboNewButton.disabled = next.combos.length >= COMBO_LIMIT;
@@ -892,10 +902,18 @@ export function renderActions(next: PanelModel): void {
 
 export function syncActions(next: PanelModel): void {
   syncActionsHeader(next);
+  const itemsById = new Map<string, PanelItem>();
+  const itemsByAction = new Map<string, PanelItem>();
+  for (const candidate of next.items) {
+    itemsById.set(candidate.id, candidate);
+    if (candidate.kind === 'action') itemsByAction.set(candidate.action, candidate);
+  }
+  const menuActionSet = new Set(next.menuActions);
+  const menuMacroSet = new Set(next.menuMacros);
   for (const [id, refs] of actionTiles) {
-    const item = next.items.find((candidate) => candidate.id === id);
+    const item = itemsById.get(id);
     if (!item || item.kind !== 'action') continue;
-    const selected = isMenuAction(item.action) && next.menuActions.includes(item.action);
+    const selected = isMenuAction(item.action) && menuActionSet.has(item.action);
     refs.tile.classList.toggle('is-picked', selected);
     setPressed(refs.toggle, selected);
     refs.toggle.setAttribute(
@@ -904,9 +922,9 @@ export function syncActions(next: PanelModel): void {
     );
   }
   for (const [id, refs] of macroTiles) {
-    const item = next.items.find((candidate) => candidate.id === id);
+    const item = itemsById.get(id);
     if (!item || item.kind !== 'macro') continue;
-    const selected = next.menuMacros.includes(item.macroId);
+    const selected = menuMacroSet.has(item.macroId);
     const hint =
       item.macroId === 'feed'
         ? `喂给小猪当前食物 · ${foodChoiceLabel(next.feedFood)}`
@@ -920,9 +938,7 @@ export function syncActions(next: PanelModel): void {
     );
   }
   for (const [action, refs] of roundRows) {
-    const item = next.items.find(
-      (candidate) => candidate.kind === 'action' && candidate.action === action,
-    );
+    const item = itemsByAction.get(action);
     if (!item) continue;
     const rounds = next.actionRounds[action] ?? 1;
     refs.value.textContent = `${rounds} 轮`;

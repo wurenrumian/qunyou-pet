@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import type { MediaKeyAction } from '../shared/types';
 import { ensureWindowsHelper } from './windows-helper';
+import { getWindowsInputHub } from './windows-input-hub';
 
 /** Cooldown between delivered media keys so rapid clicks don't double-toggle. */
 const MEDIA_KEY_DEBOUNCE_MS = 150;
@@ -77,6 +78,10 @@ export function createMediaKeys(options: MediaKeysOptions): MediaKeysController 
     const now = Date.now();
     if (now - lastSentAt < debounceMs) return false;
     lastSentAt = now;
+    // Fast path: reuse the already-running unified input helper (0ms spawn overhead).
+    if (getWindowsInputHub(options.cacheDir).trySendMediaKey(action)) {
+      return true;
+    }
     void helper().then((exe) => {
       if (!exe) return;
       try {

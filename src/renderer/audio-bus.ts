@@ -40,6 +40,112 @@ export interface SafetyBus {
 
 const busCache = new WeakMap<BaseAudioContext, SafetyBus>();
 
+/** Idle grace window before suspending the shared AudioContext so rapid SFX stay instant. */
+const AUDIO_IDLE_SUSPEND_MS = 2500;
+let sharedAudioContext: AudioContext | null = null;
+let sharedExternalActivity = 0;
+let sharedSuspendTimer: number | null = null;
+let sharedBusyUntil = 0;
+
+function cancelSharedSuspendTimer(): void {
+  if (sharedSuspendTimer !== null) {
+    window.clearTimeout(sharedSuspendTimer);
+    sharedSuspendTimer = null;
+  }
+}
+
+function hasActiveVoicesOn(context: BaseAudioContext): boolean {
+  const set = activeVoicesByCtx.get(context);
+  if (!set || set.size === 0) return false;
+  for (const voice of set) {
+    if (!voice.isStopped()) return true;
+  }
+  return false;
+}
+
+/**
+ * Schedules the shared AudioContext to suspend once all synth voices and external voice sources
+ * have gone quiet for `AUDIO_IDLE_SUSPEND_MS`. Prevents Chromium's audio render thread and
+ * 2x-oversampled safety bus from burning idle CPU on silence.
+ */
+export function scheduleSharedAudioIdleSuspend(delayMs = AUDIO_IDLE_SUSPEND_MS): void {
+  const ctx = sharedAudioContext;
+  if (!ctx || ctx.state !== 'running') return;
+  if (sharedExternalActivity > 0 || hasActiveVoicesOn(ctx)) {
+    cancelSharedSuspendTimer();
+    return;
+  }
+  const waitMs = Math.max(delayMs, Math.ceil(sharedBusyUntil - performance.now()) + 200);
+  cancelSharedSuspendTimer();
+  sharedSuspendTimer = window.setTimeout(() => {
+    sharedSuspendTimer = null;
+    const current = sharedAudioContext;
+    if (!current || current.state !== 'running') return;
+    if (sharedExternalActivity > 0 || hasActiveVoicesOn(current)) return;
+    if (performance.now() < sharedBusyUntil) {
+      scheduleSharedAudioIdleSuspend(AUDIO_IDLE_SUSPEND_MS);
+      return;
+    }
+    void current.suspend().catch(() => undefined);
+  }, Math.max(200, waitMs));
+}
+
+/**
+ * Returns the single shared AudioContext for both synthesized SFX and pre-decoded voice clips.
+ * Lazily created on first need; pass `resume = false` for background decoding without waking output.
+ */
+export function getSharedAudioContext(resume = true): AudioContext | null {
+  if (typeof AudioContext === 'undefined') return null;
+  try {
+    if (!sharedAudioContext) {
+      sharedAudioContext = new AudioContext();
+      if (!resume && sharedAudioContext.state === 'running') {
+        void sharedAudioContext.suspend().catch(() => undefined);
+      }
+    }
+    if (resume) {
+      cancelSharedSuspendTimer();
+      if (sharedAudioContext.state === 'suspended') {
+        void sharedAudioContext.resume().catch(() => undefined);
+      }
+    }
+    return sharedAudioContext;
+  } catch {
+    return null;
+  }
+}
+
+/** Marks an external WebAudio source (e.g. voice clip) active so the shared context stays awake. */
+export function acquireSharedAudioActivity(): void {
+  sharedExternalActivity += 1;
+  cancelSharedSuspendTimer();
+}
+
+/** Releases an external WebAudio source and schedules auto-suspend when everything is silent. */
+export function releaseSharedAudioActivity(): void {
+  sharedExternalActivity = Math.max(0, sharedExternalActivity - 1);
+  if (sharedExternalActivity === 0) scheduleSharedAudioIdleSuspend();
+}
+
+/** Keeps the shared AudioContext awake for at least `durationMs` (for fire-and-forget nodes). */
+export function noteSharedAudioActivity(durationMs: number): void {
+  if (Number.isFinite(durationMs) && durationMs > 0) {
+    sharedBusyUntil = Math.max(sharedBusyUntil, performance.now() + durationMs);
+  }
+  cancelSharedSuspendTimer();
+  scheduleSharedAudioIdleSuspend();
+}
+
+/** Returns the shared AudioContext if already created, without creating or resuming it. */
+export function peekSharedAudioContext(): AudioContext | null {
+  return sharedAudioContext;
+}
+
+/** Diagnostic helper returning current shared AudioContext state ('none' | AudioContextState). */
+export function getSharedAudioContextState(): AudioContextState | 'none' {
+  return sharedAudioContext ? sharedAudioContext.state : 'none';
+}
+
 /**
  * Builds a C1-continuous soft-knee limiter transfer curve:
  * - Strictly linear (`y = x`) for `|x| <= knee`, preserving dynamics and purity.
@@ -241,6 +347,7 @@ export function createSynthVoice(
   context: BaseAudioContext,
   options: SynthVoiceOptions,
 ): SynthVoice {
+  if (context === sharedAudioContext) cancelSharedSuspendTimer();
   const bus = getSafetyBus(context);
   const set = getVoiceSet(context);
   const maxPerTag = Math.max(1, options.maxPerTag ?? 1);
@@ -287,6 +394,7 @@ export function createSynthVoice(
     safeDisconnect([...allNodes]);
     sources.clear();
     allNodes.clear();
+    if (context === sharedAudioContext) scheduleSharedAudioIdleSuspend();
   };
 
   const setAutoCleanupMs = (ms: number): void => {

@@ -14,7 +14,7 @@ import {
   loadAppStateStrict,
   normalizeStateRecord,
   resetStateWriteCache,
-  saveAppState,
+  saveAppStateSerialized,
   serializeAppState,
   writeFileAtomicSync,
   type PersistedState,
@@ -204,6 +204,8 @@ export function createSavesManager(userDataDir: string): SavesManager {
   };
   let lastError: string | null = null;
   let lastWrittenIndex = '';
+  let indexWriteGen = 0;
+  let indexWriteChain: Promise<void> = Promise.resolve();
   let lockBusy = false;
 
   function withSyncLock<T>(fn: () => T): T {
@@ -229,8 +231,40 @@ export function createSavesManager(userDataDir: string): SavesManager {
   function writeIndexSync(force = false): void {
     const serialized = JSON.stringify(index, null, 2);
     if (!force && serialized === lastWrittenIndex && fs.existsSync(indexFile)) return;
+    indexWriteGen += 1;
     writeFileAtomicSync(indexFile, serialized);
     lastWrittenIndex = serialized;
+  }
+
+  function writeIndexAsync(): void {
+    const serialized = JSON.stringify(index, null, 2);
+    if (serialized === lastWrittenIndex) return;
+    const gen = ++indexWriteGen;
+    lastWrittenIndex = serialized;
+    const dir = path.dirname(indexFile);
+    indexWriteChain = indexWriteChain
+      .then(async () => {
+        if (gen !== indexWriteGen) return;
+        await fs.promises.mkdir(dir, { recursive: true });
+        const tmp = `${indexFile}.tmp.${process.pid}.${gen}`;
+        await fs.promises.writeFile(tmp, serialized, 'utf8');
+        if (gen !== indexWriteGen) {
+          await fs.promises.unlink(tmp).catch(() => undefined);
+          return;
+        }
+        try {
+          await fs.promises.rename(tmp, indexFile);
+        } catch {
+          // On Windows rename can briefly EPERM if AV holds the target; fallback write.
+          if (gen === indexWriteGen) {
+            await fs.promises.writeFile(indexFile, serialized, 'utf8');
+          }
+          await fs.promises.unlink(tmp).catch(() => undefined);
+        }
+      })
+      .catch((error) => {
+        console.error('[qunyou-pet] failed to async-save index:', error);
+      });
   }
 
   function snapshot(): SavesSnapshot {
@@ -485,8 +519,9 @@ export function createSavesManager(userDataDir: string): SavesManager {
         levelModifierUnlocked: index.levelModifierUnlocked,
       };
       const slotId = index.activeSlotId;
-      saveAppState(stateFile, nextState, sync);
-      saveAppState(slotFile(slotId), nextState, sync);
+      const serialized = serializeAppState(nextState);
+      saveAppStateSerialized(stateFile, serialized, sync);
+      saveAppStateSerialized(slotFile(slotId), serialized, sync);
 
       const meta = findSlot(slotId);
       const now = Date.now();
@@ -504,12 +539,14 @@ export function createSavesManager(userDataDir: string): SavesManager {
       if (meta.createdAt === null) meta.createdAt = now;
       meta.updatedAt = now;
       meta.summary = nextSummary;
-      if (sync || summaryChanged) {
+      if (sync) {
         try {
-          writeIndexSync(sync);
+          writeIndexSync(true);
         } catch (error) {
           console.error('[qunyou-pet] failed to save index:', error);
         }
+      } else if (summaryChanged) {
+        writeIndexAsync();
       }
     },
 

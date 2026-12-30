@@ -178,7 +178,6 @@ body.window-hidden *::after {
   height: 188px;
   transform-origin: 50% 92%;
   transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.3, 1);
-  will-change: transform;
 }
 
 .breathe {
@@ -253,18 +252,25 @@ body.window-hidden *::after {
 /* Cozy headphones drop onto the pig's head smoothly while music plays. */
 .headphones {
   opacity: 0;
+  visibility: hidden;
   transform-box: view-box;
   transform-origin: 46px 34px;
   transform: translateY(-7px) scale(0.95);
   transition:
     opacity 220ms ease,
+    visibility 0s linear 220ms,
     transform 280ms cubic-bezier(0.22, 0.9, 0.32, 1);
   pointer-events: none;
 }
 
 .pet.headphones-on .headphones {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0) scale(1);
+  transition:
+    opacity 220ms ease,
+    visibility 0s linear 0s,
+    transform 280ms cubic-bezier(0.22, 0.9, 0.32, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -279,8 +285,13 @@ body.window-hidden *::after {
    the GIF/WebP overlay swap (which hides the whole SVG) keep working untouched. */
 .accessory {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 0.85, 0.32, 1), translate 220ms ease;
+  transition:
+    opacity 220ms ease,
+    visibility 0s linear 220ms,
+    transform 240ms cubic-bezier(0.22, 0.85, 0.32, 1),
+    translate 220ms ease;
 }
 
 .acc-on-halo .acc-halo,
@@ -298,6 +309,12 @@ body.window-hidden *::after {
 .acc-on-chefhat .acc-chefhat,
 .acc-on-tophat .acc-tophat {
   opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 220ms ease,
+    visibility 0s linear 0s,
+    transform 240ms cubic-bezier(0.22, 0.85, 0.32, 1),
+    translate 220ms ease;
 }
 
 /* Counter-flip the Lakers #24 flank number, Red Bull cap front wordmark and 福 sticker glyph
@@ -318,19 +335,19 @@ body.window-hidden *::after {
   transform: scaleX(-1);
 }
 
-/* Halo floats gently above the head while worn; nudge higher when headphones or Red Bull cap are on. */
+/* Halo floats gently above the head while worn; stepped to match idle breathing cadence so SVG
+   re-rasterization stays ~5 fps instead of burning 60-144 fps GPU on a transparent window. */
 .acc-on-halo .acc-halo {
-  animation: accHaloFloat 2.9s ease-in-out infinite;
+  animation: accHaloFloat 2.8s steps(14, end) infinite;
 }
 
-/* 欢乐斗地主 card fan floats and fans open/closed on its own; each card waves with a staggered offset.
-   Animations stay mounted but paused while hidden, starting at each card's rest angle via a half-period
-   negative delay, so toggling the accessory fades in/out without a transform snap or delayed jump. */
+/* 欢乐斗地主 card fan: mount stepped animations only while worn and phase-lock every card to the
+   same 5 Hz (2.8s / 14 steps = 200ms) cadence as .breathe/.shadow/.acc-halo with integer-step
+   offsets, so all idle SVG transforms tick in a single coalesced repaint instead of ~30 staggered
+   repaints per second. */
 .acc-cards {
   transform-box: fill-box;
   transform-origin: 50% 92%;
-  animation: accCardsFloat 2.1s ease-in-out -1.05s infinite alternate;
-  animation-play-state: paused;
 }
 
 .acc-cards .acc-card {
@@ -338,29 +355,24 @@ body.window-hidden *::after {
   transform-origin: 50% 88%;
 }
 
-.acc-card-1 {
-  animation: accCardWave1 1.7s ease-in-out -0.85s infinite alternate;
-  animation-play-state: paused;
+.acc-on-cards .acc-cards {
+  animation: accCardsFloat 2.8s steps(14, end) -1.4s infinite alternate;
 }
 
-.acc-card-2 {
-  animation: accCardWave2 1.6s ease-in-out -0.8s infinite alternate;
-  animation-play-state: paused;
+.acc-on-cards .acc-card-1 {
+  animation: accCardWave1 2.8s steps(14, end) -0.2s infinite alternate;
 }
 
-.acc-card-3 {
-  animation: accCardWave3 1.75s ease-in-out -0.875s infinite alternate;
-  animation-play-state: paused;
+.acc-on-cards .acc-card-2 {
+  animation: accCardWave2 2.8s steps(14, end) -0.6s infinite alternate;
 }
 
-.acc-card-4 {
-  animation: accCardWave4 1.85s ease-in-out -0.925s infinite alternate;
-  animation-play-state: paused;
+.acc-on-cards .acc-card-3 {
+  animation: accCardWave3 2.8s steps(14, end) -1.0s infinite alternate;
 }
 
-.acc-on-cards .acc-cards,
-.acc-on-cards .acc-card {
-  animation-play-state: running;
+.acc-on-cards .acc-card-4 {
+  animation: accCardWave4 2.8s steps(14, end) -1.4s infinite alternate;
 }
 
 @keyframes accCardsFloat {
@@ -611,7 +623,8 @@ body.window-hidden *::after {
    expressions both in controller derivation and as a CSS safety guard. */
 .expr-layer {
   opacity: 0;
-  transition: opacity 90ms linear;
+  visibility: hidden;
+  transition: opacity 90ms linear, visibility 0s linear 90ms;
   pointer-events: none;
 }
 
@@ -649,6 +662,8 @@ body.window-hidden *::after {
 .expr-on-gopher .expr-gopher-eyes,
 .expr-on-gopher .expr-gopher-teeth {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 90ms linear, visibility 0s linear 0s;
 }
 
 /* Pixel preset: swap only .pig-body for the hand-polished 32x32 pixel-art pig so
@@ -825,33 +840,40 @@ body.window-hidden *::after {
   color: #7c5cff;
   text-shadow: 0 1px 0 #fff, 0 2px 6px rgba(60, 40, 120, 0.35);
   opacity: 0;
-  animation: zfloat 2.2s ease-out infinite;
-  animation-play-state: paused;
 }
 
 .zzz span:nth-child(1) {
   left: 0;
   bottom: 6px;
   font-size: 15px;
-  animation-delay: 0s;
 }
 
 .zzz span:nth-child(2) {
   left: 13px;
   bottom: 24px;
   font-size: 19px;
-  animation-delay: 0.55s;
 }
 
 .zzz span:nth-child(3) {
   left: 30px;
   bottom: 44px;
   font-size: 24px;
-  animation-delay: 1.1s;
 }
 
 .sleeping .zzz span {
-  animation-play-state: running;
+  animation: zfloat 2.2s ease-out infinite;
+}
+
+.sleeping .zzz span:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.sleeping .zzz span:nth-child(2) {
+  animation-delay: 0.55s;
+}
+
+.sleeping .zzz span:nth-child(3) {
+  animation-delay: 1.1s;
 }
 
 @keyframes zfloat {
@@ -1637,6 +1659,7 @@ body.purple-release .speech-bubble {
 .pet.flight-meepo-gopher .expr-gopher-eyes,
 .pet.flight-meepo-gopher .expr-gopher-teeth {
   opacity: 1 !important;
+  visibility: visible !important;
 }
 
 .pet.flight-meepo-gopher .eye-shape,
@@ -1716,7 +1739,6 @@ body.purple-release .speech-bubble {
     inset 0 0 16px rgba(255, 214, 140, 0.7);
   opacity: 0;
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
 /* ---------- Sweet-potato feeding: food + crumb particles ---------- */
@@ -2030,11 +2052,14 @@ body.edge-expanding .title-bubble {
       #ff5e7e
     ) border-box;
   background-size: 100% 100%, 260% 100%;
-  animation: tier-rainbow-border 4.2s linear infinite;
   box-shadow:
     0 3px 14px rgba(168, 85, 247, 0.24),
     0 1px 8px rgba(56, 189, 248, 0.18),
     inset 0 1px 0 var(--tb-glow);
+}
+
+body.hover-hud-visible .title-bubble[data-tier="8"] {
+  animation: tier-rainbow-border 4.2s linear infinite;
 }
 
 .title-bubble[data-tier="8"]::after {
@@ -2056,6 +2081,10 @@ body.edge-expanding .title-bubble {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+body.hover-hud-visible .title-bubble[data-tier="8"] .title-bubble-level,
+body.hover-hud-visible .title-bubble[data-tier="8"] .title-bubble-name {
   animation: tier-rainbow-slide 4.2s linear infinite;
 }
 
@@ -2071,6 +2100,9 @@ body.edge-expanding .title-bubble {
     #ff5e7e
   );
   background-size: 240% 100%;
+}
+
+body.hover-hud-visible .title-bubble[data-tier="8"] .title-bubble-fill {
   animation: tier-rainbow-slide 3.4s linear infinite;
 }
 
@@ -2335,6 +2367,11 @@ body.hover-hud-visible:not(.quick-music-hover-hidden) .quick-music,
   animation: quick-music-note 1.15s ease-in-out infinite;
 }
 
+body.speech-visible .quick-music.is-playing svg,
+body.pet-busy .quick-music.is-playing svg {
+  animation-play-state: paused;
+}
+
 @keyframes quick-music-note {
   0%,
   100% {
@@ -2557,19 +2594,18 @@ body.edge-expanding .speech-bubble {
   display: none;
 }
 
-/* ---------- Stacked lyric callouts (T-0147): independent of #speechBubble ---------- */
+/* ---------- Floating lyric callouts (T-0147): independent of #speechBubble ---------- */
 .lyric-stack {
-  --lb-bg: rgba(255, 250, 240, 0.96);
+  --lb-bg: rgba(255, 250, 240, 0.97);
   --lb-border: rgba(173, 128, 72, 0.44);
   --lb-ink: #3a2c1c;
-  --lb-shadow: rgba(74, 46, 22, 0.2);
-  --lb-step: 18px;
+  --lb-shadow: rgba(74, 46, 22, 0.22);
   position: fixed;
-  top: 60px;
-  left: 4px;
+  top: 40px;
+  left: 50%;
   z-index: 28;
   width: 0;
-  height: 18px;
+  height: 0;
   overflow: visible;
   pointer-events: none;
   user-select: none;
@@ -2579,60 +2615,40 @@ body.edge-expanding .speech-bubble {
 
 /* Reserve clear space below #speechBubble while a main/chorus bubble is visible. */
 body.speech-visible .lyric-stack {
-  top: 76px;
-}
-
-/* Mirror anchor side only — never horizontally flip the text itself. */
-body.pet-mirrored .lyric-stack {
-  left: auto;
-  right: 4px;
+  top: 72px;
 }
 
 .lyric-burst-item {
   position: absolute;
   left: 0;
-  bottom: 0;
-  transform: translateY(calc(var(--stack-index, 0) * var(--lb-step) * -1));
-  transition: transform 180ms cubic-bezier(0.22, 0.85, 0.32, 1);
+  top: 0;
+  transform: translate(-50%, 0) translateX(var(--lb-dx, 0px)) rotate(var(--lb-rot, 0deg));
   pointer-events: none;
-  will-change: transform;
-}
-
-body.pet-mirrored .lyric-stack .lyric-burst-item {
-  left: auto;
-  right: 0;
 }
 
 .lyric-burst-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
-  height: 18px;
-  padding: 1px 7px 2px;
-  border-radius: 9px 9px 9px 3px;
+  height: 20px;
+  padding: 1px 8px 2px;
+  border-radius: 10px 10px 10px 4px;
   border: 1px solid var(--lb-border);
   background: var(--lb-bg);
-  box-shadow: 0 2px 5px var(--lb-shadow);
+  box-shadow: 0 2px 6px var(--lb-shadow);
   color: var(--lb-ink);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 800;
   line-height: 1;
   letter-spacing: 0.01em;
   white-space: nowrap;
-  transform-origin: left bottom;
+  transform-origin: center bottom;
+  animation: lyric-burst-float var(--lb-ttl, 1400ms) cubic-bezier(0.22, 0.85, 0.32, 1) both;
 }
 
 body.pet-mirrored .lyric-stack .lyric-burst-pill {
-  border-radius: 9px 9px 3px 9px;
-  transform-origin: right bottom;
-}
-
-.lyric-burst-item.is-pop .lyric-burst-pill {
-  animation: lyric-burst-in 140ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
-}
-
-.lyric-burst-item.is-leaving .lyric-burst-pill {
-  animation: lyric-burst-out 200ms ease-in forwards;
+  border-radius: 10px 10px 4px 10px;
 }
 
 body.edge-docked .lyric-stack,
@@ -2713,25 +2729,26 @@ body.edge-expanding .lyric-stack {
   }
 }
 
-@keyframes lyric-burst-in {
-  from {
+@keyframes lyric-burst-float {
+  0% {
     opacity: 0;
-    transform: scale(0.84);
+    transform: translate3d(0, 6px, 0) scale(0.62);
   }
-  to {
+  12% {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, -2px, 0) scale(1.08);
   }
-}
-
-@keyframes lyric-burst-out {
-  from {
+  22% {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, -5px, 0) scale(1);
   }
-  to {
+  68% {
+    opacity: 1;
+    transform: translate3d(0, -19px, 0) scale(1);
+  }
+  100% {
     opacity: 0;
-    transform: scale(0.94);
+    transform: translate3d(0, -30px, 0) scale(0.9);
   }
 }
 
@@ -2745,15 +2762,9 @@ body.edge-expanding .lyric-stack {
   .speech-bubble.is-leaving,
   .lyric-stack,
   .lyric-burst-item,
-  .lyric-burst-pill,
-  .lyric-burst-item.is-pop .lyric-burst-pill,
-  .lyric-burst-item.is-leaving .lyric-burst-pill {
+  .lyric-burst-pill {
     animation: none;
     transition: none;
-  }
-
-  .lyric-burst-item.is-leaving .lyric-burst-pill {
-    opacity: 0;
   }
 }
 
@@ -2815,12 +2826,15 @@ body.drop-hover .edge-peek .peek-pig {
 /* ---------- 金太阳 action: sculpted metallic-gold god-pig + warm aura ---------- */
 .sun-gold-sheen {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 260ms ease;
+  transition: opacity 260ms ease, visibility 0s linear 260ms;
 }
 
 .pet.sun-gold .sun-gold-sheen {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 260ms ease, visibility 0s linear 0s;
 }
 
 .pet::before {
@@ -2836,16 +2850,19 @@ body.drop-hover .edge-peek .peek-pig {
     rgba(235, 152, 24, 0.22) 56%,
     rgba(235, 152, 24, 0) 74%
   );
-  filter: blur(3px);
   opacity: 0;
+  visibility: hidden;
   transform: scale(0.86);
-  transition: opacity 0.32s ease, transform 0.32s ease;
+  transition: opacity 0.32s ease, visibility 0s linear 0.32s, transform 0.32s ease;
   pointer-events: none;
 }
 
 .pet.sun-gold::before {
   opacity: 1;
+  visibility: visible;
+  filter: blur(3px);
   transform: scale(1.1);
+  transition: opacity 0.32s ease, visibility 0s linear 0s, transform 0.32s ease;
   animation: sunAuraPulse 1.6s ease-in-out infinite;
 }
 

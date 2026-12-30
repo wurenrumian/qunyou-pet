@@ -3927,18 +3927,7 @@ export function createLongPressFx(stage: HTMLElement, template: HTMLTemplateElem
     } else if (payload.mode === 'meepo') {
       runMeepoFx(fxLayer, template, payload, registerCleanup);
     } else if (payload.mode === 'purple') {
-      let removeRef: (() => void) | null = null;
-      runPurpleCanvas(stage, payload, (fn) => {
-        const wrapped = (): void => {
-          externalCleanups.delete(wrapped);
-          fn();
-        };
-        removeRef = wrapped;
-        externalCleanups.add(wrapped);
-      });
-      if (removeRef) {
-        void removeRef;
-      }
+      runPurpleCanvas(stage, payload, registerCleanup);
     } else if (payload.mode === 'net') {
       runNetFx(fxLayer, payload, registerCleanup);
     }

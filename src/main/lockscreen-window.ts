@@ -15,6 +15,7 @@ export interface LockScreenController {
   setActive(active: boolean): void;
   setCount(count: number): void;
   setPetScale(percent: number): void;
+
   isActive(): boolean;
   close(): void;
 }

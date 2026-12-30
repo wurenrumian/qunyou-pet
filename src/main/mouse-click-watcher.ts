@@ -1,7 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import os from 'node:os';
-import path from 'node:path';
-import { ensureWindowsHelper } from './windows-helper';
+import { getWindowsInputHub } from './windows-input-hub';
 
 export interface MouseClickWatcher {
   setEnabled(enabled: boolean): void;
@@ -16,56 +14,6 @@ export interface MouseClickWatcherOptions {
 
 const MAX_RESTARTS = 3;
 const RESTART_DELAY_MS = 1200;
-
-/**
- * Tiny C# Win32 click watcher polling GetAsyncKeyState at 50 Hz (20ms) with no global hooks.
- * Compiled once as a windowless winexe (zero conhost.exe, ~10 MB vs ~63 MB for powershell.exe)
- * and trims its own JIT working set after initialization.
- */
-const WIN32_WATCHER_CS = `
-using System;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Threading;
-
-public static class QyMouseClickWatch {
-  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
-  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-  [DllImport("kernel32.dll")] static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);
-
-  public static void Main(string[] args) {
-    int parentPid = 0;
-    if (args.Length > 0) int.TryParse(args[0], out parentPid);
-    Process parent = null;
-    if (parentPid > 0) {
-      try { parent = Process.GetProcessById(parentPid); } catch { return; }
-    }
-    bool prevL = (GetAsyncKeyState(0x01) & 0x8000) != 0;
-    bool prevR = (GetAsyncKeyState(0x02) & 0x8000) != 0;
-    try {
-      GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true);
-      SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
-    } catch {}
-    int checks = 0;
-    while (true) {
-      checks++;
-      if (parent != null && checks >= 25) {
-        checks = 0;
-        try { if (parent.HasExited) return; } catch { return; }
-      }
-      bool curL = (GetAsyncKeyState(0x01) & 0x8000) != 0;
-      bool curR = (GetAsyncKeyState(0x02) & 0x8000) != 0;
-      if ((curL && !prevL) || (curR && !prevR)) {
-        Console.Out.WriteLine("C");
-        Console.Out.Flush();
-      }
-      prevL = curL;
-      prevR = curR;
-      Thread.Sleep(20);
-    }
-  }
-}
-`;
 
 /** Fallback PowerShell command if csc.exe is unavailable on a stripped Windows image. */
 function buildPowerShellFallback(parentPid: number): string {
@@ -108,17 +56,16 @@ public static class QyMouseClickWatch {
 }
 
 /**
- * Lightweight global mouse-click watcher (Windows win32 via cached native-like winexe with
- * PowerShell fallback; safe no-op on non-Windows platforms). Spawns lazily only when enabled
- * and shuts down cleanly on disable or app exit.
+ * Lightweight global mouse-click watcher. On Windows it shares the unified event-driven
+ * Win32 hook helper (`windows-input-hub.ts`, 0 Hz idle polling) and falls back to PowerShell
+ * only if `csc.exe` is unavailable; safe no-op on non-Windows platforms.
  */
 export function createMouseClickWatcher(options: MouseClickWatcherOptions): MouseClickWatcher {
-  const cacheDir = options.cacheDir || path.join(os.tmpdir(), 'qunyou-pet-cache');
+  const hub = getWindowsInputHub(options.cacheDir);
   let enabled = false;
   let disposed = false;
-  let starting = false;
-  let startToken = 0;
-  let child: ChildProcess | null = null;
+  let useFallback = false;
+  let fallbackChild: ChildProcess | null = null;
   let restartTimer: NodeJS.Timeout | null = null;
   let restarts = 0;
   let stdoutBuffer = '';
@@ -130,33 +77,39 @@ export function createMouseClickWatcher(options: MouseClickWatcherOptions): Mous
     }
   }
 
-  function stopProcess(): void {
-    startToken += 1;
-    starting = false;
+  function stopFallback(): void {
     clearRestart();
     stdoutBuffer = '';
-    const proc = child;
-    child = null;
+    const proc = fallbackChild;
+    fallbackChild = null;
     if (!proc) return;
     try {
       proc.kill();
     } catch {
-      // Process already exited.
+      // Already exited.
     }
   }
 
-  function attachProcess(proc: ChildProcess): void {
-    child = proc;
+  function startFallback(): void {
+    if (disposed || !enabled || fallbackChild !== null || process.platform !== 'win32') return;
+    clearRestart();
+    stdoutBuffer = '';
+    const encoded = buildPowerShellFallback(process.pid);
+    const proc = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+      {
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
+      },
+    );
+    fallbackChild = proc;
     proc.stdout?.on('data', (chunk: Buffer) => {
-      if (child !== proc || !enabled || disposed) return;
+      if (fallbackChild !== proc || !enabled || disposed) return;
       stdoutBuffer += chunk.toString('utf8');
       const lines = stdoutBuffer.split(/\r?\n/);
       stdoutBuffer = lines.pop() ?? '';
-      let clicked = false;
-      for (const line of lines) {
-        if (line.trim() === 'C') clicked = true;
-      }
-      if (clicked) {
+      if (lines.some((line) => line.trim() === 'C')) {
         restarts = 0;
         try {
           options.onClick();
@@ -165,71 +118,49 @@ export function createMouseClickWatcher(options: MouseClickWatcherOptions): Mous
         }
       }
     });
-
     proc.on('error', () => {
-      if (child === proc) child = null;
+      if (fallbackChild === proc) fallbackChild = null;
     });
-
     proc.on('exit', () => {
-      if (child !== proc) return;
-      child = null;
-      if (!enabled || disposed) return;
-      if (restarts >= MAX_RESTARTS) return;
+      if (fallbackChild !== proc) return;
+      fallbackChild = null;
+      if (!enabled || disposed || restarts >= MAX_RESTARTS) return;
       restarts += 1;
       restartTimer = setTimeout(() => {
         restartTimer = null;
-        startProcess();
+        startFallback();
       }, RESTART_DELAY_MS);
     });
   }
 
-  function startProcess(): void {
-    if (disposed || !enabled || child !== null || starting || process.platform !== 'win32') return;
-    clearRestart();
-    stdoutBuffer = '';
-    starting = true;
-    const token = ++startToken;
-
-    void ensureWindowsHelper(cacheDir, 'qy-click-watch', WIN32_WATCHER_CS).then((exePath) => {
-      if (token !== startToken || disposed || !enabled || child !== null) return;
-      starting = false;
-      if (exePath) {
-        const proc = spawn(exePath, [String(process.pid)], {
-          stdio: ['ignore', 'pipe', 'ignore'],
-          windowsHide: true,
-        });
-        attachProcess(proc);
-        return;
-      }
-      const encoded = buildPowerShellFallback(process.pid);
-      const proc = spawn(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
-        {
-          stdio: ['ignore', 'pipe', 'ignore'],
-          windowsHide: true,
-        },
-      );
-      attachProcess(proc);
-    });
-  }
+  hub.setMouseListener(options.onClick);
+  const offUnavailable = hub.onUnavailable(() => {
+    useFallback = true;
+    if (enabled && !disposed) startFallback();
+  });
 
   function setEnabled(next: boolean): void {
     const flag = !!next;
     if (flag === enabled) return;
     enabled = flag;
-    if (enabled) {
-      restarts = 0;
-      startProcess();
-    } else {
-      stopProcess();
+    if (useFallback) {
+      if (enabled) {
+        restarts = 0;
+        startFallback();
+      } else {
+        stopFallback();
+      }
+      return;
     }
+    hub.setMouseEnabled(enabled);
   }
 
   function dispose(): void {
     disposed = true;
     enabled = false;
-    stopProcess();
+    offUnavailable();
+    stopFallback();
+    hub.disposeMouse();
   }
 
   return { setEnabled, dispose };

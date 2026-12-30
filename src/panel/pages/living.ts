@@ -31,6 +31,18 @@ document.querySelectorAll<HTMLButtonElement>('[data-kb-style]').forEach((button)
   const style = button.dataset.kbStyle;
   if (isFollowKeyboardStyle(style)) kbStyleButtons.set(style, button);
 });
+type ThemeChoice = 'system' | 'light' | 'dark';
+const themeButtons = new Map<ThemeChoice, HTMLButtonElement>();
+document.querySelectorAll<HTMLButtonElement>('[data-theme-pref]').forEach((button) => {
+  const pref = button.dataset.themePref;
+  if (pref === 'system' || pref === 'light' || pref === 'dark') themeButtons.set(pref, button);
+});
+const themeHint = el<HTMLSpanElement>('themeHint');
+const THEME_HINT_TEXT: Record<ThemeChoice, string> = {
+  system: '跟随系统',
+  light: '浅色模式',
+  dark: '深色模式',
+};
 const mirrorButton = el<HTMLButtonElement>('mirror');
 const petScaleSlider = el<HTMLInputElement>('petScale');
 const petScaleValue = el<HTMLSpanElement>('petScaleValue');
@@ -43,12 +55,18 @@ const accessoryRandomExprBtn = el<HTMLButtonElement>('accessoryRandomExprBtn');
 const accessoryRandomStyleBtn = el<HTMLButtonElement>('accessoryRandomStyleBtn');
 const accessoryClearBtn = el<HTMLButtonElement>('accessoryClearBtn');
 const accessoryChips = new Map<AccessoryId, HTMLButtonElement>();
-type LivingPane = 'appearance' | 'accessory' | 'behavior' | 'misc';
-const LIVING_PANES: readonly LivingPane[] = ['appearance', 'accessory', 'behavior', 'misc'];
+type LivingPane = 'appearance' | 'accessory' | 'behavior' | 'saves' | 'misc';
+const LIVING_PANES: readonly LivingPane[] = ['appearance', 'accessory', 'behavior', 'saves', 'misc'];
 const livingPaneButtons: Partial<Record<LivingPane, HTMLButtonElement>> = {};
 document.querySelectorAll<HTMLButtonElement>('.living-tab[data-living-pane]').forEach((button) => {
   const pane = button.dataset.livingPane;
-  if (pane === 'appearance' || pane === 'accessory' || pane === 'behavior' || pane === 'misc') {
+  if (
+    pane === 'appearance' ||
+    pane === 'accessory' ||
+    pane === 'behavior' ||
+    pane === 'saves' ||
+    pane === 'misc'
+  ) {
     livingPaneButtons[pane] = button;
   }
 });
@@ -56,6 +74,7 @@ const livingPanes: Record<LivingPane, HTMLElement> = {
   appearance: el<HTMLElement>('livingAppearancePanel'),
   accessory: el<HTMLElement>('livingAccessoryPanel'),
   behavior: el<HTMLElement>('livingBehaviorPanel'),
+  saves: el<HTMLElement>('livingSavesPanel'),
   misc: el<HTMLElement>('livingMiscPanel'),
 };
 const ACCESSORY_ICON_SVG: Record<AccessoryId, string> = {
@@ -227,6 +246,8 @@ export function syncLiving(next: PanelModel): void {
   setSwitch(followKeyboardButton, next.followKeyboard);
   kbStyleRow.dataset.disabled = String(!next.followKeyboard);
   setSegmented(kbStyleButtons, next.followKeyboardStyle, !next.followKeyboard);
+  setSegmented(themeButtons, next.themePreference);
+  themeHint.textContent = THEME_HINT_TEXT[next.themePreference];
   setSwitch(mirrorButton, next.mirror);
   if (!petScaleControl.isPending()) {
     petScaleSlider.value = String(next.petScale);
@@ -771,6 +792,12 @@ export function initLiving(): void {
     if (!state.model) return;
     invoke({ type: 'set-follow-keyboard', enabled: !state.model.followKeyboard });
   });
+  for (const [pref, button] of themeButtons) {
+    button.addEventListener('click', () => {
+      if (!state.model || state.busy || state.model.themePreference === pref) return;
+      invoke({ type: 'set-theme-preference', preference: pref });
+    });
+  }
   for (const [style, button] of kbStyleButtons) {
     button.addEventListener('click', () => {
       if (
@@ -868,6 +895,9 @@ export function initLiving(): void {
 
 /* ---------- 4 Save Slots & Fork Modal ---------- */
 
+const sceneSavesBtn = el<HTMLButtonElement>('sceneSavesBtn');
+const sceneSavesLabel = el<HTMLSpanElement>('sceneSavesLabel');
+const savesRowHint = el<HTMLSpanElement>('savesRowHint');
 const savesOpenBtn = el<HTMLButtonElement>('savesOpenBtn');
 const savesOpenLabel = el<HTMLSpanElement>('savesOpenLabel');
 const savesModal = el<HTMLDivElement>('savesModal');
@@ -886,6 +916,7 @@ type SavesPendingForm =
 
 let savesPendingForm: SavesPendingForm = null;
 let savesLastShownError: string | null = null;
+let savesUiSignature = '';
 
 function formatSaveTime(ts: number | null): string {
   if (!ts || !Number.isFinite(ts)) return '未保存';
@@ -1207,20 +1238,11 @@ function renderSaveSlotRow(slot: SaveSlotSummary, activeSlotId: SaveSlotId): HTM
 }
 
 function syncSavesUi(next: PanelModel): void {
-  const active = next.saveSlots.find((s) => s.slotId === next.activeSlotId);
-  const shortLabel = active ? `存档 ${active.slotId}` : `存档 ${next.activeSlotId}`;
-  savesOpenLabel.textContent = shortLabel;
-  savesOpenBtn.title = active
-    ? `当前存档：${active.name}（槽位 ${active.slotId}）· 点击管理或 Fork`
-    : '管理 4 个本地存档槽与 Fork 副本';
-  savesModalBadge.textContent = active
-    ? `当前：${active.name}（${active.slotId}）`
-    : `当前：存档 ${next.activeSlotId}`;
-
-  savesSlotList.replaceChildren(
-    ...next.saveSlots.map((slot) => renderSaveSlotRow(slot, next.activeSlotId)),
-  );
-
+  const signature = JSON.stringify({ active: next.activeSlotId, slots: next.saveSlots });
+  if (signature !== savesUiSignature) {
+    savesUiSignature = signature;
+    syncSavesPanelContent(next);
+  }
   if (next.savesError && next.savesError !== savesLastShownError) {
     savesLastShownError = next.savesError;
     setSavesFeedback(next.savesError, 'error');
@@ -1229,7 +1251,30 @@ function syncSavesUi(next: PanelModel): void {
   }
 }
 
+function syncSavesPanelContent(next: PanelModel): void {
+  const active = next.saveSlots.find((s) => s.slotId === next.activeSlotId);
+  const shortLabel = active ? `存档 ${active.slotId}` : `存档 ${next.activeSlotId}`;
+  savesOpenLabel.textContent = shortLabel;
+  sceneSavesLabel.textContent = shortLabel;
+  const savesTitle = active
+    ? `当前存档：${active.name}（槽位 ${active.slotId}）· 点击管理或 Fork`
+    : '管理 4 个本地存档槽与 Fork 副本';
+  savesOpenBtn.title = savesTitle;
+  sceneSavesBtn.title = savesTitle;
+  savesRowHint.textContent = active
+    ? `当前：${active.name} · 4 个本地槽位与 Fork 副本`
+    : '4 个本地槽位与 Fork 副本';
+  savesModalBadge.textContent = active
+    ? `当前：${active.name}（${active.slotId}）`
+    : `当前：存档 ${next.activeSlotId}`;
+
+  savesSlotList.replaceChildren(
+    ...next.saveSlots.map((slot) => renderSaveSlotRow(slot, next.activeSlotId)),
+  );
+}
+
 function initSavesModal(): void {
+  sceneSavesBtn.addEventListener('click', openSavesModal);
   savesOpenBtn.addEventListener('click', openSavesModal);
   savesModalClose.addEventListener('click', closeSavesModal);
   savesModalBackdrop.addEventListener('click', closeSavesModal);

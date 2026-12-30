@@ -29,6 +29,29 @@ let pointerInsideRing = false;
 let pointerCloseTimer: number | null = null;
 let ringOpenedAt = 0;
 let guardedOpenSeq: number | null = null;
+let cachedHitRects: DOMRect[] | null = null;
+
+function invalidateHitRects(): void {
+  cachedHitRects = null;
+}
+
+function getHitRects(): DOMRect[] {
+  if (cachedHitRects !== null) return cachedHitRects;
+  const ring = radialView.querySelector<HTMLElement>('.radial-ring');
+  const rects: DOMRect[] = [];
+  if (ring) {
+    const r = ring.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) rects.push(r);
+  }
+  for (const button of radialButtons.values()) {
+    const r = button.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) rects.push(r);
+  }
+  if (rects.length > 0 && performance.now() - ringOpenedAt >= 260) {
+    cachedHitRects = rects;
+  }
+  return rects;
+}
 
 function cancelPointerClose(): void {
   if (pointerCloseTimer !== null) {
@@ -61,12 +84,8 @@ export function dismissRadialMenu(): void {
 }
 
 function isPointInsideRingArea(clientX: number, clientY: number): boolean {
-  const ring = radialView.querySelector<HTMLElement>('.radial-ring');
-  const rects: DOMRect[] = [];
-  if (ring) rects.push(ring.getBoundingClientRect());
-  for (const button of radialButtons.values()) rects.push(button.getBoundingClientRect());
+  const rects = getHitRects();
   for (const rect of rects) {
-    if (rect.width === 0 && rect.height === 0) continue;
     if (
       clientX >= rect.left - RING_EXIT_PADDING &&
       clientX <= rect.right + RING_EXIT_PADDING &&
@@ -258,20 +277,22 @@ function renderRadial(next: PanelModel): void {
     radialNav.appendChild(button);
     radialButtons.set(item.id, button);
   });
+  invalidateHitRects();
 }
 
 function replayRadialEntrance(): void {
   const ring = radialView.querySelector<HTMLElement>('.radial-ring');
-  if (ring) {
-    ring.style.animation = 'none';
-    void ring.offsetWidth;
-    ring.style.removeProperty('animation');
-  }
+  if (ring) ring.style.animation = 'none';
   for (const button of radialButtons.values()) {
     button.style.animation = 'none';
-    void button.offsetWidth;
+  }
+  // Single forced reflow resets CSS entrance animations for the ring and all buttons at once.
+  void radialNav.offsetWidth;
+  if (ring) ring.style.removeProperty('animation');
+  for (const button of radialButtons.values()) {
     button.style.removeProperty('animation');
   }
+  invalidateHitRects();
 }
 
 function syncRadialButton(button: HTMLButtonElement, item: PanelItem): void {
@@ -286,8 +307,10 @@ function syncRadialButton(button: HTMLButtonElement, item: PanelItem): void {
 }
 
 export function syncRadialState(next: PanelModel): void {
+  if (radialButtons.size === 0) return;
+  const itemsById = new Map(next.items.map((candidate) => [candidate.id, candidate]));
   for (const [id, button] of radialButtons) {
-    const item = next.items.find((candidate) => candidate.id === id);
+    const item = itemsById.get(id);
     if (item) syncRadialButton(button, item);
   }
 }
@@ -348,6 +371,7 @@ export function initRadial(): void {
   document.documentElement.addEventListener('pointermove', handlePointerMove, { passive: true });
   document.documentElement.addEventListener('mouseleave', handlePointerLeave);
   window.addEventListener('mouseleave', handlePointerLeave);
+  window.addEventListener('resize', invalidateHitRects, { passive: true });
   document.addEventListener('visibilitychange', handleVisibilityChange);
   if (document.visibilityState === 'hidden') {
     cancelPointerClose();

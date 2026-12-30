@@ -54,16 +54,8 @@ import { state } from '../core/model';
 import { invoke } from '../core/invoke';
 import { initInteractExpression, syncInteractExpression } from './interact-expression';
 
-type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'idle' | 'title' | 'expression';
-const INTERACT_PANES: readonly InteractPane[] = [
-  'burst',
-  'lock',
-  'heart',
-  'feed',
-  'idle',
-  'title',
-  'expression',
-];
+type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'title' | 'expression';
+const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'title', 'expression'];
 
 type TuningMode = LongPressEffectMode;
 
@@ -129,7 +121,6 @@ document.querySelectorAll<HTMLButtonElement>('.interact-tab[data-interact-pane]'
     pane === 'lock' ||
     pane === 'heart' ||
     pane === 'feed' ||
-    pane === 'idle' ||
     pane === 'title' ||
     pane === 'expression'
   ) {
@@ -141,7 +132,6 @@ const interactPanes: Record<InteractPane, HTMLElement> = {
   lock: el<HTMLElement>('interactLockPanel'),
   heart: el<HTMLElement>('interactHeartPanel'),
   feed: el<HTMLElement>('interactFeedPanel'),
-  idle: el<HTMLElement>('interactIdlePanel'),
   title: el<HTMLElement>('interactTitlePanel'),
   expression: el<HTMLElement>('interactExpressionPanel'),
 };
@@ -161,6 +151,11 @@ const titleResetButton = el<HTMLButtonElement>('customTitleReset');
 const titleFeedback = el<HTMLDivElement>('customTitleFeedback');
 const titleTodayText = el<HTMLSpanElement>('titleTodayText');
 const titleLadder = el<HTMLDivElement>('titleLadder');
+const titleLadderOpen = el<HTMLButtonElement>('titleLadderOpen');
+const titleLadderModal = el<HTMLDivElement>('titleLadderModal');
+const titleLadderBackdrop = el<HTMLDivElement>('titleLadderBackdrop');
+const titleLadderClose = el<HTMLButtonElement>('titleLadderClose');
+const titleLadderDetail = el<HTMLDivElement>('titleLadderDetail');
 const levelModHost = el<HTMLDivElement>('levelModHost');
 const heartCountMinus = el<HTMLButtonElement>('heartCountMinus');
 const heartCountPlus = el<HTMLButtonElement>('heartCountPlus');
@@ -233,7 +228,8 @@ let meepoGopherSwitch: HTMLButtonElement | null = null;
 let titleDraftDirty = false;
 let titleSavePending = false;
 let pendingTitleNote: { kind: 'saved'; value: string } | { kind: 'reset' } | null = null;
-const titleTierEls: { el: HTMLDivElement; rangeEl: HTMLSpanElement; nameEl: HTMLSpanElement }[] = [];
+const titleTierEls: { el: HTMLButtonElement; rangeEl: HTMLSpanElement; nameEl: HTMLSpanElement }[] = [];
+
 
 interface LevelModRefs {
   levelInput: HTMLInputElement;
@@ -590,14 +586,32 @@ function feedSelectedFood(): void {
 
 /* ---------- T-0048/50: progression + custom title subpage ---------- */
 
+function inspectTitleTier(index: number): void {
+  const tier = TITLE_TIERS[index];
+  if (!tier) return;
+  titleTierEls.forEach((refs, i) => {
+    refs.el.classList.toggle('is-inspected', i === index);
+  });
+  const levelText =
+    tier.maxLevel === null ? `Lv.${tier.minLevel}+` : `Lv.${tier.minLevel}–${tier.maxLevel}`;
+  const info = state.model ? progressionFor(state.model.petXp, state.model.customTitle) : null;
+  const suffix =
+    info && index === info.tierIndex
+      ? ` · 当前（${info.isCustom ? `自定义「${info.title}」，默认称号「${tier.title}」` : '默认称号'}）`
+      : ` · 达到 Lv.${tier.minLevel} 自动获得`;
+  titleLadderDetail.textContent = `${levelText} · ${tier.title}${suffix}`;
+}
+
 function initTitleLadder(): void {
   titleLadder.replaceChildren();
   titleTierEls.length = 0;
   TITLE_TIERS.forEach((tier, index) => {
-    const item = document.createElement('div');
+    const item = document.createElement('button');
+    item.type = 'button';
     item.className = 'title-tier';
     item.dataset.tier = String(index);
     item.setAttribute('role', 'listitem');
+    item.title = '点击查看该称号的等级区间';
     const left = document.createElement('span');
     left.className = 'title-tier-left';
     const dot = document.createElement('span');
@@ -612,9 +626,28 @@ function initTitleLadder(): void {
     name.className = 'title-tier-name';
     name.textContent = tier.title;
     item.append(left, name);
+    item.addEventListener('click', () => inspectTitleTier(index));
     titleLadder.appendChild(item);
     titleTierEls.push({ el: item, rangeEl: range, nameEl: name });
   });
+}
+
+function openTitleLadderModal(): void {
+  if (state.model) syncTitlePanel(state.model);
+  titleTierEls.forEach((refs) => refs.el.classList.remove('is-inspected'));
+  titleLadderDetail.textContent = '点击称号查看对应等级';
+  titleLadderModal.hidden = false;
+  titleLadderClose.focus();
+}
+
+export function closeTitleLadderModal(): void {
+  titleLadderModal.hidden = true;
+}
+
+export function handleTitleLadderEscape(): boolean {
+  if (titleLadderModal.hidden) return false;
+  closeTitleLadderModal();
+  return true;
 }
 
 function setTitleFeedback(text: string, kind: 'hint' | 'error' | 'ok' = 'hint'): void {
@@ -869,6 +902,7 @@ function onTitleInput(): void {
 }
 
 function setInteractPane(pane: InteractPane): void {
+  if (pane !== 'title') closeTitleLadderModal();
   interactPane = pane;
   for (const key of INTERACT_PANES) {
     interactPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
@@ -1005,6 +1039,15 @@ export function initInteract(): void {
   initBurstFoodPicker();
   initLongPressPoolPicker();
   initTitleLadder();
+  titleLadderOpen.addEventListener('click', openTitleLadderModal);
+  titleHero.addEventListener('click', openTitleLadderModal);
+  titleHero.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    openTitleLadderModal();
+  });
+  titleLadderClose.addEventListener('click', closeTitleLadderModal);
+  titleLadderBackdrop.addEventListener('click', closeTitleLadderModal);
   titleInput.addEventListener('input', onTitleInput);
   titleInput.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing) return;

@@ -106,6 +106,15 @@ export function isQuickMusicMode(value: unknown): value is QuickMusicMode {
   return isOneOf(QUICK_MUSIC_MODES, value);
 }
 
+/** User-selectable app theme: follow OS, or force light / dark (persisted). */
+export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+export const THEME_PREFERENCE_DEFAULT: ThemePreference = 'system';
+
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return isOneOf(THEME_PREFERENCES, value);
+}
+
 /** OS media-key actions sent from the pet's top capsule to the main process. */
 export const MEDIA_KEY_ACTIONS = ['prev', 'playPause', 'next'] as const;
 export type MediaKeyAction = (typeof MEDIA_KEY_ACTIONS)[number];
@@ -834,6 +843,8 @@ export interface PanelModel {
   musicNotes: boolean;
   /** Whether hovering the pig reveals the quick random-music button (persisted, default on). */
   musicQuickHover: boolean;
+  /** UI theme preference: follow system, or force light / dark (persisted). */
+  themePreference: ThemePreference;
   /** Top quick-music slot: built-in random player or OS media keys (effective; non-Windows is builtin). */
   quickMusicMode: QuickMusicMode;
   /** Whether OS media keys can be delivered on this platform (Windows only). */
@@ -898,6 +909,7 @@ export type PanelCommand =
   | { type: 'music-random-track'; trackId: MusicTrackId; enabled: boolean }
   | { type: 'set-music-notes'; enabled: boolean }
   | { type: 'set-music-quick-hover'; enabled: boolean }
+  | { type: 'set-theme-preference'; preference: ThemePreference }
   | { type: 'set-quick-music-mode'; mode: QuickMusicMode }
   | { type: 'set-music-headphones'; mode: MusicHeadphonesMode }
   | { type: 'set-accessory'; id: AccessoryId; enabled: boolean }
@@ -1105,7 +1117,7 @@ export type PetCommand =
   | { type: 'hover'; active: boolean }
   | { type: 'action'; action: PetAction }
   | { type: 'follow-click' }
-  | { type: 'follow-keyboard' }
+  | { type: 'follow-keyboard'; ctrlC?: boolean; key?: '6' | '7' }
   | { type: 'feed'; food: FeedFoodChoice }
   | { type: 'run-steps'; steps: ComboStep[] }
   | {
@@ -1128,9 +1140,10 @@ export type PetCommand =
       omega?: number;
       /** 0..1 glow intensity proportional to live sonic speed. */
       glow?: number;
-      /** Flight phase: active dash/fly vs meepo supervise vs smooth upright return glide. */
-      phase?: 'fly' | 'supervise' | 'return';
+      /** Flight phase: meepo opening net cast, active dash/fly, meepo Poof/supervise, or upright return glide. */
+      phase?: 'cast' | 'fly' | 'supervise' | 'return';
       /** Meepo relay timing parameters synced from main. */
+      openingNetFlightMs?: number;
       approachMs?: number;
       fightMs?: number;
       cloneCount?: number;
@@ -1148,6 +1161,7 @@ export type PetCommand =
   | { type: 'music'; command: MusicAudioCommand }
   | { type: 'preview-voice'; clipId: AuditionItemId }
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
+  | { type: 'special-bubble'; text: string; holdMs?: number }
   | { type: 'preview-expression'; expression: ExpressionId }
   | { type: 'track-unlocked'; count: number }
   | { type: 'panel'; open: boolean; view?: PanelView | null }

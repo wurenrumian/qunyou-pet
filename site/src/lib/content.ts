@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.5.0';
+export const APP_VERSION = 'v3.1.4';
 export const REPO_URL = 'https://github.com/wurenrumian/qunyou-pet';
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 export const README_URL = `${REPO_URL}#readme`;

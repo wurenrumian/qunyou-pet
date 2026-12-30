@@ -1264,19 +1264,19 @@ body {
   z-index: 1;
 }
 
-.lp-meepo-dusts {
+.lp-meepo-clones {
   z-index: 2;
 }
 
-.lp-meepo-clones {
+.lp-meepo-bag-wrap {
   z-index: 3;
 }
 
-.lp-meepo-bag-wrap {
+.lp-meepo-nets {
   z-index: 4;
 }
 
-.lp-meepo-nets {
+.lp-meepo-dusts {
   z-index: 5;
 }
 
@@ -1284,12 +1284,33 @@ body {
   z-index: 6;
 }
 
-.lp-meepo-mound {
+.lp-meepo-poof-circle {
   position: absolute;
   display: block;
   overflow: visible;
   transform: translate(-50%, -50%);
-  transform-origin: 50% 85%;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-poof-burst {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-poof-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3.2px solid #4ec7e0;
+  box-shadow:
+    0 0 0 1.8px rgba(22, 48, 60, 0.72),
+    inset 0 0 0 1.5px rgba(232, 251, 255, 0.85);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
   will-change: transform, opacity;
 }
 
@@ -1298,7 +1319,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: visible;
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -1372,6 +1393,26 @@ body {
   will-change: transform, opacity;
 }
 
+.lp-meepo-hit-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid #fff8d4;
+  box-shadow:
+    0 0 0 1.6px rgba(38, 22, 10, 0.72),
+    inset 0 0 0 1px rgba(255, 166, 66, 0.7);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.lp-meepo-hit-ring.is-heavy {
+  border-width: 3.8px;
+  border-color: #ffbc42;
+  box-shadow:
+    0 0 0 2px rgba(38, 22, 10, 0.78),
+    inset 0 0 0 1.5px rgba(255, 250, 220, 0.9);
+}
+
 .lp-meepo-star {
   position: absolute;
   display: block;
@@ -1383,15 +1424,10 @@ body {
 
 .lp-meepo-dust {
   position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 42% 40%,
-    rgba(255, 246, 226, 0.94) 0%,
-    rgba(218, 194, 158, 0.78) 46%,
-    rgba(166, 136, 98, 0.34) 72%,
-    rgba(166, 136, 98, 0) 100%
-  );
+  display: block;
+  overflow: visible;
   transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
   will-change: transform, opacity;
 }
 
@@ -1420,74 +1456,9 @@ body {
   contain: strict;
 }
 
-.ny-rain-item {
-  position: absolute;
-  top: -64px;
-  pointer-events: none;
-  will-change: transform, opacity;
-  animation: ny-rain-fall var(--ny-dur, 9.6s) linear var(--ny-delay, 0s) infinite;
-}
-
-.ny-rain-envelope {
-  width: 30px;
-  height: 37px;
-}
-
-.ny-rain-ingot {
-  width: 36px;
-  height: 25px;
-}
-
-.ny-rain-inner {
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 50%;
-  filter: drop-shadow(0 2px 3px rgba(64, 18, 12, 0.24));
-  animation: ny-rain-sway var(--ny-sway-dur, 3.2s) ease-in-out var(--ny-delay, 0s) infinite alternate;
-}
-
-.ny-rain-inner svg {
+.ny-rain-canvas {
   display: block;
   width: 100%;
   height: 100%;
-}
-
-@keyframes ny-rain-fall {
-  0% {
-    transform: translate3d(0, -16px, 0) scale(var(--ny-scale, 1));
-    opacity: 0;
-  }
-  8% {
-    opacity: 0.9;
-  }
-  88% {
-    opacity: 0.88;
-  }
-  100% {
-    transform: translate3d(0, calc(100vh + 92px), 0) scale(var(--ny-scale, 1));
-    opacity: 0;
-  }
-}
-
-@keyframes ny-rain-sway {
-  from {
-    transform: translateX(calc(var(--ny-sway-x, 18px) * -0.5)) rotate(var(--ny-rot-a, -12deg));
-  }
-  to {
-    transform: translateX(calc(var(--ny-sway-x, 18px) * 0.5)) rotate(var(--ny-rot-b, 12deg));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ny-rain-item {
-    top: var(--ny-static-top, 24%);
-    animation: none;
-    transform: scale(var(--ny-scale, 1));
-    opacity: 0.42;
-  }
-
-  .ny-rain-inner {
-    animation: none;
-    transform: none;
-  }
+  pointer-events: none;
 }

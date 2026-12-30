@@ -662,7 +662,7 @@ export function clearPurpleAimCanvas(): void {
 export function runPurpleCanvas(
   stage: HTMLElement,
   payload: EffectsExecutePayload,
-  registerCleanup: (fn: () => void) => void,
+  registerCleanup: (fn: () => void) => (() => void) | void,
 ): void {
   const layer = document.createElement('div');
   layer.className = 'lp-layer lp-purple';
@@ -753,12 +753,14 @@ export function runPurpleCanvas(
   };
 
   let ignitionBurstDone = false;
+  let unregister: (() => void) | void;
 
   const cleanup = (): void => {
     if (disposed) return;
     disposed = true;
     if (rafId !== 0) cancelAnimationFrame(rafId);
     rafId = 0;
+    if (typeof unregister === 'function') unregister();
     shards.length = 0;
     embers.length = 0;
     bolts.length = 0;
@@ -767,7 +769,7 @@ export function runPurpleCanvas(
     canvas.remove();
     layer.remove();
   };
-  registerCleanup(cleanup);
+  unregister = registerCleanup(cleanup);
 
   const tick = (now: number): void => {
     if (disposed) return;

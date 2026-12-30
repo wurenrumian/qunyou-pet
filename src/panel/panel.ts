@@ -14,7 +14,13 @@ import {
   syncBubble,
 } from './pages/bubble';
 import { closeBubbleMountMenu } from './pages/bubble-lines';
-import { initInteract, resyncInteractPane, syncInteract } from './pages/interact';
+import {
+  closeTitleLadderModal,
+  handleTitleLadderEscape,
+  initInteract,
+  resyncInteractPane,
+  syncInteract,
+} from './pages/interact';
 import { closeSavesModal, handleSavesModalEscape, initLiving, syncLiving, syncStatusChip } from './pages/living';
 import { applyMusic, initMusic, prepareMusicContent, syncMusic } from './pages/music';
 import {
@@ -71,6 +77,32 @@ const tabButtons: Record<SettingsTab, HTMLButtonElement> = {
 
 let currentTab: SettingsTab = 'actions';
 let navIndicatorTimer: number | null = null;
+const dirtyTabs = new Set<SettingsTab>();
+let musicTabDirty = false;
+let settingsInitialized = false;
+
+function syncTab(tab: SettingsTab, model: PanelModel): void {
+  dirtyTabs.delete(tab);
+  switch (tab) {
+    case 'actions':
+      syncActions(model);
+      break;
+    case 'living':
+      syncLiving(model);
+      break;
+    case 'interact':
+      syncInteract(model);
+      break;
+    case 'bubble':
+      syncBubble(model);
+      break;
+    case 'music':
+      syncMusic(model);
+      musicTabDirty = false;
+      applyMusic(model.music);
+      break;
+  }
+}
 
 function positionNavIndicator(immediate = false): void {
   const active = tabButtons[currentTab];
@@ -104,6 +136,7 @@ function setSettingsTab(tab: SettingsTab, immediate = false): void {
   app.dataset.tab = tab;
   if (tab !== 'bubble') closeBubbleMountMenu();
   if (tab !== 'living') closeSavesModal();
+  if (tab !== 'interact') closeTitleLadderModal();
   pageActions.hidden = tab !== 'actions';
   pageLiving.hidden = tab !== 'living';
   pageInteract.hidden = tab !== 'interact';
@@ -121,6 +154,14 @@ function setSettingsTab(tab: SettingsTab, immediate = false): void {
     if (current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
+  if (settingsInitialized && state.model && state.model.view === 'settings') {
+    if (dirtyTabs.has(tab)) {
+      syncTab(tab, state.model);
+    } else if (tab === 'music' && musicTabDirty) {
+      musicTabDirty = false;
+      applyMusic(state.model.music);
+    }
+  }
   positionNavIndicator(immediate);
 }
 
@@ -128,14 +169,22 @@ function renderSettings(next: PanelModel): void {
   renderActions(next);
   resyncBubblePane();
   resyncInteractPane();
+  dirtyTabs.clear();
+  for (const tab of ['actions', 'living', 'interact', 'bubble', 'music'] as const) {
+    dirtyTabs.add(tab);
+  }
+  musicTabDirty = true;
   setSettingsTab('actions', true);
 }
-
-let settingsInitialized = false;
 
 function ensureSettingsInitialized(): void {
   if (settingsInitialized) return;
   settingsInitialized = true;
+  initLiving();
+  initInteract();
+  initActions();
+  initBubble();
+  initMusic();
   prepareBubbleContent();
   prepareMusicContent();
   startSkyUpdates();
@@ -143,13 +192,12 @@ function ensureSettingsInitialized(): void {
 
 function syncSettings(next: PanelModel): void {
   syncStatusChip(next);
-  syncLiving(next);
-  syncInteract(next);
-  syncBubble(next);
-  syncActions(next);
-  syncMusic(next);
+  for (const tab of ['actions', 'living', 'interact', 'bubble', 'music'] as const) {
+    if (tab !== currentTab) dirtyTabs.add(tab);
+  }
+  if (currentTab !== 'music') musicTabDirty = true;
+  syncTab(currentTab, next);
   syncRadialState(next);
-  applyMusic(next.music);
 }
 
 function applyModel(next: PanelModel): void {
@@ -185,6 +233,7 @@ backdrop.addEventListener('click', closeFromUser);
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.defaultPrevented) {
     event.preventDefault();
+    if (handleTitleLadderEscape()) return;
     if (handleSavesModalEscape()) return;
     if (handleBubbleEscape()) return;
     if (isQuitArmed()) {
@@ -246,19 +295,26 @@ if (typeof ResizeObserver !== 'undefined') {
   window.addEventListener('pagehide', () => navResizeObserver.disconnect(), { once: true });
 }
 
-initLiving();
-initInteract();
-initActions();
-initBubble();
-initMusic();
 initRadial();
 
 onModelApplied(applyModel);
 api.onModel(applyModel);
 api.onMusic((next) => {
   if (state.model?.view !== 'settings') return;
-  applyMusic(next);
+  const unlockedTracks = Array.isArray(next.unlockedTracks) ? next.unlockedTracks : [];
+  state.model = {
+    ...state.model,
+    music: { ...next, unlockedTracks },
+    unlockedTracks: [...unlockedTracks],
+  };
+  syncStatusChip(state.model);
   syncMusicTheme('settings', next);
+  if (currentTab === 'music') {
+    musicTabDirty = false;
+    applyMusic(next);
+  } else {
+    musicTabDirty = true;
+  }
 });
 api.onToast((message) => {
   if (state.model?.view !== 'settings') return;

@@ -11,7 +11,11 @@ function loginItem(): { path: string; args: string[] } {
   return { path: process.execPath, args: [app.getAppPath()] };
 }
 
-export function isAutoStartEnabled(): boolean {
+const CACHE_TTL_MS = 30_000;
+let cachedEnabled: boolean | null = null;
+let cachedAt = 0;
+
+function readAutoStartFromOs(): boolean {
   if (process.platform !== 'win32' && process.platform !== 'darwin') return false;
   try {
     if (process.platform === 'darwin') {
@@ -23,6 +27,17 @@ export function isAutoStartEnabled(): boolean {
     console.error('[qunyou-pet] failed to read login item:', error);
     return false;
   }
+}
+
+export function isAutoStartEnabled(): boolean {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return false;
+  const now = Date.now();
+  if (cachedEnabled !== null && now - cachedAt < CACHE_TTL_MS) {
+    return cachedEnabled;
+  }
+  cachedEnabled = readAutoStartFromOs();
+  cachedAt = now;
+  return cachedEnabled;
 }
 
 /** Returns the state the OS reports after the change, not the requested value. */
@@ -38,5 +53,7 @@ export function setAutoStartEnabled(enabled: boolean): boolean {
   } catch (error) {
     console.error('[qunyou-pet] failed to update login item:', error);
   }
-  return isAutoStartEnabled();
+  cachedEnabled = readAutoStartFromOs();
+  cachedAt = Date.now();
+  return cachedEnabled;
 }

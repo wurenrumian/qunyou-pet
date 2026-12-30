@@ -1,7 +1,7 @@
 // Bundle main / preload / renderer with esbuild and copy static renderer files.
 // Type checking is done by `tsc --noEmit` in the npm `build` script before this runs.
 import { build } from 'esbuild';
-import { cp, mkdir, rm } from 'node:fs/promises';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -68,14 +68,16 @@ await Promise.all([
 ]);
 
 for (const [from, to] of staticFiles) {
+  await mkdir(path.dirname(out(to)), { recursive: true });
   if (from.endsWith('.css')) {
-    const check = await build({
+    const res = await build({
       entryPoints: [src(from)],
       write: false,
       bundle: false,
+      minify: true,
       logLevel: 'silent',
     });
-    const issues = [...check.errors, ...check.warnings];
+    const issues = [...res.errors, ...res.warnings];
     if (issues.length > 0) {
       for (const issue of issues) {
         const loc = issue.location ? `${from}:${issue.location.line}:${issue.location.column}` : from;
@@ -83,7 +85,12 @@ for (const [from, to] of staticFiles) {
       }
       throw new Error(`CSS validation failed for ${from} (${issues.length} issue(s))`);
     }
+    const cssText = res.outputFiles?.[0]?.text;
+    if (typeof cssText !== 'string') {
+      throw new Error(`CSS minify produced no output for ${from}`);
+    }
+    await writeFile(out(to), cssText, 'utf8');
+    continue;
   }
-  await mkdir(path.dirname(out(to)), { recursive: true });
   await cp(src(from), out(to));
 }

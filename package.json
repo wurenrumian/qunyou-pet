@@ -1,7 +1,7 @@
 {
   "name": "qunyou-pet",
   "productName": "QunyouPet",
-  "version": "2.5.0",
+  "version": "3.1.4",
   "description": "群友 — 以 Noto 侧身猪为形象的桌面宠物（Electron + TypeScript，支持 Windows / macOS / Linux）",
   "homepage": "https://github.com/wurenrumian/qunyou-pet",
   "private": true,
@@ -39,6 +39,7 @@
       "dist/**/*",
       "assets/**/*",
       "!assets/pending-stickers/**",
+      "!assets/readme/**",
       "package.json"
     ],
     "win": {

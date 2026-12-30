@@ -39,6 +39,8 @@ export interface MusicControllerOptions {
   send: (command: MusicAudioCommand) => void;
   /** Push the latest music state to open panels (throttled for progress ticks). */
   onPanel: (state: MusicState) => void;
+  /** Optional fast check to skip allocating 5 Hz progress snapshots when no settings panel is open. */
+  hasPanelListener?: () => boolean;
   /** Tray menu depends on track/status/loop; never call this for progress ticks. */
   onTray?: () => void;
   onPersist: () => void;
@@ -148,6 +150,7 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
 
   function pushPanel(): void {
     if (disposed) return;
+    if (options.hasPanelListener && !options.hasPanelListener()) return;
     options.onPanel(snapshot());
   }
 
@@ -164,6 +167,10 @@ export function createMusicController(options: MusicControllerOptions): MusicCon
 
   function scheduleProgressPush(): void {
     if (disposed) return;
+    if (options.hasPanelListener && !options.hasPanelListener()) {
+      clearProgressTimer();
+      return;
+    }
     const now = Date.now();
     const elapsed = now - lastProgressPushAt;
     if (elapsed >= PROGRESS_PUSH_MS) {

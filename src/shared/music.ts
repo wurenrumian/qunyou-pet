@@ -67,6 +67,24 @@ export interface MusicTrackBehavior {
   whilePlayingExpression?: ExpressionId;
   /** Beat-locked front-hoof choreography run while this track plays. */
   hoofDance?: MusicHoofDance;
+  /** Timed speech-bubble cues (ms from track start) fired once while playing. */
+  bubbleCues?: readonly MusicBubbleCue[];
+  /** Timed windows (ms from track start) during which the pig keeps dancing (蹦迪). */
+  danceSegments?: readonly MusicDanceSegment[];
+}
+
+/** One dance window (ms from the start of the shipped MP3). */
+export interface MusicDanceSegment {
+  startMs: number;
+  endMs: number;
+}
+
+/** One timed speech-bubble cue for a track (ms from the start of the shipped MP3). */
+export interface MusicBubbleCue {
+  atMs: number;
+  text: string;
+  /** Optional hold duration override in ms. */
+  holdMs?: number;
 }
 
 export type MusicUnlockMode = 'silent' | 'milestone';
@@ -255,6 +273,19 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 286040,
     // 10-270s: 128.00 BPM / 468.75 ms / ~46 ms (47.7/44.0 ms across halves).
     rhythm: { bpm: 128, beatMs: 468.75, beatOffsetMs: 46 },
+    // Beat-aligned drop entries (128 BPM grid from 46 ms): first 30.05s, second 112.55s.
+    behavior: {
+      bubbleCues: [
+        { atMs: 30046, text: 'put your hands up!' },
+        { atMs: 112546, text: 'put your hands up!' },
+      ],
+      // Drop sections (beat-aligned): 30.046–60.046s, 112.546–142.546s, 195.046–268.171s.
+      danceSegments: [
+        { startMs: 30046, endMs: 60046 },
+        { startMs: 112546, endMs: 142546 },
+        { startMs: 195046, endMs: 268171 },
+      ],
+    },
   },
   {
     id: 'ymca',
@@ -303,7 +334,11 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 244820,
     // 30-180s: steady 125.00 BPM / 480.00 ms / first beat 448.2 ms.
     rhythm: { bpm: 125.0, beatMs: 480.0, beatOffsetMs: 448 },
-    behavior: { whilePlayingExpression: 'cry' },
+    // Final chorus entry (full band kicks in at ~211.2s, beat 439 of the 125 BPM grid).
+    behavior: {
+      whilePlayingExpression: 'cry',
+      bubbleCues: [{ atMs: 211168, text: '我们去月球吧' }],
+    },
   },
   {
     id: 'gongxi-facai',
@@ -332,7 +367,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 333250,
     // Free rubato; representative 20-90s Allegro agitato pulse: 148.81 BPM / 403.2 ms / ~323 ms.
     rhythm: { bpm: 148.8, beatMs: 403.2, beatOffsetMs: 323 },
-    unlock: { level: 35, mode: 'milestone' },
+    unlock: { level: 35, mode: 'silent' },
   },
   {
     id: 'chopin-minute-waltz',
@@ -342,7 +377,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 108520,
     // Free rubato 3/4 waltz; representative 5-45s A-section pulse: 140.06 BPM / 428.4 ms / ~87 ms.
     rhythm: { bpm: 140.1, beatMs: 428.4, beatOffsetMs: 87 },
-    unlock: { level: 95, mode: 'milestone' },
+    unlock: { level: 95, mode: 'silent' },
   },
 ];
 
@@ -523,6 +558,26 @@ export function normalizeMusicRandomPool(value: unknown): MusicTrackId[] | null 
   return result.length > 0 ? result : null;
 }
 
+/** Timed speech-bubble cues declared on a track's behavior, or null when it has none. */
+export function musicBubbleCuesForTrack(
+  trackId: string | null | undefined,
+): readonly MusicBubbleCue[] | null {
+  if (!trackId) return null;
+  const track = MUSIC_TRACKS.find((entry) => entry.id === trackId);
+  const cues = track?.behavior?.bubbleCues;
+  return cues && cues.length > 0 ? cues : null;
+}
+
+/** Timed dance windows declared on a track's behavior, or null when it has none. */
+export function musicDanceSegmentsForTrack(
+  trackId: string | null | undefined,
+): readonly MusicDanceSegment[] | null {
+  if (!trackId) return null;
+  const track = MUSIC_TRACKS.find((entry) => entry.id === trackId);
+  const segments = track?.behavior?.danceSegments;
+  return segments && segments.length > 0 ? segments : null;
+}
+
 export function musicTrackById(id: MusicTrackId): MusicTrack {
   return MUSIC_TRACKS.find((track) => track.id === id) ?? MUSIC_TRACKS[0];
 }
@@ -564,24 +619,29 @@ export function isTrackUnlocked(
 }
 
 /**
- * Idempotently grant every track whose `unlock.level <= level`.
- * Never revokes already-unlocked tracks when level drops.
+ * Sync unlocked tracks against `level`: grants every track whose `unlock.level <= level`
+ * and revokes tracks above the current level (e.g. after lowering the level via the
+ * hidden modifier), so they disappear from the library again until re-earned.
  */
 export function syncUnlockedTracks(
   currentUnlocked: readonly string[],
   level: number,
-): { next: MusicTrackId[]; newlyUnlocked: MusicTrack[] } {
+): { next: MusicTrackId[]; newlyUnlocked: MusicTrack[]; removed: MusicTrack[] } {
   const safeLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
-  const next = normalizeUnlockedTracks(currentUnlocked);
-  const seen = new Set<MusicTrackId>(next);
+  const currentSet = new Set(normalizeUnlockedTracks(currentUnlocked));
+  const next: MusicTrackId[] = [];
   const newlyUnlocked: MusicTrack[] = [];
+  const removed: MusicTrack[] = [];
   for (const track of MUSIC_TRACKS) {
-    if (!track.unlock || track.unlock.level > safeLevel || seen.has(track.id)) continue;
-    seen.add(track.id);
-    next.push(track.id);
-    newlyUnlocked.push(track);
+    if (!track.unlock) continue;
+    if (track.unlock.level <= safeLevel) {
+      next.push(track.id);
+      if (!currentSet.has(track.id)) newlyUnlocked.push(track);
+    } else if (currentSet.has(track.id)) {
+      removed.push(track);
+    }
   }
-  return { next, newlyUnlocked };
+  return { next, newlyUnlocked, removed };
 }
 
 /**

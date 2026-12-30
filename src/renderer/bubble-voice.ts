@@ -28,11 +28,15 @@ import {
 import {
   MIN_ATTACK_SEC,
   STOP_FADE_SEC,
+  acquireSharedAudioActivity,
   disconnectLater,
   getSafetyBus,
+  getSharedAudioContext,
+  releaseSharedAudioActivity,
   safeDisconnect,
   scheduleAttack,
   scheduleLinearFadeOut,
+  scheduleSharedAudioIdleSuspend,
 } from './audio-bus';
 
 /** Who currently owns the speech bubble; higher priority bubbles never get overwritten by lower ones. */
@@ -177,7 +181,9 @@ export class BubbleVoiceController {
       voiceUrls: next.voiceUrls ? { ...next.voiceUrls } : this.config.voiceUrls,
     };
     if (!this.config.bubbleEnabled) this.dismissBubble();
-    this.preloadVoiceBuffers();
+    if (this.config.voiceEnabled && !this.config.voiceMuted) {
+      this.preloadVoiceBuffers();
+    }
     if (this.config.voiceMuted || !this.config.voiceEnabled) this.stopKind('voice');
     if (this.config.voiceMuted || !this.config.sfxEnabled) this.stopKind('sfx');
   }
@@ -513,13 +519,12 @@ export class BubbleVoiceController {
     kind: VoiceClipKind,
     interrupt: VoiceInterrupt,
   ): void {
-    const context = this.ensureAudioContext();
+    const context = this.ensureAudioContext(true);
     if (!context) {
       const url = this.config.voiceUrls[key];
       if (url) this.playHtmlAudio(key, url, preview, pitch, kind, interrupt);
       return;
     }
-    if (context.state === 'suspended') void context.resume().catch(() => undefined);
     const targetGain = volumeToGain(this.config.voiceVolume);
     if (!preview && targetGain <= 0) return;
 
@@ -554,6 +559,7 @@ export class BubbleVoiceController {
       gainNode,
       startedAt: ++this.sourceOrder,
     });
+    acquireSharedAudioActivity();
     source.onended = () => this.finishSource(source);
     try {
       source.start(now);
@@ -630,15 +636,10 @@ export class BubbleVoiceController {
     return 1;
   }
 
-  private ensureAudioContext(): AudioContext | null {
-    if (this.audioContext) return this.audioContext;
-    if (typeof AudioContext === 'undefined') return null;
-    try {
-      this.audioContext = new AudioContext();
-    } catch {
-      return null;
-    }
-    return this.audioContext;
+  private ensureAudioContext(resume = true): AudioContext | null {
+    const ctx = getSharedAudioContext(resume);
+    this.audioContext = ctx;
+    return ctx;
   }
 
   private loadVoiceBuffer(key: string): Promise<AudioBuffer | null> {
@@ -648,7 +649,7 @@ export class BubbleVoiceController {
     if (pending) return pending;
     const reader = this.hooks.readVoiceAsset;
     if (!reader || !this.config.voiceUrls[key]) return Promise.resolve(null);
-    const context = this.ensureAudioContext();
+    const context = this.ensureAudioContext(false);
     if (!context) return Promise.resolve(null);
     const promise = reader(key)
       .then((data) => {
@@ -657,6 +658,7 @@ export class BubbleVoiceController {
       })
       .then((buffer) => {
         if (buffer) this.voiceBuffers.set(key, buffer);
+        scheduleSharedAudioIdleSuspend(250);
         return buffer;
       })
       .catch(() => null)
@@ -707,6 +709,7 @@ export class BubbleVoiceController {
         // Already stopped.
       }
       safeDisconnect([source, entry.gainNode]);
+      releaseSharedAudioActivity();
       return;
     }
     const now = context.currentTime;
@@ -723,6 +726,7 @@ export class BubbleVoiceController {
       // Already stopped.
     }
     disconnectLater([source, entry.gainNode], Math.ceil((stopAt - now) * 1000) + 40);
+    window.setTimeout(() => releaseSharedAudioActivity(), Math.ceil((stopAt - now) * 1000) + 60);
   }
 
   private finishSource(source: AudioBufferSourceNode): void {
@@ -731,6 +735,7 @@ export class BubbleVoiceController {
     this.activeSources.delete(source);
     source.onended = null;
     safeDisconnect([source, entry.gainNode]);
+    releaseSharedAudioActivity();
     this.syncVoiceActive();
   }
 

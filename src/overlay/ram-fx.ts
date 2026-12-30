@@ -617,6 +617,8 @@ export function runRamCanvas(
     speedLines.length = 0;
     canvas.width = 0;
     canvas.height = 0;
+    web.canvas.width = 0;
+    web.canvas.height = 0;
     canvas.remove();
     layer.remove();
   };

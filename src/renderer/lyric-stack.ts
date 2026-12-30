@@ -1,31 +1,28 @@
 import {
-  LYRIC_BURST_FADE_MS,
   LYRIC_BURST_MAX_VISIBLE,
   LYRIC_BURST_TTL_MS,
 } from '../shared/lyrics';
 
 interface ActiveBurstItem {
   el: HTMLDivElement;
-  fadeTimer: number | null;
   removeTimer: number | null;
 }
 
 export interface LyricStackOptions {
   maxVisible?: number;
   defaultTtlMs?: number;
-  fadeMs?: number;
 }
 
 /**
- * Lightweight stacked lyric callout overlay (independent of `#speechBubble`).
- * Items stack upward from slot 0 (newest) by CSS `--stack-index`, evict the oldest when
- * exceeding `maxVisible`, fade out over the final `fadeMs` of their TTL, and self-remove.
+ * Lightweight floating lyric callout overlay (independent of `#speechBubble`).
+ * Each callout pops above the pig near the centre, drifts upward with a small random
+ * horizontal offset / tilt, fades out over its TTL and self-removes. At most
+ * `maxVisible` callouts live at once; the oldest is evicted when the cap is reached.
  */
 export class LyricStackController {
   private readonly container: HTMLElement;
   private readonly maxVisible: number;
   private readonly defaultTtlMs: number;
-  private readonly fadeMs: number;
   private readonly items: ActiveBurstItem[] = [];
   private disposed = false;
 
@@ -33,7 +30,6 @@ export class LyricStackController {
     this.container = container;
     this.maxVisible = Math.max(1, Math.round(options.maxVisible ?? LYRIC_BURST_MAX_VISIBLE));
     this.defaultTtlMs = Math.max(100, Math.round(options.defaultTtlMs ?? LYRIC_BURST_TTL_MS));
-    this.fadeMs = Math.max(0, Math.round(options.fadeMs ?? LYRIC_BURST_FADE_MS));
   }
 
   push(text: string, ttlMs?: number): void {
@@ -42,35 +38,26 @@ export class LyricStackController {
       typeof ttlMs === 'number' && Number.isFinite(ttlMs) && ttlMs > 0
         ? Math.round(ttlMs)
         : this.defaultTtlMs;
-    const fade = Math.min(this.fadeMs, life);
 
     while (this.items.length >= this.maxVisible) {
       this.removeItem(this.items[0]);
     }
 
     const el = document.createElement('div');
-    el.className = 'lyric-burst-item is-pop';
-    el.dataset.slot = '0';
-    el.style.setProperty('--stack-index', '0');
+    el.className = 'lyric-burst-item';
+    el.style.setProperty('--lb-ttl', `${life}ms`);
+    el.style.setProperty('--lb-dx', `${((Math.random() * 2 - 1) * 14).toFixed(1)}px`);
+    el.style.setProperty('--lb-rot', `${((Math.random() * 2 - 1) * 4).toFixed(1)}deg`);
 
     const pill = document.createElement('span');
     pill.className = 'lyric-burst-pill';
     pill.textContent = text;
     el.appendChild(pill);
 
-    const item: ActiveBurstItem = { el, fadeTimer: null, removeTimer: null };
+    const item: ActiveBurstItem = { el, removeTimer: null };
     this.items.push(item);
     this.container.appendChild(el);
-    this.layout();
 
-    const fadeDelay = Math.max(0, life - fade);
-    if (fade > 0) {
-      item.fadeTimer = window.setTimeout(() => {
-        item.fadeTimer = null;
-        item.el.classList.remove('is-pop');
-        item.el.classList.add('is-leaving');
-      }, fadeDelay);
-    }
     item.removeTimer = window.setTimeout(() => {
       item.removeTimer = null;
       this.removeItem(item);
@@ -84,7 +71,7 @@ export class LyricStackController {
   clear(): void {
     while (this.items.length > 0) {
       const item = this.items.pop()!;
-      this.clearItemTimers(item);
+      this.clearItemTimer(item);
       item.el.remove();
     }
     this.container.replaceChildren();
@@ -100,29 +87,14 @@ export class LyricStackController {
     const idx = this.items.indexOf(item);
     if (idx < 0) return;
     this.items.splice(idx, 1);
-    this.clearItemTimers(item);
+    this.clearItemTimer(item);
     item.el.remove();
-    this.layout();
   }
 
-  private clearItemTimers(item: ActiveBurstItem): void {
-    if (item.fadeTimer !== null) {
-      window.clearTimeout(item.fadeTimer);
-      item.fadeTimer = null;
-    }
+  private clearItemTimer(item: ActiveBurstItem): void {
     if (item.removeTimer !== null) {
       window.clearTimeout(item.removeTimer);
       item.removeTimer = null;
-    }
-  }
-
-  private layout(): void {
-    const last = this.items.length - 1;
-    for (let i = 0; i < this.items.length; i += 1) {
-      const slot = last - i;
-      const item = this.items[i];
-      item.el.dataset.slot = String(slot);
-      item.el.style.setProperty('--stack-index', String(slot));
     }
   }
 }

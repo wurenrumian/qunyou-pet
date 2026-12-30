@@ -39,9 +39,9 @@ import { clampToDisplay } from './state';
 import {
   MEEPO_HIT_JUMP_MS,
   MEEPO_RETURN_MS,
-  meepoApproachMs,
   meepoFightLayout,
   meepoHitSchedule,
+  meepoOpeningTimeline,
 } from '../shared/meepo';
 import {
   sonicChargeOmega,
@@ -52,7 +52,9 @@ import {
 
 const POINTER_POLL_ACTIVE_MS = 40;
 const POINTER_POLL_IDLE_MS = 160;
+const POINTER_POLL_FAR_MS = 280;
 const POINTER_NEAR_MARGIN_PX = 140;
+const POINTER_FAR_MARGIN_PX = 340;
 const HOVER_HINT_TTL_MS = 160;
 const WALK_SPEED_PX_PER_S = 68;
 const WALK_MIN_DISTANCE = 24;
@@ -140,7 +142,7 @@ export interface PetWindowController {
   }): void;
   /** Dash the real pet window to the target, shake there, trigger impact, then glide home. */
   playRamDash(target: { x: number; y: number }, onImpact: () => void): void;
-  /** Run the real pig to a standoff above/behind target (skipping <=40px), supervise fightMs, then return home. */
+  /** Throw opening Earthbind net from home, run to the snared target, Poof clones + fight, then return home. */
   playMeepoApproach(options: {
     target: { x: number; y: number };
     facing: WalkDirection;
@@ -149,7 +151,7 @@ export interface PetWindowController {
     cloneCount: number;
     charge: number;
     gopher?: boolean;
-    onArrive: (safeTarget: { x: number; y: number }, approachMs: number) => void;
+    onCast: (safeTarget: { x: number; y: number }) => void;
     onCancel?: () => void;
   }): void;
   /** Begin returning home immediately from an active meepo relay. */
@@ -159,7 +161,7 @@ export interface PetWindowController {
   setSleeping(sleeping: boolean): void;
   sendAction(action: PetAction): void;
   sendFollowClick(): void;
-  sendFollowKeyboard(): void;
+  sendFollowKeyboard(ctrlC?: boolean, key?: '6' | '7'): void;
   sendFeed(food: FoodId): void;
   sendSteps(steps: ComboStep[]): void;
   sendConfig(config: PetConfig): void;
@@ -167,6 +169,7 @@ export interface PetWindowController {
   sendMusic(command: MusicAudioCommand): void;
   sendPreviewVoice(clipId: AuditionItemId): void;
   sendPreviewBubble(mount?: BubbleMountId, text?: string): void;
+  sendSpecialBubble(text: string, holdMs?: number): void;
   sendPreviewExpression(expression: ExpressionId): void;
   sendTrackUnlocked(count: number): void;
   sendSonicBounce(intensity: number): void;
@@ -481,7 +484,16 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         cursor.x <= bounds.x + bounds.width + POINTER_NEAR_MARGIN_PX &&
         cursor.y >= bounds.y - POINTER_NEAR_MARGIN_PX &&
         cursor.y <= bounds.y + bounds.height + POINTER_NEAR_MARGIN_PX);
-    schedulePointerPoll(nearWindow ? POINTER_POLL_ACTIVE_MS : POINTER_POLL_IDLE_MS);
+    if (nearWindow) {
+      schedulePointerPoll(POINTER_POLL_ACTIVE_MS);
+      return;
+    }
+    const midWindow =
+      cursor.x >= bounds.x - POINTER_FAR_MARGIN_PX &&
+      cursor.x <= bounds.x + bounds.width + POINTER_FAR_MARGIN_PX &&
+      cursor.y >= bounds.y - POINTER_FAR_MARGIN_PX &&
+      cursor.y <= bounds.y + bounds.height + POINTER_FAR_MARGIN_PX;
+    schedulePointerPoll(midWindow ? POINTER_POLL_IDLE_MS : POINTER_POLL_FAR_MS);
   }
 
   function finishWalk(notify = true, arrived = false): void {
@@ -668,12 +680,12 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       return;
     }
     const cursor = screen.getCursorScreenPoint();
-    const bounds = win.getContentBounds();
+    const bounds = getCachedContentBounds();
     if (hitTest(bounds, cursor) || quickMusicHitTest(bounds, cursor)) return;
     sendCommand({ type: 'follow-click' });
   }
 
-  function sendFollowKeyboard(): void {
+  function sendFollowKeyboard(ctrlC = false, key?: '6' | '7'): void {
     if (
       win.isDestroyed() ||
       !win.isVisible() ||
@@ -688,7 +700,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     ) {
       return;
     }
-    sendCommand({ type: 'follow-keyboard' });
+    sendCommand({
+      type: 'follow-keyboard',
+      ...(ctrlC ? { ctrlC: true } : {}),
+      ...(key ? { key } : {}),
+    });
   }
 
   function sendFeed(food: FoodId): void {
@@ -711,6 +727,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   function sendPreviewBubble(mount?: BubbleMountId, text?: string): void {
     if (win.isDestroyed()) return;
     sendCommand({ type: 'preview-bubble', mount, text });
+  }
+
+  function sendSpecialBubble(text: string, holdMs?: number): void {
+    if (win.isDestroyed()) return;
+    sendCommand({ type: 'special-bubble', text, holdMs });
   }
 
   function sendPreviewExpression(expression: ExpressionId): void {
@@ -1278,6 +1299,17 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     updatePointer();
     sendCommand({ type: 'long-press-flight', mode: 'ram' });
 
+    let lastSetX = home.x;
+    let lastSetY = home.y;
+    const moveRamWindow = (cx: number, cy: number): void => {
+      const rx = Math.round(cx - halfW);
+      const ry = Math.round(cy - halfH);
+      if (rx === lastSetX && ry === lastSetY) return;
+      lastSetX = rx;
+      lastSetY = ry;
+      win.setBounds({ x: rx, y: ry, width, height }, false);
+    };
+
     const step = (): void => {
       flightTimer = null;
       if (!flying) return;
@@ -1287,10 +1319,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         const ease = u * u * u;
         const x = homeX + (targetX - homeX) * ease;
         const y = homeY + (targetY - homeY) * ease;
-        win.setBounds(
-          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
-          false,
-        );
+        moveRamWindow(x, y);
         if (u >= 1) {
           phase = 'shake';
           phaseStart = now;
@@ -1310,10 +1339,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         const amp = 18 * (1 - u * 0.82);
         const x = targetX + awayX * knockback + (Math.random() * 2 - 1) * amp;
         const y = targetY + awayY * knockback + (Math.random() * 2 - 1) * amp;
-        win.setBounds(
-          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
-          false,
-        );
+        moveRamWindow(x, y);
         if (u >= 1) {
           phase = 'return';
           phaseStart = now;
@@ -1323,10 +1349,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         const ease = u * u * (3 - 2 * u);
         const x = targetX + (homeX - targetX) * ease;
         const y = targetY + (homeY - targetY) * ease;
-        win.setBounds(
-          { x: Math.round(x - halfW), y: Math.round(y - halfH), width, height },
-          false,
-        );
+        moveRamWindow(x, y);
         if (u >= 1) {
           abortFlight();
           return;
@@ -1338,9 +1361,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   }
 
   /**
-   * Meepo gang relay: the real pig runs to its slot in the shared fight ring around the target
-   * (skipping movement when distance <= 40px), keeps the Gopher eyes+teeth pose, takes its turns
-   * lunging/throwing nets with the clones for `fightMs`, then glides back home.
+   * Meepo gang relay:
+   * 1) Real pig stays at home and whips the opening Earthbind net onto the target (`cast`).
+   * 2) Once the net snares the target, real pig dashes over to its ring slot (`run`).
+   * 3) On arrival, real pig triggers Poof to summon clones and joins the gang-beat (`supervise`).
+   * 4) After cleanup, real pig glides smoothly back home (`return`).
    */
   function playMeepoApproach(meepoOptions: {
     target: { x: number; y: number };
@@ -1350,7 +1375,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     cloneCount: number;
     charge: number;
     gopher?: boolean;
-    onArrive: (safeTarget: { x: number; y: number }, approachMs: number) => void;
+    onCast: (safeTarget: { x: number; y: number }) => void;
     onCancel?: () => void;
   }): void {
     // Matches sonic/ram: the settings panel deliberately stays open while the user tests
@@ -1384,15 +1409,25 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     const realSlot = layout.actors[0];
     const standoffX = Math.round(realSlot.x);
     const standoffY = Math.round(realSlot.y);
-    const dx = standoffX - homeX;
-    const dy = standoffY - homeY;
-    const distance = Math.hypot(dx, dy);
-    const approachMs = meepoApproachMs(distance);
-    const runFacing: WalkDirection = realSlot.faceRight ? 'right' : 'left';
+    const opening = meepoOpeningTimeline(
+      { x: homeX, y: homeY },
+      { x: standoffX, y: standoffY },
+      layout.center,
+      meepoOptions.facing === 'right',
+    );
+    const { openingNetFlightMs, moveStartMs, approachMs } = opening;
+    const castFacing: WalkDirection = opening.castFaceRight ? 'right' : 'left';
+    const moveFacing: WalkDirection =
+      Math.abs(standoffX - homeX) >= 6
+        ? standoffX > homeX
+          ? 'right'
+          : 'left'
+        : castFacing;
+    const fightFacing: WalkDirection = realSlot.faceRight ? 'right' : 'left';
     const gopher = meepoOptions.gopher !== false;
     const realHits = schedule.hits.filter((hit) => hit.actorIndex === 0);
 
-    let phase: 'run' | 'supervise' | 'return' = approachMs > 0 ? 'run' : 'supervise';
+    let phase: 'cast' | 'run' | 'supervise' | 'return' = 'cast';
     let phaseStart = performance.now();
     let returnFromX = standoffX;
     let returnFromY = standoffY;
@@ -1422,7 +1457,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       const cur = win.isDestroyed() ? home : win.getBounds();
       returnFromX = cur.x + halfW;
       returnFromY = cur.y + halfH;
-      sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: runFacing, gopher });
+      sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: fightFacing, gopher });
       stopFlightTimer();
       step();
     };
@@ -1441,21 +1476,46 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
         fightMs: safeFightMs,
         cloneCount: meepoOptions.cloneCount,
         charge: meepoOptions.charge,
-        facing: runFacing,
+        facing: fightFacing,
         gopher,
       });
-      try {
-        meepoOptions.onArrive({ x: meepoOptions.target.x, y: meepoOptions.target.y }, approachMs);
-      } catch (error) {
-        console.error('[qunyou-pet] meepo arrive failed:', error);
-      }
     };
 
     const step = (): void => {
       flightTimer = null;
       if (!flying || flightKind !== 'meepo' || win.isDestroyed()) return;
       const now = performance.now();
-      if (phase === 'run') {
+      if (phase === 'cast') {
+        const elapsed = now - phaseStart;
+        // Quick tail-whip hop at home while flinging the opening Earthbind net.
+        const hopU = Math.min(1, elapsed / 150);
+        const hopY = hopU < 1 ? Math.sin(hopU * Math.PI) * 5.5 : 0;
+        setCenter(homeX, homeY - hopY);
+        if (elapsed >= moveStartMs) {
+          setCenter(homeX, homeY);
+          if (approachMs > 0) {
+            phase = 'run';
+            phaseStart = now;
+            sendCommand({
+              type: 'long-press-flight',
+              mode: 'meepo',
+              phase: 'fly',
+              approachMs,
+              fightMs: safeFightMs,
+              cloneCount: meepoOptions.cloneCount,
+              charge: meepoOptions.charge,
+              facing: moveFacing,
+              gopher,
+            });
+          } else {
+            setCenter(standoffX, standoffY);
+            phase = 'supervise';
+            phaseStart = now;
+            emitArrive();
+          }
+        }
+        flightTimer = setTimeout(step, 16);
+      } else if (phase === 'run') {
         const u = Math.min(1, (now - phaseStart) / Math.max(1, approachMs));
         const ease = 1 - Math.pow(1 - u, 3);
         const bounces = approachMs >= 260 ? 3 : 2;
@@ -1479,7 +1539,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
           phaseStart = now;
           returnFromX = standoffX;
           returnFromY = standoffY;
-          sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: runFacing, gopher });
+          sendCommand({ type: 'long-press-flight', mode: 'meepo', phase: 'return', facing: fightFacing, gopher });
           flightTimer = setTimeout(step, 16);
         } else {
           // Real pig lunges on its own turns (actorIndex 0), matching the overlay clones' beat.
@@ -1519,35 +1579,25 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       }
     };
 
-    if (approachMs === 0) {
-      setCenter(standoffX, standoffY);
-      sendCommand({
-        type: 'long-press-flight',
-        mode: 'meepo',
-        phase: 'fly',
-        approachMs: 0,
-        fightMs: safeFightMs,
-        cloneCount: meepoOptions.cloneCount,
-        charge: meepoOptions.charge,
-        facing: runFacing,
-        gopher,
-      });
-      emitArrive();
-      flightTimer = setTimeout(step, 16);
-    } else {
-      sendCommand({
-        type: 'long-press-flight',
-        mode: 'meepo',
-        phase: 'fly',
-        approachMs,
-        fightMs: safeFightMs,
-        cloneCount: meepoOptions.cloneCount,
-        charge: meepoOptions.charge,
-        facing: runFacing,
-        gopher,
-      });
-      step();
+    // Start immediately with the opening Earthbind cast from home.
+    sendCommand({
+      type: 'long-press-flight',
+      mode: 'meepo',
+      phase: 'cast',
+      openingNetFlightMs,
+      approachMs,
+      fightMs: safeFightMs,
+      cloneCount: meepoOptions.cloneCount,
+      charge: meepoOptions.charge,
+      facing: castFacing,
+      gopher,
+    });
+    try {
+      meepoOptions.onCast({ x: meepoOptions.target.x, y: meepoOptions.target.y });
+    } catch (error) {
+      console.error('[qunyou-pet] meepo cast failed:', error);
     }
+    step();
   }
 
   function playMeepoReturn(): void {
@@ -1722,6 +1772,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendMusic,
     sendPreviewVoice,
     sendPreviewBubble,
+    sendSpecialBubble,
     sendPreviewExpression,
     sendTrackUnlocked,
     sendSonicBounce: (intensity: number) => {

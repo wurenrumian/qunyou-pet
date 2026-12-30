@@ -50,6 +50,8 @@ import {
   MUSIC_HEADPHONES_DEFAULT,
   MUSIC_QUICK_HOVER_DEFAULT,
   isMusicHeadphonesMode,
+  musicBubbleCuesForTrack,
+  musicDanceSegmentsForTrack,
   musicTrackById,
   type MusicHeadphonesMode,
   type MusicTrackId,
@@ -63,7 +65,7 @@ import {
   stepLyricBursts,
   type LyricBurstCursor,
 } from '../shared/lyrics';
-import { progressionFor } from '../shared/progression';
+import { TITLE_TIERS, progressionFor } from '../shared/progression';
 import { meepoHitSchedule } from '../shared/meepo';
 import {
   PURPLE_RELEASE_LINE,
@@ -98,6 +100,7 @@ import {
   playLaserSound,
   playLevelUpFanfare,
   playMeepoApproachSteps,
+  playMeepoOpeningNetSound,
   playMeepoSound,
   playNetSound,
   playPurpleCancelSound,
@@ -359,6 +362,8 @@ let bubbleVoice: BubbleVoiceController | null = null;
 let lastKnownLevel = 1;
 let lastKnownTierIndex = 0;
 let levelInitialized = false;
+const RETIREMENT_TIER_INDEX = TITLE_TIERS.findIndex((tier) => tier.title === '退休猪');
+const RETIREMENT_UNLOCK_LINE = '我在一千四百万个宇宙里找到了一个不用打工的结局';
 /** Hidden unlock owns the audio moment; hold/suppress level+tier fanfares around it. */
 let hiddenUnlockInFlight = false;
 let hiddenUnlockSuppressUntil = 0;
@@ -385,6 +390,7 @@ let lyricTimer: number | null = null;
 let lyricLineIndex = -1;
 let lyricTrackId: MusicTrackId | null = null;
 let lyricBurstCursor: LyricBurstCursor = createLyricBurstCursor();
+let musicCueCursor: LyricBurstCursor = createLyricBurstCursor();
 let lyricStack: LyricStackController | null = null;
 let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
 let accessoryController: AccessoryController | null = null;
@@ -769,9 +775,13 @@ function applyPeekStyle(side: EdgeDockSide): void {
   });
 }
 
-function buildPeekPig(): void {
+let peekPigBuilt = false;
+
+function ensurePeekPigBuilt(): void {
+  if (peekPigBuilt) return;
   const source = document.getElementById('pig');
   if (!source) return;
+  peekPigBuilt = true;
   const peek = source.cloneNode(true) as SVGSVGElement;
   peek.removeAttribute('id');
   peek.removeAttribute('aria-label');
@@ -790,6 +800,8 @@ function buildPeekPig(): void {
   }
   expandPigEl.replaceChildren(ghost);
   edgeExpandEl.replaceChildren(expandPigEl);
+  accessoryController?.refresh();
+  expressionController?.refresh();
 }
 
 /** Peek-to-full / full-to-peek shared transition duration so dock and expand stay symmetric. */
@@ -1012,6 +1024,7 @@ function cancelDockEntrance(notifyMain = true): void {
  * cancels the ghost and restores the full pet immediately.
  */
 function playDockEntrance(side: EdgeDockSide): void {
+  ensurePeekPigBuilt();
   if (edgeExpandSide !== null) finishEdgeExpand(false);
   clearDockVisuals();
   petEl.classList.remove('dragging');
@@ -1061,6 +1074,7 @@ function playDockEntrance(side: EdgeDockSide): void {
 
 /** Smoothly pull the peek pig out of the screen edge into the full 220px stage. */
 function playEdgeExpand(side: EdgeDockSide, from: { x: number; y: number }): void {
+  ensurePeekPigBuilt();
   const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
   const peekPig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
   let matrix = new DOMMatrixReadOnly();
@@ -1137,6 +1151,7 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
     return;
   }
   if (side !== null) {
+    ensurePeekPigBuilt();
     // Docking straight over an in-flight expand lands it cleanly and drops deferred work.
     if (edgeExpandSide !== null) finishEdgeExpand(false);
   }
@@ -1407,9 +1422,10 @@ function applyDancing(next: boolean): void {
     if (danceStopTimer !== null) window.clearTimeout(danceStopTimer);
     danceStopTimer = window.setTimeout(() => {
       danceStopTimer = null;
-      if (dancing) applyDancing(false);
+      if (dancing && !musicDropDancing) applyDancing(false);
     }, DANCE_DURATION_MS * roundsFor('dance'));
   } else {
+    musicDropDancing = false;
     if (danceStopTimer !== null) {
       window.clearTimeout(danceStopTimer);
       danceStopTimer = null;
@@ -2036,6 +2052,18 @@ function spawnFloatingHearts(
   }
 }
 
+const HEART_BUBBLE_LINE = '妈妈 妈妈';
+const HEART_BUBBLE_COOLDOWN_MS = 8000;
+let lastHeartBubbleAt = Number.NEGATIVE_INFINITY;
+
+function triggerHeartBubble(): void {
+  if (!bubbleEnabled) return;
+  const now = performance.now();
+  if (now - lastHeartBubbleAt < HEART_BUBBLE_COOLDOWN_MS) return;
+  lastHeartBubbleAt = now;
+  bubbleVoice?.showSpecialLine(HEART_BUBBLE_LINE, 2400, 'easterEgg');
+}
+
 function startHeart(rounds: number): void {
   // The heart ACTION hops twice per round alongside the hearts/eyes. Combo heart particles go
   // through spawnFloatingHearts() directly and never reach this hop.
@@ -2043,6 +2071,7 @@ function startHeart(rounds: number): void {
   const resolved: HeartStyle =
     heartStyle === 'random' ? (Math.random() < 0.5 ? 'eyes' : 'around') : heartStyle;
   if (resolved === 'eyes') {
+    triggerHeartBubble();
     petEl.classList.add('heart-eyes');
     expressionController?.setBlockers({ heartEyes: true });
     return;
@@ -3279,7 +3308,7 @@ function releaseCharge(): void {
       mode === 'sandevistan'
         ? sandevistanDurationMs + 140
         : mode === 'meepo'
-          ? meepoDurationMs + 650
+          ? meepoDurationMs + 1100
           : mode === 'net'
             ? netHoldMs + 120
           : undefined,
@@ -4395,6 +4424,33 @@ const KEYBOARD_BUBBLE_STREAK = 8;
 const KEYBOARD_BUBBLE_WINDOW_MS = 5000;
 let keyboardBubbleStreak = 0;
 let keyboardBubbleWindowStart = 0;
+const CTRL_C_BUBBLE_LINE = '又在批量生产碳基slop了';
+const CTRL_C_BUBBLE_COOLDOWN_MS = 6000;
+let lastCtrlCBubbleAt = 0;
+const KEYBOARD_SEQUENCE_TRIGGER = '676767';
+const KEYBOARD_SEQUENCE_LINE = '676767676767';
+const KEYBOARD_SEQUENCE_COOLDOWN_MS = 10000;
+let keyboardSequence = '';
+let lastKeyboardSequenceAt = Number.NEGATIVE_INFINITY;
+
+function triggerCtrlCBubble(): void {
+  if (!bubbleEnabled) return;
+  const now = performance.now();
+  if (now - lastCtrlCBubbleAt < CTRL_C_BUBBLE_COOLDOWN_MS) return;
+  lastCtrlCBubbleAt = now;
+  bubbleVoice?.showSpecialLine(CTRL_C_BUBBLE_LINE, 2400, 'easterEgg');
+}
+
+function recordKeyboardSequenceKey(key: '6' | '7'): void {
+  keyboardSequence = (keyboardSequence + key).slice(-KEYBOARD_SEQUENCE_TRIGGER.length);
+  if (keyboardSequence !== KEYBOARD_SEQUENCE_TRIGGER) return;
+  keyboardSequence = '';
+  if (!bubbleEnabled) return;
+  const now = performance.now();
+  if (now - lastKeyboardSequenceAt < KEYBOARD_SEQUENCE_COOLDOWN_MS) return;
+  lastKeyboardSequenceAt = now;
+  bubbleVoice?.showSpecialLine(KEYBOARD_SEQUENCE_LINE, 2400, 'easterEgg');
+}
 
 function runFollowKeyboard(): void {
   if (!canReactPassively() || transient !== null) return;
@@ -4539,7 +4595,11 @@ api.onCommand((command) => {
     syncHeadphones();
     const accessoryKey = command.accessories.join(',');
     if (lastAccessoryKey !== null && accessoryKey !== lastAccessoryKey) {
-      bubbleVoice?.trigger('accessory');
+      const prevAccessories = lastAccessoryKey ? lastAccessoryKey.split(',') : [];
+      const tophatAdded =
+        command.accessories.includes('tophat') && !prevAccessories.includes('tophat');
+      if (tophatAdded) bubbleVoice?.showSpecialLine('把你挂路灯上', 3000, 'interaction');
+      else bubbleVoice?.trigger('accessory');
     }
     lastAccessoryKey = accessoryKey;
     accessoryController?.setManual(command.accessories);
@@ -4553,8 +4613,16 @@ api.onCommand((command) => {
     const nextLevel = nextProgression.level;
     const nextTierIndex = nextProgression.tierIndex;
     if (levelInitialized && nextLevel > lastKnownLevel) {
-      bubbleVoice?.trigger('levelUp');
       const tierRose = nextTierIndex > lastKnownTierIndex;
+      const unlockedRetirement =
+        tierRose &&
+        lastKnownTierIndex < RETIREMENT_TIER_INDEX &&
+        nextTierIndex >= RETIREMENT_TIER_INDEX;
+      if (unlockedRetirement) {
+        bubbleVoice?.showSpecialLine(RETIREMENT_UNLOCK_LINE, undefined, 'milestone');
+      } else {
+        bubbleVoice?.trigger('levelUp');
+      }
       queueProgressionCue(tierRose ? 'tier' : 'level');
       petEvents.emit('levelUp', { level: nextLevel });
     }
@@ -4612,6 +4680,8 @@ api.onCommand((command) => {
     runFollowTap();
   } else if (command.type === 'follow-keyboard') {
     runFollowKeyboard();
+    if (command.ctrlC === true) triggerCtrlCBubble();
+    else if (command.key === '6' || command.key === '7') recordKeyboardSequenceKey(command.key);
   } else if (command.type === 'feed') {
     handleFeedCommand(command.food);
   } else if (command.type === 'run-steps') {
@@ -4683,7 +4753,9 @@ api.onCommand((command) => {
         applyAimFacing(command.facing);
       }
       const percent = bubbleVoice?.effectGainPercent() ?? 0;
-      if (command.phase === 'fly' && command.approachMs && command.approachMs > 0 && percent > 0) {
+      if (command.phase === 'cast' && percent > 0) {
+        playMeepoOpeningNetSound(command.openingNetFlightMs ?? 280, percent);
+      } else if (command.phase === 'fly' && command.approachMs && command.approachMs > 0 && percent > 0) {
         playMeepoApproachSteps(command.approachMs, percent);
       } else if (command.phase === 'supervise' && percent > 0) {
         const schedule = meepoHitSchedule(
@@ -4718,6 +4790,8 @@ api.onCommand((command) => {
     }
   } else if (command.type === 'preview-bubble') {
     bubbleVoice?.previewBubble(command.mount, command.text);
+  } else if (command.type === 'special-bubble') {
+    bubbleVoice?.showSpecialLine(command.text, command.holdMs ?? 3000, 'easterEgg');
   } else if (command.type === 'track-unlocked') {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) playTrackUnlockSting(percent);
@@ -5163,7 +5237,19 @@ function clearLyricTimer(): void {
 
 function clearLyricBursts(): void {
   lyricBurstCursor = createLyricBurstCursor();
+  musicCueCursor = createLyricBurstCursor();
   lyricStack?.clear();
+}
+
+function tickMusicCues(): void {
+  if (!musicIsPlaying || !musicAudio || sleeping || windowHidden || !bubbleEnabled) return;
+  const cues = musicBubbleCuesForTrack(currentMusicTrackId);
+  if (!cues) return;
+  const { cursor, fired } = stepLyricBursts(cues, musicCueCursor, musicAudio.getPositionMs());
+  musicCueCursor = cursor;
+  for (const cue of fired) {
+    bubbleVoice?.showSpecialLine(cue.text, cue.holdMs ?? 2400, 'lyric');
+  }
 }
 
 function tickLyricBursts(): void {
@@ -5183,12 +5269,55 @@ function tickLyricBursts(): void {
   }
 }
 
+let musicDropDancing = false;
+
+function stopMusicDropDance(): void {
+  if (!musicDropDancing) return;
+  musicDropDancing = false;
+  if (dancing) applyDancing(false);
+}
+
+/** Keep the pig dancing through the current track's drop windows while actually playing. */
+function tickMusicDropDance(): void {
+  if (!musicIsPlaying || !musicAudio) {
+    stopMusicDropDance();
+    return;
+  }
+  const segments = musicDanceSegmentsForTrack(currentMusicTrackId);
+  if (!segments) {
+    stopMusicDropDance();
+    return;
+  }
+  const pos = musicAudio.getPositionMs();
+  const inDrop = segments.some((segment) => pos >= segment.startMs && pos < segment.endMs);
+  const allowed = inDrop && !sleeping && !windowHidden && edgeDocked === null && !walking;
+  if (!allowed) {
+    stopMusicDropDance();
+    return;
+  }
+  if (musicDropDancing) {
+    if (!dancing) {
+      musicDropDancing = false;
+      applyDancing(true);
+      musicDropDancing = true;
+    }
+    return;
+  }
+  if (dancing || transient !== null || charging || feeding || dragStarted || sequenceAbort !== null) {
+    return;
+  }
+  musicDropDancing = true;
+  applyDancing(true);
+}
+
 /** Show the lyric line matching the current audio position, holding it until the next line. */
 function tickLyrics(force: boolean): void {
   if (!musicIsPlaying || !musicAudio) return;
   const trackId = currentMusicTrackId;
   if (!trackId) return;
   tickLyricBursts();
+  tickMusicCues();
+  tickMusicDropDance();
   const lines = lyricLinesForTrack(trackId);
   if (!lines) return;
   const idx = activeLyricIndex(lines, musicAudio.getPositionMs());
@@ -5213,7 +5342,9 @@ function syncLyricsPlayback(playing: boolean, trackId: MusicTrackId | null): voi
   if (!playing || trackChanged) clearLyricBursts();
   const lines = lyricLinesForTrack(trackId);
   const bursts = lyricBurstsForTrack(trackId);
-  if (playing && (lines || bursts)) {
+  const cues = musicBubbleCuesForTrack(trackId);
+  const danceSegments = musicDanceSegmentsForTrack(trackId);
+  if (playing && (lines || bursts || cues || danceSegments)) {
     if (lyricTimer === null || trackChanged) {
       lyricLineIndex = -1;
       tickLyrics(true);
@@ -5225,6 +5356,7 @@ function syncLyricsPlayback(playing: boolean, trackId: MusicTrackId | null): voi
   }
   clearLyricTimer();
   lyricLineIndex = -1;
+  stopMusicDropDance();
   bubbleVoice?.dismissBubble('lyric');
 }
 
@@ -5530,7 +5662,7 @@ syncQuickMusicMode();
 // Warm only the tiny static dead pose; animated GIFs decode on demand to keep idle RAM low.
 new Image().src = OVERLAY_SRC.dead;
 
-buildPeekPig();
+// Peek/expand SVG clones (~800 nodes) are built lazily on first edge dock/expand.
 accessoryController?.refresh();
 expressionController?.refresh();
 applyStageScale(Math.round(((window.innerWidth || PET_BASE_SIZE) / PET_BASE_SIZE) * 100));

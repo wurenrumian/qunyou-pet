@@ -44,6 +44,8 @@ import {
   isLongPressMode,
   isMenuAction,
   isQuickMusicMode,
+  isThemePreference,
+  THEME_PREFERENCE_DEFAULT,
   isRandomIdleAction,
   isRoundAction,
   normalizeLongPressPool,
@@ -80,6 +82,7 @@ import {
   type LongPressTuning,
   type MenuAction,
   type QuickMusicMode,
+  type ThemePreference,
   type RandomIdleAction,
 } from '../shared/types';
 import {
@@ -198,6 +201,7 @@ export interface PersistedState {
   musicLoop: MusicLoopMode | null;
   musicNotes: boolean | null;
   musicQuickHover: boolean | null;
+  themePreference: ThemePreference | null;
   quickMusicMode: QuickMusicMode | null;
   musicHeadphones: MusicHeadphonesMode | null;
   musicRandomPool: MusicTrackId[] | null;
@@ -552,6 +556,7 @@ export interface SaveableAppState {
   musicLoop: MusicLoopMode;
   musicNotes?: boolean;
   musicQuickHover?: boolean;
+  themePreference?: ThemePreference;
   quickMusicMode?: QuickMusicMode;
   musicHeadphones?: MusicHeadphonesMode;
   musicRandomPool?: readonly MusicTrackId[];
@@ -618,6 +623,7 @@ export function defaultPersistedState(): PersistedState {
     musicLoop: null,
     musicNotes: null,
     musicQuickHover: null,
+    themePreference: null,
     quickMusicMode: null,
     musicHeadphones: null,
     musicRandomPool: null,
@@ -698,6 +704,7 @@ export function normalizeStateRecord(input: unknown): PersistedState | null {
     musicLoop: normalizeMusicLoop(raw.musicLoop),
     musicNotes: normalizeMusicNotes(raw.musicNotes),
     musicQuickHover: normalizeMusicQuickHover(raw.musicQuickHover),
+    themePreference: isThemePreference(raw.themePreference) ? raw.themePreference : null,
     quickMusicMode: isQuickMusicMode(raw.quickMusicMode) ? raw.quickMusicMode : null,
     musicHeadphones: normalizeMusicHeadphones(raw.musicHeadphones),
     musicRandomPool,
@@ -917,6 +924,9 @@ export function serializeAppState(state: SaveableAppState): string {
       musicNotes: normalizeMusicNotes(state.musicNotes) ?? MUSIC_NOTES_DEFAULT,
       musicQuickHover:
         normalizeMusicQuickHover(state.musicQuickHover) ?? MUSIC_QUICK_HOVER_DEFAULT,
+      themePreference: isThemePreference(state.themePreference)
+        ? state.themePreference
+        : THEME_PREFERENCE_DEFAULT,
       quickMusicMode: isQuickMusicMode(state.quickMusicMode)
         ? state.quickMusicMode
         : QUICK_MUSIC_MODE_DEFAULT,
@@ -945,9 +955,8 @@ export function serializeAppState(state: SaveableAppState): string {
   );
 }
 
-export function saveAppState(file: string, state: SaveableAppState, sync = false): void {
+export function saveAppStateSerialized(file: string, serialized: string, sync = false): void {
   try {
-    const serialized = serializeAppState(state);
     if (lastWrittenState.get(file) === serialized && !pendingAsyncState.has(file)) return;
     if (sync) {
       pendingAsyncState.delete(file);
@@ -961,6 +970,17 @@ export function saveAppState(file: string, state: SaveableAppState, sync = false
   } catch (error) {
     console.error('[qunyou-pet] failed to save state:', error);
   }
+}
+
+export function saveAppState(file: string, state: SaveableAppState, sync = false): void {
+  let serialized: string;
+  try {
+    serialized = serializeAppState(state);
+  } catch (error) {
+    console.error('[qunyou-pet] failed to save state:', error);
+    return;
+  }
+  saveAppStateSerialized(file, serialized, sync);
 }
 
 /** Bottom-right corner of the primary work area, with a small margin. */

@@ -9,7 +9,7 @@ const sceneMoon = penScene.querySelector<SVGGElement>('#sceneMoon') as SVGGEleme
 const moonPhasePathEl = penScene.querySelector<SVGPathElement>('#moonPhasePath') as SVGPathElement;
 
 let skyTimer: number | null = null;
-let skyInterval: number | null = null;
+let skyRunning = false;
 let lastMoonKey = '';
 let forcedDay = false;
 
@@ -34,10 +34,11 @@ function moonPosition(state: SkyState): { x: number; y: number } {
   return { x: 338 - progress * 28, y: 66 - Math.sin(Math.PI * progress) * 26 };
 }
 
-function scheduleSkyUpdate(now: Date, state: SkyState): void {
+function scheduleSkyUpdate(now: Date, state?: SkyState): void {
   if (skyTimer !== null) window.clearTimeout(skyTimer);
-  const untilChange = state.nextChange.getTime() - now.getTime() + 300;
-  const delay = Math.max(1000, Math.min(60 * 60 * 1000, untilChange));
+  if (!skyRunning) return;
+  const untilChange = state ? state.nextChange.getTime() - now.getTime() + 300 : 60_000;
+  const delay = Math.max(1000, Math.min(60_000, untilChange));
   skyTimer = window.setTimeout(() => {
     skyTimer = null;
     updateSkyScene();
@@ -45,17 +46,18 @@ function scheduleSkyUpdate(now: Date, state: SkyState): void {
 }
 
 function updateSkyScene(): void {
+  if (document.hidden) return;
   const now = new Date();
+  if (forcedDay) {
+    applyForcedDaySky();
+    scheduleSkyUpdate(now);
+    return;
+  }
   let state: SkyState;
   try {
     state = computeSkyState(now);
   } catch (error) {
     console.error('[panel] sky update failed', error);
-    return;
-  }
-  if (forcedDay) {
-    applyForcedDaySky();
-    scheduleSkyUpdate(now, state);
     return;
   }
   penScene.dataset.sky = state.kind;
@@ -93,19 +95,30 @@ export function setForcedDaySky(forced: boolean): void {
   updateSkyScene();
 }
 
+const onVisibilityChange = (): void => {
+  if (!skyRunning) return;
+  if (document.hidden) {
+    if (skyTimer !== null) {
+      window.clearTimeout(skyTimer);
+      skyTimer = null;
+    }
+  } else {
+    updateSkyScene();
+  }
+};
+
 export function stopSkyUpdates(): void {
+  skyRunning = false;
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   if (skyTimer !== null) {
     window.clearTimeout(skyTimer);
     skyTimer = null;
   }
-  if (skyInterval !== null) {
-    window.clearInterval(skyInterval);
-    skyInterval = null;
-  }
 }
 
 export function startSkyUpdates(): void {
-  if (skyInterval !== null) return;
+  if (skyRunning) return;
+  skyRunning = true;
+  document.addEventListener('visibilitychange', onVisibilityChange);
   updateSkyScene();
-  skyInterval = window.setInterval(updateSkyScene, 60_000);
 }

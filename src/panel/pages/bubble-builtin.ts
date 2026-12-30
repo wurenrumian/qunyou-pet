@@ -2,6 +2,7 @@ import type { PanelModel } from '../../shared/types';
 import {
   BUBBLE_MOUNTS,
   BUBBLE_MOUNT_IDS,
+  BUBBLE_WEEKDAY_LINES,
   builtinBubbleLineKey,
   type BubbleMountId,
   type BubbleMountSpec,
@@ -168,6 +169,30 @@ function renderBuiltinDictionary(next: PanelModel): void {
         variant.appendChild(variantList);
         group.appendChild(variant);
       }
+    }
+    const weekdayLines = Object.values(BUBBLE_WEEKDAY_LINES).flatMap((day) => day?.[id] ?? []);
+    if (weekdayLines.length > 0) {
+      const variant = document.createElement('div');
+      variant.className = 'bubble-builtin-variant';
+      const variantLabel = document.createElement('span');
+      variantLabel.className = 'bubble-builtin-variant-label';
+      variantLabel.textContent = '特殊日期限定';
+      variant.appendChild(variantLabel);
+      const variantList = document.createElement('div');
+      variantList.className = 'bubble-builtin-list';
+      for (const line of weekdayLines) {
+        variantList.appendChild(
+          buildBuiltinLineRow(
+            line,
+            builtinBubbleLineKey(id, 'base', line),
+            id,
+            mountDisabled,
+            disabledLines,
+          ),
+        );
+      }
+      variant.appendChild(variantList);
+      group.appendChild(variant);
     }
     bubbleLinesEl.appendChild(group);
   }

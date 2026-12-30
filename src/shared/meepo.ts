@@ -31,19 +31,30 @@ export const MEEPO_RETURN_MS = 220;
 /** Safe screen margin (px) keeping the target, pig and clone ring inside the display. */
 export const MEEPO_SAFE_MARGIN_PX = 70;
 
-/** Overlay choreography stage durations (ms). */
-export const MEEPO_MOUND_MS = 120;
-export const MEEPO_EMERGE_STAGGER_MS = 50;
-export const MEEPO_EMERGE_DURATION_MS = 150;
-export const MEEPO_NET_START_OFFSET_MS = 40;
+/** Opening Earthbind net thrown by the real pig from home before it dashes over. */
+export const MEEPO_OPENING_NET_FLIGHT_MS = 280;
+/** Brief settle after the opening net snares the sandbag so the root registers before dashing. */
+export const MEEPO_SNARE_HOLD_MS = 50;
+/** Time from release (ms) when the real pig begins moving toward the snared target. */
+export const MEEPO_MOVE_START_MS = MEEPO_OPENING_NET_FLIGHT_MS + MEEPO_SNARE_HOLD_MS;
+
+/** Overlay choreography stage durations (ms), relative to the real pig's arrival at the target. */
+export const MEEPO_POOF_CHANNEL_MS = 180;
+/** Legacy alias kept equal to the Poof channel duration. */
+export const MEEPO_MOUND_MS = MEEPO_POOF_CHANNEL_MS;
+export const MEEPO_EMERGE_STAGGER_MS = 45;
+export const MEEPO_EMERGE_DURATION_MS = 140;
+export const MEEPO_NET_START_OFFSET_MS = 190;
 export const MEEPO_NET_STAGGER_MS = 60;
+/** Fixed cadence (ms) between consecutive round-robin chain-net throws (0.7s). */
+export const MEEPO_NET_INTERVAL_MS = 700;
 export const MEEPO_NET_FLIGHT_MS = 280;
-/** First lunge starts right as the first net lands so clones throw nets while piling on. */
-export const MEEPO_FIRST_HIT_MS = 260;
+/** First lunge starts right as clones finish Poofing in around the snared sandbag. */
+export const MEEPO_FIRST_HIT_MS = 320;
 export const MEEPO_MIN_HIT_INTERVAL_MS = 100;
 export const MEEPO_HIT_JUMP_MS = 160;
 export const MEEPO_HIT_FX_MS = 210;
-/** Final tightening + sandbag collapse + clone retract (must stay <= 300ms). */
+/** Final tightening + sandbag collapse + clone Poof-out (must stay <= 300ms). */
 export const MEEPO_NET_TIGHTEN_MS = 140;
 export const MEEPO_CLEANUP_MS = 240;
 
@@ -168,6 +179,41 @@ export function meepoApproachMs(distancePx: number): number {
   return Math.round(clamp(MEEPO_APPROACH_MIN_MS + extra * 0.42, MEEPO_APPROACH_MIN_MS, MEEPO_APPROACH_MAX_MS));
 }
 
+export interface MeepoOpeningTimeline {
+  openingNetFlightMs: number;
+  snareHoldMs: number;
+  moveStartMs: number;
+  approachMs: number;
+  arriveAtMs: number;
+  castFaceRight: boolean;
+}
+
+/**
+ * Deterministic opening-phase timing shared by main (`pet-window.ts`) and overlay (`meepo-fx.ts`):
+ * 1) Real pig throws the opening Earthbind net from `origin` to `center` (`0..280ms`).
+ * 2) Brief snare beat (`280..330ms`) so the root registers visually.
+ * 3) Real pig runs from `origin` to `realSlot` (`330..330+approachMs`), then triggers Poof + fight.
+ */
+export function meepoOpeningTimeline(
+  origin: MeepoPoint,
+  realSlot: MeepoPoint,
+  center: MeepoPoint,
+  fallbackFaceRight: boolean,
+): MeepoOpeningTimeline {
+  const dist = Math.hypot(realSlot.x - origin.x, realSlot.y - origin.y);
+  const approachMs = meepoApproachMs(dist);
+  const dxCenter = center.x - origin.x;
+  const castFaceRight = Math.abs(dxCenter) >= 6 ? dxCenter > 0 : fallbackFaceRight;
+  return {
+    openingNetFlightMs: MEEPO_OPENING_NET_FLIGHT_MS,
+    snareHoldMs: MEEPO_SNARE_HOLD_MS,
+    moveStartMs: MEEPO_MOVE_START_MS,
+    approachMs,
+    arriveAtMs: MEEPO_MOVE_START_MS + approachMs,
+    castFaceRight,
+  };
+}
+
 /** Total gang-fight phase duration scaled by release charge and clamped to [800, configured]. */
 export function meepoFightMs(configuredDurationMs: number, charge: number): number {
   const maxMs = clampMeepoDurationMs(configuredDurationMs);
@@ -247,14 +293,18 @@ export function meepoHitSchedule(
     ),
   );
   const rounds = meepoRoundsForCharge(safeCharge);
-  const moundMs = MEEPO_MOUND_MS;
+  const moundMs = MEEPO_POOF_CHANNEL_MS;
   const emergeStaggerMs = MEEPO_EMERGE_STAGGER_MS;
   const emergeDurationMs = MEEPO_EMERGE_DURATION_MS;
-  const netStartMs = moundMs + MEEPO_NET_START_OFFSET_MS;
   const netStaggerMs = MEEPO_NET_STAGGER_MS;
   const netFlightMs = MEEPO_NET_FLIGHT_MS;
   const cleanupMs = MEEPO_CLEANUP_MS;
-  const fightStartMs = MEEPO_FIRST_HIT_MS;
+  const fightStartMs = Math.min(MEEPO_FIRST_HIT_MS, Math.max(240, safeFightMs - cleanupMs - MEEPO_MIN_HIT_INTERVAL_MS));
+  // First follow-up chain-net fires once beating starts and at least 0.7s after the opening net.
+  const netStartMs = Math.max(
+    fightStartMs + 50,
+    MEEPO_NET_INTERVAL_MS - MEEPO_MOVE_START_MS,
+  );
   const finishAtMs = Math.max(fightStartMs + MEEPO_MIN_HIT_INTERVAL_MS, safeFightMs - cleanupMs);
   const availableWindowMs = Math.max(MEEPO_MIN_HIT_INTERVAL_MS, finishAtMs - fightStartMs);
   const plannedHits = safeClones * rounds;
@@ -276,18 +326,15 @@ export function meepoHitSchedule(
   }
 
   const netEvents: MeepoNetEvent[] = [];
-  const netSpacingWindow = Math.max(0, finishAtMs - netFlightMs - netStartMs);
-  const netCount = safeClones;
-  for (let i = 0; i < netCount; i += 1) {
-    const atMs =
-      netCount <= 1
-        ? netStartMs
-        : netStartMs + Math.round((netSpacingWindow * i) / (netCount - 1));
+  for (let i = 0; ; i += 1) {
+    const atMs = netStartMs + i * MEEPO_NET_INTERVAL_MS;
     if (atMs + netFlightMs > finishAtMs) break;
+    // Actor 0 already threw the opening Earthbind net; clones start the follow-up chain-net rotation.
+    const actorIndex = safeClones > 1 ? (i + 1) % safeClones : 0;
     netEvents.push({
       index: i,
-      round: 0,
-      actorIndex: i % safeClones,
+      round: Math.floor(i / safeClones),
+      actorIndex,
       atMs,
     });
   }

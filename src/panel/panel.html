@@ -104,6 +104,14 @@
                 <div class="scene-heading-row">
                   <h1>群友的猪圈</h1>
                   <span id="statusChip" class="status-chip">发呆中</span>
+                  <button id="sceneSavesBtn" class="scene-saves-btn" type="button" aria-haspopup="dialog" aria-controls="savesModal" title="管理 4 个本地存档槽与 Fork 副本">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5.5 4.5h10.2L19.5 8.3v11.2a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19.5v-13.5A1.5 1.5 0 0 1 5.5 4.5Z" />
+                      <path d="M8 4.5v5h7v-5" />
+                      <rect x="7.5" y="13.5" width="9" height="5" rx="1" />
+                    </svg>
+                    <span id="sceneSavesLabel">存档 1</span>
+                  </button>
                 </div>
               </div>
               <button id="settingsClose" class="icon-btn" type="button" aria-label="关闭设置" title="关闭">
@@ -230,6 +238,14 @@
                       <path d="M18 12.8c-1.8-1.6-2.7-3.4-3-5.4" />
                     </svg>
                     <span>行为</span>
+                  </button>
+                  <button class="living-tab" type="button" data-living-pane="saves" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5.5 4.5h10.2L19.5 8.3v11.2a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19.5v-13.5A1.5 1.5 0 0 1 5.5 4.5Z" />
+                      <path d="M8 4.5v5h7v-5" />
+                      <rect x="7.5" y="13.5" width="9" height="5" rx="1" />
+                    </svg>
+                    <span>存档</span>
                   </button>
                   <button class="living-tab" type="button" data-living-pane="misc" aria-pressed="false">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -387,6 +403,50 @@
                         </button>
                       </div>
                     </div>
+                    <div id="interactIdlePanel" class="living-behavior-block" role="group" aria-label="随机待机">
+                      <div class="random-idle-card tone-gold" role="group" aria-labelledby="randomIdleTitle">
+                        <div class="random-idle-head">
+                          <span class="row-icon tone-gold" aria-hidden="true">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                              <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" />
+                              <circle cx="12" cy="12" r="3.4" />
+                              <path d="M12 10.2a1.8 1.8 0 0 1 1.8 1.8" />
+                            </svg>
+                          </span>
+                          <div class="row-copy">
+                            <strong id="randomIdleTitle">随机待机动作</strong>
+                            <span id="randomIdleStatus" class="random-idle-status" aria-live="polite">空闲时每 32–54 秒随机触发 · 已选 1 项</span>
+                          </div>
+                          <button id="randomIdleEnabled" class="switch" type="button" role="switch" aria-checked="true" aria-label="随机待机动作" title="完全空闲时按设定的间隔随机做一个动作">
+                            <span class="switch-knob"></span>
+                          </button>
+                        </div>
+                        <div class="random-idle-section">
+                          <span class="random-idle-label">可选动作</span>
+                          <div id="randomIdleActions" class="random-idle-chips" role="group" aria-label="随机待机可选动作"></div>
+                        </div>
+                        <div class="random-idle-section">
+                          <div class="random-idle-section-head">
+                            <span class="random-idle-label">触发间隔</span>
+                            <span class="random-idle-range-hint" title="可在 2–600 秒之间调整，步进 1 秒">2–600 秒</span>
+                          </div>
+                          <div class="random-idle-interval">
+                            <div class="stepper random-interval-stepper" role="group" aria-label="最短间隔">
+                              <button id="randomIdleMinMinus" class="round-btn" type="button" aria-label="减少最短间隔">−</button>
+                              <span id="randomIdleMinValue" class="round-value" aria-live="polite">32 秒</span>
+                              <button id="randomIdleMinPlus" class="round-btn" type="button" aria-label="增加最短间隔">+</button>
+                            </div>
+                            <span class="random-idle-tilde" aria-hidden="true">–</span>
+                            <div class="stepper random-interval-stepper" role="group" aria-label="最长间隔">
+                              <button id="randomIdleMaxMinus" class="round-btn" type="button" aria-label="减少最长间隔">−</button>
+                              <span id="randomIdleMaxValue" class="round-value" aria-live="polite">54 秒</span>
+                              <button id="randomIdleMaxPlus" class="round-btn" type="button" aria-label="增加最长间隔">+</button>
+                            </div>
+                          </div>
+                        </div>
+                        <div id="randomIdleSummary" class="random-idle-summary">当前动作池：翻身</div>
+                      </div>
+                    </div>
                     <div class="living-group">
                       <div class="living-group-head"><span>系统</span></div>
                       <div class="setting-row">
@@ -406,9 +466,9 @@
                       </div>
                     </div>
                   </div>
-                  <div id="livingMiscPanel" class="living-panel" role="group" aria-label="其它" hidden>
+                  <div id="livingSavesPanel" class="living-panel" role="group" aria-label="存档" hidden>
                     <div class="living-group">
-                      <div class="living-group-head"><span>存档</span></div>
+                      <div class="living-group-head"><span>本地存档</span></div>
                       <div class="setting-row">
                         <span class="row-icon tone-sage" aria-hidden="true">
                           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -419,7 +479,7 @@
                         </span>
                         <div class="row-copy">
                           <strong>存档槽</strong>
-                          <span>4 个本地槽位与 Fork 副本</span>
+                          <span id="savesRowHint">4 个本地槽位与 Fork 副本</span>
                         </div>
                         <button id="savesOpenBtn" class="saves-trigger-btn" type="button" aria-haspopup="dialog" aria-controls="savesModal" title="管理 4 个本地存档槽与 Fork 副本">
                           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -429,6 +489,30 @@
                           </svg>
                           <span id="savesOpenLabel">存档 1</span>
                         </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="livingMiscPanel" class="living-panel" role="group" aria-label="其它" hidden>
+                    <div class="living-group">
+                      <div class="living-group-head"><span>界面</span></div>
+                      <div class="setting-row">
+                        <span class="row-icon tone-sky" aria-hidden="true">
+                          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="4" />
+                            <path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6" />
+                          </svg>
+                        </span>
+                        <div class="row-copy">
+                          <strong>界面主题</strong>
+                          <span id="themeHint">跟随系统</span>
+                        </div>
+                        <div class="theme-seg-wrap">
+                          <div class="segmented theme-seg" role="group" aria-label="界面主题">
+                            <button class="seg-btn" type="button" data-theme-pref="system" aria-pressed="true">跟随系统</button>
+                            <button class="seg-btn" type="button" data-theme-pref="light" aria-pressed="false">浅色</button>
+                            <button class="seg-btn" type="button" data-theme-pref="dark" aria-pressed="false">深色</button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                     <div class="living-group">
@@ -486,13 +570,7 @@
                     </svg>
                     <span>投喂零食</span>
                   </button>
-                  <button class="interact-tab" type="button" data-interact-pane="idle" aria-pressed="false">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" />
-                      <circle cx="12" cy="12" r="3.4" />
-                    </svg>
-                    <span>随机待机</span>
-                  </button>
+
                   <button class="interact-tab" type="button" data-interact-pane="title" aria-pressed="false">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <circle cx="12" cy="9" r="4.5" />
@@ -508,6 +586,7 @@
                     </svg>
                     <span>表情反应</span>
                   </button>
+
                 </div>
                 <div class="interact-content">
                   <div id="interactBurstPanel" class="interact-panel" role="group" aria-label="长按玩法">
@@ -687,50 +766,7 @@
                 </div>
               </div>
 
-              <div id="interactIdlePanel" class="interact-panel" role="group" aria-label="随机待机" hidden>
-                <div class="random-idle-card tone-gold" role="group" aria-labelledby="randomIdleTitle">
-                  <div class="random-idle-head">
-                    <span class="row-icon tone-gold" aria-hidden="true">
-                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" />
-                        <circle cx="12" cy="12" r="3.4" />
-                        <path d="M12 10.2a1.8 1.8 0 0 1 1.8 1.8" />
-                      </svg>
-                    </span>
-                    <div class="row-copy">
-                      <strong id="randomIdleTitle">随机待机动作</strong>
-                      <span id="randomIdleStatus" class="random-idle-status" aria-live="polite">空闲时每 32–54 秒随机触发 · 已选 1 项</span>
-                    </div>
-                    <button id="randomIdleEnabled" class="switch" type="button" role="switch" aria-checked="true" aria-label="随机待机动作" title="完全空闲时按设定的间隔随机做一个动作">
-                      <span class="switch-knob"></span>
-                    </button>
-                  </div>
-                  <div class="random-idle-section">
-                    <span class="random-idle-label">可选动作</span>
-                    <div id="randomIdleActions" class="random-idle-chips" role="group" aria-label="随机待机可选动作"></div>
-                  </div>
-                  <div class="random-idle-section">
-                    <div class="random-idle-section-head">
-                      <span class="random-idle-label">触发间隔</span>
-                      <span class="random-idle-range-hint" title="可在 2–600 秒之间调整，步进 1 秒">2–600 秒</span>
-                    </div>
-                    <div class="random-idle-interval">
-                      <div class="stepper random-interval-stepper" role="group" aria-label="最短间隔">
-                        <button id="randomIdleMinMinus" class="round-btn" type="button" aria-label="减少最短间隔">−</button>
-                        <span id="randomIdleMinValue" class="round-value" aria-live="polite">32 秒</span>
-                        <button id="randomIdleMinPlus" class="round-btn" type="button" aria-label="增加最短间隔">+</button>
-                      </div>
-                      <span class="random-idle-tilde" aria-hidden="true">–</span>
-                      <div class="stepper random-interval-stepper" role="group" aria-label="最长间隔">
-                        <button id="randomIdleMaxMinus" class="round-btn" type="button" aria-label="减少最长间隔">−</button>
-                        <span id="randomIdleMaxValue" class="round-value" aria-live="polite">54 秒</span>
-                        <button id="randomIdleMaxPlus" class="round-btn" type="button" aria-label="增加最长间隔">+</button>
-                      </div>
-                    </div>
-                  </div>
-                  <div id="randomIdleSummary" class="random-idle-summary">当前动作池：翻身</div>
-                </div>
-              </div>
+
 
               <div id="interactFeedPanel" class="interact-panel" role="group" aria-label="投喂零食" hidden>
                 <div class="feed-card">
@@ -749,7 +785,7 @@
               </div>
 
               <div id="interactTitlePanel" class="interact-panel title-panel" role="group" aria-label="称号与成长" hidden>
-                <div id="titleHero" class="title-hero" data-tier="0">
+                <div id="titleHero" class="title-hero" data-tier="0" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="titleLadderModal" title="点击查看默认称号表与等级">
                   <div class="title-hero-top">
                     <span id="titleLevelBadge" class="title-level-badge">Lv.1</span>
                     <div class="title-hero-copy">
@@ -796,13 +832,13 @@
                   <div id="customTitleFeedback" class="title-feedback" role="status" aria-live="polite">互动即可获得成长值，每天最多 100</div>
                 </div>
 
-                  <div class="title-ladder-card">
-                    <div class="title-ladder-head">
-                      <span>默认称号表</span>
-                      <span id="titleTodayText" class="title-today">今日成长值 0 / 100</span>
-                    </div>
-                    <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
-                  </div>
+                  <button id="titleLadderOpen" class="title-ladder-open" type="button" aria-haspopup="dialog" aria-controls="titleLadderModal">
+                    <span class="title-ladder-open-copy">
+                      <strong>默认称号表</strong>
+                      <span>看看每个等级对应什么称号</span>
+                    </span>
+                    <span class="title-ladder-open-chevron" aria-hidden="true">›</span>
+                  </button>
                   <div id="levelModHost" class="level-mod-card" hidden></div>
                 </div>
 
@@ -1152,6 +1188,22 @@
               <div id="savesSlotList" class="saves-slot-list" role="list" aria-label="4 个本地存档槽"></div>
               <div id="savesActionBar" class="saves-action-bar" hidden></div>
               <p class="saves-modal-note">每个槽位独立保存外观、饰品、圆环、组合、音乐与成长进度；切换时会自动保存当前槽位。</p>
+            </div>
+          </div>
+          <div id="titleLadderModal" class="title-ladder-modal" role="dialog" aria-modal="true" aria-labelledby="titleLadderModalTitle" hidden>
+            <div id="titleLadderBackdrop" class="title-ladder-modal-backdrop" aria-hidden="true"></div>
+            <div class="title-ladder-card title-ladder-modal-card">
+              <div class="title-ladder-head">
+                <strong id="titleLadderModalTitle">默认称号表</strong>
+                <span id="titleTodayText" class="title-today">今日成长值 0 / 100</span>
+                <button id="titleLadderClose" class="icon-btn saves-close-btn" type="button" aria-label="关闭称号表" title="关闭">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />
+                  </svg>
+                </button>
+              </div>
+              <div id="titleLadder" class="title-ladder" role="list" aria-label="默认称号表"></div>
+              <div id="titleLadderDetail" class="title-ladder-detail" role="status" aria-live="polite">点击称号查看对应等级</div>
             </div>
           </div>
           <div id="panelToast" class="panel-toast" role="status" aria-live="polite" hidden></div>

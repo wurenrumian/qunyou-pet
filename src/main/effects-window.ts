@@ -654,10 +654,11 @@ export function createEffectsController(options: EffectsControllerOptions): Effe
         count: Number.isFinite(settings.count) ? Math.max(0, Math.round(settings.count)) : 0,
         ...(typeof settings.gopher === 'boolean' ? { gopher: settings.gopher } : {}),
       };
-      const effectMs = Math.max(1200, payload.durationMs + 900);
+      const extraHeadroomMs = payload.mode === 'meepo' ? 1500 : 900;
+      const effectMs = Math.max(1200, payload.durationMs + extraHeadroomMs);
       entry.effectUntil = Math.max(entry.effectUntil, Date.now() + effectMs);
       deliverExecute(entry, payload);
-      armIdle(entry, payload.durationMs + 800);
+      armIdle(entry, payload.durationMs + (payload.mode === 'meepo' ? 1400 : 800));
     },
 
     sun(origin, unit, durationMs) {

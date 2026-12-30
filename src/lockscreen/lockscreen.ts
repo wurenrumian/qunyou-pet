@@ -78,6 +78,7 @@ type PigPhase = 'wait' | 'fall' | 'squash' | 'walk';
 
 interface Pig {
   el: HTMLDivElement;
+  shadow: HTMLDivElement;
   waddle: HTMLDivElement;
   size: number;
   half: number;
@@ -134,7 +135,6 @@ function byId<T extends HTMLElement>(id: string): T {
 
 const sceneEl = byId<HTMLDivElement>('scene');
 const template = byId<HTMLTemplateElement>('pig-template');
-
 let scene: Scene | null = null;
 
 function rand(min: number, max: number): number {
@@ -203,8 +203,10 @@ function placePig(pig: Pig, force = false): void {
 /** Rain mode: keeps the shadow on the ground floor while the small piglet is still above it. */
 function syncShadow(pig: Pig, restCenterY: number): void {
   const lift = Math.max(0, restCenterY - pig.y);
-  pig.el.style.setProperty('--lift', `${lift.toFixed(1)}px`);
-  pig.el.style.setProperty('--lift-t', Math.min(1, lift / SHADOW_LIFT_FULL_PX).toFixed(3));
+  const liftT = Math.min(1, lift / SHADOW_LIFT_FULL_PX);
+  const scale = 1 - liftT * 0.45;
+  pig.shadow.style.transform = `translate3d(0, ${lift.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+  pig.shadow.style.opacity = (0.95 - liftT * 0.6).toFixed(3);
 }
 
 /** Mirrors the piglet: SVG faces left natively, so facing/walking right flips it. */
@@ -250,6 +252,7 @@ function createPig(scene: Scene, now: number, landBand: number, bandCount: numbe
   el.style.width = `${size.toFixed(1)}px`;
   el.style.height = `${size.toFixed(1)}px`;
   el.appendChild(template.content.cloneNode(true));
+  const shadow = el.querySelector('.pig-shadow') as HTMLDivElement;
   const waddle = el.querySelector('.pig-waddle') as HTMLDivElement;
 
   // Roam mode stratifies the airdrop across vertical bands so landings scatter over the
@@ -265,6 +268,7 @@ function createPig(scene: Scene, now: number, landBand: number, bandCount: numbe
 
   const pig: Pig = {
     el,
+    shadow,
     waddle,
     size,
     half,

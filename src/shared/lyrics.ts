@@ -14,8 +14,9 @@ export interface LyricLine {
  * 原文合在一行的两句按原曲节奏拆开。
  * `queen-road-east`: 复用同一 52 句繁体歌词，按 18 个色度锚点实测线性映射
  * `t_orig = 1.026638 × t_inst + 0.0905s`（RMSE 34 ms，最大误差 85 ms）对齐至原版人声音频。
- * `umi-yuri-kaiteitan`: 《海百合海底譚》仅取副歌句「僕の歌を笑わないで」两处（n-buna 原曲 LRC
- * 04.88s / 01:02.93 减随包音频裁切偏移 2.12s），播放到对应歌词时弹出日语气泡。
+ * `umi-yuri-kaiteitan`: 《海百合海底譚》仅取副歌句「僕の歌を笑わないで」两处
+ * （LRCLIB 同步歌词共识 04.35s / 01:02.47；随包 MP3 已裁掉源视频 2.15s 前置静音，
+ * 时间轴与原曲一致，不能再减 2.12s），播放到对应歌词时弹出日语气泡。
  */
 export const MUSIC_LYRICS: Partial<Record<MusicTrackId, readonly LyricLine[]>> = {
   'queen-road-east-instrumental': [
@@ -136,8 +137,8 @@ export const MUSIC_LYRICS: Partial<Record<MusicTrackId, readonly LyricLine[]>> =
     { atMs: 23000, text: '十七张牌你能秒我？' },
   ],
   'umi-yuri-kaiteitan': [
-    { atMs: 2760, text: '僕の歌を笑わないで', holdMs: 3200 },
-    { atMs: 60810, text: '僕の歌を笑わないで', holdMs: 3200 },
+    { atMs: 4350, text: '僕の歌を笑わないで', holdMs: 3200 },
+    { atMs: 62470, text: '僕の歌を笑わないで', holdMs: 3200 },
   ],
 };
 
@@ -182,23 +183,25 @@ export const LYRIC_BURST_SEEK_WINDOW_MS = 150;
 const LYRIC_BURST_JITTER_BACK_MS = 50;
 
 /**
- * Rapid-fire stacked lyric callouts (independent of the main `#speechBubble`),
+ * Rapid-fire lyric callouts (independent of the main `#speechBubble`),
  * in ms from the start of the shipped MP3.
- * `umi-yuri-kaiteitan`: 三处连声「僕は 僕は 僕は」→ `bokufa`（末段 202.34s 为「君は」，不发）。
+ * `umi-yuri-kaiteitan`: 「僕は 僕は 僕は」三处连声 → `bokufa`，按 LRCLIB 同步歌词共识行首
+ * （08.11 / 01:14.23 / 03:24.17，与随包 MP3 时间轴一致）+ 120 BPM 每拍 500ms 排列；
+ * 末段「僕は 君は 僕は」跳过中间 204.67s 的「君は」。
  */
 export const MUSIC_LYRIC_BURSTS: Partial<Record<MusicTrackId, readonly LyricBurst[]>> = {
   'umi-yuri-kaiteitan': [
     // 第一段副歌
-    { atMs: 5790, text: 'bokufa' },
-    { atMs: 6290, text: 'bokufa' },
-    { atMs: 6720, text: 'bokufa' },
+    { atMs: 8110, text: 'bokufa' },
+    { atMs: 8610, text: 'bokufa' },
+    { atMs: 9110, text: 'bokufa' },
     // 第二段副歌
-    { atMs: 71840, text: 'bokufa' },
-    { atMs: 72320, text: 'bokufa' },
-    { atMs: 72700, text: 'bokufa' },
-    // 末段（202.34s 为「君は」，不发）
-    { atMs: 201790, text: 'bokufa' },
-    { atMs: 202820, text: 'bokufa' },
+    { atMs: 74230, text: 'bokufa' },
+    { atMs: 74730, text: 'bokufa' },
+    { atMs: 75230, text: 'bokufa' },
+    // 末段（204.67s 为「君は」，不发）
+    { atMs: 204170, text: 'bokufa' },
+    { atMs: 205170, text: 'bokufa' },
   ],
 };
 
@@ -214,9 +217,9 @@ export interface LyricBurstCursor {
   lastPositionMs: number | null;
 }
 
-export interface LyricBurstStepResult {
+export interface LyricBurstStepResult<T extends { atMs: number } = LyricBurst> {
   cursor: LyricBurstCursor;
-  fired: LyricBurst[];
+  fired: T[];
 }
 
 export function createLyricBurstCursor(): LyricBurstCursor {
@@ -230,25 +233,25 @@ export function createLyricBurstCursor(): LyricBurstCursor {
  * - Backward seeks / single-track loop wraps (backward delta > 50ms) reset the cursor to the new position.
  * - Tiny backward audio jitter (<= 50ms) keeps the cursor monotonic so a beat never double-fires.
  */
-export function stepLyricBursts(
-  bursts: readonly LyricBurst[],
+export function stepLyricBursts<T extends { atMs: number }>(
+  bursts: readonly T[],
   cursor: LyricBurstCursor,
   positionMs: number,
   catchupMs = LYRIC_BURST_CATCHUP_MS,
   seekWindowMs = LYRIC_BURST_SEEK_WINDOW_MS,
-): LyricBurstStepResult {
+): LyricBurstStepResult<T> {
   const pos = Number.isFinite(positionMs) ? Math.max(0, positionMs) : 0;
   if (bursts.length === 0) {
     return { cursor: { nextIndex: 0, lastPositionMs: pos }, fired: [] };
   }
 
   const effectiveSeekWindow = Math.max(0, Math.min(seekWindowMs, catchupMs));
-  const seekFrom = (targetPos: number): LyricBurstStepResult => {
+  const seekFrom = (targetPos: number): LyricBurstStepResult<T> => {
     let idx = 0;
     while (idx < bursts.length && bursts[idx].atMs < targetPos - effectiveSeekWindow) {
       idx += 1;
     }
-    const fired: LyricBurst[] = [];
+    const fired: T[] = [];
     while (idx < bursts.length && bursts[idx].atMs <= targetPos) {
       fired.push(bursts[idx]);
       idx += 1;
@@ -273,7 +276,7 @@ export function stepLyricBursts(
   }
 
   let idx = Math.max(0, Math.min(cursor.nextIndex, bursts.length));
-  const fired: LyricBurst[] = [];
+  const fired: T[] = [];
   while (idx < bursts.length && bursts[idx].atMs <= pos) {
     fired.push(bursts[idx]);
     idx += 1;

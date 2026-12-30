@@ -22,21 +22,15 @@ import {
 import {
   createSynthVoice,
   disconnectLater,
+  getSharedAudioContext,
+  peekSharedAudioContext,
   scheduleAttack,
   stopSynthVoicesByTag,
   type SynthVoice,
 } from './audio-bus';
 
-let ctx: AudioContext | null = null;
-
 function getContext(): AudioContext | null {
-  try {
-    if (!ctx) ctx = new AudioContext();
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
-    return ctx;
-  } catch {
-    return null;
-  }
+  return getSharedAudioContext(true);
 }
 
 /** Attaches a gentle lowpass softener to harsh noise/sawtooth sub-paths. */
@@ -351,15 +345,15 @@ export function playHiddenUnlockSting(volumePercent: number): void {
 
 /** Smoothly stops every progression / unlock cue (mute, sfx off, page hide). */
 export function stopSpecialEventSounds(): void {
-  stopSynthVoicesByTag(ctx, 'event-level-up');
-  stopSynthVoicesByTag(ctx, 'event-tier-up');
-  stopSynthVoicesByTag(ctx, 'event-track-unlock');
-  stopSynthVoicesByTag(ctx, 'event-hidden-unlock');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'event-level-up');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'event-tier-up');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'event-track-unlock');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'event-hidden-unlock');
 }
 
 /** Silences a running fire breath smoothly (new cast, mute, sfx off). */
 export function stopFireSound(): void {
-  stopSynthVoicesByTag(ctx, 'fire');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'fire');
 }
 
 /**
@@ -437,7 +431,7 @@ export function playFireSound(durationMs: number, volumePercent: number): void {
 
 /** Silences a running railgun (coin + charge + blast) smoothly. */
 export function stopRailgunSound(): void {
-  stopSynthVoicesByTag(ctx, 'railgun');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'railgun');
 }
 
 /**
@@ -719,7 +713,7 @@ export function playRailgunSound(durationMs: number, volumePercent: number): voi
 
 /** Silences a running firework salvo smoothly (new cast, mute, sfx off, dispose). */
 export function stopFireworkSound(): void {
-  stopSynthVoicesByTag(ctx, 'firework');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'firework');
 }
 
 /**
@@ -939,7 +933,7 @@ export function playFireworkSound(
 
 /** Silences a running Sandevistan time-dilation SFX sequence smoothly. */
 export function stopSandevistanSound(): void {
-  stopSynthVoicesByTag(ctx, 'sandevistan');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'sandevistan');
 }
 
 /**
@@ -1116,9 +1110,9 @@ export function playSandevistanSound(
 }
 
 export function stopPurpleSound(): void {
-  stopSynthVoicesByTag(ctx, 'purple');
-  stopSynthVoicesByTag(ctx, 'purple-chant');
-  stopSynthVoicesByTag(ctx, 'purple-cancel');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'purple');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'purple-chant');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'purple-cancel');
 }
 
 /** Rising mystical chime played on each Hollow Purple incantation phrase (steps 0..4). */
@@ -1247,7 +1241,7 @@ export function playPurpleCancelSound(volumePercent: number): void {
  * spatial pinch drop + deep sub-bass surge + resonant void hum + crackling cursed energy roar.
  */
 export function playPurpleReleaseSound(durationMs: number, volumePercent: number): void {
-  stopSynthVoicesByTag(ctx, 'purple');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'purple');
   const level = volumeToGain(volumePercent);
   if (level <= 0) return;
   const context = getContext();
@@ -1372,7 +1366,7 @@ export function playPurpleReleaseSound(durationMs: number, volumePercent: number
 
 /** Silences a running laser-eye beam smoothly (new cast, mute, sfx off). */
 export function stopLaserSound(): void {
-  stopSynthVoicesByTag(ctx, 'laser');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'laser');
 }
 
 /**
@@ -1528,7 +1522,7 @@ export function playLaserSound(
 
 /** Silences a running ram-impact / glass-shatter SFX smoothly. */
 export function stopRamImpactSound(): void {
-  stopSynthVoicesByTag(ctx, 'ram');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'ram');
 }
 
 /**
@@ -1658,8 +1652,8 @@ export function playRamImpactSound(charge: number, volumePercent: number): void 
 
 /** Stop any active Sonic Spin-Dash turbine/bounce sound smoothly. */
 export function stopSonicDashSound(): void {
-  stopSynthVoicesByTag(ctx, 'sonic');
-  stopSynthVoicesByTag(ctx, 'sonic-bounce');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'sonic');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'sonic-bounce');
 }
 
 /**
@@ -1844,7 +1838,7 @@ export function playSonicBounceSound(intensity: number, volumePercent: number): 
 
 /** Stop any active pig-squeal wave sound smoothly. */
 export function stopSquealSound(): void {
-  stopSynthVoicesByTag(ctx, 'squeal');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'squeal');
 }
 
 /**
@@ -2007,7 +2001,7 @@ export function playSquealSound(durationMs: number, volumePercent: number): void
 
 /** Silences any running "群殴（米波）" approach steps or gang-fight SFX smoothly. */
 export function stopMeepoSound(): void {
-  stopSynthVoicesByTag(ctx, 'meepo');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'meepo');
 }
 
 function createMeepoVoice(level: number, gainScalar: number, autoCleanupMs: number): SynthVoice | null {
@@ -2020,6 +2014,74 @@ function createMeepoVoice(level: number, gainScalar: number, autoCleanupMs: numb
     startTime: context.currentTime + 0.01,
     autoCleanupMs,
   });
+}
+
+/** Opening Earthbind net thrown from home before the real pig runs over: launch whoosh + snare slap. */
+export function playMeepoOpeningNetSound(flightMs: number, volumePercent: number): void {
+  stopMeepoSound();
+  const level = volumeToGain(volumePercent);
+  if (level <= 0) return;
+  const safeFlightMs = Number.isFinite(flightMs) ? Math.max(120, Math.min(500, flightMs)) : 280;
+  const voice = createMeepoVoice(level, 0.62, safeFlightMs + 220);
+  if (!voice) return;
+  const context = voice.context as AudioContext;
+  const now = context.currentTime + 0.01;
+
+  // Launch whoosh ("嗖").
+  const noiseLen = Math.max(1, Math.floor(context.sampleRate * 0.11));
+  const noiseBuf = context.createBuffer(1, noiseLen, context.sampleRate);
+  const noiseData = noiseBuf.getChannelData(0);
+  for (let i = 0; i < noiseLen; i += 1) {
+    const u = i / noiseLen;
+    noiseData[i] = (Math.random() * 2 - 1) * Math.sin(u * Math.PI);
+  }
+  const src = voice.track(context.createBufferSource());
+  src.buffer = noiseBuf;
+  const bp = context.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 1.9;
+  bp.frequency.setValueAtTime(1100, now);
+  bp.frequency.exponentialRampToValueAtTime(3200, now + 0.095);
+  const wEnv = context.createGain();
+  scheduleAttack(wEnv.gain, 0.24, now, 0.006);
+  wEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.098);
+  src.connect(bp);
+  bp.connect(wEnv);
+  wEnv.connect(voice.master);
+  voice.track(src, [bp, wEnv]);
+  src.start(now);
+  src.stop(now + 0.11);
+  src.onended = () => disconnectLater([src, bp, wEnv], 25);
+
+  // Snare landing slap ("啪") right as the opening net roots the target.
+  const landAt = now + safeFlightMs / 1000;
+  const thud = voice.track(context.createOscillator());
+  thud.type = 'sine';
+  thud.frequency.setValueAtTime(280, landAt);
+  thud.frequency.exponentialRampToValueAtTime(110, landAt + 0.046);
+  const tEnv = context.createGain();
+  scheduleAttack(tEnv.gain, 0.28, landAt, 0.004);
+  tEnv.gain.exponentialRampToValueAtTime(0.0001, landAt + 0.048);
+  thud.connect(tEnv);
+  tEnv.connect(voice.master);
+  voice.track(thud, [tEnv]);
+  thud.start(landAt);
+  thud.stop(landAt + 0.058);
+  thud.onended = () => disconnectLater([thud, tEnv], 25);
+
+  const snap = voice.track(context.createOscillator());
+  snap.type = 'triangle';
+  snap.frequency.setValueAtTime(1240, landAt);
+  snap.frequency.exponentialRampToValueAtTime(560, landAt + 0.032);
+  const sEnv = context.createGain();
+  scheduleAttack(sEnv.gain, 0.12, landAt, 0.003);
+  sEnv.gain.exponentialRampToValueAtTime(0.0001, landAt + 0.034);
+  snap.connect(sEnv);
+  sEnv.connect(voice.master);
+  voice.track(snap, [sEnv]);
+  snap.start(landAt);
+  snap.stop(landAt + 0.042);
+  snap.onended = () => disconnectLater([snap, sEnv], 25);
 }
 
 /** 2-3 soft quick footsteps while the real pig runs to the target standoff. */
@@ -2111,20 +2173,36 @@ export function playMeepoSound(schedule: MeepoSchedule, volumePercent: number): 
     src.onended = () => disconnectLater([src, bp, env], 30);
   };
 
-  // 1. Clone emerge "噗" pops (actor 0 is the real pig window; clones emerge from mounds).
-  for (let i = 0; i < Math.max(0, schedule.cloneCount - 1); i += 1) {
-    const at = now + (schedule.moundMs + i * schedule.emergeStaggerMs) / 1000;
-    popAt(at, 190 + i * 28, 360 + i * 32, 0.068, 0.24);
+  // 1. Poof ("忽悠") channel shimmer -> staggered clone teleport pops ("咻-噗").
+  const clonePopCount = Math.max(0, schedule.cloneCount - 1);
+  if (clonePopCount > 0) {
+    const chanDur = Math.max(0.09, Math.min(0.24, schedule.moundMs / 1000));
+    const chanOsc = voice.track(context.createOscillator());
+    chanOsc.type = 'sine';
+    chanOsc.frequency.setValueAtTime(220, now);
+    chanOsc.frequency.exponentialRampToValueAtTime(520, now + chanDur);
+    const chanEnv = context.createGain();
+    scheduleAttack(chanEnv.gain, 0.14, now, 0.015);
+    chanEnv.gain.exponentialRampToValueAtTime(0.0001, now + chanDur + 0.02);
+    chanOsc.connect(chanEnv);
+    chanEnv.connect(voice.master);
+    voice.track(chanOsc, [chanEnv]);
+    chanOsc.start(now);
+    chanOsc.stop(now + chanDur + 0.03);
+    chanOsc.onended = () => disconnectLater([chanOsc, chanEnv], 30);
+
+    for (let i = 0; i < clonePopCount; i += 1) {
+      const at = now + (schedule.moundMs + i * schedule.emergeStaggerMs) / 1000;
+      whooshAt(at, 2300 + i * 160, 820, 0.058, 0.17);
+      popAt(at + 0.008, 210 + i * 26, 430 + i * 32, 0.072, 0.25);
+    }
   }
 
-  // 2. Round-robin rope net throws ("嗖") in the same cadence as the overlay.
+  // 2. Follow-up round-robin chain-net throws ("嗖") every 0.7s during the gang fight.
   for (const net of schedule.netEvents) {
     const at = now + net.atMs / 1000;
     whooshAt(at, 1400, 3200, 0.075, 0.18);
-    // Only the first landing gets the full slap; later nets land softly under the pile.
-    if (net.index === 0) {
-      popAt(now + (net.atMs + schedule.netFlightMs) / 1000, 260, 120, 0.052, 0.24);
-    }
+    popAt(now + (net.atMs + schedule.netFlightMs) / 1000, 260, 120, 0.052, 0.17);
   }
 
   // 3. Synchronized playful hit bonks cycling 4 pitches by actorIndex (<= 80ms each).
@@ -2148,7 +2226,7 @@ export function playMeepoSound(schedule: MeepoSchedule, volumePercent: number): 
 
 /** Silences a running capture-net cast smoothly (new cast, mute, sfx off, hide, cancel). */
 export function stopNetSound(): void {
-  stopSynthVoicesByTag(ctx, 'net');
+  stopSynthVoicesByTag(peekSharedAudioContext(), 'net');
 }
 
 /**

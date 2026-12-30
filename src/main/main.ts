@@ -1,5 +1,5 @@
-import { app, ipcMain, Notification, powerMonitor, screen, shell } from 'electron';
-import { readFileSync } from 'node:fs';
+import { app, ipcMain, nativeTheme, Notification, powerMonitor, screen, shell } from 'electron';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -42,6 +42,7 @@ import {
   PET_SCALE_DEFAULT,
   FOLLOW_KEYBOARD_STYLE_DEFAULT,
   QUICK_MUSIC_MODE_DEFAULT,
+  THEME_PREFERENCE_DEFAULT,
   RANDOM_IDLE_ACTIONS,
   RANDOM_IDLE_ACTIONS_DEFAULT,
   RANDOM_IDLE_ENABLED_DEFAULT,
@@ -57,6 +58,7 @@ import {
   isMediaKeyAction,
   isMenuAction,
   isQuickMusicMode,
+  isThemePreference,
   isResolvedChargeBurstMode,
   isResolvedLongPressMode,
   isRoundAction,
@@ -88,6 +90,7 @@ import {
   type PanelView,
   type QuickMusicMode,
   type RandomIdleAction,
+  type ThemePreference,
   type SaveSlotId,
 } from '../shared/types';
 import {
@@ -205,6 +208,7 @@ let musicMuted = false;
 let musicLoop: MusicLoopMode = MUSIC_LOOP_DEFAULT;
 let musicNotes = MUSIC_NOTES_DEFAULT;
 let musicQuickHover = MUSIC_QUICK_HOVER_DEFAULT;
+let themePreference: ThemePreference = THEME_PREFERENCE_DEFAULT;
 let quickMusicMode: QuickMusicMode = QUICK_MUSIC_MODE_DEFAULT;
 let musicHeadphones: MusicHeadphonesMode = MUSIC_HEADPHONES_DEFAULT;
 let musicRandomPool: MusicTrackId[] = [...MUSIC_RANDOM_POOL_DEFAULT];
@@ -376,6 +380,7 @@ function buildDefaultSaveState(): SaveableAppState {
     musicLoop: MUSIC_LOOP_DEFAULT,
     musicNotes: MUSIC_NOTES_DEFAULT,
     musicQuickHover: MUSIC_QUICK_HOVER_DEFAULT,
+    themePreference: THEME_PREFERENCE_DEFAULT,
     quickMusicMode: QUICK_MUSIC_MODE_DEFAULT,
     musicHeadphones: MUSIC_HEADPHONES_DEFAULT,
     musicRandomPool: [...MUSIC_RANDOM_POOL_DEFAULT],
@@ -448,6 +453,7 @@ function snapshotSaveableState(): SaveableAppState {
     musicLoop,
     musicNotes,
     musicQuickHover,
+    themePreference,
     quickMusicMode,
     musicHeadphones,
     musicRandomPool: [...musicRandomPool],
@@ -524,6 +530,8 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
   musicLoop = savedState.musicLoop ?? MUSIC_LOOP_DEFAULT;
   musicNotes = savedState.musicNotes ?? MUSIC_NOTES_DEFAULT;
   musicQuickHover = savedState.musicQuickHover ?? MUSIC_QUICK_HOVER_DEFAULT;
+  themePreference = savedState.themePreference ?? THEME_PREFERENCE_DEFAULT;
+  nativeTheme.themeSource = themePreference;
   quickMusicMode = savedState.quickMusicMode ?? QUICK_MUSIC_MODE_DEFAULT;
   musicHeadphones = savedState.musicHeadphones ?? MUSIC_HEADPHONES_DEFAULT;
   musicRandomPool = savedState.musicRandomPool
@@ -531,7 +539,8 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
     : [...MUSIC_RANDOM_POOL_DEFAULT];
   const syncedUnlocks = syncUnlockedTracks(savedState.unlockedTracks, levelForXp(petXp));
   unlockedTracks = syncedUnlocks.next;
-  const unlocksBackfilled = syncedUnlocks.newlyUnlocked.length > 0;
+  const unlocksBackfilled =
+    syncedUnlocks.newlyUnlocked.length > 0 || syncedUnlocks.removed.length > 0;
   accessories = savedState.accessories ? [...savedState.accessories] : [];
   expressionEnabled = savedState.expressionEnabled ?? EXPRESSION_ENABLED_DEFAULT;
   bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
@@ -646,10 +655,10 @@ function currentPetConfig(): PetConfig {
  */
 function syncTracksForCurrentLevel(notify: boolean, playUnlockSfx = false): boolean {
   const synced = syncUnlockedTracks(unlockedTracks, levelForXp(petXp));
-  if (synced.newlyUnlocked.length === 0) return false;
+  if (synced.newlyUnlocked.length === 0 && synced.removed.length === 0) return false;
   unlockedTracks = synced.next;
   music?.setUnlockedTracks(unlockedTracks);
-  if (notify) {
+  if (notify && synced.newlyUnlocked.length > 0) {
     const milestones = synced.newlyUnlocked.filter((track) => track.unlock?.mode === 'milestone');
     if (milestones.length > 0) {
       const names = milestones.map((track) => `《${track.title}》`).join('、');
@@ -843,14 +852,18 @@ function quit(): void {
   app.quit();
 }
 
+const LOCK_SCREEN_BUBBLE_LINE = '坏了，我成替身了';
+
 function setLockScreenActive(enabled: boolean): void {
   const next = !!enabled;
+  const wasActive = lockScreenActive;
   if (next) {
     pet?.cancelFlight();
     effects?.clearMeepo();
   }
   lockScreenActive = next;
   lockScreen?.setActive(next);
+  if (next && !wasActive) pet?.sendSpecialBubble(LOCK_SCREEN_BUBBLE_LINE, 3200);
   panel?.refresh();
   pushIdleBlockers();
 }
@@ -955,11 +968,17 @@ function start(): void {
   mouseClickWatcher.setEnabled(followClick);
   keyboardPressWatcher = createKeyboardPressWatcher({
     cacheDir: path.join(app.getPath('userData'), 'cache'),
-    onKeyPress: () => {
+    onKeyPress: (key) => {
       if (!followKeyboard || edgeDocked !== null || lockScreenActive || (panel?.isOpen() ?? false)) {
         return;
       }
-      pet?.sendFollowKeyboard();
+      pet?.sendFollowKeyboard(false, key);
+    },
+    onCtrlC: () => {
+      if (!followKeyboard || edgeDocked !== null || lockScreenActive || (panel?.isOpen() ?? false)) {
+        return;
+      }
+      pet?.sendFollowKeyboard(true);
     },
   });
   keyboardPressWatcher.setEnabled(followKeyboard);
@@ -1006,6 +1025,7 @@ function start(): void {
     },
     send: (command) => pet?.sendMusic(command),
     onPanel: (state) => panel?.pushMusic(state),
+    hasPanelListener: () => panel?.isSettingsOpen() ?? false,
     onTray: () => {
       tray?.refresh();
       syncNewYearRain();
@@ -1105,13 +1125,18 @@ function registerIpcHandlers(petController: PetWindowController): void {
     ...VOICE_CLIPS.map((clip) => [clip.id, clip.file] as [string, string]),
     ['burp', 'burp.mp3'],
   ]);
-  ipcMain.handle(IPC.voiceAsset, (event, raw: unknown) => {
+  const voiceAssetCache = new Map<string, Uint8Array>();
+  ipcMain.handle(IPC.voiceAsset, async (event, raw: unknown) => {
     if (!fromPet(event.sender) || typeof raw !== 'string') return new Uint8Array();
+    const cached = voiceAssetCache.get(raw);
+    if (cached) return cached;
     const file = voiceAssetFiles.get(raw);
     if (!file) return new Uint8Array();
     try {
-      const buffer = readFileSync(path.join(app.getAppPath(), 'assets', 'voice', file));
-      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+      const buffer = await readFile(path.join(app.getAppPath(), 'assets', 'voice', file));
+      const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+      voiceAssetCache.set(raw, bytes);
+      return bytes;
     } catch {
       return new Uint8Array();
     }
@@ -1277,7 +1302,7 @@ function registerIpcHandlers(petController: PetWindowController): void {
         cloneCount,
         charge: request.charge,
         gopher,
-        onArrive: (safeTarget) => {
+        onCast: (safeTarget) => {
           effects?.execute(
             { ...request, target: safeTarget },
             origin,
@@ -1747,6 +1772,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     voiceMuted,
     musicNotes,
     musicQuickHover,
+    themePreference,
     quickMusicMode: effectiveQuickMusicMode(),
     mediaKeysSupported: MEDIA_KEYS_SUPPORTED,
     musicHeadphones,
@@ -2142,6 +2168,15 @@ function handlePanelCommand(
       musicQuickHover = command.enabled;
       persistAppState();
       pushPetConfig();
+      return {};
+    }
+    case 'set-theme-preference': {
+      if (!isThemePreference(command.preference)) return {};
+      if (themePreference === command.preference) return {};
+      themePreference = command.preference;
+      nativeTheme.themeSource = themePreference;
+      persistAppState();
+      panel?.refresh();
       return {};
     }
     case 'set-quick-music-mode': {

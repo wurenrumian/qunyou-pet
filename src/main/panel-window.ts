@@ -20,6 +20,7 @@ import {
   isMenuAction,
   isPetAction,
   isQuickMusicMode,
+  isThemePreference,
   isRandomIdleAction,
   isRoundAction,
   isSaveSlotId,
@@ -79,6 +80,8 @@ export interface PanelController {
   /** Tear down every panel window (app quit). */
   destroy(): void;
   isOpen(): boolean;
+  /** True only while a settings window is actively open (used to skip 5 Hz music ticks when closed). */
+  isSettingsOpen(): boolean;
   refresh(): void;
   /** Push a music-only state update to every live panel window (no full re-render). */
   pushMusic(music: MusicState): void;
@@ -307,6 +310,9 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-music-quick-hover':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-music-quick-hover', enabled: command.enabled };
+    case 'set-theme-preference':
+      if (!isThemePreference(command.preference)) return null;
+      return { type: 'set-theme-preference', preference: command.preference };
     case 'set-quick-music-mode':
       if (!isQuickMusicMode(command.mode)) return null;
       return { type: 'set-quick-music-mode', mode: command.mode };
@@ -685,7 +691,6 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     entry.window.moveTop();
     entry.window.focus();
     options.onRaised?.();
-    ensureSettingsPreload();
   }
 
   function maybeSwapSettings(): void {
@@ -699,6 +704,11 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     if (from === menuEntry) hideEntry(from);
     else if (!from.window.isDestroyed()) from.window.destroy();
     if (!to.window.isDestroyed()) {
+      try {
+        to.window.webContents.setBackgroundThrottling(false);
+      } catch {
+        // Ignore if destroyed during swap.
+      }
       to.window.setBounds(boundsFor('settings'), false);
       to.window.show();
       to.window.moveTop();
@@ -737,7 +747,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
-        backgroundThrottling: false,
+        backgroundThrottling: view === 'settings',
       },
     });
     panel.setAlwaysOnTop(true, 'screen-saver');
@@ -785,12 +795,15 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       const cursorOnPet = pointInRect(cursor, pet);
       if (entry.view === 'settings') {
         // Keep settings open while the user tests settings directly on the pet; close only
-        // when focus moves to another app/window.
+        // when focus moves to another app/window. A nativeTheme switch (界面主题) can briefly
+        // blur the window while the cursor is still inside the panel, so never close then.
         entry.blurTimer = setTimeout(() => {
           entry.blurTimer = null;
           if (destroying || active !== entry || panel.isDestroyed()) return;
           if (panel.isFocused()) return;
-          if (options.petWindow.isFocused() || pointInRect(screen.getCursorScreenPoint(), petBounds())) return;
+          const nowCursor = screen.getCursorScreenPoint();
+          if (options.petWindow.isFocused() || pointInRect(nowCursor, petBounds())) return;
+          if (pointInRect(nowCursor, panel.getBounds())) return;
           close();
         }, cursorOnPet ? 120 : 90);
         return;
@@ -802,7 +815,9 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       entry.blurTimer = setTimeout(() => {
         entry.blurTimer = null;
         if (destroying || active !== entry || panel.isDestroyed()) return;
-        if (!panel.isFocused()) close();
+        if (panel.isFocused()) return;
+        if (pointInRect(screen.getCursorScreenPoint(), panel.getBounds())) return;
+        close();
       }, delay);
     });
     panel.on('closed', () => {
@@ -848,17 +863,17 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     // Not ready yet: revealMenu runs from panelViewReady / ready-to-show.
   }
 
+  let inCommandInvoke = false;
+
   function refresh(): void {
-    if (!active || active.window.isDestroyed() || destroying) return;
+    if (inCommandInvoke || !active || active.window.isDestroyed() || destroying) return;
     sendToEntry(active, IPC.panelModelChanged, options.buildModel(active.view));
   }
 
   function pushMusic(music: MusicState): void {
     if (destroying) return;
-    for (const entry of entries.values()) {
-      if (entry.view !== 'settings') continue;
-      if (entry !== active && entry !== settingsPreload) continue;
-      sendToEntry(entry, IPC.panelMusic, music);
+    if (active && active.view === 'settings' && !active.window.isDestroyed()) {
+      sendToEntry(active, IPC.panelMusic, music);
     }
   }
 
@@ -917,7 +932,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       close();
       return null;
     }
-    const outcome = options.onCommand(command, entry.view) ?? {};
+    inCommandInvoke = true;
+    let outcome: PanelCommandOutcome = {};
+    try {
+      outcome = options.onCommand(command, entry.view) ?? {};
+    } finally {
+      inCommandInvoke = false;
+    }
     if (outcome.close) {
       close();
       return null;
@@ -965,6 +986,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     close,
     destroy,
     isOpen: () => active !== null && !active.window.isDestroyed(),
+    isSettingsOpen: () => active !== null && active.view === 'settings' && !active.window.isDestroyed(),
     refresh,
     pushMusic,
     pushToast,

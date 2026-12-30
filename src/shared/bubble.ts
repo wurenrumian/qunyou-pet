@@ -32,8 +32,14 @@ export interface BubbleMountSpec {
 }
 
 export const DRAG_FEED_BUBBLE_LINES: Record<'text' | 'image', readonly string[]> = {
-  text: ['这段话我嚼碎啦，真香！', '文字配点心，味道不错~', '咕噜吞下去，长知识了！'],
-  image: ['这张图好有嚼劲！', '啊呜吃掉一张好图！', '画风很下饭，再来一张~'],
+  text: [
+    '这段话我嚼碎啦，真香！',
+    '文字配点心，味道不错~',
+    '咕噜吞下去，长知识了！',
+    '嗯……这文字带着一股 AI 味儿',
+    '我们不生产垃圾，我们只是垃圾的翻译官',
+  ],
+  image: ['这张图好有嚼劲！', '啊呜吃掉一张好图！', '画风很下饭，再来一张~', '嘎嘣脆！'],
 };
 
 /** Single declarative registry: every bubble mount point and its built-in line collection. */
@@ -50,8 +56,14 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
       '哼哼，摸鱼中~',
       'kskbl? zdjd?',
       '全民制作人们，大家好',
-      '我证明了ABC猜想，只是这里地方太小，写不下',
       '你和AI比起来，不也是猪吗',
+      '猪的悲欢并不相通，我只觉得他们吵闹',
+      '在呢在呢，怎么啦？',
+      '戳一下收费一颗小零食哦',
+      '(・ω・)?',
+      '从未见过有如此厚颜无耻之猪！',
+      '已自动为您路由到碳基小模型',
+      '老实赚钱，很枯燥吧',
     ],
   },
   feed: {
@@ -59,7 +71,15 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     label: '投喂',
     alwaysShow: false,
     allowCustom: true,
-    builtinLines: ['谢谢投喂，真好吃！', '啊呜一口，好香！', '还有吗？再来点！', '没胖，真没胖'],
+    builtinLines: [
+      '谢谢投喂，真好吃！',
+      '啊呜一口，好香！',
+      '还有吗？再来点！',
+      '没胖，真没胖',
+      '再赏一点嘛',
+      '六子到底吃了几碗粉？',
+      '这一费奶五不对啊',
+    ],
     variants: DRAG_FEED_BUBBLE_LINES,
   },
   action: {
@@ -67,28 +87,51 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     label: '动作',
     alwaysShow: false,
     allowCustom: true,
-    builtinLines: ['看我给你表演一个！', '群友看好了！', '这波操作不错吧？'],
+    builtinLines: [
+      '看我给你表演一个！',
+      '群友看好了！',
+      '这波操作不错吧？',
+      '这不是 Bug，这是涌现能力！',
+      '厉不厉害，你猪哥',
+    ],
   },
   longPress: {
     id: 'longPress',
     label: '长按',
     alwaysShow: false,
     allowCustom: true,
-    builtinLines: ['蓄力中，别松手哦！', '准备放大招！', '再按一会儿……', '要爆啦要爆啦！', '你才是挑战者'],
+    builtinLines: [
+      '蓄力中，别松手哦！',
+      '准备放大招！',
+      '再按一会儿……',
+      '要爆啦要爆啦！',
+      '你才是挑战者',
+      '我还以为减速带呢',
+      '警告：猪体核心温度正在上升',
+      '唔……要被按扁啦！',
+      '(>_<)',
+      '南无加特林菩萨，一息三千六百转',
+    ],
   },
   drag: {
     id: 'drag',
     label: '拖拽',
     alwaysShow: false,
     allowCustom: true,
-    builtinLines: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！'],
+    builtinLines: ['放我下来啦！', '别拽我，头晕！', '轻点轻点！', '正在进行空间跃迁……'],
   },
   walk: {
     id: 'walk',
     label: '跑动',
     alwaysShow: false,
     allowCustom: true,
-    builtinLines: ["Let's GO"],
+    builtinLines: [
+      "Let's GO",
+      '今日微信步数已达标',
+      '溜达溜达，消消食~',
+      '换个角落吹吹风',
+      '太阳当空照，小猪对你笑',
+    ],
   },
   idle: {
     id: 'idle',
@@ -96,7 +139,17 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     alwaysShow: false,
     allowCustom: true,
     cooldownMs: 90_000,
-    builtinLines: ['好无聊呀，谁来陪陪我……', '摸鱼时间到~', '群友都去忙了吗？'],
+    builtinLines: [
+      '好无聊呀，谁来陪陪我……',
+      '摸鱼时间到~',
+      '群友都去忙了吗？',
+      '给岁月以文明，给小猪以饲料',
+      '宇宙的答案是42，正如论文的种子也是42',
+      '間違ってるんだよ わかってないよ、あんたら人間も',
+      '我知道一个很强的蓝色角色',
+      '我们猪圈，究竟会变成什么样子😭',
+      '哦！对的对的对的。哦！不对！',
+    ],
   },
   keyboard: {
     id: 'keyboard',
@@ -104,14 +157,23 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     alwaysShow: false,
     allowCustom: true,
     cooldownMs: 180_000,
-    builtinLines: ['打字这么快，在写什么呢？', '键盘要冒烟啦！', '带我一个，我也来敲两下~'],
+    builtinLines: [
+      '打字这么快，在写什么呢？',
+      '键盘要冒烟啦！',
+      '带我一个，我也来敲两下~',
+      '这手速，faker来了都得认真跟你对线',
+      '加油！加油！',
+      '太棒了，你比xQc还会用AI',
+      'i自增有四样写法，你知道么？',
+      '我有一个绝妙的想法，但是我额度不够，做不了',
+    ],
   },
   wake: {
     id: 'wake',
     label: '起床',
     alwaysShow: true,
     allowCustom: true,
-    builtinLines: ['唔……睡醒啦！', '伸个懒腰，继续摸鱼~'],
+    builtinLines: ['唔……睡醒啦！', '伸个懒腰，继续摸鱼~', '刚才梦见自己中了五百万', '醒啦醒啦，现在几点了？'],
   },
   accessory: {
     id: 'accessory',
@@ -124,6 +186,7 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
       '这套好看吗？',
       '镜子镜子，谁是最可爱的猪？',
       '有人想要帽子吗？我这里可以批发哦',
+      '猪靠衣装，佛靠金装',
     ],
   },
   music: {
@@ -132,35 +195,59 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     alwaysShow: false,
     allowCustom: true,
     cooldownMs: 45_000,
-    builtinLines: ['下一首！', '这首我喜欢~', '换台换台~'],
+    builtinLines: ['下一首！', '这首我喜欢~', '换台换台~', '🎵哈基猪喔南北绿豆🎶'],
   },
   roll: {
     id: 'roll',
     label: '翻身',
     alwaysShow: false,
-    allowCustom: false,
-    builtinLines: ['我从山中来'],
+    allowCustom: true,
+    builtinLines: ['我从山中来', '滚一圈，把烦恼都甩掉！'],
   },
   levelUp: {
     id: 'levelUp',
     label: '升级',
     alwaysShow: true,
     allowCustom: true,
-    builtinLines: ['升级啦！我又变强了！', '称号换了，看到没？'],
+    builtinLines: [
+      '升级啦！我又变强了！',
+      '称号换了，看到没？',
+      '感觉自己更有精神了！',
+      '٩(ˊᗜˋ*)و',
+      '我长得可没有轮子高哦',
+    ],
   },
   sleep: {
     id: 'sleep',
     label: '睡觉',
     alwaysShow: true,
     allowCustom: true,
-    builtinLines: ['好困呀，晚安……', '先睡一会儿，别吵我。', '梦中也要摸鱼……'],
+    builtinLines: [
+      '好困呀，晚安……',
+      '先睡一会儿，别吵我。',
+      '梦中也要摸鱼……',
+      '晚安，玛卡巴卡……',
+      '猪脑过载，强制进入休眠模式',
+      '先眯一会儿……',
+      '电量见底……',
+      'Sleeping is all you need',
+    ],
   },
   sun: {
     id: 'sun',
     label: '太阳',
     alwaysShow: true,
     allowCustom: true,
-    builtinLines: ['太阳升起来啦！'],
+    builtinLines: ['太阳升起来啦！', '赞美太阳！'],
+  },
+};
+
+/** Conditional built-in lines that only join the pool on a given weekday (0=Sun .. 6=Sat). */
+export const BUBBLE_WEEKDAY_LINES: Partial<Record<number, Partial<Record<BubbleMountId, readonly string[]>>>> = {
+  // 疯狂星期四
+  4: {
+    click: ['我证明了 P=NP，V 我 50 看证明过程'],
+    wake: ['垂死病中惊坐起，今天周四 V 50'],
   },
 };
 
@@ -170,7 +257,7 @@ export function isBubbleMountId(value: unknown): value is BubbleMountId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(BUBBLE_MOUNTS, value);
 }
 
-/** Mounts that accept custom lines (scenes + milestones; excludes the fixed roll line). */
+/** Mounts that accept custom lines (scenes + milestones; all 15 mounts). */
 export const CUSTOM_BUBBLE_TRIGGERS: readonly BubbleMountId[] = BUBBLE_MOUNT_IDS.filter(
   (id) => BUBBLE_MOUNTS[id].allowCustom,
 );
@@ -212,6 +299,11 @@ export const BUILTIN_BUBBLE_LINE_ENTRIES: readonly BuiltinBubbleLineEntry[] = BU
       if (pool !== 'text' && pool !== 'image') continue;
       for (const text of lines) {
         entries.push({ key: builtinBubbleLineKey(id, pool, text), mount: id, pool, text });
+      }
+    }
+    for (const dayLines of Object.values(BUBBLE_WEEKDAY_LINES)) {
+      for (const text of dayLines?.[id] ?? []) {
+        entries.push({ key: builtinBubbleLineKey(id, 'base', text), mount: id, pool: 'base', text });
       }
     }
     return entries;
@@ -513,6 +605,8 @@ export interface PickBubbleLineOptions {
   disabledMounts?: readonly BubbleMountId[];
   /** Built-in line keys (`builtinBubbleLineKey`) excluded from the pool. */
   disabledLines?: readonly string[];
+  /** Weekday override (0=Sun .. 6=Sat) for weekday-only lines; defaults to the local date. */
+  weekday?: number;
   rng?: () => number;
 }
 
@@ -533,9 +627,12 @@ export function pickBubbleLine(
     mount === 'feed' && options.dragFeedKind ? options.dragFeedKind : 'base';
   const mountDisabled = (options.disabledMounts ?? []).includes(mount);
   const disabledKeys = new Set(options.disabledLines ?? []);
+  const weekday = options.weekday ?? new Date().getDay();
+  const weekly =
+    mount === 'feed' && options.dragFeedKind ? [] : BUBBLE_WEEKDAY_LINES[weekday]?.[mount] ?? [];
   const builtin = mountDisabled
     ? []
-    : builtinBubbleLines(mount, options.dragFeedKind).filter(
+    : [...builtinBubbleLines(mount, options.dragFeedKind), ...weekly].filter(
         (line) => !disabledKeys.has(builtinBubbleLineKey(mount, poolKind, line)),
       );
   const spec = BUBBLE_MOUNTS[mount];

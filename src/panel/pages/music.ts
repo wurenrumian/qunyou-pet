@@ -188,6 +188,11 @@ function buildMusicPlaylist(unlockedTracks: readonly string[]): void {
   });
 }
 
+let lastMusicMetaSig = '';
+let lastDurationText = '';
+let lastElapsedText = '';
+let lastProgressMax = '';
+
 export function applyMusic(next: MusicState): void {
   const unlockedTracks = Array.isArray(next.unlockedTracks) ? next.unlockedTracks : [];
   musicState = { ...next, unlockedTracks };
@@ -195,13 +200,44 @@ export function applyMusic(next: MusicState): void {
     state.model = { ...state.model, music: musicState, unlockedTracks: [...unlockedTracks] };
     syncStatusChip(state.model);
   }
+  const track = musicTrackById(next.trackId);
+  const durationMs = next.durationMs > 0 ? next.durationMs : track.durationMs;
+  const maxMs = Math.max(1000, Math.floor(durationMs / 1000) * 1000);
+  const maxStr = String(maxMs);
+  if (lastProgressMax !== maxStr) {
+    lastProgressMax = maxStr;
+    musicProgress.max = maxStr;
+  }
+  const durText = formatClock(durationMs);
+  if (lastDurationText !== durText) {
+    lastDurationText = durText;
+    musicDuration.textContent = durText;
+  }
+  if (!musicSeeking) {
+    const position = Math.min(durationMs, Math.max(0, next.positionMs));
+    musicProgress.value = String(Math.min(maxMs, Math.round(position)));
+    const elapsedText = formatClock(position);
+    if (lastElapsedText !== elapsedText) {
+      lastElapsedText = elapsedText;
+      musicElapsed.textContent = elapsedText;
+    }
+    setRangeFill(musicProgress, (position / Math.max(1, durationMs)) * 100);
+  }
+
+  const poolRaw = Array.isArray(next.randomPool) ? next.randomPool.join(',') : '';
+  const unlockedRaw = unlockedTracks.join(',');
+  const metaSig = `${next.trackId}|${next.status}|${next.loop}|${next.muted ? 1 : 0}|${next.volume}|${poolRaw}|${unlockedRaw}`;
+  if (metaSig === lastMusicMetaSig && renderedPlaylistKey !== '') {
+    return;
+  }
+  lastMusicMetaSig = metaSig;
+
   const nextKey = visibleTracksFor(unlockedTracks)
-    .map((track) => `${track.id}:${isTrackUnlocked(track.id, unlockedTracks) ? 1 : 0}`)
+    .map((t) => `${t.id}:${isTrackUnlocked(t.id, unlockedTracks) ? 1 : 0}`)
     .join(',');
   if (renderedPlaylistKey !== nextKey) {
     buildMusicPlaylist(unlockedTracks);
   }
-  const track = musicTrackById(next.trackId);
   musicNow.dataset.playing = String(next.status === 'playing');
   musicNow.dataset.error = String(next.status === 'error');
   musicStatusChip.dataset.status = next.status;
@@ -234,17 +270,7 @@ export function applyMusic(next: MusicState): void {
     setRangeFill(musicVolumeSlider, next.volume);
   }
 
-  const durationMs = next.durationMs > 0 ? next.durationMs : track.durationMs;
-  const maxMs = Math.max(1000, Math.floor(durationMs / 1000) * 1000);
-  musicProgress.max = String(maxMs);
   musicProgress.disabled = next.status === 'error';
-  musicDuration.textContent = formatClock(durationMs);
-  if (!musicSeeking) {
-    const position = Math.min(durationMs, Math.max(0, next.positionMs));
-    musicProgress.value = String(Math.min(maxMs, Math.round(position)));
-    musicElapsed.textContent = formatClock(position);
-    setRangeFill(musicProgress, (position / Math.max(1, durationMs)) * 100);
-  }
 
   const pool = Array.isArray(next.randomPool) && next.randomPool.length > 0
     ? next.randomPool.filter((id) => isTrackUnlocked(id, unlockedTracks))
@@ -257,6 +283,7 @@ export function applyMusic(next: MusicState): void {
     musicScrollTrackId = next.trackId;
     musicTrackRows.get(next.trackId)?.scrollIntoView({ block: 'nearest' });
   }
+  const poolSet = new Set(pool);
   for (const [id, row] of musicTrackRows) {
     const unlocked = isTrackUnlocked(id, unlockedTracks);
     const selected = unlocked && id === next.trackId;
@@ -290,7 +317,7 @@ export function applyMusic(next: MusicState): void {
         poolBtn.title = unlockLabel ? `${unlockLabel}后可加入随机范围` : '未解锁';
         continue;
       }
-      const inPool = pool.includes(id);
+      const inPool = poolSet.has(id);
       const isLast = inPool && pool.length <= 1;
       poolBtn.setAttribute('aria-pressed', String(inPool));
       poolBtn.disabled = isLast;
