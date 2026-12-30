@@ -24,6 +24,8 @@ import {
   CHARGE_BURST_FOODS_DEFAULT,
   CHARGE_BURST_MODES,
   DEFAULT_MENU_ACTIONS,
+  DOCK_BUBBLE_ENABLED_DEFAULT,
+  DOCK_MOTION_ENABLED_DEFAULT,
   EDGE_PEEK_SCALE_DEFAULT,
   FEED_FOOD_DEFAULT,
   FOOD_IDS,
@@ -258,6 +260,8 @@ let combos: ComboAction[] = [];
 let menuMacros: string[] = [];
 let edgeDocked: EdgeDockSide | null = null;
 let edgePeekScale = EDGE_PEEK_SCALE_DEFAULT;
+let dockMotionEnabled = DOCK_MOTION_ENABLED_DEFAULT;
+let dockBubbleEnabled = DOCK_BUBBLE_ENABLED_DEFAULT;
 let lockScreenCount = LOCK_SCREEN_COUNT_DEFAULT;
 let lockScreenActive = false;
 let randomIdleEnabled = RANDOM_IDLE_ENABLED_DEFAULT;
@@ -364,6 +368,8 @@ function buildDefaultSaveState(): SaveableAppState {
     edgeDocked: null,
     lockScreenCount: LOCK_SCREEN_COUNT_DEFAULT,
     edgePeekScale: EDGE_PEEK_SCALE_DEFAULT,
+    dockMotionEnabled: DOCK_MOTION_ENABLED_DEFAULT,
+    dockBubbleEnabled: DOCK_BUBBLE_ENABLED_DEFAULT,
     randomIdleEnabled: RANDOM_IDLE_ENABLED_DEFAULT,
     randomIdleActions: [...RANDOM_IDLE_ACTIONS_DEFAULT],
     randomIdleMinSec: RANDOM_IDLE_MIN_SEC_DEFAULT,
@@ -437,6 +443,8 @@ function snapshotSaveableState(): SaveableAppState {
     edgeDocked,
     lockScreenCount,
     edgePeekScale,
+    dockMotionEnabled,
+    dockBubbleEnabled,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
     randomIdleMinSec,
@@ -554,6 +562,8 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
   voiceVolume = savedState.voiceVolume ?? VOICE_VOLUME_DEFAULT;
   voiceMuted = savedState.voiceMuted ?? VOICE_MUTED_DEFAULT;
   edgePeekScale = savedState.edgePeekScale ?? EDGE_PEEK_SCALE_DEFAULT;
+  dockMotionEnabled = savedState.dockMotionEnabled ?? DOCK_MOTION_ENABLED_DEFAULT;
+  dockBubbleEnabled = savedState.dockBubbleEnabled ?? DOCK_BUBBLE_ENABLED_DEFAULT;
 
   if (!hotReload) {
     if (unlocksBackfilled) persistAppState();
@@ -602,6 +612,8 @@ function currentPetConfig(): PetConfig {
     followKeyboardStyle,
     petScale,
     peekScale: edgePeekScale,
+    dockMotionEnabled,
+    dockBubbleEnabled,
     heartStyle,
     heartCount,
     actionRounds: { ...actionRounds },
@@ -969,13 +981,13 @@ function start(): void {
   keyboardPressWatcher = createKeyboardPressWatcher({
     cacheDir: path.join(app.getPath('userData'), 'cache'),
     onKeyPress: (key) => {
-      if (!followKeyboard || edgeDocked !== null || lockScreenActive || (panel?.isOpen() ?? false)) {
+      if (!followKeyboard || lockScreenActive || (panel?.isOpen() ?? false)) {
         return;
       }
       pet?.sendFollowKeyboard(false, key);
     },
     onCtrlC: () => {
-      if (!followKeyboard || edgeDocked !== null || lockScreenActive || (panel?.isOpen() ?? false)) {
+      if (!followKeyboard || lockScreenActive || (panel?.isOpen() ?? false)) {
         return;
       }
       pet?.sendFollowKeyboard(true);
@@ -1745,6 +1757,8 @@ function buildPanelModel(view: PanelView): PanelModel {
     lockScreen: lockScreenActive,
     lockScreenCount,
     edgePeekScale,
+    dockMotionEnabled,
+    dockBubbleEnabled,
     randomIdleEnabled,
     randomIdleActions: [...randomIdleActions],
     randomIdleMinSec,
@@ -1919,6 +1933,18 @@ function handlePanelCommand(
       pushPetConfig();
       return {};
     }
+    case 'set-dock-motion':
+      if (typeof command.enabled !== 'boolean' || dockMotionEnabled === command.enabled) return {};
+      dockMotionEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    case 'set-dock-bubble':
+      if (typeof command.enabled !== 'boolean' || dockBubbleEnabled === command.enabled) return {};
+      dockBubbleEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
     case 'set-heart-style': {
       const next = normalizeHeartStyle(command.style);
       if (next === null) return {};

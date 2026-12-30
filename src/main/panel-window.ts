@@ -171,6 +171,12 @@ function parseCommand(raw: unknown): PanelCommand | null {
         return null;
       }
       return { type: 'set-edge-peek-scale', scale: command.scale };
+    case 'set-dock-motion':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-dock-motion', enabled: command.enabled };
+    case 'set-dock-bubble':
+      if (typeof command.enabled !== 'boolean') return null;
+      return { type: 'set-dock-bubble', enabled: command.enabled };
     case 'set-heart-style':
       if (!isHeartStyle(command.style)) return null;
       return { type: 'set-heart-style', style: command.style };

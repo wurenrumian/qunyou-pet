@@ -15,7 +15,8 @@ export type BubbleMountId =
   | 'roll'
   | 'levelUp'
   | 'sleep'
-  | 'sun';
+  | 'sun'
+  | 'dock';
 
 export interface BubbleMountSpec {
   id: BubbleMountId;
@@ -240,6 +241,25 @@ export const BUBBLE_MOUNTS: Record<BubbleMountId, BubbleMountSpec> = {
     allowCustom: true,
     builtinLines: ['太阳升起来啦！', '赞美太阳！'],
   },
+  dock: {
+    id: 'dock',
+    label: '停靠',
+    alwaysShow: false,
+    allowCustom: true,
+    cooldownMs: 12_000,
+    builtinLines: [
+      '探头看看你在干嘛~',
+      '贴着屏幕边，也能看见你',
+      '我就安静地趴一会儿……',
+      '有需要随时戳我出来',
+      '躲在边上摸鱼，别告诉老板',
+      '屏幕边上的风好大',
+      '探个头，刷一下存在感',
+      '这里视野不错，就是有点挤',
+      '缩在这里省电，有事叫我',
+      '安静趴着，也算陪着你',
+    ],
+  },
 };
 
 /** Conditional built-in lines that only join the pool on a given weekday (0=Sun .. 6=Sat). */
@@ -257,7 +277,7 @@ export function isBubbleMountId(value: unknown): value is BubbleMountId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(BUBBLE_MOUNTS, value);
 }
 
-/** Mounts that accept custom lines (scenes + milestones; all 15 mounts). */
+/** Mounts that accept custom lines (scenes + milestones; all 16 mounts). */
 export const CUSTOM_BUBBLE_TRIGGERS: readonly BubbleMountId[] = BUBBLE_MOUNT_IDS.filter(
   (id) => BUBBLE_MOUNTS[id].allowCustom,
 );
@@ -340,10 +360,6 @@ export const BUBBLE_CHANCE_MIN = 10;
 export const BUBBLE_CHANCE_MAX = 100;
 export const BUBBLE_CHANCE_STEP = 5;
 export const BUBBLE_CHANCE_DEFAULT = 35;
-
-/** Weighted mixing: share of custom lines when mixing built-in lines stays enabled. */
-export const MIX_CUSTOM_PROB_SPECIFIC = 0.75;
-export const MIX_CUSTOM_PROB_GENERAL = 0.6;
 
 export const VOICE_ENABLED_DEFAULT = false;
 export const SFX_ENABLED_DEFAULT = true;
@@ -612,9 +628,9 @@ export interface PickBubbleLineOptions {
 
 /**
  * Pick a bubble line for a mount. Custom lines tagged to this mount take priority over
- * all-scene lines. With mixing enabled the custom pool wins 75% (mount-specific) or 60%
- * (all-scene) of the time; otherwise only the applicable custom pool is used. Never
- * repeats the previous line when another candidate exists.
+ * all-scene lines. With mixing enabled, applicable custom lines and built-in lines are
+ * merged into one uniform pool (no weighting); otherwise only custom lines are used.
+ * Never repeats the previous line when another candidate exists.
  */
 export function pickBubbleLine(
   mount: BubbleMountId,
@@ -644,13 +660,10 @@ export function pickBubbleLine(
   const customPool = (specific.length > 0 ? specific : general).map((line) => line.text);
   let pool: readonly string[] = builtin;
   if (customPool.length > 0) {
-    if (!mixBuiltin || builtin.length === 0) {
-      pool = customPool;
-    } else {
-      const probability =
-        specific.length > 0 ? MIX_CUSTOM_PROB_SPECIFIC : MIX_CUSTOM_PROB_GENERAL;
-      pool = rng() < probability ? customPool : builtin;
-    }
+    pool =
+      !mixBuiltin || builtin.length === 0
+        ? customPool
+        : [...new Set([...customPool, ...builtin])];
   }
   return pickNonRepeating(pool, lastLine, rng) ?? pool[0] ?? '';
 }

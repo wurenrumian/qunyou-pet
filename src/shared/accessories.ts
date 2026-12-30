@@ -76,13 +76,13 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
   caishenhat: {
     id: 'caishenhat',
     label: '财神帽',
-    hint: '红金财神乌纱帽，喜庆招财',
+    hint: '红金财神乌纱帽 · 播放《恭喜发财》时自动戴上',
     glyph: '♛',
   },
   fusticker: {
     id: 'fusticker',
     label: '福字贴',
-    hint: '红底金边菱形福字贴',
+    hint: '红底金边菱形福字贴 · 播放《恭喜发财》时自动贴上',
     glyph: '福',
   },
   piggybank: {
@@ -105,15 +105,16 @@ export const ACCESSORY_META: Record<AccessoryId, AccessoryMeta> = {
   },
 };
 
-/** Track id → accessory worn automatically while that track is playing. */
-export const ACCESSORY_AUTO_TRACKS: Readonly<Record<string, AccessoryId>> = {
-  'god-of-gamblers': 'sunglasses',
-  'freebird-solo': 'guitar',
-  haruhikage: 'guitar',
-  'see-you-again': 'jersey24',
-  'happy-landlord': 'cards',
-  'never-gonna-give-you-up': 'mic',
-  'max-verstappen-33': 'rbcap',
+/** Track id → accessories worn automatically while that track is playing. */
+export const ACCESSORY_AUTO_TRACKS: Readonly<Record<string, readonly AccessoryId[]>> = {
+  'god-of-gamblers': ['sunglasses'],
+  'freebird-solo': ['guitar'],
+  haruhikage: ['guitar'],
+  'see-you-again': ['jersey24'],
+  'happy-landlord': ['cards'],
+  'never-gonna-give-you-up': ['mic'],
+  'max-verstappen-33': ['rbcap'],
+  'gongxi-facai': ['caishenhat', 'fusticker'],
 };
 
 export function isAccessoryId(value: unknown): value is AccessoryId {
@@ -133,10 +134,12 @@ export function normalizeAccessories(value: unknown): AccessoryId[] | null {
   return ACCESSORY_IDS.filter((id) => picked.has(id));
 }
 
-/** Accessory that a track auto-equips, or null when the track has no auto accessory. */
-export function autoAccessoryForTrack(trackId: string | null): AccessoryId | null {
-  if (typeof trackId !== 'string' || trackId.length === 0) return null;
-  return Object.hasOwn(ACCESSORY_AUTO_TRACKS, trackId) ? ACCESSORY_AUTO_TRACKS[trackId] : null;
+/** Accessories that a track auto-equips, in canonical order (empty when none). */
+export function autoAccessoriesForTrack(trackId: string | null): AccessoryId[] {
+  if (typeof trackId !== 'string' || trackId.length === 0) return [];
+  if (!Object.hasOwn(ACCESSORY_AUTO_TRACKS, trackId)) return [];
+  const picked = new Set(ACCESSORY_AUTO_TRACKS[trackId]);
+  return ACCESSORY_IDS.filter((id) => picked.has(id));
 }
 
 /**
@@ -154,8 +157,7 @@ export function resolveActiveAccessories(
     if (isAccessoryId(id)) picked.add(id);
   }
   if (musicPlaying) {
-    const auto = autoAccessoryForTrack(trackId);
-    if (auto) picked.add(auto);
+    for (const auto of autoAccessoriesForTrack(trackId)) picked.add(auto);
   }
   if (sunActive) picked.add('sunglasses');
   return ACCESSORY_IDS.filter((id) => picked.has(id));

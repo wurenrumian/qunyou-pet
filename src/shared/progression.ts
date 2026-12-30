@@ -199,7 +199,7 @@ export interface XpRule {
 export const XP_RULES: Record<XpSource, XpRule> = {
   click: { gain: 2, cooldownMs: 3000 },
   action: { gain: 3, cooldownMs: 5000 },
-  longPress: { gain: 6, cooldownMs: 12000 },
+  longPress: { gain: 5, cooldownMs: 12000 },
   feed: { gain: 8, cooldownMs: 10000 },
 };
 

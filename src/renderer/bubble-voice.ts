@@ -25,6 +25,7 @@ import {
   type VoiceClipId,
   type VoiceClipKind,
 } from '../shared/bubble';
+import { DOCK_BUBBLE_ENABLED_DEFAULT } from '../shared/types';
 import {
   MIN_ATTACK_SEC,
   STOP_FADE_SEC,
@@ -40,12 +41,13 @@ import {
 } from './audio-bus';
 
 /** Who currently owns the speech bubble; higher priority bubbles never get overwritten by lower ones. */
-export type BubbleOwner = 'interaction' | 'lyric' | 'easterEgg' | 'milestone' | 'preview';
+export type BubbleOwner = 'interaction' | 'lyric' | 'easterEgg' | 'milestone' | 'preview' | 'dock';
 
 const OWNER_PRIORITY: Record<BubbleOwner, number> = {
   interaction: 1,
   lyric: 2,
   easterEgg: 2,
+  dock: 2,
   milestone: 3,
   preview: 4,
 };
@@ -54,6 +56,8 @@ type VoiceInterrupt = 'casual' | 'milestone' | 'preview';
 
 export interface BubbleVoiceConfig {
   bubbleEnabled: boolean;
+  /** Side-docked bubble gate for all docked triggers (click/keyboard/idle/dock). */
+  dockBubbleEnabled: boolean;
   bubbleChance: number;
   bubbleCustomLines: CustomBubbleLine[];
   bubbleMixBuiltin: boolean;
@@ -68,6 +72,7 @@ export interface BubbleVoiceConfig {
 
 const DEFAULT_CONFIG: BubbleVoiceConfig = {
   bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
+  dockBubbleEnabled: DOCK_BUBBLE_ENABLED_DEFAULT,
   bubbleChance: BUBBLE_CHANCE_DEFAULT,
   bubbleCustomLines: [],
   bubbleMixBuiltin: BUBBLE_MIX_BUILTIN_DEFAULT,
@@ -126,6 +131,7 @@ export class BubbleVoiceController {
   private htmlPlayToken = 0;
   private voiceActive = false;
   private milestonePlayingUntil = 0;
+  private dockActive = false;
   private disposed = false;
   private audioContext: AudioContext | null = null;
   private readonly voiceBuffers = new Map<string, AudioBuffer>();
@@ -154,6 +160,7 @@ export class BubbleVoiceController {
   setConfig(next: Partial<BubbleVoiceConfig>): void {
     this.config = {
       bubbleEnabled: next.bubbleEnabled ?? this.config.bubbleEnabled,
+      dockBubbleEnabled: next.dockBubbleEnabled ?? this.config.dockBubbleEnabled,
       bubbleChance:
         next.bubbleChance !== undefined
           ? (normalizeBubbleChance(next.bubbleChance) ?? this.config.bubbleChance)
@@ -180,7 +187,9 @@ export class BubbleVoiceController {
       voiceMuted: next.voiceMuted ?? this.config.voiceMuted,
       voiceUrls: next.voiceUrls ? { ...next.voiceUrls } : this.config.voiceUrls,
     };
-    if (!this.config.bubbleEnabled) this.dismissBubble();
+    if (!this.config.bubbleEnabled || (this.dockActive && !this.config.dockBubbleEnabled)) {
+      this.dismissBubble();
+    }
     if (this.config.voiceEnabled && !this.config.voiceMuted) {
       this.preloadVoiceBuffers();
     }
@@ -214,6 +223,24 @@ export class BubbleVoiceController {
     return this.bubbleEl.hidden ? null : this.currentOwner;
   }
 
+  /** Side-docked mode: dock bubbles become the only bubble source; hidden ones never hold state. */
+  setDockActive(active: boolean): void {
+    if (this.dockActive === active) return;
+    this.dockActive = active;
+    if (active) {
+      // Any bubble already on screen would be clipped/hidden at the screen edge; clear it so it
+      // cannot block dock bubbles through owner priority or the replace cooldown.
+      this.dismissBubble();
+      return;
+    }
+    if (this.currentOwner === 'dock') this.dismissBubble('dock');
+  }
+
+  /** Close a visible dock bubble (e.g. when the pet window hides to tray). */
+  dismissDockBubble(): void {
+    this.dismissBubble('dock');
+  }
+
   /**
    * Volume percent for explicit sound effects (猪叫 long-press stream): honours mute and
    * the sfx switch, but stays usable when only ambient voice clips are switched off.
@@ -239,6 +266,7 @@ export class BubbleVoiceController {
     options?: { skipVoice?: boolean },
   ): void {
     if (this.disposed) return;
+    if (mount === 'dock' && !this.dockActive) return;
     const now = performance.now();
     const spec = BUBBLE_MOUNTS[mount];
     const isMilestone = spec.alwaysShow;
@@ -247,8 +275,15 @@ export class BubbleVoiceController {
       !isMilestone &&
       cooldownMs > 0 &&
       now - (this.lastMountAt[mount] ?? Number.NEGATIVE_INFINITY) < cooldownMs;
-    if (this.config.bubbleEnabled) {
-      const owner: BubbleOwner = isMilestone ? 'milestone' : 'interaction';
+    if (
+      this.config.bubbleEnabled &&
+      (!this.dockActive || this.config.dockBubbleEnabled)
+    ) {
+      const owner: BubbleOwner = this.dockActive
+        ? 'dock'
+        : isMilestone
+          ? 'milestone'
+          : 'interaction';
       const busyReading =
         !this.bubbleEl.hidden && now - this.lastBubbleAt < BUBBLE_REPLACE_COOLDOWN_MS;
       const shouldShow =
@@ -294,6 +329,14 @@ export class BubbleVoiceController {
     }
   }
 
+  /** Resume/warm the shared AudioContext ahead of scheduled sounds (e.g. feed chomps). */
+  primeAudio(): void {
+    if (this.disposed || this.config.voiceMuted) return;
+    if (!this.config.voiceEnabled && !this.config.sfxEnabled) return;
+    if (this.config.voiceVolume <= 0) return;
+    this.ensureAudioContext(true);
+  }
+
   /** Play a voice clip directly without popping a speech bubble (e.g. synced feeding chomps). */
   playClipOnly(clipId: VoiceClipId, pitchRange?: [number, number] | boolean): void {
     if (this.disposed || !isVoiceClipId(clipId)) return;
@@ -318,6 +361,19 @@ export class BubbleVoiceController {
     owner: BubbleOwner = 'easterEgg',
   ): void {
     if (this.disposed || !this.config.bubbleEnabled || !text) return;
+    if (this.dockActive) {
+      if (!this.config.dockBubbleEnabled || owner === 'lyric') return;
+      const dockOwner: BubbleOwner = 'dock';
+      if (!this.canDisplay(dockOwner)) return;
+      this.lastText = text;
+      this.lastBubbleAt = performance.now();
+      const hold =
+        typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0
+          ? Math.round(durationMs)
+          : undefined;
+      this.showBubble(text, hold, dockOwner);
+      return;
+    }
     if (!this.canDisplay(owner)) return;
     this.lastText = text;
     this.lastBubbleAt = performance.now();
@@ -337,6 +393,7 @@ export class BubbleVoiceController {
     spec: { mode: 'mount'; mount: BubbleMountId } | { mode: 'text'; text: string },
   ): void {
     if (this.disposed || !this.config.bubbleEnabled) return;
+    if (this.dockActive) return;
     if (!this.canDisplay('interaction')) return;
     let text: string | null;
     if (spec.mode === 'text') {
@@ -360,10 +417,12 @@ export class BubbleVoiceController {
   /** Settings preview: always shows a fresh line for the mount (or a specific text), even if disabled. */
   previewBubble(mount?: BubbleMountId, text?: string): void {
     if (this.disposed) return;
+    // While docked, settings previews render as dock bubbles so the line stays visible at the edge.
+    const previewOwner: BubbleOwner = this.dockActive ? 'dock' : 'preview';
     const fixed = typeof text === 'string' ? text.trim() : '';
     if (fixed) {
       this.lastText = fixed;
-      this.showBubble(fixed, 3000, 'preview');
+      this.showBubble(fixed, 3000, previewOwner);
       return;
     }
     const target = mount ?? 'click';
@@ -376,7 +435,7 @@ export class BubbleVoiceController {
     });
     if (!picked) return;
     this.lastText = picked;
-    this.showBubble(picked, 3000, 'preview');
+    this.showBubble(picked, 3000, previewOwner);
   }
 
   /** Settings preview: plays the selected clip or effect regardless of switches (honours volume). */
@@ -401,7 +460,7 @@ export class BubbleVoiceController {
       window.clearTimeout(this.fadeTimer);
       this.fadeTimer = null;
     }
-    this.bubbleEl.classList.remove('is-leaving', 'is-pop');
+    this.bubbleEl.classList.remove('is-leaving', 'is-pop', 'is-dock');
     const wasVisible = !this.bubbleEl.hidden;
     this.bubbleEl.hidden = true;
     this.currentOwner = null;
@@ -456,6 +515,7 @@ export class BubbleVoiceController {
     const wasHidden = this.bubbleEl.hidden;
     this.textEl.textContent = text;
     this.bubbleEl.classList.remove('is-leaving', 'is-pop');
+    this.bubbleEl.classList.toggle('is-dock', owner === 'dock');
     this.bubbleEl.hidden = false;
     this.currentOwner = owner;
     // Replay the subtle pop animation even when replacing an already-visible line.
@@ -470,7 +530,7 @@ export class BubbleVoiceController {
       this.bubbleEl.classList.add('is-leaving');
       this.fadeTimer = window.setTimeout(() => {
         this.fadeTimer = null;
-        this.bubbleEl.classList.remove('is-leaving');
+        this.bubbleEl.classList.remove('is-leaving', 'is-dock');
         this.bubbleEl.hidden = true;
         this.currentOwner = null;
         this.hooks.onBubbleVisibilityChange?.(false);
@@ -536,7 +596,9 @@ export class BubbleVoiceController {
     }
 
     const rate = this.resolvePitchRate(pitch);
-    const now = context.currentTime;
+    // After idle the shared context may still be resuming: leave headroom so the attack
+    // envelope starts once audio time advances instead of being skipped (audible click).
+    const now = context.currentTime + (context.state === 'running' ? 0 : 0.04);
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;

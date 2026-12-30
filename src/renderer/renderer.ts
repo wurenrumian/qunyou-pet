@@ -1,7 +1,12 @@
 import {
   ACTION_ROUND_MAX,
   ACTION_ROUND_MIN,
+  DOCK_BUBBLE_ENABLED_DEFAULT,
+  DOCK_MOTION_ENABLED_DEFAULT,
   EDGE_PEEK_SCALE_DEFAULT,
+  RANDOM_IDLE_ENABLED_DEFAULT,
+  RANDOM_IDLE_MIN_SEC_DEFAULT,
+  RANDOM_IDLE_MAX_SEC_DEFAULT,
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
   FOLLOW_KEYBOARD_STYLE_DEFAULT,
@@ -341,6 +346,14 @@ let stageScale = 1;
 let edgeDocked: EdgeDockSide | null = null;
 let dockedExpansionPending = false;
 let peekScalePercent = EDGE_PEEK_SCALE_DEFAULT;
+let dockMotionEnabled = DOCK_MOTION_ENABLED_DEFAULT;
+let dockBubbleEnabled = DOCK_BUBBLE_ENABLED_DEFAULT;
+let dockBubbleTimer: number | null = null;
+let dockIdleTimer: number | null = null;
+let dockReactionTimer: number | null = null;
+let randomIdleEnabledSetting = RANDOM_IDLE_ENABLED_DEFAULT;
+let randomIdleMinSecSetting = RANDOM_IDLE_MIN_SEC_DEFAULT;
+let randomIdleMaxSecSetting = RANDOM_IDLE_MAX_SEC_DEFAULT;
 let dockEntranceSide: EdgeDockSide | null = null;
 let dockEntranceAnim: Animation | null = null;
 let dockEntranceToken = 0;
@@ -775,6 +788,144 @@ function applyPeekStyle(side: EdgeDockSide): void {
   });
 }
 
+const DOCK_BUBBLE_FIRST_MIN_MS = 1600;
+const DOCK_BUBBLE_FIRST_MAX_MS = 3200;
+const DOCK_BUBBLE_INTERVAL_MIN_MS = 22_000;
+const DOCK_BUBBLE_INTERVAL_MAX_MS = 44_000;
+
+function syncDockPresentation(): void {
+  const docked = edgeDocked !== null;
+  document.body.classList.toggle('dock-motion', dockMotionEnabled);
+  document.body.classList.toggle('dock-sleeping', docked && sleeping);
+  if (docked && edgeDocked) {
+    document.body.dataset.dockSide = edgeDocked;
+  } else {
+    delete document.body.dataset.dockSide;
+  }
+}
+
+function clearDockBubbleTimer(): void {
+  if (dockBubbleTimer === null) return;
+  window.clearTimeout(dockBubbleTimer);
+  dockBubbleTimer = null;
+}
+
+function dockBubbleAllowed(): boolean {
+  return (
+    edgeDocked !== null &&
+    dockBubbleEnabled &&
+    bubbleEnabled &&
+    !windowHidden &&
+    !document.hidden &&
+    !sleeping &&
+    !panelOpen &&
+    !idleBlockers.lockScreenActive
+  );
+}
+
+function scheduleDockBubble(first: boolean): void {
+  clearDockBubbleTimer();
+  if (!dockBubbleAllowed()) return;
+  const min = first ? DOCK_BUBBLE_FIRST_MIN_MS : DOCK_BUBBLE_INTERVAL_MIN_MS;
+  const max = first ? DOCK_BUBBLE_FIRST_MAX_MS : DOCK_BUBBLE_INTERVAL_MAX_MS;
+  const delay = min + Math.random() * (max - min);
+  dockBubbleTimer = window.setTimeout(() => {
+    dockBubbleTimer = null;
+    if (!dockBubbleAllowed()) return;
+    bubbleVoice?.trigger('dock');
+    scheduleDockBubble(false);
+  }, delay);
+}
+
+/** Keep the side-docked bubble timer in sync with dock state, settings, sleep and blockers. */
+function syncDockBubbleTimer(first = false): void {
+  if (!dockBubbleAllowed()) {
+    clearDockBubbleTimer();
+    return;
+  }
+  if (dockBubbleTimer !== null) return;
+  scheduleDockBubble(first);
+}
+
+function dockMotionAllowed(): boolean {
+  return (
+    edgeDocked !== null &&
+    dockMotionEnabled &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function clearDockReaction(): void {
+  if (dockReactionTimer !== null) {
+    window.clearTimeout(dockReactionTimer);
+    dockReactionTimer = null;
+  }
+  edgePeekEl
+    .querySelector('.peek-pig')
+    ?.classList.remove('dock-react-click', 'dock-react-idle');
+}
+
+/** Docked idle peek-out reaction; click has its own full bounce class. */
+function playDockReaction(kind: 'click' | 'idle', durationMs: number): void {
+  if (!dockMotionAllowed()) return;
+  const pig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
+  if (!pig) return;
+  clearDockReaction();
+  void pig.clientWidth;
+  pig.classList.add(`dock-react-${kind}`);
+  dockReactionTimer = window.setTimeout(() => {
+    dockReactionTimer = null;
+    pig.classList.remove(`dock-react-${kind}`);
+  }, durationMs);
+}
+
+function clearDockIdleTimer(): void {
+  if (dockIdleTimer === null) return;
+  window.clearTimeout(dockIdleTimer);
+  dockIdleTimer = null;
+}
+
+function dockIdleAllowed(): boolean {
+  return (
+    edgeDocked !== null &&
+    dockMotionEnabled &&
+    randomIdleEnabledSetting &&
+    !windowHidden &&
+    !document.hidden &&
+    !sleeping &&
+    !panelOpen &&
+    !idleBlockers.lockScreenActive &&
+    !dragStarted &&
+    activePointerId === null &&
+    dockEntranceSide === null &&
+    edgeExpandSide === null
+  );
+}
+
+function scheduleDockIdle(): void {
+  clearDockIdleTimer();
+  if (!dockIdleAllowed()) return;
+  const minMs = Math.max(1000, randomIdleMinSecSetting * 1000);
+  const maxMs = Math.max(minMs, randomIdleMaxSecSetting * 1000);
+  const delay = minMs + Math.random() * (maxMs - minMs);
+  dockIdleTimer = window.setTimeout(() => {
+    dockIdleTimer = null;
+    if (!dockIdleAllowed()) return;
+    playDockReaction('idle', 1600);
+    bubbleVoice?.trigger('idle');
+    scheduleDockIdle();
+  }, delay);
+}
+
+function syncDockIdleTimer(): void {
+  if (!dockIdleAllowed()) {
+    clearDockIdleTimer();
+    return;
+  }
+  if (dockIdleTimer !== null) return;
+  scheduleDockIdle();
+}
+
 let peekPigBuilt = false;
 
 function ensurePeekPigBuilt(): void {
@@ -1164,6 +1315,14 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
   edgeDocked = side;
   const docked = side !== null;
   document.body.classList.toggle('edge-docked', docked);
+  if (docked) bubbleVoice?.setDockActive(true);
+  else {
+    clearDockBubbleTimer();
+    clearDockIdleTimer();
+    clearDockReaction();
+    bubbleVoice?.setDockActive(false);
+  }
+  syncDockPresentation();
   updateTitleBubble();
   if (side) edgePeekEl.dataset.side = side;
   else delete edgePeekEl.dataset.side;
@@ -1173,8 +1332,6 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
     edgePeekEl.hidden = false;
     cancelActionSequence();
     clearTransient();
-    if (dancing) applyDancing(false);
-    interruptWalk();
     if (idleTimer !== null) {
       window.clearTimeout(idleTimer);
       idleTimer = null;
@@ -1182,6 +1339,8 @@ function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOption
     clearBlinkTimers();
     applyPeekStyle(side);
     randomIdleScheduler.sync();
+    syncDockBubbleTimer(true);
+    syncDockIdleTimer();
     updateTitleBubble();
     return;
   }
@@ -3710,6 +3869,8 @@ function cancelFeed(completed = false): void {
 
 function startFeed(food: FoodId, dragKind?: 'text' | 'image'): Promise<boolean> {
   cancelFeed();
+  // Warm the shared AudioContext during the walk-up so the first chomp keeps its attack envelope.
+  bubbleVoice?.primeAudio();
   feeding = true;
   feedDragKind = dragKind;
   randomIdleScheduler.sync();
@@ -4036,6 +4197,18 @@ function applySleeping(next: boolean): void {
   if (sleeping === next) return;
   sleeping = next;
   petEl.classList.toggle('sleeping', next);
+  syncDockPresentation();
+  if (edgeDocked !== null) {
+    if (next) {
+      clearDockBubbleTimer();
+      clearDockIdleTimer();
+      clearDockReaction();
+      bubbleVoice?.dismissDockBubble();
+    } else {
+      syncDockBubbleTimer(true);
+      syncDockIdleTimer();
+    }
+  }
   // Update sleeping blocker BEFORE wake side-effects so wake expressions are never swallowed.
   expressionController?.setBlockers({ sleeping: next });
   if (next) {
@@ -4383,9 +4556,7 @@ function stopHoofTaps(): void {
   hoofTapAnimations.clear();
 }
 
-function tapFrontHoof(): void {
-  const hoof = nextHoofTap % 2 === 0 ? hoofAEl : hoofBEl;
-  nextHoofTap += 1;
+function animateHoofTap(hoof: Element | null): void {
   if (!hoof) return;
   hoofTapAnimations.get(hoof)?.cancel();
   const frames: Keyframe[] =
@@ -4409,6 +4580,22 @@ function tapFrontHoof(): void {
   animation.addEventListener('finish', () => {
     if (hoofTapAnimations.get(hoof) === animation) hoofTapAnimations.delete(hoof);
   });
+}
+
+function tapFrontHoof(): void {
+  const hoof = nextHoofTap % 2 === 0 ? hoofAEl : hoofBEl;
+  nextHoofTap += 1;
+  animateHoofTap(hoof);
+}
+
+/** Docked keyboard: tap the peek clone's real front hooves with the same style as full mode. */
+function tapPeekFrontHoof(): void {
+  if (!dockMotionAllowed()) return;
+  const pig = edgePeekEl.querySelector('.peek-pig');
+  if (!pig) return;
+  const hoof = pig.querySelector(nextHoofTap % 2 === 0 ? '.front-hoof-a' : '.front-hoof-b');
+  nextHoofTap += 1;
+  animateHoofTap(hoof);
 }
 
 function runFollowTap(): void {
@@ -4452,12 +4639,7 @@ function recordKeyboardSequenceKey(key: '6' | '7'): void {
   bubbleVoice?.showSpecialLine(KEYBOARD_SEQUENCE_LINE, 2400, 'easterEgg');
 }
 
-function runFollowKeyboard(): void {
-  if (!canReactPassively() || transient !== null) return;
-  const now = performance.now();
-  if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
-  lastHoofTapAt = now;
-  if (!musicHooves?.isActive()) tapFrontHoof();
+function noteKeyboardBubblePulse(now: number): void {
   // Only roll the keyboard bubble during sustained typing (8 keys within 5s), not on lone keystrokes.
   if (now - keyboardBubbleWindowStart > KEYBOARD_BUBBLE_WINDOW_MS) {
     keyboardBubbleWindowStart = now;
@@ -4467,6 +4649,33 @@ function runFollowKeyboard(): void {
   if (keyboardBubbleStreak < KEYBOARD_BUBBLE_STREAK) return;
   keyboardBubbleStreak = 0;
   bubbleVoice?.trigger('keyboard');
+}
+
+function runFollowKeyboard(): void {
+  if (edgeDocked !== null) {
+    if (
+      sleeping ||
+      panelOpen ||
+      dragStarted ||
+      activePointerId !== null ||
+      edgeExpandSide !== null ||
+      dockEntranceSide !== null
+    ) {
+      return;
+    }
+    const now = performance.now();
+    if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
+    lastHoofTapAt = now;
+    tapPeekFrontHoof();
+    noteKeyboardBubblePulse(now);
+    return;
+  }
+  if (!canReactPassively() || transient !== null) return;
+  const now = performance.now();
+  if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
+  lastHoofTapAt = now;
+  if (!musicHooves?.isActive()) tapFrontHoof();
+  noteKeyboardBubblePulse(now);
 }
 
 api.onCommand((command) => {
@@ -4505,10 +4714,12 @@ api.onCommand((command) => {
     followKeyboardStyle = isFollowKeyboardStyle(command.followKeyboardStyle)
       ? command.followKeyboardStyle
       : FOLLOW_KEYBOARD_STYLE_DEFAULT;
+    const wasBubbleEnabled = bubbleEnabled;
     bubbleEnabled = command.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
     if (!bubbleEnabled) clearLyricBursts();
     bubbleVoice?.setConfig({
       bubbleEnabled: command.bubbleEnabled,
+      dockBubbleEnabled: command.dockBubbleEnabled !== false,
       bubbleChance: command.bubbleChance,
       bubbleCustomLines: command.bubbleCustomLines,
       bubbleMixBuiltin: command.bubbleMixBuiltin,
@@ -4652,6 +4863,13 @@ api.onCommand((command) => {
       minSec: command.randomIdleMinSec,
       maxSec: command.randomIdleMaxSec,
     });
+    randomIdleEnabledSetting = command.randomIdleEnabled === true;
+    randomIdleMinSecSetting = Number.isFinite(command.randomIdleMinSec)
+      ? command.randomIdleMinSec
+      : RANDOM_IDLE_MIN_SEC_DEFAULT;
+    randomIdleMaxSecSetting = Number.isFinite(command.randomIdleMaxSec)
+      ? command.randomIdleMaxSec
+      : RANDOM_IDLE_MAX_SEC_DEFAULT;
     applyStageScale(command.petScale);
     petEl.classList.toggle('mirrored', mirrored);
     document.body.classList.toggle('pet-mirrored', mirrored);
@@ -4661,6 +4879,19 @@ api.onCommand((command) => {
     }
     applyAutoWalk(command.autoWalk);
     randomIdleScheduler.sync();
+    const nextDockMotion = command.dockMotionEnabled !== false;
+    const nextDockBubble = command.dockBubbleEnabled !== false;
+    const dockBubbleEnabledNow = nextDockBubble && !dockBubbleEnabled;
+    dockMotionEnabled = nextDockMotion;
+    dockBubbleEnabled = nextDockBubble;
+    syncDockPresentation();
+    if (!dockBubbleEnabled || !bubbleEnabled) {
+      clearDockBubbleTimer();
+      bubbleVoice?.dismissDockBubble();
+    } else {
+      syncDockBubbleTimer(edgeDocked !== null && (!wasBubbleEnabled || dockBubbleEnabledNow));
+    }
+    syncDockIdleTimer();
     updateTitleBubble();
   } else if (command.type === 'idle-blockers') {
     idleBlockers = {
@@ -4672,6 +4903,8 @@ api.onCommand((command) => {
       musicHooves?.suspend();
     }
     randomIdleScheduler.sync();
+    syncDockBubbleTimer();
+    syncDockIdleTimer();
     rhythm?.refresh();
     musicHooves?.refresh();
   } else if (command.type === 'action') {
@@ -4813,6 +5046,8 @@ api.onCommand((command) => {
       bubbleVoice?.dismissBubble();
       clearLyricBursts();
     }
+    syncDockBubbleTimer(!command.open);
+    syncDockIdleTimer();
     updateTitleBubble();
     rhythm?.refresh();
     musicHooves?.refresh();
@@ -4826,6 +5061,10 @@ api.onCommand((command) => {
       stopNetSound();
       clearBlinkTimers();
       clearLyricBursts();
+      clearDockBubbleTimer();
+      clearDockIdleTimer();
+      clearDockReaction();
+      bubbleVoice?.dismissDockBubble();
       expressionController?.clearTransient();
       expressionReactions?.reset();
       if (idleTimer !== null) {
@@ -4837,6 +5076,8 @@ api.onCommand((command) => {
       scheduleIdleWalk();
     }
     randomIdleScheduler.sync();
+    syncDockBubbleTimer();
+    syncDockIdleTimer();
     rhythm?.setWindowHidden(command.hidden);
     musicHooves?.setWindowHidden(command.hidden);
     musicNotes?.setWindowHidden(command.hidden);
@@ -4921,15 +5162,14 @@ function onPointerDown(e: PointerEvent): void {
     suppressClick = false;
     dockedExpansionPending = true;
     pointerDownAt = { x: e.screenX, y: e.screenY };
+    pointerScreen = { x: e.screenX, y: e.screenY };
     dragSamples = [{ t: performance.now(), x: e.screenX, y: e.screenY }];
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {
       // Pointer already released.
     }
-    // Grabbing the peek expands it right away, so dragging out never shows
-    // the cropped peek body away from the screen edge.
-    api.expandPet();
+    // A plain click reacts in place; crossing the drag threshold expands and pulls the pig out.
     updateTitleBubble();
     scheduleIdleWalk();
     return;
@@ -4961,7 +5201,6 @@ function onPointerDown(e: PointerEvent): void {
 
 function onPointerMove(e: PointerEvent): void {
   if (e.pointerId !== activePointerId) return;
-  if (dockedExpansionPending) return;
   pointerScreen = { x: e.screenX, y: e.screenY };
   if (charging) {
     // Charging/aim state never turns into a drag: pointer movement moves the aim target.
@@ -4976,6 +5215,8 @@ function onPointerMove(e: PointerEvent): void {
     const dy = e.screenY - pointerDownAt.y;
     if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
     dragStarted = true;
+    // Pulling out of the edge: expand to the full pig before dragging so no cropped body shows.
+    if (edgeDocked) expandFromDockImmediately();
     rhythm?.suspend();
     musicHooves?.suspend();
     suppressClick = false;
@@ -5010,6 +5251,7 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
   activePointerId = null;
   dragStarted = false;
   suppressClick = false;
+  if (!wasDragging) dockedExpansionPending = false;
   updateTitleBubble();
   if (chargeHoldTimer !== null) {
     window.clearTimeout(chargeHoldTimer);
@@ -5051,8 +5293,9 @@ function finishPointer(e: PointerEvent, cancelled: boolean): void {
     return;
   }
   if (edgeDocked) {
-    pendingExpandClicks += 1;
-    api.expandPet();
+    api.awardXp('click');
+    bubbleVoice?.trigger('click');
+    playDockReaction('click', 660);
     scheduleIdleWalk();
     return;
   }
@@ -5145,10 +5388,14 @@ document.addEventListener('visibilitychange', () => {
     if (edgeExpandSide !== null) finishEdgeExpand(false);
   }
   randomIdleScheduler.sync();
+  syncDockBubbleTimer();
+  syncDockIdleTimer();
 });
 window.addEventListener('pagehide', () => {
   randomIdleScheduler.dispose();
   clearBlinkTimers();
+  clearDockBubbleTimer();
+  clearDockIdleTimer();
   stopSonicFlightSpin();
   clearFxBusyTimer();
   clearAutoCooldownTimer();

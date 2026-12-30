@@ -67,6 +67,8 @@ export interface PetConfig {
   followKeyboardStyle: FollowKeyboardStyle;
   petScale: number;
   peekScale: number;
+  dockMotionEnabled: boolean;
+  dockBubbleEnabled: boolean;
   heartStyle: HeartStyle;
   heartCount: number;
   actionRounds: ActionRounds;
@@ -689,8 +691,6 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     if (
       win.isDestroyed() ||
       !win.isVisible() ||
-      docked !== null ||
-      docking !== null ||
       sleeping ||
       dragging ||
       menuOpen ||
@@ -752,6 +752,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       followKeyboardStyle: config.followKeyboardStyle,
       petScale: config.petScale,
       peekScale: config.peekScale,
+      dockMotionEnabled: config.dockMotionEnabled,
+      dockBubbleEnabled: config.dockBubbleEnabled,
       heartStyle: config.heartStyle,
       heartCount: config.heartCount,
       actionRounds: config.actionRounds,

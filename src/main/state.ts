@@ -9,6 +9,8 @@ import {
   CHARGE_BURST_FOOD_RATIO_MAX,
   CHARGE_BURST_FOOD_RATIO_MIN,
   CHARGE_BURST_FOODS_DEFAULT,
+  DOCK_BUBBLE_ENABLED_DEFAULT,
+  DOCK_MOTION_ENABLED_DEFAULT,
   EDGE_PEEK_SCALE_DEFAULT,
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
@@ -184,6 +186,8 @@ export interface PersistedState {
   edgeDocked: EdgeDockSide | null;
   lockScreenCount: number | null;
   edgePeekScale: number | null;
+  dockMotionEnabled: boolean | null;
+  dockBubbleEnabled: boolean | null;
   randomIdleEnabled: boolean | null;
   randomIdleActions: RandomIdleAction[] | null;
   randomIdleMinSec: number | null;
@@ -540,6 +544,8 @@ export interface SaveableAppState {
   edgeDocked: EdgeDockSide | null;
   lockScreenCount: number;
   edgePeekScale?: number;
+  dockMotionEnabled?: boolean;
+  dockBubbleEnabled?: boolean;
   randomIdleEnabled: boolean;
   randomIdleActions: readonly RandomIdleAction[];
   randomIdleMinSec: number;
@@ -607,6 +613,8 @@ export function defaultPersistedState(): PersistedState {
     edgeDocked: null,
     lockScreenCount: null,
     edgePeekScale: null,
+    dockMotionEnabled: null,
+    dockBubbleEnabled: null,
     randomIdleEnabled: null,
     randomIdleActions: null,
     randomIdleMinSec: null,
@@ -688,6 +696,8 @@ export function normalizeStateRecord(input: unknown): PersistedState | null {
     edgeDocked: normalizeEdgeDocked(raw.edgeDocked),
     lockScreenCount: normalizeLockScreenCount(raw.lockScreenCount),
     edgePeekScale: normalizeEdgePeekScale(raw.edgePeekScale),
+    dockMotionEnabled: typeof raw.dockMotionEnabled === 'boolean' ? raw.dockMotionEnabled : null,
+    dockBubbleEnabled: typeof raw.dockBubbleEnabled === 'boolean' ? raw.dockBubbleEnabled : null,
     randomIdleEnabled: normalizeRandomIdleEnabled(raw.randomIdleEnabled),
     randomIdleActions: normalizeRandomIdleActions(raw.randomIdleActions),
     randomIdleMinSec: idleInterval.min,
@@ -905,6 +915,14 @@ export function serializeAppState(state: SaveableAppState): string {
       edgeDocked: normalizeEdgeDocked(state.edgeDocked),
       lockScreenCount: normalizeLockScreenCount(state.lockScreenCount) ?? LOCK_SCREEN_COUNT_DEFAULT,
       edgePeekScale: normalizeEdgePeekScale(state.edgePeekScale) ?? EDGE_PEEK_SCALE_DEFAULT,
+      dockMotionEnabled:
+        typeof state.dockMotionEnabled === 'boolean'
+          ? state.dockMotionEnabled
+          : DOCK_MOTION_ENABLED_DEFAULT,
+      dockBubbleEnabled:
+        typeof state.dockBubbleEnabled === 'boolean'
+          ? state.dockBubbleEnabled
+          : DOCK_BUBBLE_ENABLED_DEFAULT,
       randomIdleEnabled:
         normalizeRandomIdleEnabled(state.randomIdleEnabled) ?? RANDOM_IDLE_ENABLED_DEFAULT,
       randomIdleActions:

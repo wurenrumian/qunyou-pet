@@ -105,6 +105,140 @@ body.edge-docking #fx {
     translate: 0 -3px;
   }
 }
+/* Docked presence: breathing bob, occasional peek-out, duck-back and blinks (dock motion setting). */
+body.edge-docked.dock-motion .edge-peek .peek-pig {
+  animation: dockPeekIdle 11.2s ease-in-out infinite;
+}
+
+body.edge-docked.dock-motion .edge-peek .peek-pig .eyelids {
+  animation: dockPeekBlink 11.2s linear infinite;
+}
+
+body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-happy .eyelids,
+body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-surprised .eyelids,
+body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-cry .eyelids,
+body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-gopher .eyelids {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes dockPeekIdle {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  10% {
+    translate: 0 -3px;
+  }
+  20% {
+    translate: 0 0;
+  }
+  58% {
+    translate: 0 0;
+  }
+  68% {
+    translate: 0 -3px;
+  }
+  78% {
+    translate: 0 0;
+  }
+}
+
+@keyframes dockPeekBlink {
+  0%,
+  40.5%,
+  42.5%,
+  73%,
+  75%,
+  100% {
+    opacity: 0;
+  }
+  41.2%,
+  42% {
+    opacity: 1;
+  }
+  73.8%,
+  74.6% {
+    opacity: 1;
+  }
+}
+
+/* Dock event reactions: click is a full squash-stretch bounce (like full-mode boing), idle is a peek-out.
+   Keyboard taps the peek clone's real front hooves via WAAPI (see tapPeekFrontHoof). */
+body.edge-docked .edge-peek .peek-pig.dock-react-click {
+  animation: dockPeekBounce 640ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+body.edge-docked .edge-peek .peek-pig.dock-react-idle {
+  animation: dockPeekGlance 1600ms ease-in-out;
+}
+
+@keyframes dockPeekBounce {
+  0%,
+  100% {
+    scale: 1 1;
+    translate: 0 0;
+  }
+  16% {
+    scale: 1.13 0.85;
+    translate: 3px 6px;
+  }
+  38% {
+    scale: 0.93 1.11;
+    translate: 7px -3px;
+  }
+  56% {
+    scale: 0.95 1.05;
+    translate: 3px 2px;
+  }
+  74% {
+    scale: 0.985 1.02;
+    translate: 1px -1px;
+  }
+}
+
+@keyframes dockPeekGlance {
+  0%,
+  100% {
+    translate: 0 0;
+    scale: 1 1;
+  }
+  28% {
+    translate: 0 -2px;
+    scale: 1.01 1.025;
+  }
+  55% {
+    translate: 0 0;
+    scale: 1 1;
+  }
+  80% {
+    translate: 0 1px;
+    scale: 1 0.99;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.edge-docked.dock-motion .edge-peek .peek-pig,
+  body.edge-docked .edge-peek .peek-pig.dock-react-click,
+  body.edge-docked .edge-peek .peek-pig.dock-react-idle {
+    animation: none;
+  }
+
+  body.edge-docked.dock-motion .edge-peek .peek-pig .eyelids {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Dock-asleep peek: closed lids, no wandering. */
+body.edge-docked.dock-sleeping .edge-peek .peek-pig {
+  animation-play-state: paused;
+}
+
+body.edge-docked.dock-sleeping .edge-peek .peek-pig .eyelids {
+  animation: none;
+  opacity: 1;
+}
 
 /* Pause all decorative CSS animations when the pet window is hidden to tray. */
 body.window-hidden *,
@@ -2592,6 +2726,19 @@ body.edge-docked .speech-bubble,
 body.edge-docking .speech-bubble,
 body.edge-expanding .speech-bubble {
   display: none;
+}
+/* Side-docked bubble: shown inside the full-size (transparent) window, tail toward the poking head. */
+body.edge-docked .speech-bubble.is-dock:not([hidden]) {
+  display: flex;
+  max-width: min(156px, calc(100vw - 16px));
+}
+
+body.edge-docked[data-dock-side='left'] .speech-bubble.is-dock::after {
+  left: 34%;
+}
+
+body.edge-docked[data-dock-side='right'] .speech-bubble.is-dock::after {
+  left: 66%;
 }
 
 /* ---------- Floating lyric callouts (T-0147): independent of #speechBubble ---------- */

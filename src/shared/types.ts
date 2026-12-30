@@ -153,6 +153,10 @@ export const EDGE_PEEK_TOP_BASE = -12;
 export const EDGE_PEEK_SCALE_MIN = 60;
 export const EDGE_PEEK_SCALE_MAX = 120;
 export const EDGE_PEEK_SCALE_DEFAULT = 100;
+/** Side-docked peek micro-motion (blink / peek out / duck back) setting, default on. */
+export const DOCK_MOTION_ENABLED_DEFAULT = true;
+/** Side-docked speech-bubble setting (still gated by the global bubble switch/chance), default on. */
+export const DOCK_BUBBLE_ENABLED_DEFAULT = true;
 export type EdgeDockSide = 'left' | 'right';
 
 export interface EdgePeekLayout {
@@ -795,6 +799,10 @@ export interface PanelModel {
   lockScreenCount: number;
   /** Docked peek size relative to the full pig, 60–120% (persisted setting). */
   edgePeekScale: number;
+  /** Side-docked micro-motion switch (persisted, default on). */
+  dockMotionEnabled: boolean;
+  /** Side-docked speech-bubble switch (persisted, default on). */
+  dockBubbleEnabled: boolean;
   /** Random idle-action scheduler (persisted settings). */
   randomIdleEnabled: boolean;
   randomIdleActions: RandomIdleAction[];
@@ -876,6 +884,8 @@ export type PanelCommand =
   | { type: 'set-mirror'; enabled: boolean }
   | { type: 'set-pet-scale'; scale: number }
   | { type: 'set-edge-peek-scale'; scale: number }
+  | { type: 'set-dock-motion'; enabled: boolean }
+  | { type: 'set-dock-bubble'; enabled: boolean }
   | { type: 'set-heart-style'; style: HeartStyle }
   | { type: 'set-heart-count'; count: number }
   | { type: 'set-action-round'; action: RoundAction; rounds: number }
@@ -1045,6 +1055,8 @@ export type PetCommand =
       followKeyboardStyle: FollowKeyboardStyle;
       petScale: number;
       peekScale: number;
+      dockMotionEnabled: boolean;
+      dockBubbleEnabled: boolean;
       heartStyle: HeartStyle;
       heartCount: number;
       actionRounds: ActionRounds;

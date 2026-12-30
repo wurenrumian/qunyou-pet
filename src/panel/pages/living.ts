@@ -48,6 +48,8 @@ const petScaleSlider = el<HTMLInputElement>('petScale');
 const petScaleValue = el<HTMLSpanElement>('petScaleValue');
 const edgePeekScaleSlider = el<HTMLInputElement>('edgePeekScale');
 const edgePeekScaleValue = el<HTMLSpanElement>('edgePeekScaleValue');
+const dockMotionButton = el<HTMLButtonElement>('dockMotion');
+const dockBubbleButton = el<HTMLButtonElement>('dockBubble');
 const accessoryPicker = el<HTMLDivElement>('accessoryPicker');
 const accessoryCount = el<HTMLSpanElement>('accessoryCount');
 const accessoryRandomBtn = el<HTMLButtonElement>('accessoryRandomBtn');
@@ -249,6 +251,8 @@ export function syncLiving(next: PanelModel): void {
   setSegmented(themeButtons, next.themePreference);
   themeHint.textContent = THEME_HINT_TEXT[next.themePreference];
   setSwitch(mirrorButton, next.mirror);
+  setSwitch(dockMotionButton, next.dockMotionEnabled);
+  setSwitch(dockBubbleButton, next.dockBubbleEnabled);
   if (!petScaleControl.isPending()) {
     petScaleSlider.value = String(next.petScale);
     petScaleValue.textContent = `${next.petScale}%`;
@@ -814,6 +818,14 @@ export function initLiving(): void {
   mirrorButton.addEventListener('click', () => {
     if (!state.model) return;
     invoke({ type: 'set-mirror', enabled: !state.model.mirror });
+  });
+  dockMotionButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-dock-motion', enabled: !state.model.dockMotionEnabled });
+  });
+  dockBubbleButton.addEventListener('click', () => {
+    if (!state.model) return;
+    invoke({ type: 'set-dock-bubble', enabled: !state.model.dockBubbleEnabled });
   });
   penPig?.addEventListener('click', () => {
     pulsePig();
