@@ -742,7 +742,8 @@ export type PanelIcon =
   | 'dead'
   | 'food'
   | 'screen'
-  | 'combo';
+  | 'combo'
+  | 'face';
 
 export type PanelTone = 'sage' | 'rose' | 'terracotta' | 'gold' | 'sky' | 'moss' | 'ink';
 
@@ -863,6 +864,8 @@ export interface PanelModel {
   accessories: AccessoryId[];
   /** Auto facial expression reactions switch (persisted, default on; preview bypasses it). */
   expressionEnabled: boolean;
+  /** Global expression duration override in ms (null = follow each expression's default). */
+  expressionDurationMs: number | null;
   items: PanelItem[];
   menuActions: MenuAction[];
   actionRounds: ActionRounds;
@@ -940,6 +943,7 @@ export type PanelCommand =
   | { type: 'preview-voice'; clipId: AuditionItemId }
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
   | { type: 'set-expression-enabled'; enabled: boolean }
+  | { type: 'set-expression-duration'; durationMs: number | null }
   | { type: 'preview-expression'; expression: ExpressionId }
   | { type: 'save-switch'; slotId: SaveSlotId }
   | { type: 'save-fork'; targetSlotId: SaveSlotId; name?: string; switchTo?: boolean }
@@ -1117,6 +1121,8 @@ export type PetCommand =
       accessories: AccessoryId[];
       /** Auto facial expression reactions switch (default on). */
       expressionEnabled: boolean;
+      /** Global expression duration override in ms (null = follow each expression's default). */
+      expressionDurationMs: number | null;
       /** Absolute file:// URLs for the bundled voice clips, keyed by clip id. */
       voiceUrls: Record<string, string>;
     }
@@ -1126,7 +1132,7 @@ export type PetCommand =
       menuOpen: boolean;
       lockScreenActive: boolean;
     }
-  | { type: 'hover'; active: boolean }
+  | { type: 'hover'; active: boolean; onPig?: boolean }
   | { type: 'action'; action: PetAction }
   | { type: 'follow-click' }
   | { type: 'follow-keyboard'; ctrlC?: boolean; key?: '6' | '7' }
@@ -1174,7 +1180,7 @@ export type PetCommand =
   | { type: 'preview-voice'; clipId: AuditionItemId }
   | { type: 'preview-bubble'; mount?: BubbleMountId; text?: string }
   | { type: 'special-bubble'; text: string; holdMs?: number }
-  | { type: 'preview-expression'; expression: ExpressionId }
+  | { type: 'preview-expression'; expression: ExpressionId; durationMs?: number }
   | { type: 'track-unlocked'; count: number }
   | { type: 'panel'; open: boolean; view?: PanelView | null }
   | { type: 'window-hidden'; hidden: boolean };

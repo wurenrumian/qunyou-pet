@@ -6690,6 +6690,27 @@ button:focus-visible {
   min-width: 0;
 }
 
+.expr-duration-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-card);
+}
+
+.expr-duration-row .round-value {
+  width: 52px;
+}
+
+.expr-duration-reset {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
 .expr-feedback-row {
   display: flex;
   align-items: center;

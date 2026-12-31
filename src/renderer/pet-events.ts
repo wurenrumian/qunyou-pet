@@ -8,6 +8,8 @@
 export interface PetEventMap {
   feedComplete: { dragKind?: 'text' | 'image' };
   feedRejected: { reason: string };
+  /** Drag hover ended by moving the dragged content away (not a drop or programmatic clear). */
+  dragHoverLeave: Record<string, never>;
   petDragStart: Record<string, never>;
   wake: Record<string, never>;
   levelUp: { level: number };

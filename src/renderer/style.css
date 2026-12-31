@@ -89,11 +89,13 @@ body.edge-docked #stage {
   overflow: visible;
 }
 
-body.edge-expanding #pet > *,
+/* Hide the whole live pet, not just direct children: accessories / expression layers set
+   `visibility: visible` explicitly and would otherwise stay painted at the old position. */
+body.edge-expanding #pet,
 body.edge-expanding #fx,
-body.edge-docking #pet > *,
+body.edge-docking #pet,
 body.edge-docking #fx {
-  visibility: hidden;
+  opacity: 0;
 }
 
 @keyframes peekBob {
@@ -117,6 +119,9 @@ body.edge-docked.dock-motion .edge-peek .peek-pig .eyelids {
 body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-happy .eyelids,
 body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-surprised .eyelids,
 body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-cry .eyelids,
+body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-dizzy .eyelids,
+body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-starry .eyelids,
+body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-shiny .eyelids,
 body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-gopher .eyelids {
   animation: none;
   opacity: 0;
@@ -163,38 +168,10 @@ body.edge-docked.dock-motion .edge-peek .peek-pig.expr-on-gopher .eyelids {
   }
 }
 
-/* Dock event reactions: click is a full squash-stretch bounce (like full-mode boing), idle is a peek-out.
+/* Dock idle peek-out reaction (clicking the peek exits the dock with the peek→full transition).
    Keyboard taps the peek clone's real front hooves via WAAPI (see tapPeekFrontHoof). */
-body.edge-docked .edge-peek .peek-pig.dock-react-click {
-  animation: dockPeekBounce 640ms cubic-bezier(0.3, 0.7, 0.4, 1);
-}
-
 body.edge-docked .edge-peek .peek-pig.dock-react-idle {
   animation: dockPeekGlance 1600ms ease-in-out;
-}
-
-@keyframes dockPeekBounce {
-  0%,
-  100% {
-    scale: 1 1;
-    translate: 0 0;
-  }
-  16% {
-    scale: 1.13 0.85;
-    translate: 3px 6px;
-  }
-  38% {
-    scale: 0.93 1.11;
-    translate: 7px -3px;
-  }
-  56% {
-    scale: 0.95 1.05;
-    translate: 3px 2px;
-  }
-  74% {
-    scale: 0.985 1.02;
-    translate: 1px -1px;
-  }
 }
 
 @keyframes dockPeekGlance {
@@ -219,7 +196,6 @@ body.edge-docked .edge-peek .peek-pig.dock-react-idle {
 
 @media (prefers-reduced-motion: reduce) {
   body.edge-docked.dock-motion .edge-peek .peek-pig,
-  body.edge-docked .edge-peek .peek-pig.dock-react-click,
   body.edge-docked .edge-peek .peek-pig.dock-react-idle {
     animation: none;
   }
@@ -785,6 +761,94 @@ body.window-hidden *::after {
   stroke-width: 2.15;
 }
 
+/* Dizzy spiral eyes: two counter-rotating spirals via compositor transforms (reduced motion stops). */
+.expr-dizzy-spiral {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.expr-on-dizzy .expr-dizzy-spiral {
+  animation: expr-dizzy-spin 1.1s linear infinite;
+}
+
+.expr-on-dizzy .expr-dizzy-spiral-b {
+  animation-name: expr-dizzy-spin-reverse;
+}
+
+.expr-dizzy-spiral .expr-stroke {
+  stroke-width: 1.75;
+}
+
+@keyframes expr-dizzy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes expr-dizzy-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+/* Starry eyes: gentle sparkle pulse on the inner golden stars only while active. */
+.expr-starry-star {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.expr-on-starry .expr-starry-star {
+  animation: expr-starry-twinkle 1.15s ease-in-out infinite;
+}
+
+.expr-on-starry .expr-starry-star-b {
+  animation-delay: -0.22s;
+}
+
+@keyframes expr-starry-twinkle {
+  0%,
+  100% {
+    transform: scale(0.95);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+/* 水灵灵 big dewy eyes: gentle shimmer on the glossy catchlights only while active. */
+.expr-shiny-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.expr-on-shiny .expr-shiny-glint {
+  animation: expr-shiny-shimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes expr-shiny-shimmer {
+  0%,
+  100% {
+    opacity: 0.94;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expr-on-dizzy .expr-dizzy-spiral,
+  .expr-on-starry .expr-starry-star,
+  .expr-on-shiny .expr-shiny-glint {
+    animation: none;
+  }
+}
+
+.expr-glitch-noise {
+  display: none;
+}
+
 .expr-on-happy .expr-happy,
 .expr-on-angry .expr-angry,
 .expr-on-surprised .expr-surprised,
@@ -794,16 +858,55 @@ body.window-hidden *::after {
 .expr-on-whiskers .expr-whiskers,
 .expr-on-pixel .expr-pixel,
 .expr-on-gopher .expr-gopher-eyes,
-.expr-on-gopher .expr-gopher-teeth {
+.expr-on-gopher .expr-gopher-teeth,
+.expr-on-sweat .expr-sweat,
+.expr-on-blush .expr-blush,
+.expr-on-dizzy .expr-dizzy,
+.expr-on-starry .expr-starry,
+.expr-on-shiny .expr-shiny,
+.expr-on-blue .expr-blue,
+.expr-on-glitch-rgb .expr-glitch-rgb {
   opacity: 1;
   visibility: visible;
   transition: opacity 90ms linear, visibility 0s linear 0s;
+}
+
+.expr-on-glitch-noise .expr-glitch-noise {
+  display: inline;
+  opacity: 1;
+  visibility: visible;
+  transition: none;
 }
 
 /* Pixel preset: swap only .pig-body for the hand-polished 32x32 pixel-art pig so
    accessories (wings/halo/sunglasses/scarf/guitar/headphones) stay crisp on top. */
 .expr-on-pixel .pig-body {
   opacity: 0;
+}
+
+/* Blue / glitch presets keep the original pig shape and all body paths untouched. Their layers live
+   inside .pig-body before the ear/snout/eyes details:
+   - blue: exact skin silhouette filled with BSOD #0078d7; the original pink ear/snout lines go black.
+   - glitch-noise: animated vintage CRT TV white-noise WebP masked to the exact skin silhouette
+     (zero defs IDs, `display: none` while idle so Chromium suspends animation decoding); ears go
+     dark charcoal and snout shifts to soft grey so the pig reads as a B&W CRT television.
+   - glitch-rgb: skin silhouette filled with TV test-card color bars. */
+.expr-on-blue .pig-body path[fill="#e6508f"],
+.expr-on-blue .pig-body path[fill="#ff7d86"] {
+  fill: #2d2d2b;
+}
+
+.expr-on-glitch-noise .pig-body > path[fill="#ffd2b1"],
+.expr-on-glitch-noise .pig-body > path[fill="#ffa8a7"] {
+  opacity: 0;
+}
+
+.expr-on-glitch-noise .pig-body path[fill="#e6508f"] {
+  fill: #2d2d2b;
+}
+
+.expr-on-glitch-noise .pig-body path[fill="#ff7d86"] {
+  fill: #d8dce0;
 }
 
 .pet.sleeping .pig-body,
@@ -820,7 +923,16 @@ body.window-hidden *::after {
 .expr-on-cry .eye-shape,
 .expr-on-cry .eyelids,
 .expr-on-gopher .eye-shape,
-.expr-on-gopher .eyelids {
+.expr-on-gopher .eyelids,
+.expr-on-dizzy .eye-shape,
+.expr-on-dizzy .eyelids,
+.expr-on-starry .eye-shape,
+.expr-on-starry .eyelids,
+.expr-on-shiny .eye-shape,
+.expr-on-shiny .eyelids,
+.expr-on-blue .eyelids,
+.expr-on-glitch-noise .eyelids,
+.expr-on-glitch-rgb .eyelids {
   opacity: 0;
 }
 

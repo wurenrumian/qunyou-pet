@@ -1,8 +1,13 @@
 import {
+  EXPRESSION_DURATION_DEFAULT_MS,
+  EXPRESSION_DURATION_MAX_MS,
+  EXPRESSION_DURATION_MIN_MS,
+  EXPRESSION_DURATION_STEP_MS,
   EXPRESSION_IDS,
   EXPRESSION_META,
   EXPRESSION_PREVIEW_MS,
   pickRandomExpression,
+  resolveExpressionDuration,
   type ExpressionId,
 } from '../../shared/expressions';
 import type { PanelModel } from '../../shared/types';
@@ -18,6 +23,10 @@ const expressionEnabledButton = el<HTMLButtonElement>('expressionEnabled');
 const expressionRandomButton = el<HTMLButtonElement>('expressionRandomBtn');
 const expressionFeedback = el<HTMLDivElement>('expressionFeedback');
 const expressionGrid = el<HTMLDivElement>('expressionGrid');
+const expressionDurationMinus = el<HTMLButtonElement>('expressionDurationMinus');
+const expressionDurationPlus = el<HTMLButtonElement>('expressionDurationPlus');
+const expressionDurationValue = el<HTMLSpanElement>('expressionDurationValue');
+const expressionDurationReset = el<HTMLButtonElement>('expressionDurationReset');
 
 const cardButtons = new Map<ExpressionId, HTMLButtonElement>();
 let previewActiveId: ExpressionId | null = null;
@@ -52,6 +61,23 @@ function toggleExpressionEnabled(): void {
   invoke({ type: 'set-expression-enabled', enabled: !state.model.expressionEnabled });
 }
 
+function adjustExpressionDuration(delta: number): void {
+  if (state.busy || !state.model) return;
+  const current = state.model.expressionDurationMs;
+  const base = current ?? EXPRESSION_DURATION_DEFAULT_MS;
+  const next = Math.min(
+    EXPRESSION_DURATION_MAX_MS,
+    Math.max(EXPRESSION_DURATION_MIN_MS, base + delta * EXPRESSION_DURATION_STEP_MS),
+  );
+  if (next === current) return;
+  invoke({ type: 'set-expression-duration', durationMs: next });
+}
+
+function resetExpressionDuration(): void {
+  if (state.busy || !state.model || state.model.expressionDurationMs === null) return;
+  invoke({ type: 'set-expression-duration', durationMs: null });
+}
+
 export function previewExpression(id: ExpressionId): boolean {
   if (isPetSleeping(state.model)) {
     clearPreviewHighlight();
@@ -68,6 +94,11 @@ export function previewExpression(id: ExpressionId): boolean {
   setFeedback(`正在试看「${meta.label}」…`, 'active');
   pulsePig();
   invokeNow({ type: 'preview-expression', expression: id });
+  const previewDurationMs = resolveExpressionDuration(
+    state.model?.expressionDurationMs ?? null,
+    id,
+    EXPRESSION_PREVIEW_MS,
+  );
   previewHighlightTimer = window.setTimeout(() => {
     previewHighlightTimer = null;
     if (previewActiveId === id) {
@@ -80,7 +111,7 @@ export function previewExpression(id: ExpressionId): boolean {
         setFeedback(DEFAULT_HINT, 'hint');
       }
     }
-  }, EXPRESSION_PREVIEW_MS);
+  }, previewDurationMs);
   return true;
 }
 
@@ -131,6 +162,12 @@ function buildExpressionCards(): void {
 export function syncInteractExpression(next: PanelModel): void {
   buildExpressionCards();
   setSwitch(expressionEnabledButton, next.expressionEnabled);
+  const override = next.expressionDurationMs;
+  expressionDurationValue.textContent =
+    override === null ? '默认' : `${(override / 1000).toFixed(1)} 秒`;
+  expressionDurationMinus.disabled = override !== null && override <= EXPRESSION_DURATION_MIN_MS;
+  expressionDurationPlus.disabled = override !== null && override >= EXPRESSION_DURATION_MAX_MS;
+  expressionDurationReset.hidden = override === null;
   const sleeping = isPetSleeping(next);
   expressionRandomButton.title = sleeping ? SLEEPING_HINT : '随机试看一个小猪表情';
   if (sleeping) {
@@ -144,6 +181,9 @@ export function syncInteractExpression(next: PanelModel): void {
 export function initInteractExpression(): void {
   buildExpressionCards();
   expressionEnabledButton.addEventListener('click', toggleExpressionEnabled);
+  expressionDurationMinus.addEventListener('click', () => adjustExpressionDuration(-1));
+  expressionDurationPlus.addEventListener('click', () => adjustExpressionDuration(1));
+  expressionDurationReset.addEventListener('click', resetExpressionDuration);
   expressionRandomButton.addEventListener('click', () => {
     triggerRandomExpression();
   });

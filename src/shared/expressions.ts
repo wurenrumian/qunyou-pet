@@ -16,6 +16,14 @@ export const EXPRESSION_IDS = [
   'whiskers',
   'pixel',
   'gopher',
+  'sweat',
+  'dizzy',
+  'blush',
+  'starry',
+  'shiny',
+  'blue',
+  'glitch-noise',
+  'glitch-rgb',
 ] as const;
 
 export type ExpressionId = (typeof EXPRESSION_IDS)[number];
@@ -23,7 +31,11 @@ export type ExpressionId = (typeof EXPRESSION_IDS)[number];
 export const EXPRESSION_ENABLED_DEFAULT = true;
 export const EXPRESSION_DURATION_MIN_MS = 400;
 export const EXPRESSION_DURATION_MAX_MS = 5000;
+export const EXPRESSION_DURATION_STEP_MS = 100;
+/** Entry value used when the user starts adjusting the duration from "默认". */
+export const EXPRESSION_DURATION_DEFAULT_MS = 1500;
 export const EXPRESSION_PREVIEW_MS = 1200;
+export const EXPRESSION_MACRO_PREFIX = 'expr:';
 
 export function isExpressionId(value: unknown): value is ExpressionId {
   return typeof value === 'string' && (EXPRESSION_IDS as readonly string[]).includes(value);
@@ -41,6 +53,33 @@ export function clampExpressionDuration(ms: unknown, fallback: number): number {
   );
 }
 
+/** Persisted "表情持续时间" override: null = follow each expression's default; numbers are rounded/clamped. */
+export function normalizeExpressionDuration(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return clampExpressionDuration(value, EXPRESSION_DURATION_DEFAULT_MS);
+}
+
+/** Effective duration for an expression: explicit user override wins, else the supplied fallback. */
+export function resolveExpressionDuration(
+  override: number | null,
+  id: ExpressionId,
+  fallbackMs: number = EXPRESSION_META[id].defaultDurationMs,
+): number {
+  return normalizeExpressionDuration(override ?? fallbackMs) ?? EXPRESSION_META[id].defaultDurationMs;
+}
+
+/** Ring macro id for an expression preset (e.g. `expr:happy`). */
+export function expressionMacroId(id: ExpressionId): string {
+  return `${EXPRESSION_MACRO_PREFIX}${id}`;
+}
+
+/** Parse `expr:<ExpressionId>` ring macro ids; returns null for any other string. */
+export function expressionIdFromMacroId(value: unknown): ExpressionId | null {
+  if (typeof value !== 'string' || !value.startsWith(EXPRESSION_MACRO_PREFIX)) return null;
+  const id = value.slice(EXPRESSION_MACRO_PREFIX.length);
+  return isExpressionId(id) ? id : null;
+}
+
 export interface ExpressionMeta {
   id: ExpressionId;
   label: string;
@@ -51,6 +90,8 @@ export interface ExpressionMeta {
   glyph: string;
   /** True when the preset replaces the normal eye shapes and should pause idle blinking. */
   replacesEyes: boolean;
+  /** True when the preset recolors the whole body surface, so skin-colored blink lids must not flash over it. */
+  coversBody?: boolean;
 }
 
 export const EXPRESSION_META: Record<ExpressionId, ExpressionMeta> = {
@@ -125,6 +166,7 @@ export const EXPRESSION_META: Record<ExpressionId, ExpressionMeta> = {
     defaultDurationMs: 1500,
     glyph: '▦',
     replacesEyes: false,
+    coversBody: true,
   },
   gopher: {
     id: 'gopher',
@@ -133,6 +175,73 @@ export const EXPRESSION_META: Record<ExpressionId, ExpressionMeta> = {
     defaultDurationMs: 1800,
     glyph: 'Go',
     replacesEyes: true,
+  },
+  sweat: {
+    id: 'sweat',
+    label: '汗颜',
+    triggerSummary: '拖入超大文件、等级被降级',
+    defaultDurationMs: 1500,
+    glyph: '💧',
+    replacesEyes: false,
+  },
+  dizzy: {
+    id: 'dizzy',
+    label: '晕',
+    triggerSummary: '旋转或吊着动作结束后',
+    defaultDurationMs: 1600,
+    glyph: '@_@',
+    replacesEyes: true,
+  },
+  blush: {
+    id: 'blush',
+    label: '害羞',
+    triggerSummary: '悬停猪身一会儿',
+    defaultDurationMs: 1500,
+    glyph: '///',
+    replacesEyes: false,
+  },
+  starry: {
+    id: 'starry',
+    label: '星星眼',
+    triggerSummary: '升级、新称号、《恭喜发财》时',
+    defaultDurationMs: 1500,
+    glyph: '⭐⭐',
+    replacesEyes: true,
+  },
+  shiny: {
+    id: 'shiny',
+    label: '水灵灵',
+    triggerSummary: '空闲发呆时水汪汪盯着你',
+    defaultDurationMs: 1600,
+    glyph: '✨',
+    replacesEyes: true,
+  },
+  blue: {
+    id: 'blue',
+    label: '蓝屏',
+    triggerSummary: '音乐播放失败、连续投喂被拒',
+    defaultDurationMs: 1600,
+    glyph: '🔵',
+    replacesEyes: false,
+    coversBody: true,
+  },
+  'glitch-noise': {
+    id: 'glitch-noise',
+    label: '故障·噪点',
+    triggerSummary: '空闲发呆时变成灰白噪点猪',
+    defaultDurationMs: 1600,
+    glyph: '▒',
+    replacesEyes: false,
+    coversBody: true,
+  },
+  'glitch-rgb': {
+    id: 'glitch-rgb',
+    label: '故障·三色',
+    triggerSummary: '空闲发呆时变成三色错位猪',
+    defaultDurationMs: 1600,
+    glyph: '▚',
+    replacesEyes: false,
+    coversBody: true,
   },
 };
 
@@ -162,6 +271,8 @@ export interface ResolveExpressionInput {
   enabled: boolean;
   blockers: ExpressionBlockers;
   hoverDrool: boolean;
+  /** Persistent hover-blush derived from dwelling over the pig body. */
+  hoverBlush?: boolean;
   timed: TimedExpressionState | null;
   /** Persistent track-driven expression (e.g. 云原神 smile) while music plays. */
   ambient?: ExpressionId | null;
@@ -173,11 +284,12 @@ export interface ResolveExpressionInput {
  * 2. Explicit settings preview bypasses the auto-reaction switch.
  * 3. Explicit combo expression bypasses the auto-reaction switch.
  * 4. Persistent drag-hover drool applies while auto reactions are enabled.
- * 5. Automatic timed expression applies while auto reactions are enabled.
- * 6. Persistent track-driven ambient expression (e.g. 云原神 smile) applies while enabled.
+ * 5. Persistent hover-blush applies while auto reactions are enabled.
+ * 6. Automatic timed expression applies while auto reactions are enabled.
+ * 7. Persistent track-driven ambient expression (e.g. 云原神 smile) applies while enabled.
  */
 export function resolveExpression(input: ResolveExpressionInput): ExpressionId | null {
-  const { enabled, blockers, hoverDrool, timed, ambient } = input;
+  const { enabled, blockers, hoverDrool, hoverBlush, timed, ambient } = input;
   if (
     blockers.sleeping ||
     blockers.laserCharging ||
@@ -190,6 +302,7 @@ export function resolveExpression(input: ResolveExpressionInput): ExpressionId |
   if (timed?.source === 'preview') return timed.id;
   if (timed?.source === 'combo') return timed.id;
   if (hoverDrool && enabled) return 'drool';
+  if (hoverBlush && enabled) return 'blush';
   if (timed && enabled) return timed.id;
   if (ambient && enabled) return ambient;
   return null;

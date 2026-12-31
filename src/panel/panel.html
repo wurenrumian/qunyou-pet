@@ -173,6 +173,8 @@
               <div id="actionsRingPanel" class="subpage-panel" role="group" aria-label="圆环动作">
                 <div class="library-label">互动玩法</div>
                 <div id="settingsMacros" class="action-grid" role="group" aria-label="互动动作"></div>
+                <div class="library-label">表情</div>
+                <div id="settingsExpressions" class="action-grid" role="group" aria-label="圆环表情"></div>
                 <div class="library-label">小猪动作</div>
                 <div id="settingsActions" class="action-grid" role="group" aria-label="圆环动作"></div>
               </div>
@@ -408,7 +410,7 @@
                         <div class="row-copy">
                           <strong>跟随鼠标点击</strong>
                         </div>
-                        <button id="followClick" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随鼠标点击" title="鼠标点击时小猪跟着做点击动作（停靠时不触发）">
+                        <button id="followClick" class="switch" type="button" role="switch" aria-checked="true" aria-label="跟随鼠标点击" title="鼠标点击时小猪跟着做点击动作（停靠时探头前顶一下）">
                           <span class="switch-knob"></span>
                         </button>
                       </div>
@@ -898,6 +900,18 @@
                           <span class="switch-knob"></span>
                         </button>
                       </div>
+                    </div>
+                    <div class="expr-duration-row">
+                      <div class="row-copy">
+                        <strong>表情持续时间</strong>
+                        <span>自动反应、圆环与试看共用，默认随各表情</span>
+                      </div>
+                      <div class="stepper" role="group" aria-label="表情持续时间">
+                        <button id="expressionDurationMinus" class="round-btn" type="button" aria-label="缩短表情持续时间">−</button>
+                        <span id="expressionDurationValue" class="round-value" aria-live="polite">默认</span>
+                        <button id="expressionDurationPlus" class="round-btn" type="button" aria-label="延长表情持续时间">+</button>
+                      </div>
+                      <button id="expressionDurationReset" class="round-pill expr-duration-reset" type="button" hidden>恢复默认</button>
                     </div>
                     <div class="expr-feedback-row">
                       <div id="expressionFeedback" class="expr-feedback" role="status" aria-live="polite">点击下方表情可试看；关闭总开关后仍可试看</div>

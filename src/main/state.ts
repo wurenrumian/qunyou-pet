@@ -100,7 +100,9 @@ import { normalizeAccessories, type AccessoryId } from '../shared/accessories';
 import {
   EXPRESSION_ENABLED_DEFAULT,
   clampExpressionDuration,
+  expressionIdFromMacroId,
   isExpressionId,
+  normalizeExpressionDuration,
   normalizeExpressionEnabled,
 } from '../shared/expressions';
 import {
@@ -212,6 +214,7 @@ export interface PersistedState {
   unlockedTracks: MusicTrackId[];
   accessories: AccessoryId[] | null;
   expressionEnabled: boolean | null;
+  expressionDurationMs: number | null;
   bubbleEnabled: boolean | null;
   bubbleChance: number | null;
   bubbleCustomLines: CustomBubbleLine[] | null;
@@ -405,7 +408,7 @@ export function normalizeCombos(raw: unknown): ComboAction[] | null {
   return combos;
 }
 
-/** Ring macros must reference a built-in macro or an existing combo. */
+/** Ring macros must reference a built-in macro, an expression preset, or an existing combo. */
 export function normalizeMenuMacros(
   raw: unknown,
   combos: readonly ComboAction[],
@@ -418,6 +421,7 @@ export function normalizeMenuMacros(
     if (typeof value !== 'string' || seen.has(value) || macros.length >= MENU_ACTION_LIMIT) continue;
     const valid =
       isBuiltinMacroId(value) ||
+      expressionIdFromMacroId(value) !== null ||
       (value.startsWith('combo:') && comboIds.has(value.slice('combo:'.length)));
     if (!valid) continue;
     seen.add(value);
@@ -569,6 +573,7 @@ export interface SaveableAppState {
   unlockedTracks?: readonly string[];
   accessories?: readonly AccessoryId[];
   expressionEnabled?: boolean;
+  expressionDurationMs?: number | null;
   bubbleEnabled?: boolean;
   bubbleChance?: number;
   bubbleCustomLines?: readonly CustomBubbleLine[];
@@ -638,6 +643,7 @@ export function defaultPersistedState(): PersistedState {
     unlockedTracks: [],
     accessories: null,
     expressionEnabled: null,
+    expressionDurationMs: null,
     bubbleEnabled: null,
     bubbleChance: null,
     bubbleCustomLines: null,
@@ -721,6 +727,7 @@ export function normalizeStateRecord(input: unknown): PersistedState | null {
     unlockedTracks: normalizeUnlockedTracks(raw.unlockedTracks),
     accessories: normalizeAccessories(raw.accessories),
     expressionEnabled: normalizeExpressionEnabled(raw.expressionEnabled),
+    expressionDurationMs: normalizeExpressionDuration(raw.expressionDurationMs),
     bubbleEnabled: normalizeBubbleEnabled(raw.bubbleEnabled),
     bubbleChance: normalizeBubbleChance(raw.bubbleChance),
     bubbleCustomLines: Array.isArray(raw.bubbleCustomLines)
@@ -956,6 +963,7 @@ export function serializeAppState(state: SaveableAppState): string {
       accessories: normalizeAccessories(state.accessories) ?? [],
       expressionEnabled:
         normalizeExpressionEnabled(state.expressionEnabled) ?? EXPRESSION_ENABLED_DEFAULT,
+      expressionDurationMs: normalizeExpressionDuration(state.expressionDurationMs),
       bubbleEnabled: normalizeBubbleEnabled(state.bubbleEnabled) ?? BUBBLE_ENABLED_DEFAULT,
       bubbleChance: normalizeBubbleChance(state.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT,
       bubbleCustomLines: normalizeBubbleCustomLines(state.bubbleCustomLines ?? []),

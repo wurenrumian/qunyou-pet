@@ -112,6 +112,7 @@ export interface PetConfig {
   musicHeadphones: MusicHeadphonesMode;
   accessories: AccessoryId[];
   expressionEnabled: boolean;
+  expressionDurationMs: number | null;
   voiceUrls: Record<string, string>;
 }
 
@@ -172,7 +173,7 @@ export interface PetWindowController {
   sendPreviewVoice(clipId: AuditionItemId): void;
   sendPreviewBubble(mount?: BubbleMountId, text?: string): void;
   sendSpecialBubble(text: string, holdMs?: number): void;
-  sendPreviewExpression(expression: ExpressionId): void;
+  sendPreviewExpression(expression: ExpressionId, durationMs?: number): void;
   sendTrackUnlocked(count: number): void;
   sendSonicBounce(intensity: number): void;
   setScale(percent: number): void;
@@ -316,7 +317,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let regionReported = false;
   let interactive = false;
   let hoveredHintAt = 0;
-  let hoverNotified = false;
+  let hoverNotified: 0 | 1 | 2 = 0;
   let dropHover = false;
   let dragging = false;
   let dragAnchor: DragAnchor | null = null;
@@ -363,12 +364,13 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     return Math.abs(dx) <= 42 && cursor.y >= bounds.y && cursor.y <= bounds.y + 36;
   }
 
-  /** Tell the renderer whether the title bubble may show (pig hovered and idle enough). */
-  function notifyHover(active: boolean): void {
-    const next = !!active;
-    if (next === hoverNotified) return;
-    hoverNotified = next;
-    sendCommand({ type: 'hover', active: next });
+  /** Tell the renderer whether the title bubble may show (pig hovered and idle enough).
+   *  `onPig` distinguishes the pig body from the quick-music capsule above it. */
+  function notifyHover(active: boolean, onPig = false): void {
+    const state: 0 | 1 | 2 = active ? (onPig ? 2 : 1) : 0;
+    if (state === hoverNotified) return;
+    hoverNotified = state;
+    sendCommand({ type: 'hover', active: state !== 0, onPig: state === 2 });
   }
 
   function invalidateBoundsCache(): void {
@@ -455,7 +457,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       !sleeping &&
       walk === null &&
       !dropHover;
-    notifyHover(hoverAllowed);
+    notifyHover(hoverAllowed, insidePig);
     if (dropHover) {
       // Safety net for a missed dragleave: once the OS cursor leaves the window, release the
       // hover pin and restore the regular click-through hit testing.
@@ -665,12 +667,11 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'action', action });
   }
 
-  /** Trigger a lightweight tap reaction for a global mouse click (never while docked or clicking on the pig). */
+  /** Trigger a lightweight tap reaction for a global mouse click (docked peeks lunge in place; never on the pig itself). */
   function sendFollowClick(): void {
     if (
       win.isDestroyed() ||
       !win.isVisible() ||
-      docked !== null ||
       docking !== null ||
       sleeping ||
       dragging ||
@@ -734,9 +735,9 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     sendCommand({ type: 'special-bubble', text, holdMs });
   }
 
-  function sendPreviewExpression(expression: ExpressionId): void {
+  function sendPreviewExpression(expression: ExpressionId, durationMs?: number): void {
     if (win.isDestroyed()) return;
-    sendCommand({ type: 'preview-expression', expression });
+    sendCommand({ type: 'preview-expression', expression, durationMs });
   }
 
   function sendTrackUnlocked(count: number): void {
@@ -797,6 +798,7 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       musicHeadphones: config.musicHeadphones,
       accessories: [...config.accessories],
       expressionEnabled: config.expressionEnabled,
+      expressionDurationMs: config.expressionDurationMs,
       voiceUrls: { ...config.voiceUrls },
     });
   }

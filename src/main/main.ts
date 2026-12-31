@@ -114,8 +114,15 @@ import {
 } from '../shared/accessories';
 import {
   EXPRESSION_ENABLED_DEFAULT,
+  EXPRESSION_IDS,
+  EXPRESSION_META,
+  EXPRESSION_PREVIEW_MS,
+  expressionIdFromMacroId,
+  expressionMacroId,
   isExpressionId,
+  normalizeExpressionDuration,
   pickRandomExpression,
+  resolveExpressionDuration,
   type ExpressionId,
 } from '../shared/expressions';
 import {
@@ -275,9 +282,10 @@ let xpDailyGain = 0;
 let xpCooldowns: XpCooldowns = {};
 let bubbleEnabled = BUBBLE_ENABLED_DEFAULT;
 let expressionEnabled = EXPRESSION_ENABLED_DEFAULT;
+let expressionDurationMs: number | null = null;
 let lastPreviewExpressionAt = 0;
 let previewExpressionTimer: NodeJS.Timeout | null = null;
-let pendingPreviewExpression: ExpressionId | null = null;
+let pendingPreviewExpression: { expression: ExpressionId; durationMs: number } | null = null;
 let lastRandomExpression: ExpressionId | null = null;
 let bubbleChance = BUBBLE_CHANCE_DEFAULT;
 let bubbleCustomLines: CustomBubbleLine[] = [];
@@ -393,6 +401,7 @@ function buildDefaultSaveState(): SaveableAppState {
     unlockedTracks: [],
     accessories: [],
     expressionEnabled: EXPRESSION_ENABLED_DEFAULT,
+    expressionDurationMs: null,
     bubbleEnabled: BUBBLE_ENABLED_DEFAULT,
     bubbleChance: BUBBLE_CHANCE_DEFAULT,
     bubbleCustomLines: [],
@@ -468,6 +477,7 @@ function snapshotSaveableState(): SaveableAppState {
     unlockedTracks: [...unlockedTracks],
     accessories: [...accessories],
     expressionEnabled,
+    expressionDurationMs,
     bubbleEnabled,
     bubbleChance,
     bubbleCustomLines: bubbleCustomLines.map((line) => ({ ...line })),
@@ -551,6 +561,7 @@ function applyPersistedState(savedState: PersistedState, hotReload: boolean): vo
     syncedUnlocks.newlyUnlocked.length > 0 || syncedUnlocks.removed.length > 0;
   accessories = savedState.accessories ? [...savedState.accessories] : [];
   expressionEnabled = savedState.expressionEnabled ?? EXPRESSION_ENABLED_DEFAULT;
+  expressionDurationMs = normalizeExpressionDuration(savedState.expressionDurationMs);
   bubbleEnabled = savedState.bubbleEnabled ?? BUBBLE_ENABLED_DEFAULT;
   bubbleChance = savedState.bubbleChance ?? BUBBLE_CHANCE_DEFAULT;
   bubbleCustomLines = normalizeBubbleCustomLines(savedState.bubbleCustomLines ?? []);
@@ -657,6 +668,7 @@ function currentPetConfig(): PetConfig {
     musicHeadphones,
     accessories: [...accessories],
     expressionEnabled,
+    expressionDurationMs,
     voiceUrls,
   };
 }
@@ -717,7 +729,10 @@ function pushPetConfig(): void {
   pet?.sendConfig(currentPetConfig());
 }
 
-function sendExpressionPreview(expression: ExpressionId): void {
+function sendExpressionPreview(
+  expression: ExpressionId,
+  durationMs = resolveExpressionDuration(expressionDurationMs, expression, EXPRESSION_PREVIEW_MS),
+): void {
   lastRandomExpression = expression;
   const now = Date.now();
   const elapsed = now - lastPreviewExpressionAt;
@@ -728,9 +743,9 @@ function sendExpressionPreview(expression: ExpressionId): void {
     }
     pendingPreviewExpression = null;
     lastPreviewExpressionAt = now;
-    pet?.sendPreviewExpression(expression);
+    pet?.sendPreviewExpression(expression, durationMs);
   } else {
-    pendingPreviewExpression = expression;
+    pendingPreviewExpression = { expression, durationMs };
     if (!previewExpressionTimer) {
       previewExpressionTimer = setTimeout(() => {
         previewExpressionTimer = null;
@@ -738,7 +753,7 @@ function sendExpressionPreview(expression: ExpressionId): void {
         pendingPreviewExpression = null;
         if (!queued) return;
         lastPreviewExpressionAt = Date.now();
-        pet?.sendPreviewExpression(queued);
+        pet?.sendPreviewExpression(queued.expression, queued.durationMs);
       }, 120 - elapsed);
     }
   }
@@ -971,7 +986,7 @@ function start(): void {
   mouseClickWatcher = createMouseClickWatcher({
     cacheDir: path.join(app.getPath('userData'), 'cache'),
     onClick: () => {
-      if (!followClick || edgeDocked !== null || lockScreenActive || (panel?.isOpen() ?? false)) {
+      if (!followClick || lockScreenActive || (panel?.isOpen() ?? false)) {
         return;
       }
       pet?.sendFollowClick();
@@ -1715,6 +1730,15 @@ function buildPanelItems(): PanelItem[] {
       icon: 'combo',
       tone: index % 2 === 0 ? 'sage' : 'rose',
     })),
+    ...EXPRESSION_IDS.map((exprId, index): PanelItem => ({
+      kind: 'macro',
+      id: `macro-${expressionMacroId(exprId)}`,
+      macroId: expressionMacroId(exprId),
+      label: EXPRESSION_META[exprId].label,
+      hint: `表情 · ${EXPRESSION_META[exprId].triggerSummary}`,
+      icon: 'face',
+      tone: index % 2 === 0 ? 'rose' : 'sage',
+    })),
   ];
   const withMacros: PanelItem[] = [...items.slice(0, -2), ...macroItems, ...items.slice(-2)];
   return withMacros.map((item) => {
@@ -1792,6 +1816,7 @@ function buildPanelModel(view: PanelView): PanelModel {
     musicHeadphones,
     accessories: [...accessories],
     expressionEnabled,
+    expressionDurationMs,
     items: buildPanelItems(),
     menuActions: [...menuActions],
     actionRounds: { ...actionRounds },
@@ -2070,7 +2095,7 @@ function handlePanelCommand(
       const combo = macroId.startsWith('combo:')
         ? combos.find((entry) => comboMacroId(entry.id) === macroId)
         : undefined;
-      if (!isBuiltinMacroId(macroId) && !combo) return {};
+      if (!isBuiltinMacroId(macroId) && !combo && expressionIdFromMacroId(macroId) === null) return {};
       const already = menuMacros.includes(macroId);
       if (command.enabled) {
         if (already) return {};
@@ -2094,6 +2119,13 @@ function handlePanelCommand(
     }
     case 'macro': {
       if (typeof command.macroId !== 'string') return {};
+      const expression = expressionIdFromMacroId(command.macroId);
+      if (expression) {
+        if (!(pet?.isSleeping() ?? false)) {
+          sendExpressionPreview(expression, resolveExpressionDuration(expressionDurationMs, expression));
+        }
+        return command.keepOpen ? {} : { close: true };
+      }
       const steps = resolveMacroSteps(command.macroId);
       if (!steps) return {};
       pet?.sendSteps(steps);
@@ -2340,6 +2372,16 @@ function handlePanelCommand(
       if (typeof command.enabled !== 'boolean') return {};
       if (expressionEnabled === command.enabled) return {};
       expressionEnabled = command.enabled;
+      persistAppState();
+      pushPetConfig();
+      return {};
+    }
+    case 'set-expression-duration': {
+      if (command.durationMs !== null && typeof command.durationMs !== 'number') return {};
+      const next = normalizeExpressionDuration(command.durationMs);
+      if (command.durationMs !== null && next === null) return {};
+      if (expressionDurationMs === next) return {};
+      expressionDurationMs = next;
       persistAppState();
       pushPetConfig();
       return {};

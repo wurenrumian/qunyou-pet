@@ -39,7 +39,12 @@ import {
   isComboSoundId,
   validateBubbleLine,
 } from '../../shared/bubble';
-import { EXPRESSION_IDS, EXPRESSION_META, isExpressionId } from '../../shared/expressions';
+import {
+  EXPRESSION_IDS,
+  EXPRESSION_META,
+  expressionIdFromMacroId,
+  isExpressionId,
+} from '../../shared/expressions';
 import { iconSvg } from '../icons';
 import { bindStepper, el, setPressed } from '../core/dom';
 import {
@@ -100,6 +105,7 @@ function writeStepExtras(step: ComboStep, extras: ComboStepExtra[]): void {
 
 const settingsActions = el<HTMLDivElement>('settingsActions');
 const settingsMacros = el<HTMLDivElement>('settingsMacros');
+const settingsExpressions = el<HTMLDivElement>('settingsExpressions');
 const settingsRounds = el<HTMLDivElement>('settingsRounds');
 const selectionCount = el<HTMLSpanElement>('selectionCount');
 const resetRoundsBtn = el<HTMLButtonElement>('resetRoundsBtn');
@@ -880,6 +886,7 @@ function renderCombos(next: PanelModel): void {
 export function renderActions(next: PanelModel): void {
   settingsActions.replaceChildren();
   settingsMacros.replaceChildren();
+  settingsExpressions.replaceChildren();
   settingsRounds.replaceChildren();
   actionTiles.clear();
   macroTiles.clear();
@@ -887,9 +894,16 @@ export function renderActions(next: PanelModel): void {
   const actions = next.items.filter((item): item is ActionItem => item.kind === 'action');
   actions.forEach((item) => settingsActions.appendChild(buildActionTile(item)));
   const macros = next.items.filter(
-    (item): item is MacroItem => item.kind === 'macro' && !item.macroId.startsWith('combo:'),
+    (item): item is MacroItem =>
+      item.kind === 'macro' &&
+      !item.macroId.startsWith('combo:') &&
+      expressionIdFromMacroId(item.macroId) === null,
   );
   macros.forEach((item) => settingsMacros.appendChild(buildMacroTile(item)));
+  const exprMacros = next.items.filter(
+    (item): item is MacroItem => item.kind === 'macro' && expressionIdFromMacroId(item.macroId) !== null,
+  );
+  exprMacros.forEach((item) => settingsExpressions.appendChild(buildMacroTile(item)));
   for (const action of ROUND_ACTION_IDS) {
     const item = actions.find((candidate) => candidate.action === action);
     if (item) settingsRounds.appendChild(buildRoundRow(item, action));

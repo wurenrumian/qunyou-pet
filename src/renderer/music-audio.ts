@@ -33,6 +33,7 @@ export class RendererMusicAudio {
     private readonly api: PetApi,
     private readonly onPlayback: PlaybackListener,
     private readonly onSeeked?: () => void,
+    private readonly onError?: () => void,
   ) {
     const el = document.getElementById('music-audio');
     if (!(el instanceof HTMLAudioElement)) throw new Error('missing #music-audio');
@@ -265,6 +266,7 @@ export class RendererMusicAudio {
     this.setPlaying(false);
     this.stopReportTimer();
     this.emit('error', name === 'NotAllowedError' ? 1 : 4);
+    this.onError?.();
   }
 
   private stop(): void {

@@ -5,6 +5,7 @@ import {
   EXPRESSION_SOURCE_PRIORITY,
   clampExpressionDuration,
   isExpressionId,
+  normalizeExpressionDuration,
   resolveExpression,
   type ExpressionBlockers,
   type ExpressionId,
@@ -23,6 +24,14 @@ const EXPRESSION_ON_CLASS: Record<ExpressionId, string> = {
   whiskers: 'expr-on-whiskers',
   pixel: 'expr-on-pixel',
   gopher: 'expr-on-gopher',
+  sweat: 'expr-on-sweat',
+  dizzy: 'expr-on-dizzy',
+  blush: 'expr-on-blush',
+  starry: 'expr-on-starry',
+  shiny: 'expr-on-shiny',
+  blue: 'expr-on-blue',
+  'glitch-noise': 'expr-on-glitch-noise',
+  'glitch-rgb': 'expr-on-glitch-rgb',
 };
 
 export interface ShowExpressionOptions {
@@ -55,6 +64,8 @@ export class ExpressionController {
     introBare: false,
   };
   private hoverDrool = false;
+  private hoverBlush = false;
+  private durationOverride: number | null = null;
   private ambient: ExpressionId | null = null;
   private timed: TimedExpressionState | null = null;
   private timer: number | null = null;
@@ -78,9 +89,11 @@ export class ExpressionController {
     return this.enabled;
   }
 
-  /** Whether the currently rendered expression replaces normal eyes and should pause blinking. */
+  /** Whether the currently rendered expression replaces normal eyes / recolors the skin and should pause blinking. */
   suppressesBlink(): boolean {
-    return this.activeId !== null && EXPRESSION_META[this.activeId].replacesEyes;
+    if (this.activeId === null) return false;
+    const meta = EXPRESSION_META[this.activeId];
+    return meta.replacesEyes || meta.coversBody === true;
   }
 
   /** Update the persisted auto-reaction master switch. */
@@ -138,6 +151,21 @@ export class ExpressionController {
     this.apply();
   }
 
+  /** Global auto-expression duration override in ms (null = follow each preset's default). */
+  setDurationOverride(ms: number | null): void {
+    const next = normalizeExpressionDuration(ms);
+    if (this.durationOverride === next) return;
+    this.durationOverride = next;
+  }
+
+  /** Persistent blush while the pointer dwells idly over the pig body. */
+  setHoverBlush(active: boolean): void {
+    const next = active === true;
+    if (this.hoverBlush === next) return;
+    this.hoverBlush = next;
+    this.apply();
+  }
+
   /** Trigger a timed expression with source-based priority arbitration. */
   show(id: ExpressionId, options?: ShowExpressionOptions): boolean {
     if (this.disposed || !isExpressionId(id)) return false;
@@ -152,8 +180,9 @@ export class ExpressionController {
       const nextPrio = EXPRESSION_SOURCE_PRIORITY[source];
       if (nextPrio < currentPrio) return false;
     }
+    const autoOverride = source === 'auto' ? this.durationOverride : null;
     const durationMs = clampExpressionDuration(
-      options?.durationMs,
+      autoOverride ?? options?.durationMs,
       EXPRESSION_META[id].defaultDurationMs,
     );
     this.clearTimed();
@@ -191,6 +220,7 @@ export class ExpressionController {
     this.disposed = true;
     this.clearTimed();
     this.hoverDrool = false;
+    this.hoverBlush = false;
     this.apply();
   }
 
@@ -219,13 +249,15 @@ export class ExpressionController {
           enabled: this.enabled,
           blockers: this.blockers,
           hoverDrool: this.hoverDrool,
+          hoverBlush: this.hoverBlush,
           timed: this.timed,
           ambient: this.ambient,
         });
     const prev = this.activeId;
     this.activeId = resolved;
-    if (resolved !== null && EXPRESSION_META[resolved].replacesEyes) {
-      this.pet.classList.remove('blinking');
+    if (resolved !== null) {
+      const meta = EXPRESSION_META[resolved];
+      if (meta.replacesEyes || meta.coversBody === true) this.pet.classList.remove('blinking');
     }
     const targets: Element[] = [this.pet];
     const pig = this.pet.querySelector('#pig');

@@ -275,10 +275,6 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     rhythm: { bpm: 128, beatMs: 468.75, beatOffsetMs: 46 },
     // Beat-aligned drop entries (128 BPM grid from 46 ms): first 30.05s, second 112.55s.
     behavior: {
-      bubbleCues: [
-        { atMs: 30046, text: 'put your hands up!' },
-        { atMs: 112546, text: 'put your hands up!' },
-      ],
       // Drop sections (beat-aligned): 30.046–60.046s, 112.546–142.546s, 195.046–268.171s.
       danceSegments: [
         { startMs: 30046, endMs: 60046 },
@@ -348,6 +344,7 @@ export const MUSIC_TRACKS: readonly MusicTrack[] = [
     durationMs: 199830,
     // 10-190s: steady 132.00 BPM / 454.55 ms / first beat ~350 ms (half-time 66.00 BPM also fits).
     rhythm: { bpm: 132, beatMs: 454.55, beatOffsetMs: 350 },
+    behavior: { whilePlayingExpression: 'starry' },
   },
   {
     id: 'queen-road-east',

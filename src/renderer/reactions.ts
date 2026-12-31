@@ -36,11 +36,22 @@ export const CLICK_BURST_WINDOW_MS = 2000;
 export const CLICK_CRY_COOLDOWN_MS = 2500;
 export const FEED_HAPPY_COOLDOWN_MS = 600;
 export const REJECT_TEARFUL_COOLDOWN_MS = 800;
+export const REJECT_BURST_WINDOW_MS = 10_000;
+export const REJECT_BLUE_THRESHOLD = 3;
+export const HOVER_LEAVE_TEARFUL_COOLDOWN_MS = 800;
 export const WAKE_SURPRISED_COOLDOWN_MS = 800;
 export const IDLE_CURIOUS_COOLDOWN_MS = 15_000;
 export const IDLE_CURIOUS_CHANCE_DEFAULT = 0.18;
 /** Idle-fidget expressions picked at random when the idle roll succeeds. */
-const IDLE_EXPRESSION_CHOICES: readonly ExpressionId[] = ['curious', 'whiskers', 'pixel', 'gopher'];
+const IDLE_EXPRESSION_CHOICES: readonly ExpressionId[] = [
+  'curious',
+  'whiskers',
+  'shiny',
+  'pixel',
+  'gopher',
+  'glitch-noise',
+  'glitch-rgb',
+];
 
 /**
  * Declarative automatic expression reactions bound to `PetEventBus`.
@@ -56,9 +67,11 @@ export function createExpressionReactions(
   const idleChance = options.idleChance ?? IDLE_CURIOUS_CHANCE_DEFAULT;
 
   let clickTimes: number[] = [];
+  let rejectTimes: number[] = [];
   let cryCooldownUntil = Number.NEGATIVE_INFINITY;
   let lastFeedAt = Number.NEGATIVE_INFINITY;
   let lastRejectAt = Number.NEGATIVE_INFINITY;
+  let lastHoverLeaveAt = Number.NEGATIVE_INFINITY;
   let lastWakeAt = Number.NEGATIVE_INFINITY;
   let lastIdleAt = Number.NEGATIVE_INFINITY;
 
@@ -76,16 +89,36 @@ export function createExpressionReactions(
 
   unsubs.push(
     events.on('levelUp', () => {
-      sink.show('happy', { source: 'auto', durationMs: 1600 });
+      sink.show('starry', { source: 'auto', durationMs: 1600 });
     }),
   );
 
   unsubs.push(
-    events.on('feedRejected', () => {
+    events.on('feedRejected', ({ reason }) => {
       const ts = now();
+      rejectTimes = rejectTimes.filter((t) => ts - t <= REJECT_BURST_WINDOW_MS);
+      rejectTimes.push(ts);
+      if (rejectTimes.length >= REJECT_BLUE_THRESHOLD) {
+        rejectTimes = [];
+        if (sink.show('blue', { source: 'auto', durationMs: 1600 })) {
+          lastRejectAt = ts;
+        }
+        return;
+      }
       if (ts - lastRejectAt < REJECT_TEARFUL_COOLDOWN_MS) return;
-      if (sink.show('tearful', { source: 'auto', durationMs: 1600 })) {
+      const id: ExpressionId = reason === 'too-large' ? 'sweat' : 'tearful';
+      if (sink.show(id, { source: 'auto', durationMs: 1600 })) {
         lastRejectAt = ts;
+      }
+    }),
+  );
+
+  unsubs.push(
+    events.on('dragHoverLeave', () => {
+      const ts = now();
+      if (ts - lastHoverLeaveAt < HOVER_LEAVE_TEARFUL_COOLDOWN_MS) return;
+      if (sink.show('tearful', { source: 'auto', durationMs: 1600 })) {
+        lastHoverLeaveAt = ts;
       }
     }),
   );
@@ -148,9 +181,11 @@ export function createExpressionReactions(
 
   function reset(): void {
     clickTimes = [];
+    rejectTimes = [];
     cryCooldownUntil = Number.NEGATIVE_INFINITY;
     lastFeedAt = Number.NEGATIVE_INFINITY;
     lastRejectAt = Number.NEGATIVE_INFINITY;
+    lastHoverLeaveAt = Number.NEGATIVE_INFINITY;
     lastWakeAt = Number.NEGATIVE_INFINITY;
     lastIdleAt = Number.NEGATIVE_INFINITY;
   }

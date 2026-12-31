@@ -559,6 +559,8 @@ export interface DragFeedOptions {
   onReject?: (reason: string) => void;
   /** Tell main whether a drop hover is active (pins interactivity; cleared on leave/Esc/blur/drop). */
   onHoverChange: (hovering: boolean) => void;
+  /** Called when a drag hover ends because the dragged content moved away (not a drop/clear). */
+  onHoverLeave?: () => void;
 }
 
 export interface DragFeedController {
@@ -614,15 +616,17 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
     hintEl.style.left = `${Math.round(left)}px`;
   }
 
-  function setHover(next: boolean): void {
+  function setHover(next: boolean, leave = false): void {
     if (next && options.isBlocked()) next = false;
     if (next === hover) return;
+    const wasHover = hover;
     hover = next;
     petEl.classList.toggle('drop-open', next);
     document.body.classList.toggle('drop-hover', next);
     hintEl.hidden = !next;
     if (next) placeHint();
     options.onHoverChange(next);
+    if (wasHover && !next && leave) options.onHoverLeave?.();
   }
 
   function showNote(message: string): void {
@@ -649,7 +653,7 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
   function onDragEnter(event: DragEvent): void {
     preventDragDefault(event);
     if (insideHead(event.clientX, event.clientY)) setHover(true);
-    else setHover(false);
+    else setHover(false, true);
   }
 
   function onDragOver(event: DragEvent): void {
@@ -664,7 +668,7 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
       }
       setHover(true);
     } else {
-      setHover(false);
+      setHover(false, true);
     }
   }
 
@@ -672,10 +676,10 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
     const related = event.relatedTarget as Node | null;
     if (related === null) {
       // Left the window entirely (or the drag was cancelled).
-      setHover(false);
+      setHover(false, true);
       return;
     }
-    if (!insideHead(event.clientX, event.clientY)) setHover(false);
+    if (!insideHead(event.clientX, event.clientY)) setHover(false, true);
   }
 
   function onDrop(event: DragEvent): void {
@@ -709,13 +713,13 @@ export function createDragFeed(options: DragFeedOptions): DragFeedController {
       });
   }
 
-  const onDragEnd = (): void => setHover(false);
+  const onDragEnd = (): void => setHover(false, true);
   const onWindowBlur = (): void => setHover(false);
   const onVisibility = (): void => {
     if (document.hidden) setHover(false);
   };
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') setHover(false);
+    if (event.key === 'Escape') setHover(false, true);
   };
   const onPageHide = (): void => setHover(false);
 

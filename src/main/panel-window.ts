@@ -50,7 +50,7 @@ import {
   normalizeDisabledBubbleMounts,
 } from '../shared/bubble';
 import { isAccessoryId } from '../shared/accessories';
-import { isExpressionId } from '../shared/expressions';
+import { isExpressionId, normalizeExpressionDuration } from '../shared/expressions';
 
 const MENU_SIZE = { width: 380, height: 380 } as const;
 const SETTINGS_SIZE = { width: 600, height: 720 } as const;
@@ -397,6 +397,12 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-expression-enabled':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-expression-enabled', enabled: command.enabled };
+    case 'set-expression-duration': {
+      if (command.durationMs === null) return { type: 'set-expression-duration', durationMs: null };
+      const durationMs = normalizeExpressionDuration(command.durationMs);
+      if (durationMs === null) return null;
+      return { type: 'set-expression-duration', durationMs };
+    }
     case 'preview-expression':
       if (!isExpressionId(command.expression)) return null;
       return { type: 'preview-expression', expression: command.expression };
