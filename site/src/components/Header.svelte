@@ -10,6 +10,7 @@
   const navItems = [
     { id: 'features', href: '#features', label: '特色' },
     { id: 'longpress', href: '#longpress', label: '长按玩法' },
+    { id: 'accessories', href: '#accessories', label: '饰品' },
     { id: 'music', href: '#music', label: '音乐' },
     { id: 'download', href: '#download', label: '下载' }
   ];

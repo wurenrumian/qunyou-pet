@@ -1,13 +1,15 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { FEATURES } from '../lib/content';
+  import AsciiArt from './AsciiArt.svelte';
+  import { FEATURES, TITLE_TIERS, tierRangeLabel } from '../lib/content';
+
+  let activeTierIndex = $state(1);
 </script>
 
 <section class="section" id="features">
   <div class="container">
     <div class="section-head">
       <h2 class="section-title">里面有什么</h2>
-      <p class="section-lead">一只常驻桌面的小猪，以及围绕它的一整套玩法。</p>
     </div>
 
     <div class="feature-grid">
@@ -22,16 +24,35 @@
             </span>
             <h3>{feature.title}</h3>
           </div>
-          <p class="feature-desc">{feature.desc}</p>
-          {#if feature.chips}
-            <ul class="feature-chips" aria-label={`${feature.title}列表`}>
-              {#each feature.chips as chip (chip)}
-                <li>{chip}</li>
-              {/each}
-            </ul>
-          {/if}
+          <AsciiArt art={feature.ascii} mask={feature.asciiMask} class="feature-ascii" />
+          <p class="feature-meta">{feature.meta}</p>
         </article>
       {/each}
+    </div>
+
+    <div class="tier-strip panel">
+      <div class="tier-head">
+        <h3>9 档成长称号</h3>
+        <span class="tier-preview" aria-live="polite">
+          {tierRangeLabel(TITLE_TIERS[activeTierIndex])} · {TITLE_TIERS[activeTierIndex].title}
+        </span>
+      </div>
+      <ol class="tiers" aria-label="成长称号一览">
+        {#each TITLE_TIERS as tier, index (tier.title)}
+          <li>
+            <button
+              type="button"
+              class={['tier-pill', { active: activeTierIndex === index }]}
+              aria-pressed={activeTierIndex === index}
+              onclick={() => (activeTierIndex = index)}
+              onmouseenter={() => (activeTierIndex = index)}
+            >
+              <span class="tier-lv">{tierRangeLabel(tier)}</span>
+              <span>{tier.title}</span>
+            </button>
+          </li>
+        {/each}
+      </ol>
     </div>
   </div>
 </section>
@@ -47,7 +68,15 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 22px 22px 24px;
+    padding: 20px;
+    transition: border-color 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.2s ease;
+  }
+
+  .feature-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-lift);
   }
 
   .feature-head {
@@ -68,31 +97,99 @@
   }
 
   .feature-card h3 {
-    font-size: 1.08rem;
+    font-size: 1.04rem;
     font-weight: 800;
   }
 
-  .feature-desc {
-    color: var(--muted);
-    font-size: 0.94rem;
-    line-height: 1.75;
+  :global(.feature-ascii) {
+    padding: 15px 12px;
+    min-height: 138px;
   }
 
-  .feature-chips {
+  :global(.feature-ascii .ascii-pre) {
+    font-size: 0.75rem;
+    line-height: 1.32;
+  }
+
+  .feature-meta {
+    color: var(--muted);
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  .tier-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 18px;
+    padding: 18px 20px;
+  }
+
+  .tier-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .tier-head h3 {
+    font-size: 0.94rem;
+    font-weight: 800;
+  }
+
+  .tier-preview {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--terracotta);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tiers {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 2px;
   }
 
-  .feature-chips li {
-    padding: 3px 9px;
+  .tier-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
     border-radius: 999px;
-    background: var(--surface-2);
     border: 1px solid var(--border);
+    background: var(--bg-soft);
     color: var(--text);
-    font-size: 0.76rem;
-    line-height: 1.5;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .tier-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--heading);
+  }
+
+  .tier-pill.active {
+    background: var(--terracotta-soft);
+    border-color: color-mix(in srgb, var(--terracotta) 42%, transparent);
+    color: var(--heading);
+  }
+
+  .tier-lv {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tier-pill.active .tier-lv {
+    color: var(--terracotta);
   }
 
   @media (max-width: 960px) {
@@ -104,6 +201,14 @@
   @media (max-width: 640px) {
     .feature-grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .feature-card {
+      padding: 18px;
+    }
+
+    .tier-strip {
+      padding: 16px 18px;
     }
   }
 </style>

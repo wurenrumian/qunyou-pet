@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { PreviewAccessoryId } from '../lib/content';
+  import type { AccessoryId } from '../lib/content';
 
-  let { accessories = [] }: { accessories?: PreviewAccessoryId[] } = $props();
+  let { accessories = [] }: { accessories?: AccessoryId[] } = $props();
 </script>
 
 <!--

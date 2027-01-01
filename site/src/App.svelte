@@ -3,6 +3,7 @@
   import Hero from './components/Hero.svelte';
   import Features from './components/Features.svelte';
   import LongPress from './components/LongPress.svelte';
+  import Accessories from './components/Accessories.svelte';
   import Music from './components/Music.svelte';
   import Download from './components/Download.svelte';
   import Footer from './components/Footer.svelte';
@@ -14,6 +15,7 @@
   <Hero />
   <Features />
   <LongPress />
+  <Accessories />
   <Music />
   <Download />
 </main>

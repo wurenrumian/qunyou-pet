@@ -30,18 +30,21 @@ site/
   public/favicon.png        站点图标
   src/
     main.ts                 挂载应用、读取主题偏好
-    app.css                 设计令牌（浅 / 深主题）与基础样式
+    app.css                 设计令牌（浅 / 深主题）、基础样式与滚动进入动画
     App.svelte              页面骨架
-    lib/content.ts          功能、17 种长按玩法、25 首曲目、平台等文案数据
+    lib/content.ts          功能、17 种长按玩法、5 款试戴饰品 + 9 款名称、25 首曲目、平台等文案数据
+    lib/reveal.ts           IntersectionObserver 滚动进入 action
     components/
       Header.svelte         顶部导航、主题切换
       Hero.svelte           首屏与小猪主视觉
-      Features.svelte       6 张功能卡片（含 14 款饰品清单）
-      LongPress.svelte      17 种长按玩法一览
-      Music.svelte          25 首曲目与彩蛋一览
-      Download.svelte       三端下载区
-      Footer.svelte         链接与许可摘要
+      Features.svelte       功能卡片与 9 档称号
+      LongPress.svelte      17 种长按玩法交互展示（ASCII 示意图）
+      Accessories.svelte    饰品试穿预览（5 款 SVG 可试戴，其余 9 款列名）
+      Music.svelte          25 首曲目筛选与彩蛋详情
+      Download.svelte       三端下载区与版本说明
+      Footer.svelte         许可与素材声明
       Pig.svelte            内联小猪 SVG（待机眨眼与饰品图层）
+      AsciiArt.svelte       文本着色 ASCII 示意图渲染
 ```
 
 ## 部署（GitHub Pages）
