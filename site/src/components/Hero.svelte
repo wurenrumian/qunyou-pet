@@ -46,10 +46,7 @@
           GitHub 源码
         </a>
       </div>
-      <p class="hero-meta">
-        <span class="version-tag">{APP_VERSION}</span>
-        <span>Windows · macOS · Linux · 本地运行</span>
-      </p>
+      <p class="hero-meta">{APP_VERSION} · Windows · macOS · Linux</p>
     </div>
 
     <div class="hero-stage">
@@ -147,26 +144,10 @@
   }
 
   .hero-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin-top: 22px;
+    margin-top: 20px;
     color: var(--muted);
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
-
-  .version-tag {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 9px;
-    border-radius: 999px;
-    background: var(--sage-soft);
-    color: var(--sage);
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    font-weight: 700;
+    font-size: 0.82rem;
+    letter-spacing: 0.01em;
   }
 
   .hero-stage {

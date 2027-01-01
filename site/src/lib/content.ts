@@ -28,8 +28,6 @@ export type IconName =
   | 'linux'
   | 'download'
   | 'github'
-  | 'sun'
-  | 'moon'
   | 'arrow'
   | 'music'
   | 'cursor'

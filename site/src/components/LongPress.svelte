@@ -23,7 +23,10 @@
     railgun: 'bolt',
     firework: 'sparkle',
     sandevistan: 'bolt',
-    purple: 'sparkle'
+    purple: 'sparkle',
+    meepo: 'pig',
+    net: 'sparkle',
+    random: 'shuffle'
   };
 
   function onListKeydown(event: KeyboardEvent): void {

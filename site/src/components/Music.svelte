@@ -32,15 +32,16 @@
   <div class="container">
     <div class="section-head">
       <h2 class="section-title">内置 {TRACKS.length} 首曲子</h2>
-      <ul class="perks">
-        {#each musicPerks as perk (perk)}
-          <li>
-            <span class="perk-icon" aria-hidden="true"><Icon name="check" size={12} /></span>
-            {perk}
-          </li>
-        {/each}
-      </ul>
     </div>
+
+    <ul class="perks">
+      {#each musicPerks as perk (perk)}
+        <li>
+          <span class="perk-icon" aria-hidden="true"><Icon name="check" size={12} /></span>
+          {perk}
+        </li>
+      {/each}
+    </ul>
 
     <div class="music-layout">
       <div class="track-panel panel">
@@ -143,9 +144,15 @@
 
   .perks {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px 20px;
-    margin-top: 14px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 20px;
+    margin: -22px 0 24px;
+  }
+
+  .perks::-webkit-scrollbar {
+    display: none;
   }
 
   .perks li {
@@ -155,6 +162,8 @@
     font-size: 0.88rem;
     font-weight: 600;
     color: var(--muted);
+    white-space: nowrap;
+    flex: none;
   }
 
   .perk-icon {
