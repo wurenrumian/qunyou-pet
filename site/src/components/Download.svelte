@@ -109,17 +109,15 @@
           <span class="version-pill">{APP_VERSION}</span>
         </div>
 
-        <div class="download-row">
-          <a class="download-main btn btn-primary" href={mainUrl} target="_blank" rel="noopener noreferrer">
-            <Icon name="download" size={18} />
-            下载 {active.name} · {primaryFormat(active).label}
-          </a>
+        <a class="download-main btn btn-primary" href={mainUrl} target="_blank" rel="noopener noreferrer">
+          <Icon name="download" size={18} />
+          下载 {active.name} · {primaryFormat(active).label}
+        </a>
 
-          <div class="platform-formats">
-            {#each active.formats.filter((f) => f.suffix !== primaryFormat(active).suffix) as format (format.suffix)}
-              <a href={assetUrl(format)} target="_blank" rel="noopener noreferrer">{format.label}</a>
-            {/each}
-          </div>
+        <div class="platform-formats">
+          {#each active.formats.filter((f) => f.suffix !== primaryFormat(active).suffix) as format (format.suffix)}
+            <a href={assetUrl(format)} target="_blank" rel="noopener noreferrer">{format.label}</a>
+          {/each}
         </div>
 
         <div class="platform-switch" role="tablist" aria-label="选择系统">
@@ -181,15 +179,8 @@
     font-size: 0.78rem;
   }
 
-  .download-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    margin-top: 26px;
-  }
-
   .download-main {
+    margin-top: 26px;
     min-height: 50px;
     padding: 12px 26px;
     font-size: 1rem;
@@ -199,6 +190,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    margin-top: 12px;
   }
 
   .platform-formats a {
