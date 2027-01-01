@@ -36,10 +36,6 @@
   --font-mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', 'Liberation Mono', ui-monospace,
     monospace;
 
-  --pig-body: #ffd2b1;
-  --pig-snout: #ff7d86;
-  --pig-ear: #e6508f;
-  --pig-ink: #2d2d2b;
 }
 
 @media (prefers-color-scheme: dark) {
