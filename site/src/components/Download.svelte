@@ -1,7 +1,104 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import Pig from './Pig.svelte';
-  import { APP_VERSION, PLATFORMS, README_URL, RELEASES_URL, REPO_URL } from '../lib/content';
+  import {
+    APP_VERSION,
+    PLATFORMS,
+    RELEASES_URL,
+    REPO_URL,
+    type DownloadFormat,
+    type Platform
+  } from '../lib/content';
+
+  const RELEASE_API = `${REPO_URL.replace('github.com', 'api.github.com')}/releases/latest`;
+  const CACHE_KEY = 'qunyou-latest-assets';
+  const CACHE_TTL = 10 * 60 * 1000;
+  const VERSION = APP_VERSION.replace(/^v/, '');
+
+  interface ReleaseAsset {
+    name: string;
+    url: string;
+  }
+
+  let activeId = $state<Platform['id']>('windows');
+  let detectedId = $state<Platform['id']>('windows');
+  let macArch = $state<'arm64' | 'x64'>('arm64');
+  let assets = $state<ReleaseAsset[] | null>(null);
+
+  const active = $derived(PLATFORMS.find((p) => p.id === activeId) ?? PLATFORMS[0]);
+
+  function detectPlatform(): Platform['id'] {
+    const ua = navigator.userAgent;
+    const uaData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
+    const hint = `${uaData?.platform ?? ''} ${ua}`;
+    if (/Windows/i.test(hint)) return 'windows';
+    if (/Mac OS X|Macintosh|macOS/i.test(hint)) return 'macos';
+    if (/Linux|X11|CrOS/i.test(hint)) return 'linux';
+    return 'windows';
+  }
+
+  async function detectMacArch(): Promise<void> {
+    const uaData = (
+      navigator as Navigator & {
+        userAgentData?: { getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string }> };
+      }
+    ).userAgentData;
+    if (!uaData?.getHighEntropyValues) return;
+    try {
+      const values = await uaData.getHighEntropyValues(['architecture']);
+      macArch = values.architecture === 'x86' ? 'x64' : 'arm64';
+    } catch {
+      // 无法读取时按 Apple Silicon 默认
+    }
+  }
+
+  async function loadRelease(): Promise<void> {
+    try {
+      const cached = sessionStorage.getItem(CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as { t: number; assets: ReleaseAsset[] };
+        if (Date.now() - parsed.t < CACHE_TTL && Array.isArray(parsed.assets)) {
+          assets = parsed.assets;
+          return;
+        }
+      }
+      const response = await fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = (await response.json()) as {
+        assets?: { name: string; browser_download_url: string }[];
+      };
+      const list = (data.assets ?? []).map((a) => ({ name: a.name, url: a.browser_download_url }));
+      if (list.length === 0) throw new Error('empty');
+      assets = list;
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), assets: list }));
+    } catch {
+      // 接口不可用（限流/离线）时回退到按当前版本拼出的直链
+    }
+  }
+
+  function primaryFormat(platform: Platform): DownloadFormat {
+    if (platform.id === 'macos') {
+      const wanted = macArch === 'x64' ? '-mac-x64.dmg' : '-mac-arm64.dmg';
+      return platform.formats.find((f) => f.suffix === wanted) ?? platform.formats[0];
+    }
+    return platform.formats.find((f) => f.primary) ?? platform.formats[0];
+  }
+
+  function assetUrl(format: DownloadFormat): string {
+    const hit = assets?.find((a) => a.name.endsWith(format.suffix));
+    if (hit) return hit.url;
+    return `${REPO_URL}/releases/download/v${VERSION}/qunyou-pet-${VERSION}${format.suffix}`;
+  }
+
+  const mainUrl = $derived(assetUrl(primaryFormat(active)));
+
+  onMount(() => {
+    detectedId = detectPlatform();
+    activeId = detectedId;
+    if (detectedId === 'macos') void detectMacArch();
+    void loadRelease();
+  });
 </script>
 
 <section class="section download-section" id="download">
@@ -12,59 +109,43 @@
           <h2 class="section-title">下载</h2>
           <span class="version-pill">{APP_VERSION}</span>
         </div>
-        <p class="section-lead">安装包和 SHA256SUMS 都在 GitHub Releases。</p>
-        <div class="download-cta">
-          <a class="btn btn-primary" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-            <Icon name="download" size={17} />
-            去 Releases 下载
-          </a>
-          <a class="btn btn-ghost" href={REPO_URL} target="_blank" rel="noopener noreferrer">
-            <Icon name="github" size={17} />
-            GitHub 源码
-          </a>
-          <a class="btn btn-ghost" href={README_URL} target="_blank" rel="noopener noreferrer">
-            README
-          </a>
+
+        <a class="download-main btn btn-primary" href={mainUrl} target="_blank" rel="noopener noreferrer">
+          <Icon name="download" size={18} />
+          下载 {active.name} · {primaryFormat(active).label}
+        </a>
+
+        <div class="platform-switch">
+          <span class="switch-label">其他系统</span>
+          {#each PLATFORMS as platform (platform.id)}
+            <button
+              type="button"
+              class={['platform-link', { active: activeId === platform.id }]}
+              aria-pressed={activeId === platform.id}
+              onclick={() => (activeId = platform.id)}
+            >
+              {platform.name}
+              {#if platform.id === detectedId}<span class="auto-dot" title="自动识别为本机">· 本机</span>{/if}
+            </button>
+          {/each}
         </div>
+
+        <div class="platform-formats">
+          <span class="switch-label">其他格式</span>
+          {#each active.formats.filter((f) => f.suffix !== primaryFormat(active).suffix) as format (format.suffix)}
+            <a href={assetUrl(format)} target="_blank" rel="noopener noreferrer">{format.label}</a>
+          {/each}
+        </div>
+
+        <p class="platform-note">
+          {active.name} {active.badge} · {active.note} ·
+          <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">全部版本与 SHA256SUMS</a>
+        </p>
       </div>
 
       <div class="download-pig" aria-hidden="true">
         <Pig accessories={['sunglasses', 'wings']} />
       </div>
-    </div>
-
-    <div class="platform-grid">
-      {#each PLATFORMS as platform (platform.id)}
-        <article class="platform-card panel">
-          <div class="platform-head">
-            <span class="platform-icon" aria-hidden="true">
-              <Icon name={platform.icon} size={19} />
-            </span>
-            <div class="platform-meta">
-              <h3>{platform.name}</h3>
-              <span class="platform-badge">{platform.badge}</span>
-            </div>
-            <a
-              class="platform-go"
-              href={RELEASES_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`前往下载 ${platform.name} 版本`}
-            >
-              <Icon name="arrow" size={16} />
-            </a>
-          </div>
-          <ul class="platform-formats">
-            {#each platform.formats as format (format)}
-              <li>
-                <Icon name="check" size={14} />
-                {format}
-              </li>
-            {/each}
-          </ul>
-          <p class="platform-note">{platform.note}</p>
-        </article>
-      {/each}
     </div>
   </div>
 </section>
@@ -104,11 +185,85 @@
     font-size: 0.78rem;
   }
 
-  .download-cta {
+  .download-main {
+    margin-top: 20px;
+    min-height: 48px;
+    padding: 12px 24px;
+    font-size: 1rem;
+  }
+
+  .platform-switch,
+  .platform-formats {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 24px;
+    align-items: baseline;
+    gap: 6px 14px;
+    margin-top: 16px;
+    font-size: 0.86rem;
+  }
+
+  .switch-label {
+    color: var(--muted);
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+  }
+
+  .platform-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.22em;
+    transition: color 0.16s ease, text-decoration-color 0.16s ease;
+  }
+
+  .platform-link:hover {
+    color: var(--heading);
+  }
+
+  .platform-link.active {
+    color: var(--terracotta);
+    text-decoration-color: currentColor;
+  }
+
+  .auto-dot {
+    color: var(--sage);
+    font-weight: 500;
+  }
+
+  .platform-formats {
+    margin-top: 8px;
+  }
+
+  .platform-formats a {
+    color: var(--text);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 0.22em;
+    transition: color 0.16s ease, text-decoration-color 0.16s ease;
+  }
+
+  .platform-formats a:hover {
+    color: var(--terracotta);
+    text-decoration-color: currentColor;
+  }
+
+  .platform-note {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.7;
+  }
+
+  .platform-note a {
+    color: var(--muted);
   }
 
   .download-pig {
@@ -127,108 +282,6 @@
     }
   }
 
-  .platform-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
-    margin-top: 18px;
-  }
-
-  .platform-card {
-    display: flex;
-    flex-direction: column;
-    padding: 20px;
-    transition: border-color 0.18s ease;
-  }
-
-  .platform-card:hover {
-    border-color: var(--border-strong);
-  }
-
-  .platform-head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .platform-icon {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    background: var(--sage-soft);
-    color: var(--sage);
-    flex: none;
-  }
-
-  .platform-meta {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .platform-head h3 {
-    font-size: 1.02rem;
-    font-weight: 800;
-    line-height: 1.25;
-  }
-
-  .platform-badge {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    color: var(--muted);
-  }
-
-  .platform-go {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    color: var(--muted);
-    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease,
-      transform 0.16s ease;
-  }
-
-  .platform-go:hover {
-    color: var(--terracotta);
-    border-color: var(--border-strong);
-    background: var(--surface-2);
-    transform: translateX(2px);
-  }
-
-  .platform-formats {
-    display: grid;
-    gap: 7px;
-    margin-top: 16px;
-  }
-
-  .platform-formats li {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    font-size: 0.87rem;
-    font-weight: 600;
-    color: var(--text);
-    line-height: 1.5;
-  }
-
-  .platform-formats :global(svg) {
-    flex: none;
-    margin-top: 3px;
-    color: var(--sage);
-  }
-
-  .platform-note {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 0.8rem;
-    line-height: 1.6;
-  }
-
   @media (max-width: 900px) {
     .download-panel {
       grid-template-columns: minmax(0, 1fr);
@@ -238,10 +291,6 @@
       width: 148px;
       order: -1;
       justify-self: start;
-    }
-
-    .platform-grid {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
 

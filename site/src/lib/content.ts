@@ -28,7 +28,6 @@ export type IconName =
   | 'linux'
   | 'download'
   | 'github'
-  | 'arrow'
   | 'music'
   | 'cursor'
   | 'check'
@@ -1024,12 +1023,19 @@ export const TRACKS: Track[] = [
   }
 ];
 
+export interface DownloadFormat {
+  label: string;
+  /** GitHub Release 资产文件名后缀。 */
+  suffix: string;
+  primary?: boolean;
+}
+
 export interface Platform {
-  id: string;
+  id: 'windows' | 'macos' | 'linux';
   name: string;
   badge: string;
   icon: IconName;
-  formats: string[];
+  formats: DownloadFormat[];
   note: string;
 }
 
@@ -1039,7 +1045,10 @@ export const PLATFORMS: Platform[] = [
     name: 'Windows',
     badge: 'x64',
     icon: 'windows',
-    formats: ['安装版 .exe（推荐）', '便携版 .exe'],
+    formats: [
+      { label: '安装版 .exe（推荐）', suffix: '-setup.exe', primary: true },
+      { label: '便携版 .exe', suffix: '-portable.exe' }
+    ],
     note: '开机自启与键盘跟随建议使用安装版。'
   },
   {
@@ -1047,7 +1056,12 @@ export const PLATFORMS: Platform[] = [
     name: 'macOS',
     badge: 'arm64 / x64',
     icon: 'apple',
-    formats: ['Apple Silicon .dmg / .zip', 'Intel x64 .dmg / .zip'],
+    formats: [
+      { label: 'Apple Silicon .dmg', suffix: '-mac-arm64.dmg', primary: true },
+      { label: 'Apple Silicon .zip', suffix: '-mac-arm64.zip' },
+      { label: 'Intel .dmg', suffix: '-mac-x64.dmg' },
+      { label: 'Intel .zip', suffix: '-mac-x64.zip' }
+    ],
     note: 'M 系列芯片选 arm64，Intel 选 x64。'
   },
   {
@@ -1055,7 +1069,11 @@ export const PLATFORMS: Platform[] = [
     name: 'Linux',
     badge: 'x64',
     icon: 'linux',
-    formats: ['AppImage', '.deb 安装包', '.rpm 安装包'],
+    formats: [
+      { label: 'AppImage', suffix: '-linux-x86_64.AppImage', primary: true },
+      { label: '.deb 安装包', suffix: '-linux-amd64.deb' },
+      { label: '.rpm 安装包', suffix: '-linux-x86_64.rpm' }
+    ],
     note: '暂不支持自动注册开机自启。'
   }
 ];
