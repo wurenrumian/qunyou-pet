@@ -27,22 +27,20 @@ npm run check     # svelte-check 类型检查
 site/
   index.html                入口 HTML
   vite.config.ts            Vite 配置（base: /qunyou-pet/）
-  public/favicon.svg        站点图标
+  public/favicon.png        站点图标
   src/
     main.ts                 挂载应用、读取主题偏好
-    app.css                 设计令牌（浅 / 深主题）、基础样式与滚动进入动画
+    app.css                 设计令牌（浅 / 深主题）与基础样式
     App.svelte              页面骨架
-    lib/content.ts          功能、长按玩法、饰品、18 首曲目、平台等文案数据
-    lib/reveal.ts           IntersectionObserver 滚动进入 action
+    lib/content.ts          功能、17 种长按玩法、25 首曲目、平台等文案数据
     components/
       Header.svelte         顶部导航、主题切换
       Hero.svelte           首屏与小猪主视觉
-      Features.svelte       功能卡片与 9 档称号
-      LongPress.svelte      9 种长按玩法交互展示
-      Accessories.svelte    饰品试穿预览（真实 Svelte 状态）
-      Music.svelte          曲目列表筛选与彩蛋详情（真实 Svelte 状态）
-      Download.svelte       三端下载区与版本说明
-      Footer.svelte         许可与素材声明
+      Features.svelte       6 张功能卡片（含 14 款饰品清单）
+      LongPress.svelte      17 种长按玩法一览
+      Music.svelte          25 首曲目与彩蛋一览
+      Download.svelte       三端下载区
+      Footer.svelte         链接与许可摘要
       Pig.svelte            内联小猪 SVG（待机眨眼与饰品图层）
 ```
 
@@ -58,6 +56,6 @@ site/
 
 ## 内容与许可
 
-- 页面前提：v1.0.0 是已发布版本；页面中标注的最新特性在 `main` 分支 / 后续版本更新，下载以 Releases 为准。
+- 页面只介绍已发布版本（当前 `v3.2.5`）的内容，不提前写入 `main` 上尚未发版的功能；下载以 Releases 为准。
 - 源码与文档采用 PolyForm Noncommercial License 1.0.0；第三方表情包、动图与内置音乐仅限个人非商业演示（见仓库 `ASSETS-LICENSE.md`）。
 - 主题色的基础侧身猪图形来自 Google Noto Emoji（Copyright 2013 Google, Inc.，Apache License 2.0），内联在 `src/components/Pig.svelte`，饰品与动画为本项目新增。

@@ -7,15 +7,6 @@ export const ASSETS_LICENSE_URL = `${REPO_URL}/blob/main/ASSETS-LICENSE.md`;
 
 export type Tone = 'sage' | 'terracotta' | 'rose' | 'gold';
 
-export interface Feature {
-  icon: IconName;
-  tone: Tone;
-  title: string;
-  ascii: string;
-  asciiMask?: string;
-  meta: string;
-}
-
 export type IconName =
   | 'pig'
   | 'bolt'
@@ -31,11 +22,15 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'arrow'
-  | 'music'
-  | 'cursor'
-  | 'check'
-  | 'wave'
-  | 'shuffle';
+  | 'check';
+
+export interface Feature {
+  icon: IconName;
+  tone: Tone;
+  title: string;
+  desc: string;
+  chips?: readonly string[];
+}
 
 export const HERO_BUBBLES: readonly string[] = [
   '群友你好呀！',
@@ -67,10 +62,6 @@ export const TITLE_TIERS: readonly TitleTierItem[] = [
   { minLevel: 95, maxLevel: null, title: '猪神' }
 ];
 
-export function tierRangeLabel(tier: TitleTierItem): string {
-  return tier.maxLevel === null ? `Lv.${tier.minLevel}+` : `Lv.${tier.minLevel}–${tier.maxLevel}`;
-}
-
 export function titleForLevel(level: number): string {
   let title = TITLE_TIERS[0].title;
   for (const tier of TITLE_TIERS) {
@@ -84,145 +75,53 @@ export const FEATURES: Feature[] = [
     icon: 'pig',
     tone: 'rose',
     title: '桌面常驻',
-    ascii: [
-      '┌─ • • • ──────────────────┐',
-      '│       ╭─╮─────╭─╮        │',
-      '│       ╰╮ •   • ╭╯   ~    │',
-      '│        │ (ooo) │         │',
-      '│        ╰─u───u─╯         │',
-      '└───────┬────────┬─────────┘',
-      '       ╰──────────╯         '
-    ].join('\n'),
-    asciiMask: [
-      'mmmammgmsmmmmmmmmmmmmmmmmmmm',
-      'm       ppp     ppp        m',
-      'm       pp       pp   m    m',
-      'm          ppppp           m',
-      'm                          m',
-      'mmmmmmmmmmmmmmmmmmmmmmmmmmmm',
-      '       mmmmmmmmmmmm         '
-    ].join('\n'),
-    meta: '呼吸眨眼 · 散步 · 侧边探头 · 镜像'
+    desc: '透明无边框置顶窗，点击穿透。会呼吸、眨眼、散步、睡觉，还会贴在屏幕边缘探头张望。'
   },
   {
     icon: 'bolt',
     tone: 'gold',
-    title: '21 动作 + 3 宏',
-    ascii: [
-      '  \\ | /    ╭─╮   ╭╮───╭╮  ',
-      ' ─(• •)─ ((• •)) ╰ • • ╯  ',
-      '  /(oo)\\  ╰(oo)╯  ╰(oo)╯  ',
-      '                   ····   ',
-      '   SUN     SPIN     HOP   ',
-      '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄',
-      '  [ ring ]  +  [ combo ]  '
-    ].join('\n'),
-    asciiMask: [
-      '  ggggg    sss   pp   pp  ',
-      ' g     g ss   ss          ',
-      '  gppppg   pppp    pppp   ',
-      '                   mmmm   ',
-      '   ggg     ssss     aaa   ',
-      'mmmmmmmmmmmmmmmmmmmmmmmmmm',
-      '  mmmmmmmm  a  mmmmmmmmm  '
-    ].join('\n'),
-    meta: '动图 / 程序动作 · 环形菜单 · 自定义组合'
+    title: '动作与圆环',
+    desc: '21 个动作 + 3 个互动宏，编进环形菜单或自定义组合（最多 12×12 步），按 1–6 轮重复。'
   },
   {
     icon: 'flame',
     tone: 'terracotta',
-    title: '14 种长按',
-    ascii: [
-      '                       \\ | /',
-      '   ╭───────╮           ─ ┼ ─',
-      '@~(  ╰╯  • ╲  · · · >  / | \\',
-      '  │     (oo)                ',
-      '  ╰─u────u─╯                ',
-      '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄',
-      '  HOLD  ──>  AIM  ──>  FIRE '
-    ].join('\n'),
-    asciiMask: [
-      '                       aaaaa',
-      '                       aaaaa',
-      'pp   pp       g g g a  aaaaa',
-      '        pppp                ',
-      '                            ',
-      'mmmmmmmmmmmmmmmmmmmmmmmmmmmm',
-      '  mmmm  mmm  ggg  mmm  aaaa '
-    ].join('\n'),
-    meta: '蓄力瞄准释放 · 参数可调'
+    title: '17 种长按玩法',
+    desc: '按住蓄力、移动鼠标瞄准、松手触发：喷火、猪叫、超电磁炮、群殴米波、虚式「茈」……'
   },
   {
     icon: 'sparkle',
     tone: 'sage',
-    title: '饰品与音乐',
-    ascii: [
-      '    ╭───╮              ▄    ',
-      '  ╭─╮───╭─╮       ▆    █    ',
-      '  ╰╮[█─█]╭╯     ▄ █  ▅ █ ▃  ',
-      '   │ (oo)│    ▂ █ █  █ █ █  ',
-      '   ╰u───u╯    ▀ ▀ ▀  ▀ ▀ ▀  ',
-      '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄',
-      '   9 items  ·  21 tracks    '
-    ].join('\n'),
-    asciiMask: [
-      '    ggggg              g    ',
-      '  ppp   ppp       g    s    ',
-      '  pp     pp     s s  s s s  ',
-      '     pppp     s s s  s s s  ',
-      '              m m m  m m m  ',
-      'mmmmmmmmmmmmmmmmmmmmmmmmmmmm',
-      '   mmmmmmmmmmmmmmmmmmmmm    '
-    ].join('\n'),
-    meta: '9 件饰品 · 21 首跟着拍子摇'
+    title: '14 款饰品',
+    desc: '自由叠戴，也能一键随机或清空；放歌时还会自动换装。',
+    chips: [
+      '光环',
+      '小翅膀',
+      '墨镜',
+      '围巾',
+      '电吉他',
+      '24 号',
+      '扑克牌',
+      '麦克风',
+      '红牛帽',
+      '财神帽',
+      '福字贴',
+      '存钱缝',
+      '厨师帽',
+      '黑色高礼帽'
+    ]
   },
   {
     icon: 'heart',
     tone: 'rose',
-    title: '养成与气泡',
-    ascii: [
-      '  ╭───────────────────╮     ',
-      '  │ Lv.5  ███████░░░░ │     ',
-      '  ╰───╮───────────────╯     ',
-      '      ╰─  ╭─╮─────╭─╮       ',
-      '          ╰╮ •   • ╭╯       ',
-      '           │ (ooo) │        ',
-      '           ╰─u───u─╯        '
-    ].join('\n'),
-    asciiMask: [
-      '  mmmmmmmmmmmmmmmmmmmmm     ',
-      '  m aaaa  sssssssmmmm m     ',
-      '  mmmmmmmmmmmmmmmmmmmmm     ',
-      '      mm  ppp     ppp       ',
-      '          pp       pp       ',
-      '             ppppp          ',
-      '                            '
-    ].join('\n'),
-    meta: '9 档称号 · 拖字图投喂 · 9 段猪叫'
+    title: '互动与成长',
+    desc: '互动涨经验升 9 档称号；10 种表情自动反应；把文字或图片拖给猪头就能投喂；按场景冒气泡、发出叫声。'
   },
   {
     icon: 'devices',
     tone: 'terracotta',
-    title: '轻量跨平台',
-    ascii: [
-      '   ┌──────┬──────┬──────┐   ',
-      '   │ Win  │ Mac  │ Lin  │   ',
-      '   ├──────┴──────┴──────┤   ',
-      '   │     ╭───────╮      │   ',
-      '   │  @~(  ╰╯  • ╲      │   ',
-      '   │    │     (oo)      │   ',
-      '   └────┴─u────u─┴──────┘   '
-    ].join('\n'),
-    asciiMask: [
-      '   mmmmmmmmmmmmmmmmmmmmmm   ',
-      '   m aaa  m ggg  m sss  m   ',
-      '   mmmmmmmmmmmmmmmmmmmmmm   ',
-      '   m                    m   ',
-      '   m  pp   pp           m   ',
-      '   m          pppp      m   ',
-      '   mmmmmm m    m mmmmmmmm   '
-    ].join('\n'),
-    meta: 'Win / macOS / Linux · 猪猪锁屏'
+    title: '跨平台',
+    desc: 'Windows / macOS / Linux 安装包；猪猪锁屏在每块显示器上空降一群小猪；Windows 还支持跟随鼠标键盘与全局媒体键。'
   }
 ];
 
@@ -230,666 +129,99 @@ export interface LongPressMode {
   id: string;
   name: string;
   tagline: string;
-  ascii: string;
-  asciiMask?: string;
-  asciiTag?: string;
-  meta: string[];
-  isNew?: boolean;
 }
 
 export const LONG_PRESS_MODES: LongPressMode[] = [
-  {
-    id: 'burst',
-    name: '蓄力爆猪',
-    tagline: '炸出 32–44 只小猪 + 零食',
-    asciiTag: '01 / BURST',
-    ascii: [
-      '  ╭╮───╭╮        \\   |   /        ╭╮───╭╮   ',
-      '  ╰ • • ╯    *    \\  |  /    +    ╰ • • ╯   ',
-      '   ╰(oo)╯    ╲     ╲ | ╱     ╱     ╰(oo)╯   ',
-      '              ╲  ╭─╮───╭─╮  ╱               ',
-      '  ><o><  ───────╰╮ >   < ╭╯───────  (o)     ',
-      '             *   │  (oo) │   +              ',
-      '  <3     ─────── ╰─u───u─╯ ───────  [=]     ',
-      '              ╱     ╱|╲     ╲               ',
-      '  ╭╮───╭╮    ╱    ╱  |  ╲    ╲    ╭╮───╭╮   ',
-      '  ╰ • • ╯    +   /   |   \\   *    ╰ • • ╯   ',
-      '   ╰(oo)╯       /    |    \\        ╰(oo)╯   '
-    ].join('\n'),
-    asciiMask: [
-      '  pp   pp        g   a   g        pp   pp   ',
-      '             a    g  a  g    g              ',
-      '    pppp     a     g a g     a      pppp    ',
-      '              a  ppp   ppp  a               ',
-      '  ggggg  aaaaaaa pp     pp aaaaaaa  ggg     ',
-      '             g      pppp     a              ',
-      '  pp     aaaaaaa           aaaaaaa  sss     ',
-      '              a     gag     a               ',
-      '  pp   pp    a    g  a  g    a    pp   pp   ',
-      '             g   g   a   g   a              ',
-      '    pppp        g    a    g         pppp    '
-    ].join('\n'),
-    meta: ['四散 / 喷泉 / 定向', '混入食物比例可调']
-  },
-  {
-    id: 'sonic',
-    name: '旋转冲撞',
-    tagline: '加速自旋，四边反弹后归位',
-    asciiTag: '02 / SONIC',
-    ascii: [
-      '┌──────────────────────────────────────────┐',
-      '│             *                            │',
-      '│           ╱   ╲                          │',
-      '│         ╱       ╲            ╭───╮       │',
-      '│       ╱           ╲      ((( > o < )))   │',
-      '│     ╱               ╲        ╰───╯       │',
-      '│    *                 ╲        ╱          │',
-      '│     ╲    ╭╮───╭╮      ╲     ╱            │',
-      '│       ╲  ╰ • • ╯       ╲  ╱              │',
-      '│         ╲ ╰(oo)╯        *                │',
-      '└──────────────────────────────────────────┘'
-    ].join('\n'),
-    asciiMask: [
-      'mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm',
-      'm             a                            m',
-      'm           g   g                          m',
-      'm         g       g                        m',
-      'm       g           g      ccc       ccc   m',
-      'm     g               g                    m',
-      'm    a                 g        g          m',
-      'm     g    pp   pp      g     g            m',
-      'm       g                g  g              m',
-      'm         g  pppp         a                m',
-      'mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm'
-    ].join('\n'),
-    meta: ['重力 / 反弹次数可调']
-  },
-  {
-    id: 'laser',
-    name: '镭射眼',
-    tagline: '双眼蓄光，双束汇聚灼烧',
-    asciiTag: '03 / LASER',
-    ascii: [
-      '       ╭─╮─────────────╭─╮         ',
-      '       ╰╮  (█)     (█)  ╭╯         ',
-      '        │    ╲     ╱    │          ',
-      '        │     ╲(oo)╱    │          ',
-      '        ╰─u────╲─╱────u─╯          ',
-      '                ╳                  ',
-      '           *   ╱ ╲   +             ',
-      '        ┄┄┄ ═══███═══ ┄┄┄          ',
-      '              ╱ │ ╲                ',
-      '            *   │   +              '
-    ].join('\n'),
-    asciiMask: [
-      '       ppp             ppp         ',
-      '       pp  aaa     aaa  pp         ',
-      '             a     a               ',
-      '              appppa               ',
-      '               a a                 ',
-      '                a                  ',
-      '           g   g g   g             ',
-      '        mmm gggaaaggg mmm          ',
-      '              g a g                ',
-      '            g   a   g              '
-    ].join('\n'),
-    meta: ['精准瞄准 · 冲击环']
-  },
-  {
-    id: 'ram',
-    name: '碎屏冲撞',
-    tagline: '轻 / 中 / 满三档裂纹与震屏',
-    asciiTag: '04 / RAM',
-    ascii: [
-      '                           ┌────────────────┐',
-      '    ╭───────╮              │   ╲    │    ╱  │',
-      ' @~(  ╰╯  > ╲  ═════════>  │ ───╲───┼───╱── │',
-      '   │     (oo)  ─────────>  │ ───────█────── │',
-      '   ╰─/────\\─╯  ┄┄┄┄┄┄┄┄┄>  │ ───╱───┼───╲── │',
-      '  · ·  DASH                │   ╱    │    ╲  │',
-      '                           │  ╱  CRACK!  ╲  │',
-      '                           └────────────────┘'
-    ].join('\n'),
-    asciiMask: [
-      '                           mmmmmmmmmmmmmmmmmm',
-      '                           m   g    a    g  m',
-      ' pp   pp       aaaaaaaaaa  m ggggaaaaggggga m',
-      '         pppp  gggggggggg  m aaaaaaaagaaaaa m',
-      '               mmmmmmmmmm  m ggggaaaaggggga m',
-      '  m m  mmmm                m   g    a    g  m',
-      '                           m  g  aaaaaa  g  m',
-      '                           mmmmmmmmmmmmmmmmmm'
-    ].join('\n'),
-    meta: ['2 / 3 / 4 圈冲击环']
-  },
-  {
-    id: 'blessing',
-    name: '贴㊗️',
-    tagline: '抛物线扔出大号 ㊗️ 贴住',
-    asciiTag: '05 / BLESSING',
-    ascii: [
-      '          · ┄┄┄┄┄┄┄┄┄┄┄ ·                   ',
-      '       ·                   ·                ',
-      '     ·                       ╲     ╱╲       ',
-      '                              v   ╱  ╲   *  ',
-      '   ╭───────╮                     ╱ ▓▓ ╲     ',
-      '@~(  ╰╯  • ╲                    ╱ ▓┼┼▓ ╲    ',
-      '  │     (oo)                    ╲ ▓┼┼▓ ╱    ',
-      '  ╰─u────u─╯                     ╲ ▓▓ ╱  +  ',
-      '                                  ╲  ╱      ',
-      '   TOSS                            ╲╱       ',
-      '                                   ││       '
-    ].join('\n'),
-    asciiMask: [
-      '          m mmmmmmmmmmm m                   ',
-      '       m                   m                ',
-      '     m                       m     aa       ',
-      '                              a   a  a   g  ',
-      '                                 a gg a     ',
-      'pp   pp                         a gaaag a   ',
-      '        pppp                    a gaaag a   ',
-      '                                 a gg a  g  ',
-      '                                  a  a      ',
-      '   mmmm                            aa       ',
-      '                                   gg       '
-    ].join('\n'),
-    meta: ['停留时长可调']
-  },
-  {
-    id: 'herd',
-    name: '猪群洪水',
-    tagline: '4 列错位纵队，蹄下扬尘',
-    asciiTag: '06 / HERD',
-    ascii: [
-      ' ░ ·  ╭────╮       ╭────╮       ╭────╮      ',
-      ' · @~( • (oo)   @~( • (oo)   @~( • (oo)     ',
-      '      ╰/──\\╯       ╰/──\\╯       ╰/──\\╯      ',
-      '      ░ ·  ╭────╮       ╭────╮       ╭────╮ ',
-      '      · @~( • (oo)   @~( • (oo)   @~( • (oo)',
-      '           ╰/──\\╯       ╰/──\\╯       ╰/──\\╯ ',
-      ' ░ ·  ╭────╮       ╭────╮       ╭────╮      ',
-      ' · @~( • (oo)   @~( • (oo)   @~( • (oo)     ',
-      '      ╰/──\\╯       ╰/──\\╯       ╰/──\\╯      '
-    ].join('\n'),
-    asciiMask: [
-      ' m m                                        ',
-      ' m pp    pppp   pp    pppp   pp    pppp     ',
-      '                                            ',
-      '      m m                                   ',
-      '      m pp    pppp   pp    pppp   pp    pppp',
-      '                                            ',
-      ' m m                                        ',
-      ' m pp    pppp   pp    pppp   pp    pppp     ',
-      '                                            '
-    ].join('\n'),
-    meta: ['16–60 只可调']
-  },
-  {
-    id: 'walk',
-    name: '走过去',
-    tagline: '指哪走哪，并记住新位置',
-    asciiTag: '07 / WALK',
-    ascii: [
-      '                                  ╭──────╮  ',
-      '                                  │ GOAL │  ',
-      '   ╭───────╮                      ╰──┬───╯  ',
-      '@~(  ╰╯  • ╲                         │      ',
-      '  │     (oo)                         │      ',
-      '  ╰─/────\\─╯   ·  ·  ·  ·  ·  ·  >   ┼      ',
-      '  ~        ~                       ╰───╯    ',
-      '    STROLL                         TARGET   '
-    ].join('\n'),
-    asciiMask: [
-      '                                  ssssssss  ',
-      '                                  s ssss s  ',
-      '                                  ssssssss  ',
-      'pp   pp                              s      ',
-      '        pppp                         s      ',
-      '               m  m  m  m  m  m  s   a      ',
-      '  m        m                       mmmmm    ',
-      '    mmmmmm                         ssssss   '
-    ].join('\n'),
-    meta: ['散步步态 · 位置持久化']
-  },
-  {
-    id: 'fire',
-    name: '红蜡烛',
-    tagline: '举🕯️喷出🔥，减速聚堆淡出',
-    asciiTag: '08 / RED CANDLE',
-    ascii: [
-      '                  )                 ░       ',
-      '                 ( )            ░  ▒ ░      ',
-      '   ╭───────╮     ╭─╮      ·  ░ ▒ ▓ ▓ ▒ ░    ',
-      '@~(  ╰╯  • ╲     │ │  ──> ░ ▒ ▓ █ █ ▓ ▒ ░   ',
-      '  │     (oo)     │ │  ──>  ░ ▒ ▓ ▓ ▒ ░ ·    ',
-      '  ╰─u────u─╯     │ │         ░  ▒  ░   ·    ',
-      '                 ╰─╯                        ',
-      '                 CANDLE        FLAME        '
-    ].join('\n'),
-    asciiMask: [
-      '                  g                 g       ',
-      '                 gag            g  a g      ',
-      '                 mmm      g  g a a a a g    ',
-      'pp   pp          m m  ggg g a a a a a a g   ',
-      '        pppp     m m  ggg  g a a a a g g    ',
-      '                 m m         g  a  g   m    ',
-      '                 mmm                        ',
-      '                 mmmmmm        aaaaa        '
-    ].join('\n'),
-    meta: ['emoji 蜡烛火焰 · 无音效'],
-    isNew: true
-  },
-  {
-    id: 'firebreath',
-    name: '喷火',
-    tagline: '🕯️ 喷出体积龙息火焰，红/蓝双形态',
-    asciiTag: '08b / FIREBREATH',
-    ascii: [
-      '                  )                 ░       ',
-      '                 ( )            ░ ░▓▓▓▓▓░   ',
-      '   ╭───────╮     ╭─╮        ░▓██████████▓░  ',
-      '@~(  ╰╯  • ╲     │ │  ──>  ▓██████████████▓ ',
-      '  │     (oo)     │ │  ──>   ░▓██████████▓░  ',
-      '  ╰─u────u─╯     │ │         ░ ░▓▓▓▓▓░ ·    ',
-      '                 ╰─╯                        ',
-      '                 DRAGON     BREATH          '
-    ].join('\n'),
-    asciiMask: [
-      '                  g                 g       ',
-      '                 gag            g g aaaag   ',
-      '                 mmm       g  g a a a a a g ',
-      'pp   pp          m m  ggg g a a a a a a a a ',
-      '        pppp     m m  ggg g a a a a a a a g ',
-      '                 m m         g g a a a g m  ',
-      '                 mmm                        ',
-      '                 aaaaaa     gggggg          '
-    ].join('\n'),
-    meta: ['体积龙息火焰 · 合成音效'],
-    isNew: true
-  },
-  {
-    id: 'squeal',
-    name: '猪叫',
-    tagline: 'QoP 同款声波扇面轰到屏边',
-    asciiTag: '09 / SQUEAL',
-    ascii: [
-      '                                    ╲       ',
-      '                               ╲   · ╲      ',
-      '                          ╲  ·  ╲     │     ',
-      '   ╭───────╮         ╲     ╲     │  · │     ',
-      '@~(  ╰╯  > ╲  ──>  ·  │  ·  │    │    │     ',
-      '  │     (O)   ──>  ·  │  ·  │    │    │     ',
-      '  ╰─u────u─╯         ╱     ╱     │  · │     ',
-      '                          ╱  ·  ╱     │     ',
-      '                               ╱   · ╱      ',
-      '                                    ╱       '
-    ].join('\n'),
-    asciiMask: [
-      '                                    m       ',
-      '                               g   m m      ',
-      '                          a  m  g     m     ',
-      '                     a     a     g  m m     ',
-      'pp   pp       aaa  m  a  m  a    g    m     ',
-      '        ppp   aaa  m  a  m  a    g    m     ',
-      '                     a     a     g  m m     ',
-      '                          a  m  g     m     ',
-      '                               g   m m      ',
-      '                                    m       '
-    ].join('\n'),
-    meta: ['先快后慢 · 新合成猪叫音效']
-  },
-  {
-    id: 'railgun',
-    name: '超电磁炮',
-    tagline: '抛硬币蓄电，橙金电磁炮伴蓝白电弧轰向指针',
-    asciiTag: '10 / RAILGUN',
-    ascii: [
-      '          (o)      ╱  \\     ╱    \\     *    ',
-      '           ^      /    \\   /      \\   ╱     ',
-      '   ╭───────╮     ╱  ╲   ╲ ╱   ╲    ╲ ╱      ',
-      '@~(  ╰╯  > ╲  ═══█████████████████████╳──   ',
-      '  │     (oo)  ═══█████████████████████╳──   ',
-      '  ╰─u────u─╯     ╲  ╱   ╱ ╲   ╱    ╱ ╲      ',
-      '                  \\    /   \\      /   ╲     ',
-      '          COIN     ╲  /     ╲    /     +    ',
-      '          FLIP        RAILGUN       IMPACT  '
-    ].join('\n'),
-    asciiMask: [
-      '          ggg      c  c     c    c     a    ',
-      '           g      c    c   c      c   g     ',
-      '                 c  c   c c   c    c g      ',
-      'pp   pp       gggaaaaaaaaaaaaaaaaaaaaagaa   ',
-      '        pppp  gggaaaaaaaaaaaaaaaaaaaaagaa   ',
-      '                 c  c   c c   c    c g      ',
-      '                  c    c   c      c   g     ',
-      '          gggg     c  c     c    c     a    ',
-      '          mmmm        aaaaaaa       gggggg  '
-    ].join('\n'),
-    meta: ['抛硬币 + 电磁炮 · 合成音效'],
-    isNew: true
-  },
-  {
-    id: 'firework',
-    name: '放烟花',
-    tagline: '抛物线升空绽放，菊花垂柳双环齐鸣',
-    asciiTag: '11 / FIREWORK',
-    ascii: [
-      '                            \\    |    /     ',
-      '                         *   ╲   │   ╱   +  ',
-      '                       ┄┄┄ ───╲  ╳  ╱─── ┄┄┄',
-      '              ·               ╱  │  ╲       ',
-      '           ·       \\ | /     ╱ * │ + ╲      ',
-      '         ·         ─ ╳ ─    /    |    \\     ',
-      '   ╭───────╮       / | \\      ·  ·  ·       ',
-      '@~(  ╰╯  • ╲     ·   ·                      ',
-      '  │     (oo)                                ',
-      '  ╰─u────u─╯       SPARK       FIREWORK!    '
-    ].join('\n'),
-    asciiMask: [
-      '                            g    a    g     ',
-      '                         c   a   g   a   p  ',
-      '                       ggg aaaagggaaaa   ggg',
-      '              g               a  g  a       ',
-      '           g       c p c     g c a p g      ',
-      '         g         p g p    g    a    g     ',
-      '                   c p c      g  m  g       ',
-      'pp   pp          m   m                      ',
-      '        pppp                                ',
-      '                   ggggg       aaaaaaaaa    '
-    ].join('\n'),
-    meta: ['多形态礼花 · 合成烟花音效'],
-    isNew: true
-  },
-  {
-    id: 'sandevistan',
-    name: '斯安维斯坦',
-    tagline: '2077 时停闪现，边缘行者彩虹残影拖尾',
-    asciiTag: '12 / SANDEVISTAN',
-    ascii: [
-      '         ╭───╮    ╭───╮      ╭───────╮      ',
-      '   ┄┄   ╭╯ • ╲   ╭╯ • ╲   @~(  ╰╯  > ╲  >>> ',
-      '       (  (oo)  (  (oo)     │     (oo)  >>> ',
-      '        ╰─/──\\   ╰─/──\\     ╰─/────\\─╯      ',
-      '                                            ',
-      '  ┄┄ ═════════════════════════════════════> ',
-      '         │        │            │            ',
-      '       NEON ──> CYAN ──>  HYPER-BLITZ!      '
-    ].join('\n'),
-    asciiMask: [
-      '         sssss    ccccc                     ',
-      '   mm   ssssss   cccccc   pp   pp       aaa ',
-      '       sssssss  ccccccc           pppp  ggg ',
-      '        ssssss   cccccc                     ',
-      '                                            ',
-      '  mm sssssssccccccccppppppppaaaaaaaaaaaaaaa ',
-      '         s        c            p            ',
-      '       ssss mmm cccc mmm  aaaaaaaaaaaa      '
-    ].join('\n'),
-    meta: ['彩虹残影 + 故障扫描线 · 时停音效'],
-    isNew: true
-  },
-  {
-    id: 'purple',
-    name: '虚式茈',
-    tagline: '长按气泡完整吟唱后苍赫融合，打出虚式「茈」',
-    asciiTag: '13 / HOLLOW PURPLE',
-    ascii: [
-      '   ╭────────────╮     (o) ──╲               ',
-      '   │ CHANT 100% │            ╲  ╭────╮  *   ',
-      '   ╰──╮─────────╯             ╲╱▓▓▓▓▓▓╲──   ',
-      '      ╰─ ╭───────╮   ════════ ╳▓██████▓╳ ══>',
-      '      @~(  ╰╯  > ╲            ╱╲▓▓▓▓▓▓╱──   ',
-      '        │     (oo)           ╱  ╰────╯  +   ',
-      '        ╰─u────u─╯    (o) ──╱               ',
-      '                     BLUE+RED   HOLLOW      ',
-      '                      FUSE!     PURPLE      '
-    ].join('\n'),
-    asciiMask: [
-      '   mmmmmmmmmmmmmm     ccc ccc               ',
-      '   m pppppppppp m            c  pppppp  c   ',
-      '   mmmmmmmmmmmmmm             pppppppppaa   ',
-      '      mm             pppppppp pppppppppp aaa',
-      '      pp   pp                 pppppppppaa   ',
-      '              pppp           a  pppppp  a   ',
-      '                      aaa aaa               ',
-      '                     ccccaaaa   pppppp      ',
-      '                      ggggg     pppppp      '
-    ].join('\n'),
-    meta: ['四段气泡吟唱 · 未吟唱完无效'],
-    isNew: true
-  }
+  { id: 'burst', name: '蓄力爆猪', tagline: '松手炸出一群小猪和零食' },
+  { id: 'sonic', name: '旋转冲撞', tagline: '带光球高速自旋，撞墙反弹归位' },
+  { id: 'laser', name: '镭射眼', tagline: '双眼射出等离子光束灼烧指针' },
+  { id: 'ram', name: '碎屏冲撞', tagline: '冲撞指针，震屏加裂纹' },
+  { id: 'blessing', name: '贴㊗️', tagline: '抛物线扔出大号 ㊗️ 贴在落点' },
+  { id: 'herd', name: '猪群洪水', tagline: '纵队小猪从身后涌向指针' },
+  { id: 'walk', name: '走过去', tagline: '走到指针处，并记住新位置' },
+  { id: 'fire', name: '红蜡烛', tagline: '举起 🕯️ 撒出一片 🔥' },
+  { id: 'firebreath', name: '喷火', tagline: '龙息火焰，偶尔喷出蓝火' },
+  { id: 'squeal', name: '猪叫', tagline: '月牙形声波扇面轰到屏幕边缘' },
+  { id: 'railgun', name: '超电磁炮', tagline: '抛硬币蓄电，橙金电磁炮轰向指针' },
+  { id: 'firework', name: '放烟花', tagline: '礼花升空绽放，多形态双环' },
+  { id: 'sandevistan', name: '斯安维斯坦', tagline: '彩虹残影，时停闪现' },
+  { id: 'purple', name: '虚式「茈」', tagline: '四段吟唱后苍赫融合推出去' },
+  { id: 'meepo', name: '群殴米波', tagline: '分身和真猪一起围上去轮流平 A' },
+  { id: 'net', name: '捕获网', tagline: '向指针落点抛网罩住再收回' },
+  { id: 'random', name: '随机', tagline: '每次长按随机抽一个玩法' }
 ];
 
-export type AccessoryId = 'halo' | 'wings' | 'sunglasses' | 'scarf' | 'guitar';
-
-export interface Accessory {
-  id: AccessoryId;
-  name: string;
-  hint: string;
-}
-
-export const ACCESSORIES: Accessory[] = [
-  { id: 'halo', name: '光环', hint: '头顶正上方，戴耳机时自动抬高。' },
-  { id: 'wings', name: '小翅膀', hint: '背上一对小翅膀。' },
-  { id: 'sunglasses', name: '墨镜', hint: '播《赌神》自动戴上。' },
-  { id: 'scarf', name: '围巾', hint: '红白条纹围巾。' },
-  { id: 'guitar', name: '电吉他', hint: '播 Freebird / 春日影 自动背上。' }
-];
-
-export type TrackTag = '彩蛋' | '华语' | '经典' | '古典·纯音乐' | '日系' | '电子';
+/** 站点示意猪只支持这 5 层 SVG 饰品。 */
+export type PreviewAccessoryId = 'halo' | 'wings' | 'sunglasses' | 'scarf' | 'guitar';
 
 export interface Track {
   id: string;
   title: string;
   artist: string;
-  duration: string;
-  bpm: number;
-  tags: TrackTag[];
-  note?: string;
   egg?: string;
 }
 
-export const TRACK_TAGS: TrackTag[] = ['彩蛋', '华语', '经典', '古典·纯音乐', '日系', '电子'];
-
 export const TRACKS: Track[] = [
-  {
-    id: 'yun-genshin',
-    title: '云原神',
-    artist: '鹿喑、多多poi',
-    duration: '0:47',
-    bpm: 115,
-    tags: ['彩蛋', '华语'],
-    note: '播放期间小猪脚下浮现一朵软蓬蓬的云朵——常驻自己漂浮摇曳（与猪节奏错开），猪做动作时会明显挤压回弹；同时换上开心微笑表情。',
-    egg: '脚踩云朵'
-  },
-  {
-    id: 'bangyou',
-    title: '邦友的酒',
-    artist: '活跃黑江乐、弦卷心',
-    duration: '2:43',
-    bpm: 130,
-    tags: ['彩蛋', '华语'],
-    note: '129.95 BPM，小猪会踩着鼓点蹦跳。',
-    egg: '踩点 Q 弹'
-  },
-  {
-    id: 'nocturne',
-    title: '降E大调夜曲 Op.9 No.2',
-    artist: '肖邦 · Rousseau',
-    duration: '4:27',
-    bpm: 101,
-    tags: ['古典·纯音乐']
-  },
+  { id: 'yun-genshin', title: '云原神', artist: '鹿喑、多多poi', egg: '脚踩云朵' },
+  { id: 'bangyou', title: '邦友的酒', artist: '活跃黑江乐、弦卷心', egg: '踩点 Q 弹' },
+  { id: 'nocturne', title: '降E大调夜曲 Op.9 No.2', artist: '肖邦 · Rousseau' },
   {
     id: 'never-gonna',
     title: 'Never Gonna Give You Up',
     artist: 'Rick Astley',
-    duration: '3:31',
-    bpm: 113,
-    tags: ['彩蛋', '经典'],
-    note: '播放期间自动架起立式复古麦克风（独立轻摇，不跟随猪身摇摆）并跟着鼓点交替踩踏。',
-    egg: '持麦 + 双蹄踩踏'
+    egg: '自动持麦 + 双蹄踩踏'
   },
+  { id: 'see-you-again', title: 'See You Again', artist: 'Wiz Khalifa、Charlie Puth', egg: '自动印 24 号' },
+  { id: 'kuxing', title: '苦行东南山（2倍速版）', artist: '殷正洋' },
+  { id: 'hengshan', title: '衡山路宛平路', artist: 'ChiliChill' },
+  { id: 'music', title: 'music', artist: 'Peterparker69、Jeter' },
   {
-    id: 'see-you-again',
-    title: 'See You Again',
-    artist: 'Wiz Khalifa、Charlie Puth',
-    duration: '3:45',
-    bpm: 80,
-    tags: ['彩蛋', '经典'],
-    note: '播放期间自动在身侧印上黄紫 24 号数字。',
-    egg: '自动印 24 号'
-  },
-  {
-    id: 'kuxing',
-    title: '苦行东南山（2倍速版）',
-    artist: '殷正洋',
-    duration: '1:45',
-    bpm: 100,
-    tags: ['华语']
-  },
-  {
-    id: 'hengshan',
-    title: '衡山路宛平路',
-    artist: 'ChiliChill',
-    duration: '3:54',
-    bpm: 98,
-    tags: ['华语']
-  },
-  {
-    id: 'music',
-    title: 'music',
-    artist: 'Peterparker69、Jeter',
-    duration: '2:17',
-    bpm: 70,
-    tags: ['古典·纯音乐']
-  },
-  {
-    id: 'queen-road',
+    id: 'queen-road-instrumental',
     title: '皇后大道东（伴奏）',
     artist: '罗大佑',
-    duration: '3:55',
-    bpm: 121,
-    tags: ['彩蛋', '华语'],
-    note: '带 52 句繁体时间戳歌词，播到哪句冒哪句气泡。',
-    egg: '繁體时间戳歌词气泡'
+    egg: '52 句繁体歌词气泡'
   },
   {
     id: 'doudizhu',
     title: '欢乐斗地主',
     artist: '腾讯游戏',
-    duration: '0:32',
-    bpm: 130,
-    tags: ['彩蛋', '华语'],
-    note: '播放期间自动手持扇形扑克牌，只露红色牌背，牌组与单张牌错峰独立扇动；按节奏依次弹出 6 句斗地主台词气泡（叫地主 / 抢地主 / 加倍 / 超级加倍 / 给阿姨倒一杯卡布奇诺 / 十七张牌你能秒我？）。',
     egg: '自动持扑克牌 + 台词气泡'
   },
   {
     id: 'max-verstappen',
     title: '33 Max Verstappen',
-    artist: 'Carte Blanq, Nils Van Zandt',
-    duration: '2:35',
-    bpm: 128,
-    tags: ['彩蛋', '经典'],
-    note: '从「嘟嘟嘟嘟」起播以约 230 ms 间隔紧凑连拱四下，前两秒去掉全部配饰和表情，之后才戴上红牛赛车帽。',
+    artist: 'Carte Blanq, Nils Van Zandt, Maxx Power',
     egg: '四连拱 + 红牛帽'
   },
-  {
-    id: 'you-got-to-move',
-    title: 'You Got to Move',
-    artist: 'Mississippi Fred McDowell',
-    duration: '3:18',
-    bpm: 74,
-    tags: ['经典']
-  },
-  {
-    id: 'freebird',
-    title: 'Freebird (Solo)',
-    artist: 'Lynyrd Skynyrd',
-    duration: '4:17',
-    bpm: 152,
-    tags: ['彩蛋', '经典'],
-    note: '播放期间自动背上复古蓝绿电吉他。',
-    egg: '自动背吉他'
-  },
-  {
-    id: 'umibozu',
-    title: '海百合海底谭',
-    artist: 'n-buna feat. 初音ミク',
-    duration: '3:54',
-    bpm: 120,
-    tags: ['日系', '彩蛋'],
-    note: '唱到「僕の歌を笑わないで」时弹出同句日语气泡。',
-    egg: '日语气泡'
-  },
-  {
-    id: 'god-of-gamblers',
-    title: '赌神',
-    artist: '卢冠廷',
-    duration: '1:26',
-    bpm: 73,
-    tags: ['彩蛋', '华语'],
-    note: '播放期间自动戴上墨镜，停播恢复原样。',
-    egg: '自动戴墨镜'
-  },
+  { id: 'you-got-to-move', title: 'You Got to Move', artist: 'Mississippi Fred McDowell' },
+  { id: 'freebird', title: 'Freebird (Solo)', artist: 'Lynyrd Skynyrd', egg: '自动背吉他' },
+  { id: 'umibozu', title: '海百合海底谭', artist: 'n-buna feat. 初音ミク', egg: '日语气泡' },
+  { id: 'god-of-gamblers', title: '赌神', artist: '卢冠廷', egg: '自动戴墨镜' },
   {
     id: 'animal',
     title: 'Animal (deadmau5 Remix)',
     artist: 'Martin Garrix · deadmau5',
-    duration: '4:46',
-    bpm: 128,
-    tags: ['电子']
+    egg: '高潮喊 put your hands up!'
   },
-  {
-    id: 'ymca',
-    title: 'YMCA',
-    artist: 'Village People',
-    duration: '4:42',
-    bpm: 128,
-    tags: ['彩蛋', '经典'],
-    note: '播放期间跟着节拍交替抬蹄与双蹄齐跺。',
-    egg: '双蹄跺脚舞'
-  },
+  { id: 'ymca', title: 'YMCA', artist: 'Village People', egg: '双蹄跺脚舞' },
   {
     id: 'haruhikage',
     title: '春日影',
     artist: 'MyGO!!!!!（原曲 CRYCHIC）',
-    duration: '4:13',
-    bpm: 194,
-    tags: ['彩蛋', '日系'],
-    note: '一开头就弹「なんで「春日影」やったの！？」，播放期间自动背上电吉他。',
-    egg: '专属台词 · 自动背吉他'
+    egg: '专属台词 + 自动背吉他'
   },
-  {
-    id: 'only-my-railgun',
-    title: 'only my railgun',
-    artist: 'fripSide',
-    duration: '4:10',
-    bpm: 143,
-    tags: ['日系', '彩蛋'],
-    note: '《某科学的超电磁炮》OP，长按超电磁炮玩法的最佳 BGM。',
-    egg: '超电磁炮 OP'
-  },
-  {
-    id: 'ni-cong-dan-dong-lai',
-    title: '你从丹东来',
-    artist: '将军の交响曲',
-    duration: '4:18',
-    bpm: 124,
-    tags: ['彩蛋'],
-    note: '播放期间自动保持金太阳动作：戴墨镜的纯金神猪 + 感恩观众 +「太阳升起来啦！」气泡。',
-    egg: '播放全程 · 金太阳动作'
-  },
+  { id: 'only-my-railgun', title: 'only my railgun', artist: 'fripSide', egg: '超电磁炮 BGM' },
+  { id: 'ni-cong-dan-dong-lai', title: '你从丹东来', artist: '将军の交响曲', egg: '全程金太阳动作' },
   {
     id: 'i-really-want-to-stay-at-your-house',
     title: 'I Really Want to Stay at Your House',
     artist: 'Rosa Walton & Hallie Coggins',
-    duration: '4:04',
-    bpm: 125,
-    tags: ['电子', '经典', '彩蛋'],
-    note: '《赛博朋克：边缘行者》最经典主题曲，播放时自动换上大哭表情，搭配长按「斯安维斯坦」风味更佳。',
-    egg: '边缘行者主题曲'
-  }
+    egg: '大哭表情'
+  },
+  { id: 'gongxi-facai', title: '恭喜发财', artist: '刘德华', egg: '财神帽 + 福字贴' },
+  { id: 'queen-road', title: '皇后大道东', artist: '罗大佑、蒋志光', egg: '52 句繁体歌词气泡' },
+  { id: 'nocturne-impromptu', title: '幻想即兴曲 Op.66（英雄）', artist: '肖邦 · Rousseau' },
+  { id: 'nocturne-minute', title: '小狗圆舞曲 Op.64 No.1', artist: '肖邦 · Rousseau' }
 ];
 
 export interface Platform {
@@ -908,7 +240,7 @@ export const PLATFORMS: Platform[] = [
     badge: 'x64',
     icon: 'windows',
     formats: ['安装版 .exe（推荐）', '便携版 .exe'],
-    note: '开机自启与键盘跟随建议使用安装版。'
+    note: '开机自启与键盘跟随建议用安装版。'
   },
   {
     id: 'macos',

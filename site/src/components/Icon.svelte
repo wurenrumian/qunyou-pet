@@ -61,19 +61,6 @@
   {:else if name === 'arrow'}
     <path d="M5 12h14" />
     <path d="m13 6 6 6-6 6" />
-  {:else if name === 'music'}
-    <path d="M9 18V5.5l10-2V16" />
-    <circle cx="6.5" cy="18" r="2.5" />
-    <circle cx="16.5" cy="16" r="2.5" />
-  {:else if name === 'wave'}
-    <path d="M4 12h2M8 8v8M12 5v14M16 9v6M20 12h0.01" />
-  {:else if name === 'shuffle'}
-    <path d="M4 7h3.2c1.4 0 2.3.8 3.1 2l2.4 3.5c.8 1.2 1.7 2 3.1 2H20" />
-    <path d="m17.5 12 2.5 2.5-2.5 2.5" />
-    <path d="M4 17h3.2c1.3 0 2.2-.7 3-1.8M13.4 9.5c.8-1.3 1.6-2 3-2H20" />
-    <path d="m17.5 5 2.5 2.5-2.5 2.5" />
-  {:else if name === 'cursor'}
-    <path d="m5 3.5 13.5 7.2-6.2 1.5-2.4 6.1L5 3.5Z" />
   {:else if name === 'check'}
     <path d="m5 12.5 4.5 4.5L19 6.5" />
   {/if}
