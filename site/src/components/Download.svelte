@@ -109,10 +109,18 @@
           <span class="version-pill">{APP_VERSION}</span>
         </div>
 
-        <a class="download-main btn btn-primary" href={mainUrl} target="_blank" rel="noopener noreferrer">
-          <Icon name="download" size={18} />
-          下载 {active.name} · {primaryFormat(active).label}
-        </a>
+        <div class="download-row">
+          <a class="download-main btn btn-primary" href={mainUrl} target="_blank" rel="noopener noreferrer">
+            <Icon name="download" size={18} />
+            下载 {active.name} · {primaryFormat(active).label}
+          </a>
+
+          <div class="platform-formats">
+            {#each active.formats.filter((f) => f.suffix !== primaryFormat(active).suffix) as format (format.suffix)}
+              <a href={assetUrl(format)} target="_blank" rel="noopener noreferrer">{format.label}</a>
+            {/each}
+          </div>
+        </div>
 
         <div class="platform-switch" role="tablist" aria-label="选择系统">
           {#each PLATFORMS as platform (platform.id)}
@@ -125,14 +133,8 @@
               class={['platform-link', { active: activeId === platform.id }]}
               onclick={() => (activeId = platform.id)}
             >
-              <Icon name={platform.icon} size={17} />
+              <Icon name={platform.icon} size={26} />
             </button>
-          {/each}
-        </div>
-
-        <div class="platform-formats">
-          {#each active.formats.filter((f) => f.suffix !== primaryFormat(active).suffix) as format (format.suffix)}
-            <a href={assetUrl(format)} target="_blank" rel="noopener noreferrer">{format.label}</a>
           {/each}
         </div>
       </div>
@@ -179,58 +181,35 @@
     font-size: 0.78rem;
   }
 
-  .download-main {
-    margin-top: 20px;
-    min-height: 48px;
-    padding: 12px 24px;
-    font-size: 1rem;
-  }
-
-  .platform-switch {
+  .download-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 18px;
-  }
-
-  .platform-link {
-    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--muted);
-    cursor: pointer;
-    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+    gap: 12px;
+    margin-top: 26px;
   }
 
-  .platform-link:hover {
-    color: var(--heading);
-    border-color: var(--border-strong);
-  }
-
-  .platform-link.active {
-    color: var(--heading);
-    background: var(--sage-soft);
-    border-color: transparent;
+  .download-main {
+    min-height: 50px;
+    padding: 12px 26px;
+    font-size: 1rem;
   }
 
   .platform-formats {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 10px;
+    gap: 8px;
   }
 
   .platform-formats a {
-    padding: 4px 11px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 14px;
     border-radius: 999px;
     border: 1px dashed var(--border-strong);
     color: var(--muted);
-    font-size: 0.78rem;
+    font-size: 0.82rem;
     font-weight: 600;
     text-decoration: none;
     transition: color 0.16s ease, border-color 0.16s ease;
@@ -239,6 +218,40 @@
   .platform-formats a:hover {
     color: var(--terracotta);
     border-color: var(--terracotta);
+  }
+
+  .platform-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .platform-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .platform-link:hover {
+    color: var(--heading);
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
+
+  .platform-link.active {
+    color: var(--heading);
+    background: var(--sage-soft);
+    border-color: transparent;
   }
 
   .download-pig {
