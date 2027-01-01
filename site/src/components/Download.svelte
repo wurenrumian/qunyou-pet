@@ -5,7 +5,6 @@
   import {
     APP_VERSION,
     PLATFORMS,
-    RELEASES_URL,
     REPO_URL,
     type DownloadFormat,
     type Platform
@@ -115,32 +114,27 @@
           下载 {active.name} · {primaryFormat(active).label}
         </a>
 
-        <div class="platform-switch">
-          <span class="switch-label">其他系统</span>
+        <div class="platform-switch" role="tablist" aria-label="选择系统">
           {#each PLATFORMS as platform (platform.id)}
             <button
               type="button"
+              role="tab"
+              aria-selected={activeId === platform.id}
+              aria-label={platform.name}
+              title={platform.name}
               class={['platform-link', { active: activeId === platform.id }]}
-              aria-pressed={activeId === platform.id}
               onclick={() => (activeId = platform.id)}
             >
-              {platform.name}
-              {#if platform.id === detectedId}<span class="auto-dot" title="自动识别为本机">· 本机</span>{/if}
+              <Icon name={platform.icon} size={17} />
             </button>
           {/each}
         </div>
 
         <div class="platform-formats">
-          <span class="switch-label">其他格式</span>
           {#each active.formats.filter((f) => f.suffix !== primaryFormat(active).suffix) as format (format.suffix)}
             <a href={assetUrl(format)} target="_blank" rel="noopener noreferrer">{format.label}</a>
           {/each}
         </div>
-
-        <p class="platform-note">
-          {active.name} {active.badge} · {active.note} ·
-          <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">全部版本与 SHA256SUMS</a>
-        </p>
       </div>
 
       <div class="download-pig" aria-hidden="true">
@@ -192,78 +186,59 @@
     font-size: 1rem;
   }
 
-  .platform-switch,
-  .platform-formats {
+  .platform-switch {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 14px;
-    margin-top: 16px;
-    font-size: 0.86rem;
-  }
-
-  .switch-label {
-    color: var(--muted);
-    font-size: 0.78rem;
-    letter-spacing: 0.02em;
+    gap: 6px;
+    margin-top: 18px;
   }
 
   .platform-link {
-    padding: 0;
-    border: 0;
-    background: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
     color: var(--muted);
-    font-size: 0.86rem;
-    font-weight: 600;
     cursor: pointer;
-    text-decoration: underline;
-    text-decoration-color: transparent;
-    text-underline-offset: 0.22em;
-    transition: color 0.16s ease, text-decoration-color 0.16s ease;
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
   }
 
   .platform-link:hover {
     color: var(--heading);
+    border-color: var(--border-strong);
   }
 
   .platform-link.active {
-    color: var(--terracotta);
-    text-decoration-color: currentColor;
-  }
-
-  .auto-dot {
-    color: var(--sage);
-    font-weight: 500;
+    color: var(--heading);
+    background: var(--sage-soft);
+    border-color: transparent;
   }
 
   .platform-formats {
-    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
   }
 
   .platform-formats a {
-    color: var(--text);
-    font-size: 0.84rem;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px dashed var(--border-strong);
+    color: var(--muted);
+    font-size: 0.78rem;
     font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: var(--border-strong);
-    text-underline-offset: 0.22em;
-    transition: color 0.16s ease, text-decoration-color 0.16s ease;
+    text-decoration: none;
+    transition: color 0.16s ease, border-color 0.16s ease;
   }
 
   .platform-formats a:hover {
     color: var(--terracotta);
-    text-decoration-color: currentColor;
-  }
-
-  .platform-note {
-    margin-top: 16px;
-    color: var(--muted);
-    font-size: 0.78rem;
-    line-height: 1.7;
-  }
-
-  .platform-note a {
-    color: var(--muted);
+    border-color: var(--terracotta);
   }
 
   .download-pig {

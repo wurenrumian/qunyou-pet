@@ -1046,7 +1046,7 @@ export const PLATFORMS: Platform[] = [
     badge: 'x64',
     icon: 'windows',
     formats: [
-      { label: '安装版 .exe（推荐）', suffix: '-setup.exe', primary: true },
+      { label: '安装版 .exe', suffix: '-setup.exe', primary: true },
       { label: '便携版 .exe', suffix: '-portable.exe' }
     ],
     note: '开机自启与键盘跟随建议使用安装版。'
@@ -1071,8 +1071,8 @@ export const PLATFORMS: Platform[] = [
     icon: 'linux',
     formats: [
       { label: 'AppImage', suffix: '-linux-x86_64.AppImage', primary: true },
-      { label: '.deb 安装包', suffix: '-linux-amd64.deb' },
-      { label: '.rpm 安装包', suffix: '-linux-x86_64.rpm' }
+      { label: '.deb', suffix: '-linux-amd64.deb' },
+      { label: '.rpm', suffix: '-linux-x86_64.rpm' }
     ],
     note: '暂不支持自动注册开机自启。'
   }
