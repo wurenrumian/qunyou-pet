@@ -2,8 +2,6 @@ import {
   DUEL_ARENA_WIDTH,
   DUEL_BARRIER_CD_FRAMES,
   DUEL_BARRIER_MAX_CHARGE_FRAMES,
-  DUEL_EVADE_RECHARGE_FAST_FRAMES,
-  DUEL_EVADE_RECHARGE_LONG_FRAMES,
   DUEL_EVADE_RECOVERY_FRAMES,
   DUEL_EVADE_TOTAL_FRAMES,
   DUEL_EVADE_WINDOW_FRAMES,
@@ -23,6 +21,7 @@ import {
   type DuelMoveId,
   type DuelPoint,
   type DuelSide,
+  type DuelStageId,
   type DuelZone,
   type DuelZoneMode,
 } from '../shared/duel/types';
@@ -57,8 +56,14 @@ import {
 import { renderBackScene, renderFrontFence, SCENE_H, SCENE_W } from './scene';
 import { DuelVfx, type FighterAdvantageVisual } from './vfx';
 import { createCourtyardController } from './courtyard';
-import type { SocialCharacterDef } from '../shared/social/roster';
+import { CHALLENGE_TIERS, type SocialCharacterDef } from '../shared/social/roster';
 import {
+  compilePlayerTraitsFromKeepsakes,
+  getKeepsakeById,
+  type DuelKeepsakeId,
+} from '../shared/duel/keepsakes';
+import {
+  playDialogueFoley,
   playDuelBarrierAbsorbSfx,
   playDuelBarrierExplodeSfx,
   playDuelBarrierFadeSfx,
@@ -84,6 +89,8 @@ import {
   stopDuelMoveSfx,
   warmDuelAudioContext,
 } from './duel-sfx';
+import { createDuelBgmController } from './duel-bgm';
+import { createMovesPanelController } from './moves-panel';
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -121,15 +128,32 @@ const bannerReset = byId<HTMLButtonElement>('bannerReset');
 const bannerCourtyard = byId<HTMLButtonElement>('bannerCourtyard');
 const courtyardBtn = byId<HTMLButtonElement>('courtyardBtn');
 const dummyBubble = byId<HTMLElement>('dummyBubble');
+const bossHudBadge = byId<HTMLElement>('bossHudBadge');
+const bossIntroBanner = byId<HTMLElement>('bossIntroBanner');
+const bossIntroKicker = byId<HTMLElement>('bossIntroKicker');
+const bossIntroName = byId<HTMLElement>('bossIntroName');
+const bossIntroStage = byId<HTMLElement>('bossIntroStage');
 const frameBar = byId<HTMLElement>('frameBar');
 
 const controlsToggle = byId<HTMLButtonElement>('controlsToggle');
+const controlsCloseBtn = byId<HTMLButtonElement>('controlsCloseBtn');
 const controlsPopover = byId<HTMLElement>('controlsPopover');
+const popTabs = byId<HTMLElement>('popTabs');
+const popPaneGeneral = byId<HTMLElement>('popPaneGeneral');
+const popPanePractice = byId<HTMLElement>('popPanePractice');
+const movesBtn = byId<HTMLButtonElement>('movesBtn');
+const bgmToggleBtn = byId<HTMLButtonElement>('bgmToggleBtn');
+const toggleBgm = byId<HTMLButtonElement>('toggleBgm');
+const bgmVolumeRange = byId<HTMLInputElement>('bgmVolumeRange');
+const bgmVolumeLabel = byId<HTMLElement>('bgmVolumeLabel');
+const bgmTrackName = byId<HTMLElement>('bgmTrackName');
 const resetBtn = byId<HTMLButtonElement>('resetBtn');
 
 const playerHpFill = byId<HTMLElement>('playerHpFill');
 const playerHpText = byId<HTMLElement>('playerHpText');
 const playerHpCard = byId<HTMLElement>('playerHpCard');
+const playerKeepsakePips = byId<HTMLElement>('playerKeepsakePips');
+const purpleSplitHint = byId<HTMLElement>('purpleSplitHint');
 const dummyHpFill = byId<HTMLElement>('dummyHpFill');
 const dummyHpText = byId<HTMLElement>('dummyHpText');
 const dummyHpCard = byId<HTMLElement>('dummyHpCard');
@@ -153,11 +177,10 @@ function renderPigCds(pips: Record<PigCdKind, HTMLElement>, f: DuelFighter): voi
     const el = pips[kind];
     const cooling = remaining > 0;
     if (el.hidden === cooling) el.hidden = !cooling;
-    if (cooling) el.style.setProperty('--p', Math.max(0, Math.min(1, remaining / total)).toFixed(3));
+    if (cooling) el.style.setProperty('--p', Math.max(0, Math.min(1, remaining / Math.max(1, total))).toFixed(3));
   };
   setPip('toss', f.tossCooldown, DUEL_TOSS_CD_FRAMES);
-  const evadeTotal = f.evadeCharges <= 0 ? DUEL_EVADE_RECHARGE_LONG_FRAMES : DUEL_EVADE_RECHARGE_FAST_FRAMES;
-  setPip('evade', f.evadeCooldown, evadeTotal);
+  setPip('evade', f.evadeCooldown, f.evadeCooldownTotal);
   setPip('guard', f.barrierCooldown, DUEL_BARRIER_CD_FRAMES);
 }
 
@@ -250,10 +273,10 @@ const DUEL_LP_FX: Partial<Record<DuelMoveId, DuelFxSpec>> = {
 const ALL_CHARGE_CLASSES = [...new Set([...Object.values(DUEL_LP_FX).map((s) => `lp-${s!.mode}`), 'lp-sonic'])];
 const ALL_CAST_CLASSES = [...new Set(Object.values(DUEL_LP_FX).map((s) => s!.castClass))];
 
-/* 供 overlayFx / prewarmSonicPig 序列化为独立 SVG 图像使用的纯素猪模板（剔除 .pig-acc，防止外部 CSS 失效时所有角色配饰同时叠在玩家身上） */
+/* 供 overlayFx / prewarmSonicPig 序列化为独立 SVG 图像使用的纯素猪模板（剔除 .pig-acc 与 .pig-expr，防止外部 CSS 失效时角色配饰/剧场表情叠到战斗特效上） */
 const plainPigTemplate = document.createElement('template');
 plainPigTemplate.content.appendChild(pigTemplate.content.cloneNode(true));
-for (const acc of plainPigTemplate.content.querySelectorAll('.pig-acc')) {
+for (const acc of plainPigTemplate.content.querySelectorAll('.pig-acc, .pig-expr')) {
   acc.remove();
 }
 
@@ -336,8 +359,9 @@ function updateSonicSpin(dt: number): void {
 }
 
 function chargeMsForMove(move: DuelMoveId): number {
-  if (move === 'lp:sonic') return DUEL_SONIC_CHARGE_MS;
-  return DUEL_LP_FX[move]?.chargeMs ?? DUEL_DEFAULT_CHARGE_MS;
+  const base = move === 'lp:sonic' ? DUEL_SONIC_CHARGE_MS : (DUEL_LP_FX[move]?.chargeMs ?? DUEL_DEFAULT_CHARGE_MS);
+  const mult = engine.state.config.playerTraits?.chargeTimeMultiplier ?? 1;
+  return Math.max(400, Math.round(base * mult));
 }
 
 function clearPlayerCharging(): void {
@@ -347,6 +371,7 @@ function clearPlayerCharging(): void {
   }
   sonicChargeAngle = 0;
   purpleChantStep = -1;
+  purpleSplitHint.hidden = true;
   playerEl.classList.remove('charging', ...ALL_CHARGE_CLASSES);
   playerEl.style.setProperty('--charge', '0');
   playerEl.style.setProperty('--sonic-charge-deg', '0deg');
@@ -394,6 +419,7 @@ function syncOverlayScale(): void {
 
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark = darkMedia.matches;
+let activeStage: DuelStageId = 'backyard';
 
 function sizeCanvas(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -408,7 +434,7 @@ function redrawStaticScene(): void {
   sizeCanvas(fxCanvas, fxCtx);
   sizeCanvas(fgCanvas, fgCtx);
   syncOverlayScale();
-  renderBackScene(bgCtx, isDark);
+  renderBackScene(bgCtx, isDark, activeStage);
   renderFrontFence(fgCtx, isDark);
 }
 
@@ -423,6 +449,10 @@ redrawStaticScene();
 
 const engine = new DuelEngine();
 const vfx = new DuelVfx();
+const bgm = createDuelBgmController();
+const movesPanel = createMovesPanelController({
+  onVisibilityChange: () => syncKeyMove(),
+});
 let showAura = true;
 let showFrameBar = false;
 let showOwnTossBar = true;
@@ -432,6 +462,20 @@ let dustTimer = 0;
 let afterimageTimer = 0;
 let prevPlayerPos: DuelPoint = { x: engine.state.player.x, y: engine.state.player.y };
 let prevDummyPos: DuelPoint = { x: engine.state.dummy.x, y: engine.state.dummy.y };
+
+function syncBgmUi(): void {
+  const st = bgm.getState();
+  bgmToggleBtn.setAttribute('aria-pressed', String(st.enabled));
+  bgmToggleBtn.classList.toggle('is-muted', !st.enabled);
+  bgmToggleBtn.title = st.enabled ? `战斗音乐：${st.trackTitle}（点击静音）` : '战斗音乐已静音（点击开启）';
+  toggleBgm.setAttribute('aria-pressed', String(st.enabled));
+  toggleBgm.textContent = st.enabled ? '开' : '关';
+  bgmVolumeRange.value = String(st.volume);
+  bgmVolumeLabel.textContent = `${st.volume}%`;
+  bgmTrackName.textContent = st.enabled
+    ? `♪ ${st.trackTitle}${st.intensity === 2 ? ' · 认真加速' : ''}`
+    : `♪ ${st.trackTitle}（已静音）`;
+}
 
 function syncToolbar(): void {
   const cfg = engine.state.config;
@@ -449,6 +493,7 @@ function syncToolbar(): void {
   toggleAura.setAttribute('aria-pressed', String(showAura));
   toggleTossBar.setAttribute('aria-pressed', String(showOwnTossBar));
   frameBar.hidden = !showFrameBar;
+  syncBgmUi();
 }
 
 function configure(patch: Partial<DuelConfig>): void {
@@ -456,11 +501,69 @@ function configure(patch: Partial<DuelConfig>): void {
   syncToolbar();
 }
 
+const closeControlsPopover = (): void => {
+  controlsPopover.hidden = true;
+  controlsToggle.setAttribute('aria-expanded', 'false');
+};
+
+let activePopTab: 'general' | 'practice' = 'general';
+
+const setPopTab = (tab: 'general' | 'practice'): void => {
+  activePopTab = tab;
+  popPaneGeneral.hidden = tab !== 'general';
+  popPanePractice.hidden = tab !== 'practice';
+  for (const btn of popTabs.querySelectorAll<HTMLButtonElement>('[data-pop-tab]')) {
+    const selected = btn.dataset.popTab === tab;
+    btn.classList.toggle('is-active', selected);
+    btn.setAttribute('aria-selected', String(selected));
+  }
+};
+
+popTabs.addEventListener('click', (event) => {
+  const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-pop-tab]');
+  const tab = btn?.dataset.popTab;
+  if (tab === 'general' || tab === 'practice') setPopTab(tab);
+});
+
 controlsToggle.addEventListener('click', (event) => {
   event.stopPropagation();
   const open = controlsPopover.hidden;
   controlsPopover.hidden = !open;
   controlsToggle.setAttribute('aria-expanded', String(open));
+  if (open) {
+    setPopTab(activePopTab);
+    syncBgmUi();
+  }
+});
+controlsCloseBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  closeControlsPopover();
+});
+movesBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  closeControlsPopover();
+  movesPanel.open();
+});
+bgmToggleBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  const next = !bgm.getState().enabled;
+  bgm.setEnabled(next);
+  if (next && !courtyard.isOpen && !courtyard.isDialogueActive) {
+    bgm.start(activeStage, phase2Triggered ? 2 : 1);
+  }
+  syncBgmUi();
+});
+toggleBgm.addEventListener('click', () => {
+  const next = !bgm.getState().enabled;
+  bgm.setEnabled(next);
+  if (next && !courtyard.isOpen && !courtyard.isDialogueActive) {
+    bgm.start(activeStage, phase2Triggered ? 2 : 1);
+  }
+  syncBgmUi();
+});
+bgmVolumeRange.addEventListener('input', () => {
+  bgm.setVolume(Number(bgmVolumeRange.value));
+  syncBgmUi();
 });
 
 controlsPopover.addEventListener('mousedown', (event) => event.stopPropagation());
@@ -468,9 +571,17 @@ controlsPopover.addEventListener('pointermove', (event) => event.stopPropagation
 arena.addEventListener('mousedown', (event) => {
   const target = event.target as HTMLElement;
   if (!controlsPopover.hidden && !controlsPopover.contains(target) && !controlsToggle.contains(target)) {
-    controlsPopover.hidden = true;
-    controlsToggle.setAttribute('aria-expanded', 'false');
+    closeControlsPopover();
   }
+});
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !controlsPopover.hidden) {
+    event.preventDefault();
+    closeControlsPopover();
+  }
+});
+window.addEventListener('beforeunload', () => {
+  bgm.dispose();
 });
 
 dummyModeSeg.addEventListener('click', (event) => {
@@ -547,6 +658,10 @@ function resetBattle(): void {
   frameTrackPeak.dummy = { kind: '', total: 1 };
   prevPlayerPos = { x: engine.state.player.x, y: engine.state.player.y };
   prevDummyPos = { x: engine.state.dummy.x, y: engine.state.dummy.y };
+  if (!courtyard.isOpen && !courtyard.isDialogueActive) {
+    bgm.start(activeStage, 1);
+    syncBgmUi();
+  }
 }
 resetBtn.addEventListener('click', (event) => {
   event.stopPropagation();
@@ -557,8 +672,11 @@ bannerReset.addEventListener('click', resetBattle);
 /* ---------- 前院社交与特色群友猪挑战衔接 ---------- */
 
 let activeCharacter: SocialCharacterDef | null = null;
+let activeTier: 1 | 2 | 3 = 1;
 let dummyBubbleTimer: ReturnType<typeof setTimeout> | null = null;
+let bossIntroTimer: ReturnType<typeof setTimeout> | null = null;
 let lowHpBubbleShown = false;
+let phase2Triggered = false;
 
 function showDummyBubble(lines?: readonly string[]): void {
   if (!lines || lines.length === 0) return;
@@ -570,6 +688,46 @@ function showDummyBubble(lines?: readonly string[]): void {
     dummyBubble.hidden = true;
     dummyBubbleTimer = null;
   }, 2200);
+}
+
+function updateBossHudBadge(): void {
+  if (!activeCharacter) {
+    bossHudBadge.hidden = true;
+    dummyEl.classList.remove('boss-phase2');
+    return;
+  }
+  const tierMeta = CHALLENGE_TIERS.find((t) => t.tier === activeTier) ?? CHALLENGE_TIERS[0];
+  bossHudBadge.hidden = false;
+  bossHudBadge.style.setProperty('--boss-accent', activeCharacter.accent);
+  bossHudBadge.textContent = phase2Triggered
+    ? `${activeCharacter.name} · ${tierMeta.label} · 认真`
+    : `${activeCharacter.name} · ${tierMeta.label}`;
+  bossHudBadge.classList.toggle('phase2', phase2Triggered);
+  dummyEl.classList.toggle('boss-phase2', phase2Triggered);
+}
+
+const STAGE_RULE_COPY: Record<DuelStageId, string> = {
+  backyard: '后院标准场地 · 公平切磋',
+  shrine: '⛩ 苍蓝竹林神社 · 清心竹风（双方闪避回充 +20% · 技能区刷新加快）',
+  tavern: '🏮 烈焰食肆街 · 炭火旺灶（双方移速 +15% · 定时炭火圈，屏障可吸收！）',
+  glade: '✨ 星月魔法林 · 星月魔力（4 技能区并发 · 中场星光泉回血补闪）',
+};
+
+function showBossIntro(char: SocialCharacterDef, tier: 1 | 2 | 3): void {
+  const tierMeta = CHALLENGE_TIERS.find((t) => t.tier === tier) ?? CHALLENGE_TIERS[0];
+  bossIntroBanner.style.setProperty('--boss-accent', char.accent);
+  bossIntroKicker.textContent = `${char.title} · ${tierMeta.label}`;
+  bossIntroName.textContent = char.name;
+  bossIntroStage.textContent = STAGE_RULE_COPY[char.homeZone];
+  bossIntroBanner.hidden = false;
+  bossIntroBanner.classList.remove('show');
+  void bossIntroBanner.offsetWidth;
+  bossIntroBanner.classList.add('show');
+  if (bossIntroTimer) clearTimeout(bossIntroTimer);
+  bossIntroTimer = setTimeout(() => {
+    bossIntroBanner.hidden = true;
+    bossIntroTimer = null;
+  }, 2400);
 }
 
 function applyCharacterVisual(char: SocialCharacterDef | null): void {
@@ -586,40 +744,96 @@ function applyCharacterVisual(char: SocialCharacterDef | null): void {
   } else {
     dummyEl.setAttribute('aria-label', '木桩');
   }
+  updateBossHudBadge();
+}
+
+function syncPlayerKeepsakes(equipped: readonly DuelKeepsakeId[]): void {
+  const traits = compilePlayerTraitsFromKeepsakes(equipped);
+  engine.configure({ playerTraits: traits });
+  playerKeepsakePips.innerHTML = '';
+  if (equipped.length === 0) {
+    playerKeepsakePips.hidden = true;
+    return;
+  }
+  playerKeepsakePips.hidden = false;
+  for (const id of equipped) {
+    const def = getKeepsakeById(id);
+    if (!def) continue;
+    const pip = document.createElement('span');
+    pip.className = 'player-keepsake-pip';
+    pip.style.setProperty('--keepsake-accent', def.accent);
+    pip.textContent = def.icon;
+    pip.title = `${def.name}：${def.description}`;
+    playerKeepsakePips.appendChild(pip);
+  }
 }
 
 const courtyard = createCourtyardController({
   clonePigSvg: () => pigTemplate.content.firstElementChild!.cloneNode(true) as SVGElement,
+  onKeepsakesChanged: (equipped) => {
+    syncPlayerKeepsakes(equipped);
+  },
+  onOpenMoves: () => {
+    movesPanel.open();
+  },
+  isExternalModalOpen: () => movesPanel.isOpen,
   onStartPractice: () => {
     activeCharacter = null;
+    activeTier = 1;
+    activeStage = 'backyard';
     lowHpBubbleShown = false;
+    phase2Triggered = false;
     dummyBubble.hidden = true;
+    bossIntroBanner.hidden = true;
     applyCharacterVisual(null);
-    engine.configure({ dummyTraits: undefined });
+    engine.configure({
+      dummyTraits: undefined,
+      playerTraits: compilePlayerTraitsFromKeepsakes(courtyard.getEquippedKeepsakes()),
+      stage: 'backyard',
+    });
+    redrawStaticScene();
     resetBattle();
+    syncKeyMove();
+    tutorialRender();
   },
-  onStartChallenge: (char) => {
+  onStartChallenge: (char, tier) => {
     activeCharacter = char;
+    activeTier = tier;
+    activeStage = char.homeZone;
     lowHpBubbleShown = false;
+    phase2Triggered = false;
     dummyBubble.hidden = true;
+    // Boss 切磋时不叠新手教程卡，避免与 Boss 登场横幅冲突
+    tutorialCard.hidden = true;
     applyCharacterVisual(char);
     engine.configure({
       dummyMode: 'duel',
-      dummyUseZone: char.id === 'catpig',
+      dummyUseZone: char.id === 'catpig' || char.id === 'chef',
       domain: false,
       autoRecover: false,
-      dummyTraits: char.traits,
+      stage: char.homeZone,
+      playerTraits: compilePlayerTraitsFromKeepsakes(courtyard.getEquippedKeepsakes()),
+      dummyTraits: { ...char.traits, tier },
     });
+    redrawStaticScene();
     resetBattle();
+    showBossIntro(char, tier);
     showDummyBubble(char.battleBubbles.signature);
+    syncKeyMove();
   },
 });
+syncPlayerKeepsakes(courtyard.getEquippedKeepsakes());
 
 const openCourtyard = (): void => {
   stopAllDuelSfx();
+  bgm.stop(0.28);
+  closeControlsPopover();
+  movesPanel.close();
   courtyard.hideDialogue();
   banner.hidden = true;
   courtyard.open();
+  syncBgmUi();
+  syncKeyMove();
 };
 courtyardBtn.addEventListener('click', (event) => {
   event.stopPropagation();
@@ -628,6 +842,8 @@ courtyardBtn.addEventListener('click', (event) => {
 bannerCourtyard.addEventListener('click', openCourtyard);
 if (new URLSearchParams(window.location.search).get('scene') === 'courtyard') {
   courtyard.open();
+} else {
+  bgm.start(activeStage, 1);
 }
 
 /* ---------- pure-mouse input mapped to logical 1340×760 coords ---------- */
@@ -705,8 +921,11 @@ function toLogicalPoint(event: MouseEvent): DuelPoint {
 }
 
 function isHudTarget(target: EventTarget | null): boolean {
+  if (courtyard.isOpen || courtyard.isDialogueActive || movesPanel.isOpen) return true;
   if (!(target instanceof Element)) return false;
-  return Boolean(target.closest('.hud-center, .popover, .banner, .tutorial-card'));
+  return Boolean(
+    target.closest('.hud-center, .popover, .banner, .tutorial-card, .courtyard, .story-stage, .dossier-modal, .moves-modal'),
+  );
 }
 
 arena.addEventListener('pointermove', (event) => {
@@ -838,12 +1057,32 @@ window.addEventListener('mouseup', (event) => {
       window.setTimeout(() => tossPip.classList.remove('denied'), 320);
     }
     if (sv && started !== null) {
-      const charge = Math.max(0.25, Math.min(1, (performance.now() - started) / dur));
-      // 虚式「茈」保留原版规则：必须满蓄咏唱，提前松手中断（技能区保留）；其余招式按当前蓄力比例释放。
+      const rawProgress = Math.max(0, (performance.now() - started) / dur);
+      const charge = Math.max(0.25, Math.min(1, rawProgress));
+      // 虚式「茈」默认必须满蓄咏唱，提前松手中断（技能区保留）；
+      // 若装备「苍赫术式晶」(purpleSplitCast)，提前松手不再作废：<50% 改发「苍」(lp:blue)，50%–99% 改发「赫」(lp:red)！
       if (sv.move !== 'lp:purple' || charge >= 1) {
         lastCastAim = resolveManualTarget(engine.state.player, aimPoint, engine.state.player.facing);
         lastCastCharge = charge;
         engine.playerHold(lastCastAim, charge, { move: sv.move, zoneId: sv.zone?.id });
+      } else if (engine.state.config.playerTraits?.purpleSplitCast) {
+        const splitMove: DuelMoveId = rawProgress < 0.5 ? 'lp:blue' : 'lp:red';
+        const splitCharge =
+          splitMove === 'lp:blue'
+            ? Math.max(0.45, Math.min(1, rawProgress * 2))
+            : Math.max(0.6, Math.min(1, rawProgress));
+        lastCastAim = resolveManualTarget(engine.state.player, aimPoint, engine.state.player.facing);
+        lastCastCharge = splitCharge;
+        engine.playerHold(lastCastAim, splitCharge, { move: splitMove, zoneId: sv.zone?.id });
+        const p = engine.state.player;
+        vfx.spawnFloat(
+          splitMove === 'lp:blue' ? '术式顺转·苍' : '术式反转·赫',
+          p.x,
+          p.y - 78,
+          splitMove === 'lp:blue' ? '#88d2ff' : '#ff8a96',
+          '#161b28',
+          1.05,
+        );
       } else {
         playDuelPurpleCancel();
       }
@@ -866,8 +1105,8 @@ window.addEventListener('contextmenu', (event) => event.preventDefault());
 arena.addEventListener(
   'wheel',
   (event) => {
-    event.preventDefault();
     if (isHudTarget(event.target)) return;
+    event.preventDefault();
     const delta = Math.abs(event.deltaY);
     if (delta < DUEL_WHEEL_MIN_DELTA) return;
     const now = performance.now();
@@ -882,25 +1121,51 @@ arena.addEventListener(
   { passive: false },
 );
 
-// Shift/空格闪避：与滚轮同逻辑（朝光标方向翻滚，共用充能/冷却）。长按自动重复不触发第二次。
-window.addEventListener('keydown', (event) => {
-  if (event.repeat) return;
-  if (event.key !== 'Shift' && event.key !== ' ' && event.code !== 'Space') return;
-  if (event.code === 'Space') {
-    event.preventDefault();
-    // 失焦当前按钮：空格会激活已聚焦的工具栏按钮（常见为设置齿轮），且激活点击发生在 keyup，
-    // 故这里先失焦、keyup 再拦一次默认。
-    const ae = document.activeElement;
-    if (ae instanceof HTMLElement && ae !== document.body) ae.blur();
+/* ---------- WASD 键盘移动（战斗场地与村庄通用；闪避只保留滚轮） ---------- */
+
+const MOVE_KEY_CODES: Record<string, true> = { KeyW: true, KeyA: true, KeyS: true, KeyD: true };
+const heldMoveKeys = new Set<string>();
+
+function keyMoveDir(): DuelPoint | null {
+  let x = 0;
+  let y = 0;
+  if (heldMoveKeys.has('KeyA')) x -= 1;
+  if (heldMoveKeys.has('KeyD')) x += 1;
+  if (heldMoveKeys.has('KeyW')) y -= 1;
+  if (heldMoveKeys.has('KeyS')) y += 1;
+  if (x === 0 && y === 0) return null;
+  const len = Math.hypot(x, y);
+  return { x: x / len, y: y / len };
+}
+
+/** 按当前界面把 WASD 方向分发给村庄或战斗场地（对话/剧场期间不驱动战斗）。 */
+function syncKeyMove(): void {
+  const dir = movesPanel.isOpen ? null : keyMoveDir();
+  if (courtyard.isOpen || courtyard.isDialogueActive) {
+    courtyard.setMoveInput(dir);
+    engine.setPlayerMoveDir(null);
+  } else {
+    courtyard.setMoveInput(null);
+    engine.setPlayerMoveDir(dir);
   }
-  if (engine.playerEvade(aimPoint)) clearLeftHold();
-  else playDuelDeniedSfx();
+}
+
+window.addEventListener('keydown', (event) => {
+  if (!Object.hasOwn(MOVE_KEY_CODES, event.code)) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (heldMoveKeys.has(event.code)) return;
+  heldMoveKeys.add(event.code);
+  syncKeyMove();
 });
 window.addEventListener('keyup', (event) => {
-  if (event.code === 'Space') event.preventDefault();
+  if (!Object.hasOwn(MOVE_KEY_CODES, event.code)) return;
+  if (!heldMoveKeys.delete(event.code)) return;
+  syncKeyMove();
 });
 
 window.addEventListener('blur', () => {
+  heldMoveKeys.clear();
+  syncKeyMove();
   draggingDummy = false;
   engine.setDummyDragHold(false);
   clearLeftHold();
@@ -969,9 +1234,21 @@ function handleEvents(): void {
   for (const ev of pending) {
     switch (ev.type) {
       case 'hit': {
-        if (ev.defender === 'dummy' && activeCharacter && !lowHpBubbleShown && state.dummy.hp > 0 && state.dummy.hp <= 300) {
-          lowHpBubbleShown = true;
-          showDummyBubble(activeCharacter.battleBubbles.lowHp);
+        if (ev.defender === 'dummy' && activeCharacter && state.dummy.hp > 0) {
+          if (!phase2Triggered && state.dummy.hp <= DUEL_MAX_HP * 0.45) {
+            phase2Triggered = true;
+            updateBossHudBadge();
+            bgm.setIntensity(2);
+            syncBgmUi();
+            playDialogueFoley('phase2');
+            vfx.spawnImpact(state.dummy.x, state.dummy.y, activeCharacter.accent, true);
+            vfx.spawnFloat('认真模式！', state.dummy.x, state.dummy.y - 86, '#ffe588', '#2a160c', 1.15);
+            addShake(5.5, 0.16);
+            showDummyBubble(activeCharacter.battleBubbles.phase2);
+          } else if (!lowHpBubbleShown && state.dummy.hp <= 260) {
+            lowHpBubbleShown = true;
+            showDummyBubble(activeCharacter.battleBubbles.lowHp);
+          }
         }
         if (ev.attacker === 'player' && ev.move === 'act:tap') tutorialMarkDone('tap');
         if (ev.attacker === 'player' && ev.move === 'act:toss') tutorialMarkDone('toss');
@@ -991,10 +1268,18 @@ function handleEvents(): void {
           `-${ev.damage}`,
           def.x,
           def.y - 54,
-          ev.knockdown ? '#ffe16e' : '#ff8c78',
+          ev.knockdown ? '#ffe16e' : ev.fireResisted ? '#ffb380' : '#ff8c78',
           '#2b1710',
           heavy ? 1.25 : 1,
         );
+        if (ev.fireResisted) {
+          const rKey = `${ev.defender}:fireResist`;
+          const rNow = performance.now();
+          if (rNow - (whiffShownAt.get(rKey) ?? -9999) >= 340) {
+            whiffShownAt.set(rKey, rNow);
+            vfx.spawnFloat('抗火', def.x - 42, def.y - 84, '#ffc288', '#331a0c', 0.88);
+          }
+        }
         reactToHit(ev.defender, heavy, ev.armor, ev.followup && !heavy);
         if (heavy) addShake(8, 0.18);
         else if (!ev.followup && !ev.armor) addShake(3, 0.1);
@@ -1314,20 +1599,39 @@ function handleEvents(): void {
       case 'ko':
         playDuelKoSfx(ev.winner === 'player');
         if (activeCharacter) {
+          bgm.stop(0.35);
+          syncBgmUi();
           const char = activeCharacter;
+          const tier = activeTier;
           banner.hidden = true;
           courtyard.showPostBattle(
             char,
+            tier,
             ev.winner === 'player',
             () => {
               lowHpBubbleShown = false;
+              phase2Triggered = false;
+              updateBossHudBadge();
               resetBattle();
+              showBossIntro(char, tier);
             },
             () => openCourtyard(),
           );
+        } else {
+          bgm.duck(0.28, 1600);
         }
         break;
       case 'zoneConsumed':
+        break;
+      case 'stageHazardBurst':
+        if (ev.kind === 'ember') {
+          playDialogueFoley('flame');
+          vfx.spawnImpact(ev.x, ev.y, '#ff7b34', true);
+          addShake(5, 0.14);
+        } else {
+          playDialogueFoley('magic');
+          vfx.spawnImpact(ev.x, ev.y, '#d698ff', false);
+        }
         break;
     }
   }
@@ -1548,7 +1852,7 @@ function renderFrameSide(side: DuelSide, refs: FbRefs, fighter: DuelFighter): vo
 
 function renderBanner(): void {
   const over = engine.state.over;
-  if (over === null) {
+  if (over === null || activeCharacter !== null) {
     banner.hidden = true;
     return;
   }
@@ -1565,10 +1869,10 @@ type TutorialTrackId = 'basic' | 'advanced';
 type TutorialStepId = 'move' | 'tap' | 'skill' | 'evade' | 'barrier' | 'toss';
 interface TutorialStepDef { id: TutorialStepId; track: TutorialTrackId; title: string; text: string }
 const TUTORIAL_STEPS: ReadonlyArray<TutorialStepDef> = [
-  { id: 'move', track: 'basic', title: '点地移动', text: '点一下地面，你的猪会走过去。试试点远一点，再点木桩附近。' },
+  { id: 'move', track: 'basic', title: 'WASD 移动', text: '按 WASD 走动（也可以点地面）。试着走到木桩附近。' },
   { id: 'tap', track: 'basic', title: '轻攻', text: '点一下木桩（远点会自动追过去打一次）。' },
   { id: 'skill', track: 'basic', title: '技能区放招', text: '踩进地上发光的技能区，按住左键蓄力、拖动瞄准、松手释放。' },
-  { id: 'evade', track: 'advanced', title: '闪避翻滚', text: '滚动滚轮（或按 Shift / 空格），朝光标方向翻滚躲开攻击。' },
+  { id: 'evade', track: 'advanced', title: '闪避翻滚', text: '滚动滚轮，朝光标方向翻滚躲开攻击。' },
   { id: 'barrier', track: 'advanced', title: '格挡屏障', text: '长按右键蓄力，松手展开屏障吸收伤害；蓄力时被打中会中断。' },
   { id: 'toss', track: 'advanced', title: '贴身顶飞', text: '走到木桩贴身范围，长按住它蓄力、松手顶飞（无视防御，3s 冷却）。' },
 ];
@@ -1602,7 +1906,7 @@ function tutorialPersistDone(track: TutorialTrackId): void {
 
 function tutorialRender(): void {
   const steps = TUTORIAL_TRACKS[tutorialTrack].steps;
-  tutorialCard.hidden = !tutorialActive;
+  tutorialCard.hidden = !tutorialActive || activeCharacter !== null;
   toggleTutorialBasic.setAttribute('aria-pressed', String(tutorialActive && tutorialTrack === 'basic'));
   toggleTutorialAdvanced.setAttribute('aria-pressed', String(tutorialActive && tutorialTrack === 'advanced'));
   if (!tutorialActive) return;
@@ -1687,6 +1991,11 @@ let accumulator = 0;
 function frame(ts: number): void {
   const dt = Math.min(0.08, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
+  if (courtyard.isOpen || courtyard.isDialogueActive || movesPanel.isOpen) {
+    accumulator = 0;
+    window.requestAnimationFrame(frame);
+    return;
+  }
   accumulator += dt * 1000;
 
   const holdProgress = chargeStartedAt === null ? 0 : Math.min(1, (performance.now() - chargeStartedAt) / chargeDurationMs);
@@ -1804,6 +2113,14 @@ function frame(ts: number): void {
               purpleChantStep = chant.stepIndex;
               playDuelPurpleChant(chant.stepIndex);
             }
+            if (state.config.playerTraits?.purpleSplitCast) {
+              purpleSplitHint.hidden = false;
+              purpleSplitHint.dataset.phase = holdProgress >= 1 ? 'purple' : holdProgress >= 0.5 ? 'red' : 'blue';
+            } else {
+              purpleSplitHint.hidden = true;
+            }
+          } else {
+            purpleSplitHint.hidden = true;
           }
           playerEl.style.setProperty('--charge', holdProgress.toFixed(3));
           overlayFx.setAim({
@@ -1846,6 +2163,7 @@ function frame(ts: number): void {
     isDark,
     sonicAim,
     state.config.zoneMode === 'all',
+    state.stageHazard,
   );
   vfx.renderFxLayer(fxCtx, state.player, state.dummy, state.config.domain, isDark, showAura);
   updateSonicSpin(dt);
@@ -1910,9 +2228,11 @@ declare global {
       engine: DuelEngine;
       configure: typeof configure;
       resetBattle: typeof resetBattle;
+      bgm: ReturnType<typeof createDuelBgmController>;
+      movesPanel: ReturnType<typeof createMovesPanelController>;
     };
   }
 }
-window.__duel = { engine, configure, resetBattle };
+window.__duel = { engine, configure, resetBattle, bgm, movesPanel };
 // 预热共享 AudioContext：首次创建同步阻塞 ~60ms 会让首个放招卡一帧，开窗时先建好（见 warmDuelAudioContext）。
 warmDuelAudioContext();

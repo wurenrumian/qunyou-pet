@@ -791,8 +791,9 @@ body.window-hidden *::after {
   }
 }
 
-/* Starry eyes: gentle sparkle pulse on the inner golden stars only while active. */
-.expr-starry-star {
+/* Starry eyes: lively golden star twinkle + alternating mini-sparkle shimmer only while active. */
+.expr-starry-star,
+.expr-starry-spark {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -802,16 +803,36 @@ body.window-hidden *::after {
 }
 
 .expr-on-starry .expr-starry-star-b {
-  animation-delay: -0.22s;
+  animation-delay: -0.24s;
+}
+
+.expr-on-starry .expr-starry-spark {
+  animation: expr-starry-spark 1.25s ease-in-out infinite;
+}
+
+.expr-on-starry .expr-starry-spark-b {
+  animation-delay: -0.62s;
 }
 
 @keyframes expr-starry-twinkle {
   0%,
   100% {
-    transform: scale(0.95);
+    transform: scale(0.95) rotate(-3deg);
   }
   50% {
-    transform: scale(1.07);
+    transform: scale(1.08) rotate(3deg);
+  }
+}
+
+@keyframes expr-starry-spark {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.76) rotate(-8deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12) rotate(8deg);
   }
 }
 
@@ -840,6 +861,7 @@ body.window-hidden *::after {
 @media (prefers-reduced-motion: reduce) {
   .expr-on-dizzy .expr-dizzy-spiral,
   .expr-on-starry .expr-starry-star,
+  .expr-on-starry .expr-starry-spark,
   .expr-on-shiny .expr-shiny-glint {
     animation: none;
   }

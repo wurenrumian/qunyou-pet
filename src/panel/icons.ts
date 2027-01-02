@@ -28,6 +28,7 @@ const PATHS: Record<PanelIcon, string> = {
   dead: '<circle cx="12" cy="12" r="7.7"/><path d="m9 9 2 2M11 9l-2 2M13 9l2 2M15 9l-2 2"/><path d="M8.6 16c2.2-1 4.6-1 6.8 0"/>',
   food: '<path d="M4.5 11.5h15a7.5 7.5 0 0 1-15 0Z"/><path d="M8.5 8.2c.2-2 1.7-3.2 3.5-3.2s3.3 1.2 3.5 3.2"/><path d="M5 20h14"/>',
   screen: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2.2"/><path d="M8.5 20h7M12 16v4"/><circle cx="10.2" cy="10.3" r="1" fill="currentColor" stroke="none"/><circle cx="13.8" cy="10.3" r="1" fill="currentColor" stroke="none"/>',
+  duel: '<path d="M4.5 17.5h15"/><path d="M7 17.5V9.2l5-3.2 5 3.2v8.3"/><circle cx="9.6" cy="13" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.4" cy="13" r="0.9" fill="currentColor" stroke="none"/>',
   combo: '<circle cx="5.2" cy="12" r="2.4"/><circle cx="18.8" cy="12" r="2.4"/><path d="M7.6 12h8.8M10.4 9.2v5.6M13.6 9.2v5.6"/>',
   face: '<circle cx="12" cy="12" r="8.2"/><path d="M9 10.2h.01M15 10.2h.01" stroke-width="2.4"/><path d="M8.8 14.3a3.8 3.8 0 0 0 6.4 0"/>',
 };

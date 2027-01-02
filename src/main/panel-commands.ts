@@ -448,6 +448,10 @@ export function dispatchPanelCommand(
     }
     case 'macro': {
       if (typeof command.macroId !== 'string') return {};
+      if (command.macroId === 'duel') {
+        ports.openDuel();
+        return command.keepOpen ? {} : { close: true };
+      }
       const expression = expressionIdFromMacroId(command.macroId);
       if (expression) {
         if (!ports.isSleeping()) {

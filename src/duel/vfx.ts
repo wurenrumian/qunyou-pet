@@ -15,6 +15,7 @@ import {
   type DuelMoveId,
   type DuelPoint,
   type DuelSide,
+  type DuelStageHazard,
   type DuelZone,
 } from '../shared/duel/types';
 import { recoveryFrames } from '../shared/duel/reactions';
@@ -656,8 +657,14 @@ export class DuelVfx {
     dark: boolean,
     sonicAim: { from: DuelPoint; to: DuelPoint; progress: number } | null = null,
     compactZones = false,
+    stageHazard: DuelStageHazard | null = null,
   ): void {
     ctx.clearRect(0, 0, SCENE_W, SCENE_H);
+
+    // 0. 场地专属动态机关（食肆街炭火火星圈 / 魔法林星光泉眼）
+    if (stageHazard) {
+      this.drawStageHazard(ctx, stageHazard);
+    }
 
     // 1. 地面 2.5D 技能区符阵
     const zoneRadius = compactZones ? DUEL_ALL_ZONE_RADIUS : DUEL_ZONE_RADIUS;
@@ -705,6 +712,82 @@ export class DuelVfx {
         ctx.restore();
       }
     }
+  }
+
+  private drawStageHazard(ctx: CanvasRenderingContext2D, hz: DuelStageHazard): void {
+    const rx = hz.radius;
+    const ry = hz.radius * 0.58;
+    ctx.save();
+    ctx.translate(hz.x, hz.y + 12);
+
+    if (hz.kind === 'ember') {
+      const warnRatio = Math.min(1, hz.elapsed / Math.max(1, hz.warnFrames));
+      const bursting = hz.triggered;
+      ctx.save();
+      ctx.scale(1, ry / rx);
+      // 外预警红橙环
+      ctx.fillStyle = bursting
+        ? 'rgba(255, 112, 34, 0.45)'
+        : `rgba(255, 92, 32, ${(0.1 + 0.18 * warnRatio).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = bursting ? '#fff098' : '#ff7b34';
+      ctx.lineWidth = bursting ? 5 : 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.stroke();
+      // 内扩散进度环（填满即爆！）
+      if (!bursting) {
+        ctx.fillStyle = 'rgba(255, 180, 72, 0.22)';
+        ctx.beginPath();
+        ctx.arc(0, 0, rx * warnRatio, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.font = '800 12px "Microsoft YaHei UI", "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(42, 16, 8, 0.85)';
+      const lbl = bursting ? '🔥 旺火爆燃！' : '🔥 炭火预警（盾可吸）';
+      ctx.strokeText(lbl, 0, ry + 14);
+      ctx.fillStyle = '#ffe596';
+      ctx.fillText(lbl, 0, ry + 14);
+    } else {
+      // 星月魔法林：星光回复泉眼
+      const bloom = Math.min(1, hz.elapsed / Math.max(1, hz.warnFrames));
+      const pulse = 1 + Math.sin(this.time * 6) * 0.04;
+      ctx.save();
+      ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, 8, 0, 0, rx * pulse);
+      g.addColorStop(0, `rgba(248, 224, 255, ${(0.42 * bloom).toFixed(3)})`);
+      g.addColorStop(0.55, `rgba(182, 118, 255, ${(0.26 * bloom).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(140, 88, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 226, 134, ${(0.85 * bloom).toFixed(3)})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, rx * 0.92 * pulse, this.time * 0.9, this.time * 0.9 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      ctx.font = '800 12px "Microsoft YaHei UI", "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(28, 14, 46, 0.85)';
+      const lbl = '✦ 星光泉（+55血 · +1闪）';
+      ctx.strokeText(lbl, 0, ry + 14);
+      ctx.fillStyle = '#f5dcff';
+      ctx.fillText(lbl, 0, ry + 14);
+    }
+
+    ctx.restore();
   }
 
   private drawSkillZone(

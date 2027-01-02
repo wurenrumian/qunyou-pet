@@ -596,7 +596,7 @@ export function isChargeBurstEdgeMode(value: unknown): value is ChargeBurstEdgeM
 }
 
 /** Built-in reaction macros that can be placed on the radial ring or used in combos. */
-export const BUILTIN_MACRO_IDS = ['charge', 'feed', 'lockScreen'] as const;
+export const BUILTIN_MACRO_IDS = ['charge', 'feed', 'lockScreen', 'duel'] as const;
 export type BuiltinMacroId = (typeof BUILTIN_MACRO_IDS)[number];
 
 /** Particle effects that can run alongside any combo step. */
@@ -742,6 +742,7 @@ export type PanelIcon =
   | 'dead'
   | 'food'
   | 'screen'
+  | 'duel'
   | 'combo'
   | 'face';
 

@@ -272,6 +272,15 @@ export function buildAllPanelItems(config: AppConfig, runtime: PanelModelRuntime
       tone: 'sky',
       active: lockScreenActive,
     },
+    {
+      kind: 'macro',
+      id: 'macro-duel',
+      macroId: 'duel',
+      label: '进入猪圈',
+      hint: '打开群友村与猪圈切磋窗口',
+      icon: 'duel',
+      tone: 'rose',
+    },
     ...config.combos.map((combo, index): PanelItem => ({
       kind: 'macro',
       id: `macro-${comboMacroId(combo.id)}`,
@@ -284,14 +293,14 @@ export function buildAllPanelItems(config: AppConfig, runtime: PanelModelRuntime
       icon: 'combo',
       tone: index % 2 === 0 ? 'sage' : 'rose',
     })),
-    ...EXPRESSION_IDS.map((exprId, index): PanelItem => ({
+    ...EXPRESSION_IDS.map((exprId): PanelItem => ({
       kind: 'macro',
       id: `macro-${expressionMacroId(exprId)}`,
       macroId: expressionMacroId(exprId),
       label: EXPRESSION_META[exprId].label,
       hint: `表情 · ${EXPRESSION_META[exprId].triggerSummary}`,
       icon: 'face',
-      tone: index % 2 === 0 ? 'rose' : 'sage',
+      tone: 'rose',
     })),
   ];
   const withMacros: PanelItem[] = [...items.slice(0, -2), ...macroItems, ...items.slice(-2)];

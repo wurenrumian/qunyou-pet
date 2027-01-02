@@ -10,6 +10,8 @@
  *   fgCanvas   → 前栅栏（位于小猪前方，强化“在栅栏里活动”的纵深感）+ 前景草丛野花
  */
 
+import type { DuelStageId } from '../shared/duel/types';
+
 export const SCENE_W = 1340;
 export const SCENE_H = 760;
 
@@ -709,13 +711,317 @@ function drawBackAndSideFences(ctx: CanvasRenderingContext2D, p: ScenePalette): 
   }
 }
 
-export function renderBackScene(ctx: CanvasRenderingContext2D, dark: boolean): void {
+/** 竹林神社专属决斗场（枯山水白沙庭院 + 翠竹围栏 + 苍蓝石灯笼 + 无下限微纹）。 */
+function renderShrineArena(ctx: CanvasRenderingContext2D, p: ScenePalette, rand: () => number): void {
+  const outer = ctx.createLinearGradient(0, 0, 0, SCENE_H);
+  outer.addColorStop(0, p.dark ? '#10241c' : '#3d7845');
+  outer.addColorStop(1, p.dark ? '#0b1915' : '#2d5c37');
+  ctx.fillStyle = outer;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+  ctx.save();
+  drawPenInteriorPath(ctx);
+  ctx.clip();
+  const sand = ctx.createRadialGradient(ARENA_CX, ARENA_CY, 90, ARENA_CX, ARENA_CY, 760);
+  sand.addColorStop(0, p.dark ? '#3f4b54' : '#e7dfc9');
+  sand.addColorStop(0.75, p.dark ? '#313b43' : '#d2c7ae');
+  sand.addColorStop(1, p.dark ? '#232c33' : '#b7ab91');
+  ctx.fillStyle = sand;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+  // 枯山水细沙横纹
+  ctx.strokeStyle = p.dark ? 'rgba(135, 185, 220, 0.08)' : 'rgba(128, 114, 88, 0.16)';
+  ctx.lineWidth = 2;
+  for (let y = 78; y < SCENE_H - 54; y += 22) {
+    ctx.beginPath();
+    ctx.moveTo(56, y);
+    ctx.lineTo(SCENE_W - 56, y);
+    ctx.stroke();
+  }
+  // 中央淡青无下限术式阵纹（克制不抢招式特效）
+  ctx.save();
+  ctx.translate(ARENA_CX, ARENA_CY);
+  ctx.scale(1, 0.56);
+  ctx.strokeStyle = p.dark ? 'rgba(104, 192, 255, 0.24)' : 'rgba(72, 152, 232, 0.22)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 215, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([12, 14]);
+  ctx.strokeStyle = p.dark ? 'rgba(244, 102, 130, 0.2)' : 'rgba(220, 74, 104, 0.16)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 145, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+  ctx.restore();
+
+  drawBackAndSideFences(ctx, p);
+  // 神社四角苍蓝石灯笼 + 竹枝点缀
+  for (const [lx, ly] of [[112, 86], [1228, 86], [116, 650], [1224, 650]] as const) {
+    const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, 52);
+    g.addColorStop(0, 'rgba(116, 208, 255, 0.45)');
+    g.addColorStop(1, 'rgba(116, 208, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c4ecff';
+    ctx.beginPath();
+    ctx.arc(lx, ly, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 16; i += 1) {
+    const bx = i < 8 ? 14 + (i % 4) * 9 : SCENE_W - 42 + (i % 4) * 9;
+    const by = 80 + rand() * 580;
+    ctx.fillStyle = p.dark ? '#2b6644' : '#4fa858';
+    ctx.fillRect(bx, by - 55, 6, 75);
+  }
+}
+
+/** 烈焰食肆街专属决斗场（青石酒肆庭院 + 四角炭火盆 + 暖红灯笼串）。 */
+function renderTavernArena(ctx: CanvasRenderingContext2D, p: ScenePalette, rand: () => number): void {
+  const outer = ctx.createLinearGradient(0, 0, 0, SCENE_H);
+  outer.addColorStop(0, p.dark ? '#221712' : '#6c4932');
+  outer.addColorStop(1, p.dark ? '#18100c' : '#4e3322');
+  ctx.fillStyle = outer;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+  ctx.save();
+  drawPenInteriorPath(ctx);
+  ctx.clip();
+  const floor = ctx.createRadialGradient(ARENA_CX, ARENA_CY, 90, ARENA_CX, ARENA_CY, 760);
+  floor.addColorStop(0, p.dark ? '#4c382c' : '#c9a87e');
+  floor.addColorStop(0.75, p.dark ? '#382921' : '#b28e64');
+  floor.addColorStop(1, p.dark ? '#291e18' : '#96724c');
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+  // 大块温热青石砖拼缝
+  ctx.strokeStyle = p.dark ? 'rgba(20, 12, 8, 0.25)' : 'rgba(92, 62, 34, 0.16)';
+  ctx.lineWidth = 1.6;
+  for (let y = 78; y < SCENE_H - 40; y += 54) {
+    ctx.beginPath();
+    ctx.moveTo(42, y);
+    ctx.lineTo(SCENE_W - 42, y);
+    ctx.stroke();
+    const off = (Math.floor(y / 54) % 2) * 44;
+    for (let x = 60 + off; x < SCENE_W - 60; x += 88) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + 54);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  drawBackAndSideFences(ctx, p);
+  // 四角旺火炭盆（暗示本场地「炭火旺灶」热力机制！）
+  for (const [bx, by] of [[120, 108], [1220, 108], [120, 646], [1220, 646]] as const) {
+    const glow = ctx.createRadialGradient(bx, by, 4, bx, by, 68);
+    glow.addColorStop(0, 'rgba(255, 166, 68, 0.52)');
+    glow.addColorStop(0.6, 'rgba(255, 92, 36, 0.2)');
+    glow.addColorStop(1, 'rgba(255, 92, 36, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(bx, by, 68, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2d2320';
+    ctx.beginPath();
+    ctx.ellipse(bx, by + 4, 24, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff7d34';
+    ctx.beginPath();
+    ctx.ellipse(bx, by, 17, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffe888';
+    ctx.beginPath();
+    ctx.ellipse(bx, by - 1, 9, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 后栅栏悬红灯笼
+  for (let i = 0; i < 6; i += 1) {
+    const lx = 220 + i * 180 + (rand() - 0.5) * 6;
+    const ly = PEN_GEOM.backY - 14;
+    const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 36);
+    lg.addColorStop(0, 'rgba(255, 148, 72, 0.45)');
+    lg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d94832';
+    roundRectPath(ctx, lx - 8, ly - 10, 16, 18, 5);
+    ctx.fill();
+  }
+}
+
+/** 星月魔法林专属决斗场（奇幻苔藓秘境 + 星月紫金法阵 + 发光巨菇）。 */
+function renderGladeArena(ctx: CanvasRenderingContext2D, p: ScenePalette, rand: () => number): void {
+  const outer = ctx.createLinearGradient(0, 0, 0, SCENE_H);
+  outer.addColorStop(0, p.dark ? '#141830' : '#26464e');
+  outer.addColorStop(1, p.dark ? '#0f1426' : '#1c363e');
+  ctx.fillStyle = outer;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+  ctx.save();
+  drawPenInteriorPath(ctx);
+  ctx.clip();
+  const floor = ctx.createRadialGradient(ARENA_CX, ARENA_CY, 90, ARENA_CX, ARENA_CY, 760);
+  floor.addColorStop(0, p.dark ? '#2d2848' : '#4d6f6a');
+  floor.addColorStop(0.72, p.dark ? '#21203a' : '#3a5958');
+  floor.addColorStop(1, p.dark ? '#16172c' : '#2a4548');
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+  // 中央星月紫金魔法阵微纹
+  ctx.save();
+  ctx.translate(ARENA_CX, ARENA_CY);
+  ctx.scale(1, 0.56);
+  const mg = ctx.createRadialGradient(0, 0, 20, 0, 0, 260);
+  mg.addColorStop(0, 'rgba(186, 124, 255, 0.22)');
+  mg.addColorStop(1, 'rgba(186, 124, 255, 0)');
+  ctx.fillStyle = mg;
+  ctx.beginPath();
+  ctx.arc(0, 0, 260, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(242, 208, 108, 0.34)';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, 205, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([8, 12]);
+  ctx.strokeStyle = 'rgba(196, 140, 255, 0.34)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 150, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 散落荧光孢子点缀
+  for (let i = 0; i < 36; i += 1) {
+    const sx = 90 + rand() * (SCENE_W - 180);
+    const sy = 90 + rand() * (SCENE_H - 180);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(218, 168, 255, 0.22)' : 'rgba(255, 228, 134, 0.22)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2 + rand() * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  drawBackAndSideFences(ctx, p);
+  // 四角发光魔菇
+  for (const [mx, my, col] of [
+    [114, 102, '#c868e8'],
+    [1224, 102, '#78b8ff'],
+    [112, 650, '#78b8ff'],
+    [1226, 650, '#c868e8'],
+  ] as const) {
+    const g = ctx.createRadialGradient(mx, my - 8, 2, mx, my - 8, 48);
+    g.addColorStop(0, 'rgba(206, 144, 255, 0.42)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(mx, my - 8, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#efe2d0';
+    roundRectPath(ctx, mx - 6, my - 8, 12, 20, 4);
+    ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(mx, my - 10, 22, 12, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** 决斗场公共氛围后处理：柔和中央立回环线 + 场景色温天光 + 四周微暗角，拉开角色/技能区与地面的层次感。 */
+function drawArenaAtmosphere(ctx: CanvasRenderingContext2D, p: ScenePalette, stage: DuelStageId): void {
+  // 1. 后院与食肆街增加克制的地面中央立回环线（神社/魔法林自带庭院与法阵）
+  if (stage === 'backyard' || stage === 'tavern') {
+    ctx.save();
+    ctx.translate(ARENA_CX, ARENA_CY);
+    ctx.scale(1, 0.54);
+    ctx.strokeStyle =
+      stage === 'backyard'
+        ? p.dark
+          ? 'rgba(220, 198, 152, 0.14)'
+          : 'rgba(116, 78, 34, 0.18)'
+        : p.dark
+          ? 'rgba(255, 196, 134, 0.16)'
+          : 'rgba(128, 72, 34, 0.18)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 235, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2. 分场景方向性天光漫射
+  const lightGrad = ctx.createRadialGradient(
+    stage === 'glade' ? SCENE_W * 0.72 : SCENE_W * 0.28,
+    SCENE_H * 0.18,
+    40,
+    ARENA_CX,
+    ARENA_CY,
+    820,
+  );
+  if (stage === 'shrine') {
+    lightGrad.addColorStop(0, p.dark ? 'rgba(110, 196, 255, 0.12)' : 'rgba(218, 244, 255, 0.22)');
+    lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  } else if (stage === 'tavern') {
+    lightGrad.addColorStop(0, p.dark ? 'rgba(255, 156, 78, 0.14)' : 'rgba(255, 222, 166, 0.2)');
+    lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  } else if (stage === 'glade') {
+    lightGrad.addColorStop(0, p.dark ? 'rgba(182, 132, 255, 0.16)' : 'rgba(196, 164, 255, 0.18)');
+    lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  } else {
+    lightGrad.addColorStop(0, p.dark ? 'rgba(182, 206, 255, 0.08)' : 'rgba(255, 248, 208, 0.18)');
+    lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  }
+  ctx.fillStyle = lightGrad;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+  // 3. 克制的四周暗角，把视觉焦点收拢在双猪交锋区域
+  const vig = ctx.createRadialGradient(ARENA_CX, ARENA_CY, 320, ARENA_CX, ARENA_CY, 830);
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(1, p.dark ? 'rgba(4, 6, 10, 0.34)' : 'rgba(24, 18, 8, 0.16)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+}
+
+export function renderBackScene(
+  ctx: CanvasRenderingContext2D,
+  dark: boolean,
+  stage: DuelStageId = 'backyard',
+): void {
   const p = dark ? DARK_PALETTE : LIGHT_PALETTE;
   const rand = mulberry32(20261231);
   ctx.clearRect(0, 0, SCENE_W, SCENE_H);
+  if (stage === 'shrine') {
+    renderShrineArena(ctx, p, rand);
+    drawArenaAtmosphere(ctx, p, stage);
+    return;
+  }
+  if (stage === 'tavern') {
+    renderTavernArena(ctx, p, rand);
+    drawArenaAtmosphere(ctx, p, stage);
+    return;
+  }
+  if (stage === 'glade') {
+    renderGladeArena(ctx, p, rand);
+    drawArenaAtmosphere(ctx, p, stage);
+    return;
+  }
   drawFullMeadow(ctx, p, rand);
   drawBackAndSideFences(ctx, p);
   drawBackProps(ctx, p, rand);
+  drawArenaAtmosphere(ctx, p, stage);
 }
 
 /** 前栅栏：绘于小猪与 FX 上方，压低高度贴着底部，保证整屏活动清晰且围合完整。 */
@@ -752,7 +1058,85 @@ export function renderFrontFence(ctx: CanvasRenderingContext2D, dark: boolean): 
   }
 }
 
-/* ==================== 前院社交场景手绘 2.5D 渲染 ==================== */
+/* ==================== 前院社交场景手绘 2.5D 渲染（战斗家园升级版） ==================== */
+
+export type CourtyardTimeOfDay = 'day' | 'dusk' | 'night';
+
+interface CourtyardTheme {
+  time: CourtyardTimeOfDay;
+  grassTop: string;
+  grassMid: string;
+  grassBot: string;
+  stripe: string;
+  sunWarm: string;
+  ambientTint: string | null;
+  stoneTop: string;
+  stoneBot: string;
+  stoneHi: string;
+  waterDeep: string;
+  waterMid: string;
+  waterRim: string;
+  lanternGlow: string;
+  lanternRadius: number;
+  treeShadow: string;
+}
+
+const COURTYARD_THEMES: Record<CourtyardTimeOfDay, CourtyardTheme> = {
+  day: {
+    time: 'day',
+    grassTop: '#80be56',
+    grassMid: '#6ba844',
+    grassBot: '#578f36',
+    stripe: 'rgba(255, 250, 212, 0.075)',
+    sunWarm: 'rgba(255, 248, 198, 0.22)',
+    ambientTint: null,
+    stoneTop: '#ede3ce',
+    stoneBot: '#cbbca0',
+    stoneHi: 'rgba(255, 253, 244, 0.72)',
+    waterDeep: '#3b86a8',
+    waterMid: '#62b2cf',
+    waterRim: '#8d7a5e',
+    lanternGlow: 'rgba(255, 224, 134, 0.36)',
+    lanternRadius: 38,
+    treeShadow: 'rgba(32, 70, 22, 0.16)',
+  },
+  dusk: {
+    time: 'dusk',
+    grassTop: '#768f42',
+    grassMid: '#5e7835',
+    grassBot: '#465d2a',
+    stripe: 'rgba(255, 196, 128, 0.075)',
+    sunWarm: 'rgba(255, 178, 96, 0.26)',
+    ambientTint: 'rgba(210, 96, 44, 0.11)',
+    stoneTop: '#dfd0b8',
+    stoneBot: '#b39c7e',
+    stoneHi: 'rgba(255, 224, 180, 0.56)',
+    waterDeep: '#375878',
+    waterMid: '#6388a3',
+    waterRim: '#6d5841',
+    lanternGlow: 'rgba(255, 194, 96, 0.56)',
+    lanternRadius: 60,
+    treeShadow: 'rgba(36, 28, 14, 0.22)',
+  },
+  night: {
+    time: 'night',
+    grassTop: '#29482a',
+    grassMid: '#203a22',
+    grassBot: '#162a1a',
+    stripe: 'rgba(170, 218, 190, 0.045)',
+    sunWarm: 'rgba(146, 196, 232, 0.1)',
+    ambientTint: 'rgba(16, 28, 56, 0.18)',
+    stoneTop: '#767a72',
+    stoneBot: '#545850',
+    stoneHi: 'rgba(210, 232, 245, 0.2)',
+    waterDeep: '#1a3852',
+    waterMid: '#2c5472',
+    waterRim: '#4a4338',
+    lanternGlow: 'rgba(255, 208, 110, 0.68)',
+    lanternRadius: 72,
+    treeShadow: 'rgba(6, 14, 12, 0.34)',
+  },
+};
 
 function drawSteppingStone(
   ctx: CanvasRenderingContext2D,
@@ -761,31 +1145,23 @@ function drawSteppingStone(
   rx: number,
   ry: number,
   rot: number,
-  dark: boolean,
+  t: CourtyardTheme,
 ): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
-  // 地面柔影
-  ctx.fillStyle = dark ? 'rgba(0,0,0,0.28)' : 'rgba(42, 68, 22, 0.24)';
+  ctx.fillStyle = t.time === 'night' ? 'rgba(0,0,0,0.34)' : 'rgba(38, 60, 18, 0.24)';
   ctx.beginPath();
   ctx.ellipse(2, 4, rx + 2, ry + 2, 0, 0, Math.PI * 2);
   ctx.fill();
-  // 石板主体
   const g = ctx.createLinearGradient(0, -ry, 0, ry);
-  if (dark) {
-    g.addColorStop(0, '#72756a');
-    g.addColorStop(1, '#52554c');
-  } else {
-    g.addColorStop(0, '#e8dec8');
-    g.addColorStop(1, '#cbbca0');
-  }
+  g.addColorStop(0, t.stoneTop);
+  g.addColorStop(1, t.stoneBot);
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
-  // 顶部微高光
-  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,252,240,0.65)';
+  ctx.strokeStyle = t.stoneHi;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.ellipse(-rx * 0.14, -ry * 0.18, rx * 0.62, ry * 0.46, 0, Math.PI * 1.05, Math.PI * 1.9);
@@ -793,14 +1169,407 @@ function drawSteppingStone(
   ctx.restore();
 }
 
+function drawDojoArchway(ctx: CanvasRenderingContext2D, cx: number, baseY: number, p: ScenePalette, t: CourtyardTheme): void {
+  const gateHalf = 74;
+  const postH = 66;
+  // 门前宽踏步石
+  drawSteppingStone(ctx, cx, baseY + 18, 76, 20, 0, t);
+
+  // 牌坊投地阴影
+  ctx.fillStyle = p.shadow;
+  ctx.beginPath();
+  ctx.ellipse(cx + 6, baseY + 8, 96, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 双朱漆/深木立柱
+  for (const dir of [-1, 1] as const) {
+    const px = cx + dir * gateHalf;
+    // 石柱础
+    ctx.fillStyle = t.stoneBot;
+    ctx.beginPath();
+    ctx.ellipse(px, baseY + 2, 16, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = t.stoneTop;
+    ctx.beginPath();
+    ctx.ellipse(px, baseY - 2, 13, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 木柱
+    drawFencePost(ctx, px, baseY - 2, postH, 18, p);
+  }
+
+  // 上横梁（微微上翘的鸟居/道场门檐）
+  const beamY = baseY - postH + 10;
+  ctx.fillStyle = p.woodDark;
+  roundRectPath(ctx, cx - gateHalf - 28, beamY - 8, (gateHalf + 28) * 2, 18, 6);
+  ctx.fill();
+  const roofG = ctx.createLinearGradient(0, beamY - 12, 0, beamY + 10);
+  roofG.addColorStop(0, t.time === 'night' ? '#4a3524' : '#825634');
+  roofG.addColorStop(1, p.woodDark);
+  ctx.fillStyle = roofG;
+  ctx.beginPath();
+  ctx.moveTo(cx - gateHalf - 34, beamY - 6);
+  ctx.quadraticCurveTo(cx, beamY - 16, cx + gateHalf + 34, beamY - 6);
+  ctx.lineTo(cx + gateHalf + 24, beamY + 8);
+  ctx.lineTo(cx - gateHalf - 24, beamY + 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = p.woodEdge;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // 门内两片温暖小暖帘（暗示推门即入后院赛场）
+  for (const offset of [-32, 8]) {
+    const nx = cx + offset;
+    const ny = beamY + 8;
+    const ng = ctx.createLinearGradient(nx, ny, nx, ny + 26);
+    ng.addColorStop(0, t.time === 'night' ? '#7a332b' : '#b8483c');
+    ng.addColorStop(1, t.time === 'night' ? '#58211b' : '#8e3228');
+    ctx.fillStyle = ng;
+    roundRectPath(ctx, nx, ny, 24, 24, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 232, 180, 0.45)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(nx + 12, ny + 12, 5.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 门两侧暖光灯笼
+  drawGateLantern(ctx, cx - gateHalf - 16, baseY - 26, t);
+  drawGateLantern(ctx, cx + gateHalf + 16, baseY - 26, t);
+}
+
+/** 左上：五条猪的「无下限青石禅意角」 */
+function drawGojoCorner(ctx: CanvasRenderingContext2D, cx: number, cy: number, p: ScenePalette, t: CourtyardTheme): void {
+  // 淡青色结界石盘地面
+  const aura = ctx.createRadialGradient(cx, cy + 16, 18, cx, cy + 16, 124);
+  aura.addColorStop(0, t.time === 'night' ? 'rgba(90, 178, 255, 0.22)' : 'rgba(116, 198, 255, 0.18)');
+  aura.addColorStop(0.65, t.time === 'night' ? 'rgba(72, 142, 235, 0.08)' : 'rgba(116, 198, 255, 0.06)');
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 16, 124, 68, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 淡雅圆石庭台 + 无下限微纹
+  ctx.save();
+  ctx.translate(cx, cy + 18);
+  ctx.scale(1, 0.56);
+  ctx.fillStyle = t.time === 'night' ? 'rgba(66, 82, 96, 0.55)' : 'rgba(222, 232, 238, 0.44)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 96, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = t.time === 'night' ? 'rgba(128, 206, 255, 0.42)' : 'rgba(84, 166, 245, 0.38)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 88, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([8, 10]);
+  ctx.strokeStyle = t.time === 'night' ? 'rgba(255, 118, 146, 0.35)' : 'rgba(232, 86, 112, 0.28)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, 64, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 石灯笼（左上侧，微泛苍蓝灵光）
+  const lx = cx - 96;
+  const ly = cy - 28;
+  ctx.fillStyle = p.shadow;
+  ctx.beginPath();
+  ctx.ellipse(lx + 4, ly + 30, 22, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = t.stoneBot;
+  roundRectPath(ctx, lx - 8, ly + 6, 16, 24, 3);
+  ctx.fill();
+  ctx.fillStyle = t.stoneTop;
+  roundRectPath(ctx, lx - 14, ly - 10, 28, 18, 4);
+  ctx.fill();
+  // 灯笼苍蓝光窗
+  const lg = ctx.createRadialGradient(lx, ly - 1, 1, lx, ly - 1, 32);
+  lg.addColorStop(0, 'rgba(140, 220, 255, 0.78)');
+  lg.addColorStop(1, 'rgba(90, 170, 255, 0)');
+  ctx.fillStyle = lg;
+  ctx.beginPath();
+  ctx.arc(lx, ly - 1, 32, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c8f0ff';
+  roundRectPath(ctx, lx - 6, ly - 6, 12, 10, 2);
+  ctx.fill();
+  // 石帽顶
+  ctx.fillStyle = t.stoneBot;
+  ctx.beginPath();
+  ctx.moveTo(lx - 20, ly - 9);
+  ctx.lineTo(lx, ly - 24);
+  ctx.lineTo(lx + 20, ly - 9);
+  ctx.closePath();
+  ctx.fill();
+
+  // 小竹榻 + 喜久福甜点碟
+  const bx = cx + 82;
+  const by = cy - 26;
+  ctx.fillStyle = p.shadow;
+  ctx.beginPath();
+  ctx.ellipse(bx + 3, by + 16, 36, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = t.time === 'night' ? '#495a38' : '#96b468';
+  roundRectPath(ctx, bx - 30, by - 4, 60, 20, 6);
+  ctx.fill();
+  ctx.strokeStyle = t.time === 'night' ? '#2c3822' : '#5e763a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // 白色大福小碟
+  ctx.fillStyle = '#eef5ff';
+  ctx.beginPath();
+  ctx.ellipse(bx, by + 5, 13, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(bx - 4, by + 3, 4.5, 0, Math.PI * 2);
+  ctx.arc(bx + 4, by + 4, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** 中上偏右/中：厨神猪的「红砖炭火小灶台」 */
+function drawChefStall(ctx: CanvasRenderingContext2D, cx: number, cy: number, p: ScenePalette, t: CourtyardTheme): void {
+  // 温暖灶台石地晕染
+  const g = ctx.createRadialGradient(cx, cy + 28, 12, cx, cy + 28, 120);
+  g.addColorStop(0, t.time === 'night' ? 'rgba(255, 142, 68, 0.2)' : 'rgba(244, 198, 130, 0.26)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 28, 120, 56, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const sx = cx - 94;
+  const sy = cy - 42;
+  // 灶台阴影
+  ctx.fillStyle = p.shadow;
+  ctx.beginPath();
+  ctx.ellipse(sx + 48, sy + 44, 56, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // 红砖灶身
+  const brickG = ctx.createLinearGradient(sx, sy + 12, sx, sy + 44);
+  brickG.addColorStop(0, t.time === 'night' ? '#843f2d' : '#c86043');
+  brickG.addColorStop(1, t.time === 'night' ? '#58281c' : '#96422c');
+  ctx.fillStyle = brickG;
+  roundRectPath(ctx, sx, sy + 10, 92, 34, 6);
+  ctx.fill();
+  ctx.strokeStyle = p.woodDark;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  // 砖缝横线
+  ctx.strokeStyle = 'rgba(255, 224, 190, 0.24)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(sx + 4, sy + 22);
+  ctx.lineTo(sx + 88, sy + 22);
+  ctx.moveTo(sx + 4, sy + 33);
+  ctx.lineTo(sx + 88, sy + 33);
+  ctx.stroke();
+  // 炉膛暖火口
+  const fireG = ctx.createRadialGradient(sx + 28, sy + 34, 2, sx + 28, sy + 34, 16);
+  fireG.addColorStop(0, '#fff29c');
+  fireG.addColorStop(0.55, '#ff7832');
+  fireG.addColorStop(1, 'rgba(180, 42, 16, 0.2)');
+  ctx.fillStyle = fireG;
+  ctx.beginPath();
+  ctx.arc(sx + 28, sy + 36, 12, Math.PI, 0);
+  ctx.fill();
+
+  // 石面台板
+  ctx.fillStyle = t.stoneTop;
+  roundRectPath(ctx, sx - 4, sy + 6, 100, 10, 4);
+  ctx.fill();
+  // 铁炒锅（冒热气的位置）
+  ctx.fillStyle = '#2b2d34';
+  ctx.beginPath();
+  ctx.ellipse(sx + 30, sy + 8, 22, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#4e525f';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  // 锅内金黄玉米与红辣椒
+  ctx.fillStyle = '#f5ca48';
+  ctx.beginPath();
+  ctx.ellipse(sx + 26, sy + 7, 7, 3.5, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e84d3c';
+  ctx.beginPath();
+  ctx.arc(sx + 36, sy + 8, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  // 切菜木砧板 + 苹果
+  ctx.fillStyle = p.woodLight;
+  roundRectPath(ctx, sx + 60, sy + 4, 28, 10, 3);
+  ctx.fill();
+  ctx.fillStyle = '#e65044';
+  ctx.beginPath();
+  ctx.arc(sx + 74, sy + 5, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** 右上：猪咪的「星月魔法软垫与坩埚角」 */
+function drawCatpigCorner(ctx: CanvasRenderingContext2D, cx: number, cy: number, p: ScenePalette, t: CourtyardTheme): void {
+  // 魔法紫星光地面晕染
+  const aura = ctx.createRadialGradient(cx, cy + 16, 16, cx, cy + 16, 126);
+  aura.addColorStop(0, t.time === 'night' ? 'rgba(182, 118, 255, 0.28)' : 'rgba(176, 118, 255, 0.2)');
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 16, 126, 68, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 星月魔法地毯（丝绒紫圆垫 + 金边 + 小星星）
+  ctx.save();
+  ctx.translate(cx, cy + 18);
+  ctx.scale(1, 0.56);
+  ctx.fillStyle = t.time === 'night' ? '#392266' : '#583496';
+  ctx.beginPath();
+  ctx.arc(0, 0, 88, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f2c85b';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([6, 8]);
+  ctx.strokeStyle = 'rgba(255, 224, 130, 0.65)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, 62, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 四角金星点缀
+  ctx.fillStyle = '#ffe284';
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * 72, Math.sin(a) * 72, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 右侧冒泡小魔法坩埚
+  const kx = cx + 92;
+  const ky = cy - 18;
+  ctx.fillStyle = p.shadow;
+  ctx.beginPath();
+  ctx.ellipse(kx + 3, ky + 22, 24, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2d243b';
+  ctx.beginPath();
+  ctx.arc(kx, ky + 6, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#4c3e66';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(kx, ky - 6, 16, 6, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // 发光紫药水液面
+  ctx.fillStyle = '#c87eff';
+  ctx.beginPath();
+  ctx.ellipse(kx, ky - 5, 13, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f5d4ff';
+  ctx.beginPath();
+  ctx.arc(kx - 4, ky - 6, 2.5, 0, Math.PI * 2);
+  ctx.arc(kx + 5, ky - 4, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 左侧树桩上的翻开魔法书
+  const bx = cx - 88;
+  const by = cy - 20;
+  ctx.fillStyle = p.woodDark;
+  roundRectPath(ctx, bx - 14, by + 2, 28, 16, 4);
+  ctx.fill();
+  ctx.fillStyle = p.woodLight;
+  ctx.beginPath();
+  ctx.ellipse(bx, by + 2, 15, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // 书页
+  ctx.fillStyle = '#fff5dc';
+  ctx.beginPath();
+  ctx.moveTo(bx - 12, by);
+  ctx.quadraticCurveTo(bx - 5, by - 5, bx, by - 1);
+  ctx.quadraticCurveTo(bx + 5, by - 5, bx + 12, by);
+  ctx.lineTo(bx + 10, by + 5);
+  ctx.lineTo(bx - 10, by + 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#b47cff';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+}
+
+/** 右下：精致锦鲤莲叶小水池 */
+function drawGardenPond(ctx: CanvasRenderingContext2D, cx: number, cy: number, p: ScenePalette, t: CourtyardTheme): void {
+  // 岸边卵石圈
+  ctx.fillStyle = p.shadow;
+  ctx.beginPath();
+  ctx.ellipse(cx + 4, cy + 8, 92, 48, 0.08, 0, Math.PI * 2);
+  ctx.fill();
+
+  const stoneCount = 18;
+  for (let i = 0; i < stoneCount; i += 1) {
+    const a = (i / stoneCount) * Math.PI * 2;
+    const sx = cx + Math.cos(a) * 86;
+    const sy = cy + Math.sin(a) * 43;
+    ctx.fillStyle = i % 2 === 0 ? t.stoneTop : t.stoneBot;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 11 + (i % 3) * 2.5, 7.5 + (i % 2) * 2, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 池水渐变
+  const wg = ctx.createRadialGradient(cx - 16, cy - 10, 10, cx, cy, 86);
+  wg.addColorStop(0, t.waterMid);
+  wg.addColorStop(1, t.waterDeep);
+  ctx.fillStyle = wg;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 80, 38, 0.06, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 柔和反光带
+  ctx.fillStyle = t.time === 'night' ? 'rgba(200, 232, 255, 0.14)' : 'rgba(255, 255, 240, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(cx - 22, cy - 11, 28, 7, -0.14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 两片睡莲叶 + 粉红莲花
+  for (const [lx, ly, r, cut] of [
+    [cx + 28, cy + 8, 15, 0.4],
+    [cx - 34, cy + 12, 12, 2.3],
+  ] as const) {
+    ctx.fillStyle = t.time === 'night' ? '#2c6638' : '#4fa848';
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.arc(lx, ly, r, cut, cut + Math.PI * 1.82);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // 小粉莲
+  const fx = cx + 31;
+  const fy = cy + 4;
+  ctx.fillStyle = '#ff9bb4';
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.ellipse(fx + Math.cos(a) * 4.5, fy + Math.sin(a) * 3, 4, 2.4, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ffe26a';
+  ctx.beginPath();
+  ctx.arc(fx, fy, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawPicnicTable(ctx: CanvasRenderingContext2D, cx: number, cy: number, p: ScenePalette): void {
-  // 地面投影
   ctx.fillStyle = p.shadow;
   ctx.beginPath();
   ctx.ellipse(cx + 4, cy + 28, 72, 26, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 三只小木凳
   const stools = [
     { x: cx - 72, y: cy + 8 },
     { x: cx + 72, y: cy + 8 },
@@ -822,12 +1591,10 @@ function drawPicnicTable(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
     ctx.stroke();
   }
 
-  // 桌腿
   ctx.fillStyle = p.woodDark;
   ctx.fillRect(cx - 26, cy + 4, 12, 24);
   ctx.fillRect(cx + 14, cy + 4, 12, 24);
 
-  // 圆木桌面
   const tg = ctx.createRadialGradient(cx - 12, cy - 10, 6, cx, cy, 56);
   tg.addColorStop(0, p.woodLight);
   tg.addColorStop(1, p.woodMid);
@@ -839,7 +1606,6 @@ function drawPicnicTable(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // 木板拼缝
   ctx.strokeStyle = p.woodGrain;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
@@ -849,7 +1615,7 @@ function drawPicnicTable(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.lineTo(cx + 52, cy + 8);
   ctx.stroke();
 
-  // 小茶壶 + 两个茶杯 + 点心盘
+  // 小茶壶 + 点心盘
   ctx.fillStyle = '#fff5df';
   ctx.beginPath();
   ctx.ellipse(cx + 18, cy - 2, 14, 8, 0, 0, Math.PI * 2);
@@ -873,71 +1639,84 @@ function drawPicnicTable(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
 function drawNoticeBoard(ctx: CanvasRenderingContext2D, x: number, y: number, p: ScenePalette): void {
   ctx.fillStyle = p.shadow;
   ctx.beginPath();
-  ctx.ellipse(x + 4, y + 42, 46, 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 4, y + 42, 48, 12, 0, 0, Math.PI * 2);
   ctx.fill();
-  // 双立柱
-  drawFencePost(ctx, x - 30, y + 42, 68, 10, p);
-  drawFencePost(ctx, x + 30, y + 42, 68, 10, p);
+  drawFencePost(ctx, x - 32, y + 42, 70, 10, p);
+  drawFencePost(ctx, x + 32, y + 42, 70, 10, p);
+  // 小遮雨檐
+  ctx.fillStyle = p.woodDark;
+  roundRectPath(ctx, x - 48, y - 34, 96, 10, 4);
+  ctx.fill();
   // 木板底框
   ctx.fillStyle = p.woodMid;
   ctx.strokeStyle = p.woodEdge;
   ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.roundRect(x - 42, y - 28, 84, 52, 6);
+  roundRectPath(ctx, x - 44, y - 26, 88, 52, 6);
   ctx.fill();
   ctx.stroke();
-  // 三张贴纸
+  // 三张悬赏/战绩贴纸
   const notes = [
-    { nx: x - 32, ny: y - 18, w: 20, h: 24, c: '#fff6d6', pin: '#e04f4f' },
-    { nx: x - 8, ny: y - 20, w: 22, h: 28, c: '#eaf6ff', pin: '#3e8ef0' },
-    { nx: x + 18, ny: y - 15, w: 18, h: 22, c: '#ffe8e8', pin: '#f0a63e' },
+    { nx: x - 34, ny: y - 16, w: 20, h: 24, c: '#eaf6ff', pin: '#3e8ef0' },
+    { nx: x - 10, ny: y - 18, w: 22, h: 28, c: '#fff3d6', pin: '#e86938' },
+    { nx: x + 16, ny: y - 14, w: 20, h: 23, c: '#f4e8ff', pin: '#a259e8' },
   ];
   for (const n of notes) {
     ctx.fillStyle = n.c;
     ctx.fillRect(n.nx, n.ny, n.w, n.h);
+    ctx.fillStyle = 'rgba(70, 48, 28, 0.24)';
+    ctx.fillRect(n.nx + 3, n.ny + 9, n.w - 6, 2);
+    ctx.fillRect(n.nx + 3, n.ny + 14, n.w - 8, 2);
     ctx.fillStyle = n.pin;
     ctx.beginPath();
-    ctx.arc(n.nx + n.w / 2, n.ny + 3.5, 2.6, 0, Math.PI * 2);
+    ctx.arc(n.nx + n.w / 2, n.ny + 3.5, 2.7, 0, Math.PI * 2);
     ctx.fill();
   }
 }
 
-function drawGateLantern(ctx: CanvasRenderingContext2D, x: number, y: number, dark: boolean): void {
-  const glow = ctx.createRadialGradient(x, y, 2, x, y, dark ? 52 : 34);
-  glow.addColorStop(0, dark ? 'rgba(255, 214, 120, 0.52)' : 'rgba(255, 224, 130, 0.32)');
+function drawGateLantern(ctx: CanvasRenderingContext2D, x: number, y: number, t: CourtyardTheme): void {
+  const glow = ctx.createRadialGradient(x, y, 2, x, y, t.lanternRadius);
+  glow.addColorStop(0, t.lanternGlow);
   glow.addColorStop(1, 'rgba(255, 210, 100, 0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(x, y, dark ? 52 : 34, 0, Math.PI * 2);
+  ctx.arc(x, y, t.lanternRadius, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#432a15';
-  ctx.fillRect(x - 7, y - 11, 14, 3);
+  ctx.fillRect(x - 8, y - 12, 16, 3.5);
   ctx.fillStyle = '#ffd573';
   ctx.strokeStyle = '#6a3e1c';
   ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.roundRect(x - 6, y - 8, 12, 15, 4);
+  roundRectPath(ctx, x - 7, y - 9, 14, 17, 4);
   ctx.fill();
   ctx.stroke();
+  ctx.fillStyle = '#fff5cf';
+  ctx.beginPath();
+  ctx.arc(x, y - 1, 3.4, 0, Math.PI * 2);
+  ctx.fill();
 }
 
-/** 前院手绘 2.5D 阳光小院场景（与后院共用同套材质与笔触，无中央泥土角斗圈）。 */
-export function renderCourtyardScene(ctx: CanvasRenderingContext2D, dark: boolean): void {
-  const p = dark ? DARK_PALETTE : LIGHT_PALETTE;
+/** 前院手绘 2.5D 战斗家园场景（三只群友专属主题角落 + 道场木牌坊 + 锦鲤小水池 + 练功沙地 + 昼/暮/夜切换）。 */
+export function renderCourtyardScene(
+  ctx: CanvasRenderingContext2D,
+  darkOrTime: boolean | CourtyardTimeOfDay,
+): void {
+  const time: CourtyardTimeOfDay =
+    typeof darkOrTime === 'string' ? darkOrTime : darkOrTime ? 'night' : 'day';
+  const t = COURTYARD_THEMES[time];
+  const p = time === 'night' ? DARK_PALETTE : LIGHT_PALETTE;
   const rand = mulberry32(20270102);
   ctx.clearRect(0, 0, SCENE_W, SCENE_H);
 
-  // 1. 满屏明快草地底色与柔和阳光条纹
+  // 1. 满屏明快草地底色与柔和割草条纹
   const grad = ctx.createLinearGradient(0, 0, 0, SCENE_H);
-  grad.addColorStop(0, p.grassTop);
-  grad.addColorStop(0.55, p.grassMid);
-  grad.addColorStop(1, p.grassBot);
+  grad.addColorStop(0, t.grassTop);
+  grad.addColorStop(0.55, t.grassMid);
+  grad.addColorStop(1, t.grassBot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, SCENE_W, SCENE_H);
 
-  // 柔和斜向割草条纹
-  ctx.fillStyle = p.grassStripe;
+  ctx.fillStyle = t.stripe;
   for (let i = -2; i < 16; i += 2) {
     ctx.beginPath();
     ctx.moveTo(i * 110, 0);
@@ -948,15 +1727,15 @@ export function renderCourtyardScene(ctx: CanvasRenderingContext2D, dark: boolea
     ctx.fill();
   }
 
-  // 温暖阳光大光斑
+  // 温暖天光大光斑
   const sunSpots = [
-    { x: 670, y: 360, r: 320 },
-    { x: 340, y: 270, r: 210 },
-    { x: 980, y: 310, r: 220 },
+    { x: 670, y: 370, r: 360 },
+    { x: 310, y: 295, r: 210 },
+    { x: 1020, y: 300, r: 220 },
   ];
   for (const sp of sunSpots) {
     const sg = ctx.createRadialGradient(sp.x, sp.y, 12, sp.x, sp.y, sp.r);
-    sg.addColorStop(0, dark ? 'rgba(130, 175, 110, 0.08)' : 'rgba(255, 250, 200, 0.16)');
+    sg.addColorStop(0, t.sunWarm);
     sg.addColorStop(1, 'rgba(255, 250, 200, 0)');
     ctx.fillStyle = sg;
     ctx.beginPath();
@@ -964,88 +1743,111 @@ export function renderCourtyardScene(ctx: CanvasRenderingContext2D, dark: boolea
     ctx.fill();
   }
 
-  // 2. 左下角稻草木桩练功沙土地
+  // 2. 左下角稻草木桩练功沙地圈
   const pracX = 188;
   const pracY = 532;
-  const dirtG = ctx.createRadialGradient(pracX, pracY, 18, pracX, pracY, 118);
+  const dirtG = ctx.createRadialGradient(pracX, pracY, 16, pracX, pracY, 128);
   dirtG.addColorStop(0, p.dirtInner);
-  dirtG.addColorStop(0.72, p.dirtOuter);
+  dirtG.addColorStop(0.7, p.dirtOuter);
   dirtG.addColorStop(1, 'rgba(189, 150, 93, 0)');
   ctx.fillStyle = dirtG;
   ctx.beginPath();
-  ctx.ellipse(pracX, pracY, 118, 68, -0.06, 0, Math.PI * 2);
+  ctx.ellipse(pracX, pracY, 128, 72, -0.05, 0, Math.PI * 2);
   ctx.fill();
+  // 练功圈细虚线边界
+  ctx.save();
+  ctx.strokeStyle = time === 'night' ? 'rgba(218, 194, 140, 0.25)' : 'rgba(122, 82, 38, 0.28)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([7, 7]);
+  ctx.beginPath();
+  ctx.ellipse(pracX, pracY, 92, 48, -0.04, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 
-  // 3. 自然蜿蜒的青石板主路（从底部中央通向后院木门）+ 分岔步石
+  // 3. 三位群友的专属生活角落（地面层）
+  drawGojoCorner(ctx, 316, 294, p, t);
+  drawChefStall(ctx, 670, 238, p, t);
+  drawCatpigCorner(ctx, 1024, 296, p, t);
+
+  // 4. 自然蜿蜒的青石板主路与分岔步石
   const mainStones: [number, number, number, number, number][] = [
-    [670, 680, 44, 20, -0.04],
-    [664, 622, 42, 19, 0.05],
+    [670, 680, 46, 20, -0.04],
+    [664, 622, 44, 19, 0.05],
     [674, 566, 46, 20, -0.03],
     [668, 508, 42, 18, 0.04],
     [672, 452, 44, 19, -0.05],
     [668, 396, 40, 18, 0.03],
     [672, 342, 42, 18, -0.04],
-    [670, 286, 40, 17, 0.04],
-    [670, 232, 38, 16, -0.02],
-    [670, 178, 38, 16, 0.03],
-    [670, 126, 42, 17, 0],
+    [670, 166, 38, 16, 0.02],
+    [670, 118, 42, 17, 0],
     // 左支路（通往五条猪）
-    [590, 355, 28, 13, 0.14],
-    [515, 336, 26, 12, 0.1],
-    [440, 322, 26, 12, 0.08],
+    [588, 376, 28, 13, 0.14],
+    [514, 354, 26, 12, 0.12],
+    [442, 332, 26, 12, 0.08],
     // 右支路（通往猪咪）
-    [752, 355, 28, 13, -0.14],
-    [828, 336, 26, 12, -0.1],
-    [905, 322, 26, 12, -0.08],
+    [752, 376, 28, 13, -0.14],
+    [826, 354, 26, 12, -0.12],
+    [898, 332, 26, 12, -0.08],
     // 左下支路（通往稻草木桩）
-    [560, 562, 26, 12, -0.1],
-    [465, 558, 25, 12, 0.05],
+    [560, 564, 27, 12, -0.08],
+    [464, 558, 26, 12, 0.05],
     [372, 548, 25, 12, -0.06],
+    // 右下支路（通往野餐桌与水池）
+    [776, 552, 26, 12, 0.08],
+    [860, 542, 25, 12, -0.05],
   ];
   for (const [sx, sy, rx, ry, rot] of mainStones) {
-    drawSteppingStone(ctx, sx, sy, rx, ry, rot, dark);
+    drawSteppingStone(ctx, sx, sy, rx, ry, rot, t);
   }
 
-  // 4. 散落草簇与小野花
-  for (let i = 0; i < 65; i += 1) {
+  // 5. 散落草簇与小野花（避开各道具区与主路）
+  for (let i = 0; i < 58; i += 1) {
     const gx = 72 + rand() * (SCENE_W - 144);
-    const gy = 90 + rand() * (SCENE_H - 165);
-    if (Math.abs(gx - 670) < 62) continue;
+    const gy = 92 + rand() * (SCENE_H - 165);
+    if (Math.abs(gx - 670) < 68) continue;
+    if (Math.hypot(gx - 316, gy - 306) < 126) continue;
+    if (Math.hypot(gx - 1024, gy - 308) < 126) continue;
+    if (Math.hypot(gx - 1135, gy - 585) < 105) continue;
     drawGrassTuft(ctx, gx, gy, 0.65 + rand() * 0.4, p, rand);
-    if (rand() < 0.34) {
+    if (rand() < 0.36) {
       drawFlower(ctx, gx + (rand() - 0.5) * 16, gy - 6 - rand() * 8, 0.72 + rand() * 0.34, p, rand() < 0.45);
     }
   }
 
-  // 5. 后/侧木栅栏（与后院视觉统一）
+  // 6. 后/侧木栅栏 + 宏伟道场木牌坊大门
   drawBackAndSideFences(ctx, p);
+  drawDojoArchway(ctx, 670, PEN_GEOM.backY, p, t);
 
-  // 门柱暖光小灯笼
-  drawGateLantern(ctx, 608, PEN_GEOM.backY - 26, dark);
-  drawGateLantern(ctx, 732, PEN_GEOM.backY - 26, dark);
+  // 7. 前院互动道具：干草垛 + 悬赏告示牌 + 野餐茶桌 + 锦鲤水池
+  drawHayBale(ctx, 88, 452, 76, 30, p);
+  drawHayBale(ctx, 114, 428, 56, 24, p);
+  drawNoticeBoard(ctx, 488, 126, p);
+  drawPicnicTable(ctx, 926, 524, p);
+  drawGardenPond(ctx, 1142, 586, p, t);
 
-  // 6. 前院生活道具：干草垛 + 公告牌 + 圆木茶桌
-  drawHayBale(ctx, 96, 456, 76, 30, p);
-  drawNoticeBoard(ctx, 176, 152, p);
-  drawPicnicTable(ctx, 945, 515, p);
-
-  // 7. 右上角大树树冠柔和阴影（营造午后院落纵深感）
+  // 8. 右上/左上大树斑驳树影（增加午后/黄昏院落层次感）
   ctx.save();
-  ctx.fillStyle = dark ? 'rgba(6, 16, 8, 0.32)' : 'rgba(34, 72, 24, 0.14)';
+  ctx.fillStyle = t.treeShadow;
   ctx.beginPath();
-  ctx.ellipse(1195, 165, 185, 110, -0.22, 0, Math.PI * 2);
+  ctx.ellipse(1220, 150, 175, 102, -0.22, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.ellipse(1120, 225, 110, 68, -0.1, 0, Math.PI * 2);
+  ctx.ellipse(112, 134, 132, 74, 0.18, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // 8. 前景低矮围栏收边
+  // 9. 前景低矮围栏收边
   const { frontY, frontLeftX, frontRightX } = PEN_GEOM;
   drawWoodPlank(ctx, frontLeftX - 4, frontY - 12, frontRightX + 4, frontY - 12, 10, p);
   drawWoodPlank(ctx, frontLeftX - 4, frontY + 8, frontRightX + 4, frontY + 8, 11, p);
   for (let i = 0; i <= 10; i += 1) {
     const px = frontLeftX + ((frontRightX - frontLeftX) * i) / 10;
     drawFencePost(ctx, px, frontY + 24, i === 0 || i === 10 ? 66 : 48, i === 0 || i === 10 ? 22 : 16, p);
+  }
+
+  // 10. 黄昏/星夜整体氛围光晕
+  if (t.ambientTint) {
+    ctx.fillStyle = t.ambientTint;
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
   }
 }

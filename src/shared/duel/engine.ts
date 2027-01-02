@@ -21,11 +21,13 @@ import {
   DUEL_FPS,
   DUEL_FRAME_MS,
   DUEL_FX_UNIT,
+  DUEL_HEAVY_ARMOR_BREAK,
   DUEL_KNOCKDOWN_FRAMES,
   DUEL_NET_REEL_FRAMES,
   DUEL_MARGIN_X,
   DUEL_MAX_HP,
   DUEL_MAX_Y,
+  DUEL_MEEPO_LAUNCH_ARMOR_HITS,
   DUEL_MELEE_RANGE,
   DUEL_MIN_Y,
   DUEL_MOVE_SPEED,
@@ -60,6 +62,7 @@ import {
   type DuelConfig,
   type DuelEvent,
   type DuelFighter,
+  type DuelFighterTraits,
   type DuelMoveDef,
   type DuelMoveId,
   type DuelPoint,
@@ -90,7 +93,6 @@ import {
   SANDEVISTAN_ACT_IGNITE,
   buildSandevistanPath,
   fireworkShellSchedule,
-  purpleChantState,
   sampleSandevistanPath,
   sonicChargeOmega,
   sonicLaunchSpeed,
@@ -118,7 +120,16 @@ type Outcome =
   | { kind: 'autoGuard' }
   | { kind: 'block'; stun: number }
   | { kind: 'absorb'; damage: number }
-  | { kind: 'hit'; damage: number; knockdown: boolean; stun: number; armor?: boolean; barrierBreak?: boolean };
+  | {
+      kind: 'hit';
+      damage: number;
+      knockdown: boolean;
+      stun: number;
+      armor?: boolean;
+      armorCost?: number;
+      barrierBreak?: boolean;
+      fireResisted?: boolean;
+    };
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -197,7 +208,7 @@ function laserEyesMidVis(originVis: DuelPoint, facing: 1 | -1, unit: number): Du
   };
 }
 
-function createFighter(x: number, y: number, facing: 1 | -1): DuelFighter {
+function createFighter(x: number, y: number, facing: 1 | -1, traits?: DuelFighterTraits): DuelFighter {
   return {
     hp: DUEL_MAX_HP,
     x,
@@ -206,8 +217,9 @@ function createFighter(x: number, y: number, facing: 1 | -1): DuelFighter {
     action: { kind: 'idle' },
     herdWave: null,
     detachedAttacks: [],
-    evadeCharges: DUEL_EVADE_MAX_CHARGES,
+    evadeCharges: traits?.evadeMaxCharges ?? DUEL_EVADE_MAX_CHARGES,
     evadeCooldown: 0,
+    evadeCooldownTotal: 0,
     barrierCooldown: 0,
     spinCooldown: 0,
     tapCooldown: 0,
@@ -220,7 +232,7 @@ function createFighter(x: number, y: number, facing: 1 | -1): DuelFighter {
     lastMove: null,
     zoneCharging: false,
     zoneArmor: 0,
-    autoGuardCooldown: 0,
+    autoGuardCooldown: traits?.autoGuardInitialFrames ?? 0,
   };
 }
 
@@ -228,9 +240,10 @@ function createInitialState(config: DuelConfig): DuelState {
   const playerFacing: 1 | -1 = DUEL_START_X.player <= DUEL_START_X.dummy ? 1 : -1;
   return {
     frame: 0,
-    player: createFighter(DUEL_START_X.player, DUEL_START_Y, playerFacing),
-    dummy: createFighter(DUEL_START_X.dummy, DUEL_START_Y, playerFacing === 1 ? -1 : 1),
+    player: createFighter(DUEL_START_X.player, DUEL_START_Y, playerFacing, config.playerTraits),
+    dummy: createFighter(DUEL_START_X.dummy, DUEL_START_Y, playerFacing === 1 ? -1 : 1, config.dummyTraits),
     zones: [],
+    stageHazard: null,
     config: { ...config },
     over: null,
   };
@@ -246,9 +259,13 @@ export class DuelEngine {
   events: DuelEvent[] = [];
 
   private nextZoneId = 1;
+  private nextHazardId = 1;
+  private nextHazardFrame = 240;
   private nextRefillFrame = DUEL_ZONE_REFILL_FRAMES;
   private fixedCursor = 0;
   private playerTarget: DuelPoint | null = null;
+  /** 键盘方向移动（WASD）：归一化方向向量；与点地目的地互斥，后输入的一方生效。 */
+  private playerMoveDir: DuelPoint | null = null;
   /** 攻击追踪意图：远点敌猪后持续走向敌猪实时位置，进入 tap 判定距离自动普攻一次（点地/出招/闪避取消）。 */
   private playerAttackChase = false;
   private playerHoldStill = false;
@@ -262,8 +279,8 @@ export class DuelEngine {
   /** 拖动木桩定位中（技能模式）：AI 暂停，松开恢复。 */
   private dummyDragHold = false;
   private dummyAI = new DummyAI();
-  /** 虚式「茈」咏唱提示音步进记录（-1=未咏唱，0..4 对应 5 声提示音，每推进 1 声 +1 层霸体）。 */
-  private purpleChantStep: Record<DuelSide, number> = { player: -1, dummy: -1 };
+  /** 本轮咏唱已发放的额外霸体，受击消耗后不补发。 */
+  private purpleArmorGranted: Record<DuelSide, number> = { player: 0, dummy: 0 };
 
   /** 木桩是否正在顶飞蓄势（渲染层显示起手预警）。 */
   get dummyTossWindup(): boolean {
@@ -280,6 +297,11 @@ export class DuelEngine {
     return this.dummyAI.chargeRatio();
   }
 
+  /** Boss 是否进入二阶段认真态（HP ≤ 45% 且正在挑战群友猪）。 */
+  get dummyPhase2(): boolean {
+    return Boolean(this.state.config.dummyTraits?.characterId) && this.state.dummy.hp <= DUEL_MAX_HP * 0.45;
+  }
+
   constructor(config: Partial<DuelConfig> = {}) {
     this.state = createInitialState({ ...DUEL_DEFAULT_CONFIG, ...config });
     // 技能模式固定使用测试场（全招常驻地标），不随区域设置变化。
@@ -292,12 +314,15 @@ export class DuelEngine {
     this.state = createInitialState(config);
     this.events = [];
     this.nextZoneId = 1;
+    this.nextHazardId = 1;
+    this.nextHazardFrame = 240;
     this.fixedCursor = 0;
     this.playerTarget = null;
+    this.playerMoveDir = null;
     this.playerAttackChase = false;
     this.dummyDragHold = false;
-    this.purpleChantStep.player = -1;
-    this.purpleChantStep.dummy = -1;
+    this.purpleArmorGranted.player = 0;
+    this.purpleArmorGranted.dummy = 0;
     this.playerHoldStill = false;
     this.playerChargeMove = null;
     this.playerChargeRatio = null;
@@ -332,19 +357,62 @@ export class DuelEngine {
       this.fixedCursor = 0;
       this.spawnInitialZones();
     }
+    if ('playerTraits' in next) {
+      if (this.state.frame === 0) this.state.player.autoGuardCooldown = next.playerTraits?.autoGuardInitialFrames ?? 0;
+      const maxE = this.evadeMaxChargesFor('player');
+      if (this.state.player.evadeCooldown === 0) this.state.player.evadeCharges = maxE;
+      else this.state.player.evadeCharges = Math.min(this.state.player.evadeCharges, maxE);
+    }
+    if ('dummyTraits' in next) {
+      const maxE = this.evadeMaxChargesFor('dummy');
+      if (this.state.dummy.evadeCooldown === 0) this.state.dummy.evadeCharges = maxE;
+      else this.state.dummy.evadeCharges = Math.min(this.state.dummy.evadeCharges, maxE);
+    }
+  }
+
+  private fighterTraits(side: DuelSide): DuelFighterTraits | undefined {
+    return side === 'player' ? this.state.config.playerTraits : this.state.config.dummyTraits;
+  }
+
+  private evadeMaxChargesFor(side: DuelSide): number {
+    return Math.max(1, this.fighterTraits(side)?.evadeMaxCharges ?? DUEL_EVADE_MAX_CHARGES);
+  }
+
+  private evadeRechargeFrames(side: DuelSide, missing: number): number {
+    const traits = this.fighterTraits(side);
+    if (missing === 1) return traits?.evadeFastCooldownFrames ?? DUEL_EVADE_RECHARGE_FAST_FRAMES;
+    const double = traits?.evadeLongCooldownFrames ?? DUEL_EVADE_RECHARGE_LONG_FRAMES;
+    return missing === 2 ? double : Math.round(double * 1.25);
   }
 
   /* ---------------- 玩家输入 ---------------- */
 
-  /** 点地移动（Dota 式）：设置目的地点，猪走到即停；null = 取消移动。 */
+  /** 点地移动（Dota 式）：设置目的地点，猪走到即停；null = 取消移动。点地会覆盖键盘方向移动。 */
   setMoveTarget(point: DuelPoint | null): void {
     this.buffered = null;
     this.playerAttackChase = false;
     this.playerTarget = point ? { ...point } : null;
+    if (point !== null) this.playerMoveDir = null;
     if (point !== null && this.state.player.action.kind === 'guardPrep') {
       this.playerBarrierHeld = false;
       this.state.player.action = { kind: 'idle' };
     }
+  }
+
+  /** 键盘方向移动（WASD）：传入方向向量（内部归一化）；null = 松开停止。非空时取消点地目的地与攻击追击。 */
+  setPlayerMoveDir(dir: DuelPoint | null): void {
+    if (dir === null) {
+      this.playerMoveDir = null;
+      return;
+    }
+    const len = Math.hypot(dir.x, dir.y);
+    if (len < 1e-3) {
+      this.playerMoveDir = null;
+      return;
+    }
+    this.playerMoveDir = { x: dir.x / len, y: dir.y / len };
+    this.playerTarget = null;
+    this.playerAttackChase = false;
   }
 
   /** 蓄力/瞄准期间原地站定（不清除已点地目的地，蓄力结束/出招结束后继续走）。 */
@@ -518,8 +586,9 @@ export class DuelEngine {
       DUEL_BARRIER_MIN_DURATION_FRAMES +
         t * (DUEL_BARRIER_MAX_DURATION_FRAMES - DUEL_BARRIER_MIN_DURATION_FRAMES),
     );
+    const absorbMult = this.fighterTraits(side)?.barrierAbsorbMultiplier ?? 1;
     const absorbCap = Math.round(
-      DUEL_BARRIER_MIN_ABSORB + t * (DUEL_BARRIER_MAX_ABSORB - DUEL_BARRIER_MIN_ABSORB),
+      (DUEL_BARRIER_MIN_ABSORB + t * (DUEL_BARRIER_MAX_ABSORB - DUEL_BARRIER_MIN_ABSORB)) * absorbMult,
     );
     f.action = {
       kind: 'barrier',
@@ -545,8 +614,8 @@ export class DuelEngine {
     const s = this.state;
     if (s.over) return;
     s.frame += 1;
-    this.tickTimers(s.player);
-    this.tickTimers(s.dummy);
+    this.tickTimers(s.player, 'player');
+    this.tickTimers(s.dummy, 'dummy');
     const playerBlast = this.advanceAction('player');
     const dummyBlast = this.advanceAction('dummy');
     this.consumeInput();
@@ -560,6 +629,7 @@ export class DuelEngine {
     this.resolveCombat();
     this.resolveHerdWaves();
     this.resolveDetachedAttacks();
+    this.updateStageHazards();
     this.updateZones();
     this.updateFacing();
   }
@@ -599,13 +669,13 @@ export class DuelEngine {
       if (f.action.move === 'lp:sonic') return Math.abs(f.action.vx ?? 0) > 10;
       return f.action.move.startsWith('lp:');
     };
+    const keyWalking = this.playerMoveDir !== null && Math.abs(this.playerMoveDir.x) > 0.1;
     const pWalking =
       (s.player.action.kind === 'idle' ||
         s.player.action.kind === 'barrier' ||
         (s.player.action.kind === 'attack' && this.canMoveWhileAttacking(s.player.action))) &&
       !this.playerHoldStill &&
-      this.playerTarget !== null &&
-      Math.abs(this.playerTarget.x - s.player.x) > 4;
+      (keyWalking || (this.playerTarget !== null && Math.abs(this.playerTarget.x - s.player.x) > 4));
     if (!locksFacing(s.player) && !pWalking) s.player.facing = s.player.x <= s.dummy.x ? 1 : -1;
     if (!locksFacing(s.dummy) && !this.dummyWalking) s.dummy.facing = s.dummy.x <= s.player.x ? 1 : -1;
     if (
@@ -624,10 +694,12 @@ export class DuelEngine {
     }
   }
 
-  private tickTimers(fighter: DuelFighter): void {
+  private tickTimers(fighter: DuelFighter, side: DuelSide): void {
     if (fighter.evadeCooldown > 0) {
-      fighter.evadeCooldown -= 1;
-      if (fighter.evadeCooldown === 0) fighter.evadeCharges = DUEL_EVADE_MAX_CHARGES;
+      // 竹林神社「清心竹风」：双方闪避回充快 20%
+      const dec = this.state.config.stage === 'shrine' && this.state.frame % 5 === 0 ? 2 : 1;
+      fighter.evadeCooldown = Math.max(0, fighter.evadeCooldown - dec);
+      if (fighter.evadeCooldown === 0) fighter.evadeCharges = this.evadeMaxChargesFor(side);
     }
     if (fighter.barrierCooldown > 0) fighter.barrierCooldown -= 1;
     if (fighter.spinCooldown > 0) fighter.spinCooldown -= 1;
@@ -1104,7 +1176,10 @@ export class DuelEngine {
       p.action.kind === 'barrier' ||
       (p.action.kind === 'attack' && this.canMoveWhileAttacking(p.action));
     if (!canWalk || this.playerGuardHeld || this.playerHoldStill) return;
-    const speed = (DUEL_MOVE_SPEED * (p.slowFrames > 0 ? DUEL_SLOW_MULTIPLIER : 1)) / DUEL_FPS;
+    const stageMult = s.config.stage === 'tavern' ? 1.15 : 1;
+    const traitSpeedMult = this.fighterTraits('player')?.moveSpeedMultiplier ?? 1;
+    const speed =
+      (DUEL_MOVE_SPEED * stageMult * traitSpeedMult * (p.slowFrames > 0 ? DUEL_SLOW_MULTIPLIER : 1)) / DUEL_FPS;
     if (this.playerAttackChase) {
       const d = s.dummy;
       const distToDummy = Math.hypot(d.x - p.x, d.y - p.y);
@@ -1118,6 +1193,14 @@ export class DuelEngine {
       this.stepToward(p, d, speed, 140);
       if (Math.abs(p.x - prevChaseX) > 0.05) p.facing = p.x > prevChaseX ? 1 : -1;
       this.playerTarget = { x: d.x, y: d.y };
+      return;
+    }
+    if (this.playerMoveDir !== null) {
+      const prevX = p.x;
+      p.x += this.playerMoveDir.x * speed;
+      p.y += this.playerMoveDir.y * speed;
+      this.clampToArena(p);
+      if (Math.abs(p.x - prevX) > 0.05) p.facing = p.x > prevX ? 1 : -1;
       return;
     }
     if (this.playerTarget === null) return;
@@ -1136,9 +1219,14 @@ export class DuelEngine {
     const d = s.dummy;
     const p = s.player;
     const intent = this.dummyAI.step({
+      frame: s.frame,
       dummyX: d.x,
       dummyY: d.y,
+      dummyHp: d.hp,
+      playerHp: p.hp,
+      maxHp: DUEL_MAX_HP,
       dummyAction: d.action,
+      dummyAutoGuardCooldown: d.autoGuardCooldown,
       zones: s.zones,
       mode: s.config.dummyMode,
       useZone: s.config.dummyUseZone,
@@ -1146,6 +1234,8 @@ export class DuelEngine {
       playerX: p.x,
       playerY: p.y,
       playerDist: this.distanceBetween(p, d),
+      playerRecoveryFrames: recoveryFrames(p.action),
+      playerEvadeCharges: p.evadeCharges,
       dummyTapCooldown: d.tapCooldown,
       dummyTossCooldown: d.tossCooldown,
       playerActionKind: p.action.kind,
@@ -1168,13 +1258,17 @@ export class DuelEngine {
       this.events.push({ type: 'barrierTick', side: 'dummy', progress: 0, ratio: 0 });
     }
     if (intent.barrierRelease && d.action.kind === 'guardPrep') this.openBarrierFromPrep('dummy');
-    if (intent.evade) this.startEvade('dummy');
+    if (intent.evade) this.startEvade('dummy', intent.evadeTarget);
     if (intent.startMove && d.action.kind === 'idle') {
       this.startMove('dummy', intent.startMove.move, intent.startMove.zoneId, intent.startMove.aimPoint, intent.startMove.chargeRatio ?? DUEL_DUMMY_CAST_CHARGE);
     }
     this.dummyWalking = false;
-    if (intent.target && d.action.kind === 'idle' && !intent.guard) {
-      const dSpeed = (DUEL_MOVE_SPEED * (d.slowFrames > 0 ? DUEL_SLOW_MULTIPLIER : 1)) / DUEL_FPS;
+    const canDummyWalk = d.action.kind === 'idle' || d.action.kind === 'barrier';
+    if (intent.target && canDummyWalk && !intent.guard) {
+      const stageMult = s.config.stage === 'tavern' ? 1.15 : 1;
+      const traitSpeedMult = this.fighterTraits('dummy')?.moveSpeedMultiplier ?? 1;
+      const dSpeed =
+        (DUEL_MOVE_SPEED * stageMult * traitSpeedMult * (d.slowFrames > 0 ? DUEL_SLOW_MULTIPLIER : 1)) / DUEL_FPS;
       const prevX = d.x;
       this.stepToward(d, intent.target, dSpeed, 1);
       if (Math.abs(d.x - prevX) > 0.05) {
@@ -1319,9 +1413,14 @@ export class DuelEngine {
     const move = DUEL_MOVES[moveId];
     if (!move) return;
     if (zoneId !== undefined) {
-      // 区招放招不要求本体站在区内：按在区内地面起蓄（站区外按压）同样可放；仅要求该区仍存在且招式匹配。
+      // 区招放招不要求本体站在区内：按在区内地面起蓄（站区外按压）同样可放；
+      // 若装备「苍赫术式晶」(purpleSplitCast)，虚式「茈」区允许提前松手改发「苍」(lp:blue) 或「赫」(lp:red)。
       const zone = s.zones.find((z) => z.id === zoneId);
-      if (!zone || zone.move !== moveId) return;
+      const allowPurpleSplit =
+        zone?.move === 'lp:purple' &&
+        (moveId === 'lp:blue' || moveId === 'lp:red') &&
+        Boolean(this.fighterTraits(side)?.purpleSplitCast);
+      if (!zone || (zone.move !== moveId && !allowPurpleSplit)) return;
     }
     if (moveId === 'act:tap') {
       if (fighter.tapCooldown > 0) return;
@@ -1420,7 +1519,7 @@ export class DuelEngine {
       for (const shell of sched) {
         frames.push(Math.max(10, Math.round((shell.delayMs + shell.ascentMs) / DUEL_FRAME_MS)));
       }
-      // 礼花绽放后的二次裂星/垂柳余烬伤害：1 发→2 段、2 发→3 段、3 发→5 段（满蓄 180 伤）
+      // 礼花绽放后的二次裂星/垂柳余烬伤害：1 发→2 段、2 发→3 段、3 发→5 段。
       if (sched.length === 1) {
         frames.push(frames[0] + 14);
       } else if (sched.length === 2) {
@@ -1572,13 +1671,9 @@ export class DuelEngine {
     const uy = len > 1e-3 ? dy / len : 0;
     fighter.action = { kind: 'evade', frame: 0, dirX: ux, dirY: uy };
     fighter.evadeCharges -= 1;
-    // 只闪一次（还剩 1 次充能）→ 48F 回满；连闪两次用尽充能 → 120F 长冷却（支持角色特性覆盖，如猪咪 90F = 1.5s）。
-    const longCd =
-      side === 'dummy' && s.config.dummyTraits?.evadeLongCooldownFrames
-        ? s.config.dummyTraits.evadeLongCooldownFrames
-        : DUEL_EVADE_RECHARGE_LONG_FRAMES;
-    fighter.evadeCooldown =
-      fighter.evadeCharges <= 0 ? longCd : DUEL_EVADE_RECHARGE_FAST_FRAMES;
+    // 三充能时，第二闪即使还剩一次也应进入双闪冷却。
+    fighter.evadeCooldownTotal = this.evadeRechargeFrames(side, this.evadeMaxChargesFor(side) - fighter.evadeCharges);
+    fighter.evadeCooldown = fighter.evadeCooldownTotal;
     if (side === 'player') {
       this.playerBarrierHeld = false;
       // 翻滚是主动位移：与出招同理取消原点击移动目的地与攻击追踪，滚完原地停下，不再自动走回旧点。
@@ -1614,7 +1709,7 @@ export class DuelEngine {
     });
   }
 
-  /** 护盾吸收超过上限被击破：护盾立刻消散（不爆裂），进入冷却并复位。 */
+  /** 超出容量或被穿透：屏障立刻消散，不反震，进入正常冷却。 */
   private breakBarrier(side: DuelSide, fighter: DuelFighter): void {
     if (fighter.action.kind !== 'barrier') return;
     this.events.push({ type: 'barrierFade', side, x: fighter.x, y: fighter.y });
@@ -1633,7 +1728,9 @@ export class DuelEngine {
     }
     const otherSide: DuelSide = side === 'player' ? 'dummy' : 'player';
     const other = s[otherSide];
-    const blastDamage = Math.max(1, Math.round(absorbed * DUEL_BARRIER_REFLECT_RATIO));
+    const casterTraits = this.fighterTraits(side);
+    const reflectRatio = casterTraits?.barrierReflectRatio ?? DUEL_BARRIER_REFLECT_RATIO;
+    const blastDamage = Math.max(1, Math.round(absorbed * reflectRatio));
     const dist = this.distanceBetween(caster, other);
     let hitTarget = false;
     let hitDamage = 0;
@@ -1708,10 +1805,6 @@ export class DuelEngine {
       // 每拍固定伤害（与拍数无关）：拍数由蓄力档位决定（1/2/3 轮 × 4 名打手），不再按总伤摊分出现 13/26 波动。
       return scaleDuelDamage('lp:meepo', move.sustained?.damage ?? 14, charge);
     }
-    if (move.id === 'lp:firework') {
-      if (beatIndex === 0) return scaleDuelDamage('lp:firework', move.damage, charge);
-      return scaleDuelDamage('lp:firework', move.sustained?.damage ?? 35, charge);
-    }
     return scaleDuelDamage(move.id, beatIndex === 0 ? move.damage : (move.sustained?.damage ?? move.damage), charge);
   }
 
@@ -1733,16 +1826,12 @@ export class DuelEngine {
     // 群殴（lp:meepo）蓄力/出招全程免投：顶飞与捕获网对群殴中的猪一律挥空（Strike 仍按其霸体/打断规则结算）。
     if (move.kind === 'throw' && this.isMeepoThrowImmune(defenderSide)) return { kind: 'whiff', reason: 'immune' };
 
-    // 角色特性：火免 / 技能区免疫 / 猪群免疫
-    const defTraits = defenderSide === 'dummy' ? this.state.config.dummyTraits : undefined;
+    // 角色特性 / 玩家信物：火免（厨神猪）
+    const defTraits = this.fighterTraits(defenderSide);
+    const atkTraits = this.fighterTraits(attackerSide);
+    const isFireMove = move.id === 'lp:fire' || move.id === 'lp:candle' || move.id === 'lp:firework';
     if (defTraits) {
-      if (defTraits.immuneFire && (move.id === 'lp:fire' || move.id === 'lp:candle' || move.id === 'lp:firework')) {
-        return { kind: 'whiff', reason: 'immune' };
-      }
-      if (defTraits.immuneHerd && move.id === 'lp:herd') {
-        return { kind: 'whiff', reason: 'immune' };
-      }
-      if (defTraits.immuneZoneMoves && move.zoneOnly && move.id !== DUEL_DEFAULT_RANGED_MOVE) {
+      if (defTraits.immuneFire && isFireMove) {
         return { kind: 'whiff', reason: 'immune' };
       }
     }
@@ -1755,7 +1844,26 @@ export class DuelEngine {
     }
 
     const remaining = recoveryFrames(action);
-    const dmg = overrideDamage ?? scaleDuelDamage(move.id, move.damage, action.charge ?? 1);
+    let dmg = overrideDamage ?? scaleDuelDamage(move.id, move.damage, action.charge ?? 1);
+    if (atkTraits?.meleeDamageMultiplier && (move.id === 'act:tap' || move.id === 'act:toss')) {
+      dmg = Math.max(1, Math.round(dmg * atkTraits.meleeDamageMultiplier));
+    }
+    if (
+      atkTraits?.rangedDamageMultiplier &&
+      (move.id === 'lp:blessing' ||
+        move.id === 'lp:red' ||
+        move.id === 'lp:blue' ||
+        move.id === 'lp:purple' ||
+        move.id === 'lp:laser' ||
+        move.id === 'lp:railgun')
+    ) {
+      dmg = Math.max(1, Math.round(dmg * atkTraits.rangedDamageMultiplier));
+    }
+    let fireResisted = false;
+    if (isFireMove && defTraits?.fireDamageMultiplier !== undefined && defTraits.fireDamageMultiplier < 1) {
+      dmg = Math.max(1, Math.round(dmg * defTraits.fireDamageMultiplier));
+      fireResisted = true;
+    }
     const hitOutcome = (): Extract<Outcome, { kind: 'hit' }> => {
       // 角色特性：不可打断的招式（如五条猪的虚式「茈」），蓄力或出招全程绝对霸体，连投技也无法打断。
       if (defTraits?.uninterruptibleMoves && defTraits.uninterruptibleMoves.length > 0) {
@@ -1764,35 +1872,37 @@ export class DuelEngine {
             ? defender.action.move
             : defenderSide === 'dummy'
               ? this.dummyAI.chargingMove()
-              : null;
+              : this.playerChargeMove;
         if (defMoveNow && defTraits.uninterruptibleMoves.includes(defMoveNow)) {
-          return { kind: 'hit', damage: dmg, knockdown: false, stun: 0, armor: true };
+          return { kind: 'hit', damage: dmg, knockdown: false, stun: 0, armor: true, fireResisted };
         }
       }
-      // 统一霸体破除规则：普通打击无法打断 ≥1 层霸体；投技可破 1 层霸体（覆盖既有普通蓄力/持续 1 层被投直断），
-      // 但无法破 ≥2 层霸体（如虚式「茈」多层咏唱霸体），此时仅削 1 层并照常掉血不打断。
-      const requiredArmor = move.kind === 'throw' ? 2 : 1;
+      // 统一霸体破除规则：
+      // - 投技（act:toss / lp:net）与碎屏冲撞（lp:ram）破两层霸体：对方霸体 ≤ 2 层直接破除打断，
+      //   ≥ 3 层（如虚式「茈」多层咏唱）才扛住不打断并削去 2 层霸体；
+      // - 其余普通打击无法打断 ≥ 1 层霸体，命中仅削 1 层并照常掉血。
+      const isHeavyArmorBreak = move.kind === 'throw' || move.id === 'lp:ram';
+      const requiredArmor = isHeavyArmorBreak ? DUEL_HEAVY_ARMOR_BREAK + 1 : 1;
+      const armorCost = isHeavyArmorBreak ? DUEL_HEAVY_ARMOR_BREAK : 1;
       if (defender.zoneCharging && defender.zoneArmor >= requiredArmor) {
-        return { kind: 'hit', damage: dmg, knockdown: false, stun: 0, armor: true };
+        return { kind: 'hit', damage: dmg, knockdown: false, stun: 0, armor: true, armorCost, fireResisted };
       }
       const final = phase === 'final';
       const knockdown = !move.pull && (move.kind === 'throw' || move.hit === 'knockdown' || (final && !!move.sustained?.knockdown));
       let stun = move.pull?.stun ?? hitStun(move, remaining, final, phase === 'linger');
       if (knockdown) stun = move.id === 'lp:purple' ? Math.max(DUEL_KNOCKDOWN_FRAMES, stun) : DUEL_KNOCKDOWN_FRAMES;
-      return { kind: 'hit', damage: dmg, knockdown, stun };
+      return { kind: 'hit', damage: dmg, knockdown, stun, fireResisted };
     };
 
-    if (defender.action.kind === 'barrier') {
+    if (defender.action.kind === 'barrier' && !move.piercesBarrier) {
       if (defender.action.absorbed + dmg <= defender.action.absorbCap) {
         return { kind: 'absorb', damage: dmg };
       }
       // 超过护盾吸收上限：破盾，本次伤害按正常命中结算（掉血 + 硬直/击倒）
       return { ...hitOutcome(), barrierBreak: true };
     }
-    if (defender.action.kind === 'guard') {
-      if (move.kind === 'throw') return hitOutcome();
-      const bonus = typeof move.block === 'number' ? move.block : 0;
-      return { kind: 'block', stun: move.id === 'lp:herd' ? 6 : Math.max(6, remaining + bonus) };
+    if (defender.action.kind === 'guard' && move.block !== 'break') {
+      return { kind: 'block', stun: move.id === 'lp:herd' ? 6 : Math.max(6, remaining + move.block) };
     }
     // 角色特性：无下限术式（周期性自动防御常规打击，投技与冷却期可破）
     if (
@@ -1803,7 +1913,7 @@ export class DuelEngine {
     ) {
       return { kind: 'autoGuard' };
     }
-    return hitOutcome();
+    return defender.action.kind === 'barrier' ? { ...hitOutcome(), barrierBreak: true } : hitOutcome();
   }
 
   /** 从 (x,y) 沿单位方向 (ux,uy) 射到整幅画面边界的距离（与 overlay 特效 rayExit 一致）。 */
@@ -2194,8 +2304,8 @@ export class DuelEngine {
       d.action = { kind: 'hitstun', frames: DUEL_TRADE_HITSTUN_FRAMES };
       p.zoneCharging = d.zoneCharging = false;
       p.zoneArmor = d.zoneArmor = 0;
-      this.purpleChantStep.player = -1;
-      this.purpleChantStep.dummy = -1;
+      this.purpleArmorGranted.player = 0;
+      this.purpleArmorGranted.dummy = 0;
       clearAdvantage(p, d);
       this.events.push({
         type: 'trade',
@@ -2257,7 +2367,7 @@ export class DuelEngine {
       final = action.ticksLeft === 1;
       damage = scaleDuelDamage(move.id, sustain.damage, action.charge ?? 1);
     }
-    if (target === 'guard' || target === 'blockstun' || !this.isMoveInRange(move, attacker, defender, true, action)) return;
+    if ((target === 'guard' && move.block !== 'break') || target === 'blockstun' || !this.isMoveInRange(move, attacker, defender, true, action)) return;
     const out = this.evaluate(side, move, action, defender, damage, final ? 'final' : 'tick');
     if (!schedule && action.ticksLeft) {
       action.ticksLeft -= 1;
@@ -2373,7 +2483,7 @@ export class DuelEngine {
       return;
     }
     if (out.kind === 'autoGuard') {
-      const cd = defenderSide === 'dummy' ? (this.state.config.dummyTraits?.autoGuardCooldownFrames ?? 240) : 240;
+      const cd = this.fighterTraits(defenderSide)?.autoGuardCooldownFrames ?? 240;
       defender.autoGuardCooldown = cd;
       act.blocked = true;
       act.ticksLeft = 0;
@@ -2399,7 +2509,7 @@ export class DuelEngine {
     defender.hp = Math.max(0, defender.hp - out.damage);
     this.applyLifesteal(side, attacker, move, out.damage);
     if (out.armor) {
-      defender.zoneArmor = Math.max(0, defender.zoneArmor - 1);
+      defender.zoneArmor = Math.max(0, defender.zoneArmor - (out.armorCost ?? 1));
     } else {
       if (move.pull) {
         defender.x = (attacker.x + defender.x) / 2;
@@ -2416,7 +2526,8 @@ export class DuelEngine {
       }
       if (move.pushPerHit) this.pushDefender(attacker, defender, act, move);
       if (move.id === 'lp:fire' && act.blue) {
-        defender.slowFrames = DUEL_SLOW_FRAMES;
+        const duration = this.fighterTraits(defenderSide)?.blueSlowDurationMultiplier ?? 1;
+        defender.slowFrames = Math.round(DUEL_SLOW_FRAMES * duration);
         this.events.push({ type: 'slow', side: defenderSide });
       }
       this.interrupt(defenderSide, out.stun, out.knockdown, move.id === 'lp:purple');
@@ -2427,8 +2538,15 @@ export class DuelEngine {
       recordAdvantage(attacker, defender, !pending);
     }
     this.events.push({
-      type: 'hit', attacker: side, defender: defenderSide, move: move.id,
-      damage: out.damage, knockdown: out.knockdown, armor: out.armor, followup,
+      type: 'hit',
+      attacker: side,
+      defender: defenderSide,
+      move: move.id,
+      damage: out.damage,
+      knockdown: out.knockdown,
+      armor: out.armor,
+      followup,
+      fireResisted: out.fireResisted,
     });
   }
 
@@ -2439,7 +2557,7 @@ export class DuelEngine {
     if (current.kind === 'attack') this.detachOrCancelAttack(side);
     f.zoneCharging = false;
     f.zoneArmor = 0;
-    this.purpleChantStep[side] = -1;
+    this.purpleArmorGranted[side] = 0;
     if (side === 'player' && this.playerHoldStill) {
       this.setHoldStill(false);
       this.setPlayerCharge(null);
@@ -2462,9 +2580,10 @@ export class DuelEngine {
    * 维护双方「蓄力 / 持续释放」霸体状态（每轮基础 1 次，字段 zoneCharging/zoneArmor 为既有命名）：
    * - 蓄力期（任意位置）：玩家左键蓄力站定 / 木桩踩区蓄力 / 木桩技能连发蓄力；
    * - 持续释放期：continuous 持续技 attack 动作中（与蓄力共用同一层，cast 衔接不重复补充）；
-   * - 虚式「茈」加强：咏唱期间每响一声提示音（`purpleChantState` 步进 0..4 共 5 声）额外 +1 层霸体；
+   * - 虚式「茈」：半蓄、满蓄各 +1 层霸体，独立于咏唱提示音；
    *   进入持续攻击首帧再 +1 层（`purpleArmorGranted` 一次性发放，T-0213）；
-   * - 投技可破 1 层霸体，但无法破 ≥2 层霸体（evaluate 统一判定）。
+   * - 群殴（`lp:meepo`）加强：发出进入攻击首帧再 +1 层霸体（`meepoArmorGranted` 一次性发放）；
+   * - 投技（顶飞/捕获网）与碎屏冲撞（`lp:ram`）可破 2 层霸体，无法破 ≥3 层霸体（削 2 层不打断）。
    */
   private updateZoneChargeArmor(): void {
     const s = this.state;
@@ -2485,13 +2604,14 @@ export class DuelEngine {
       const armorActive = (charging && f.action.kind === 'idle') || continuousAttack;
       if (armorActive && !f.zoneCharging) f.zoneArmor = DUEL_ZONE_ARMOR_HITS;
       if (charging && f.action.kind === 'idle' && chargeMove === 'lp:purple') {
-        const step = purpleChantState(chargeRatio ?? 0).stepIndex;
-        if (step > this.purpleChantStep[side]) {
-          f.zoneArmor += step - this.purpleChantStep[side];
-          this.purpleChantStep[side] = step;
+        const progress = chargeRatio ?? 0;
+        const earned = progress >= 1 ? 2 : progress >= 0.5 ? 1 : 0;
+        if (earned > this.purpleArmorGranted[side]) {
+          f.zoneArmor += earned - this.purpleArmorGranted[side];
+          this.purpleArmorGranted[side] = earned;
         }
       } else {
-        this.purpleChantStep[side] = -1;
+        this.purpleArmorGranted[side] = 0;
       }
       if (
         continuousAttack &&
@@ -2502,6 +2622,16 @@ export class DuelEngine {
         // 虚式发射瞬间再加一层霸体：本次出招只发放一次
         f.zoneArmor += DUEL_PURPLE_LAUNCH_ARMOR_HITS;
         f.action.purpleArmorGranted = true;
+      }
+      if (
+        continuousAttack &&
+        f.action.kind === 'attack' &&
+        f.action.move === 'lp:meepo' &&
+        !f.action.meepoArmorGranted
+      ) {
+        // 群殴发出瞬间再加一层霸体：本次出招只发放一次
+        f.zoneArmor += DUEL_MEEPO_LAUNCH_ARMOR_HITS;
+        f.action.meepoArmorGranted = true;
       }
       if (!armorActive) f.zoneArmor = 0;
       f.zoneCharging = armorActive;
@@ -2528,7 +2658,131 @@ export class DuelEngine {
     }
   }
 
+  /* ---------------- 场景专属动态机关（食肆街炭火圈 / 魔法林星光泉） ---------------- */
+
+  private updateStageHazards(): void {
+    const s = this.state;
+    const stage = s.config.stage ?? 'backyard';
+    if (s.over || (stage !== 'tavern' && stage !== 'glade')) {
+      s.stageHazard = null;
+      return;
+    }
+
+    if (s.stageHazard === null) {
+      if (s.frame < this.nextHazardFrame) return;
+      if (stage === 'tavern') {
+        // 烈焰食肆街：在中场偏双方附近生成可预警躲避（或用屏障吸收反震！）的炭火火星圈
+        const midX = clamp((s.player.x + s.dummy.x) * 0.5 + (Math.random() - 0.5) * 260, 240, DUEL_ARENA_WIDTH - 240);
+        const midY = clamp((s.player.y + s.dummy.y) * 0.5 + (Math.random() - 0.5) * 180, 190, DUEL_MAX_Y - 90);
+        s.stageHazard = {
+          id: this.nextHazardId++,
+          kind: 'ember',
+          x: Math.round(midX),
+          y: Math.round(midY),
+          radius: 96,
+          framesLeft: 102,
+          warnFrames: 84,
+          elapsed: 0,
+          triggered: false,
+        };
+        this.nextHazardFrame = s.frame + 420;
+      } else {
+        // 星月魔法林：中场附近盛开争夺型星光泉（踩入回血 +55 并补 1 次闪避充能）
+        const sx = Math.round(DUEL_ARENA_WIDTH * 0.5 + (Math.random() - 0.5) * 220);
+        const sy = Math.round((DUEL_MIN_Y + DUEL_MAX_Y) * 0.5 + (Math.random() - 0.5) * 150);
+        s.stageHazard = {
+          id: this.nextHazardId++,
+          kind: 'spring',
+          x: sx,
+          y: sy,
+          radius: 98,
+          framesLeft: 210,
+          warnFrames: 30,
+          elapsed: 0,
+          triggered: false,
+        };
+        this.nextHazardFrame = s.frame + 510;
+      }
+      return;
+    }
+
+    const hz = s.stageHazard;
+    hz.elapsed += 1;
+    hz.framesLeft -= 1;
+
+    if (hz.kind === 'ember' && !hz.triggered && hz.elapsed >= hz.warnFrames) {
+      hz.triggered = true;
+      this.events.push({ type: 'stageHazardBurst', kind: 'ember', x: hz.x, y: hz.y, radius: hz.radius });
+      for (const side of ['player', 'dummy'] as const) {
+        const f = s[side];
+        if (Math.hypot(f.x - hz.x, f.y - hz.y) > hz.radius) continue;
+        const sideTraits = this.fighterTraits(side);
+        if (sideTraits?.immuneFire) continue;
+        if (f.action.kind === 'knockdown') continue;
+        if (f.action.kind === 'evade' && f.action.frame <= DUEL_EVADE_WINDOW_FRAMES) continue;
+        if (f.action.kind === 'attack' && isMoveInvulnFrame(DUEL_MOVES[f.action.move], f.action.frame)) continue;
+        const emberMult = sideTraits?.fireDamageMultiplier ?? 1;
+        const emberDmg = Math.max(1, Math.round(55 * emberMult));
+        const emberResisted = emberMult < 1;
+        if (f.action.kind === 'barrier') {
+          if (f.action.absorbed + emberDmg <= f.action.absorbCap) {
+            this.absorbIntoBarrier(side === 'player' ? 'dummy' : 'player', side, f, 'lp:candle', emberDmg);
+          } else {
+            this.breakBarrier(side, f);
+          }
+          continue;
+        }
+        f.hp = Math.max(0, f.hp - emberDmg);
+        this.events.push({
+          type: 'hit',
+          attacker: side === 'player' ? 'dummy' : 'player',
+          defender: side,
+          move: 'lp:candle',
+          damage: emberDmg,
+          knockdown: false,
+          armor: f.zoneCharging && f.zoneArmor > 0,
+          fireResisted: emberResisted,
+        });
+      }
+      this.checkKo();
+    } else if (hz.kind === 'spring' && !hz.triggered && hz.elapsed >= hz.warnFrames) {
+      for (const side of ['player', 'dummy'] as const) {
+        const f = s[side];
+        if (Math.hypot(f.x - hz.x, f.y - hz.y) <= hz.radius) {
+          hz.triggered = true;
+          const gain = Math.min(55, DUEL_MAX_HP - f.hp);
+          if (gain > 0) {
+            f.hp += gain;
+            this.events.push({ type: 'heal', side, amount: gain });
+          }
+          const maxEvade = this.evadeMaxChargesFor(side);
+          if (f.evadeCharges < maxEvade) {
+            f.evadeCharges = Math.min(maxEvade, f.evadeCharges + 1);
+            if (f.evadeCharges >= maxEvade) f.evadeCooldown = 0;
+          }
+          this.events.push({ type: 'stageHazardBurst', kind: 'spring', x: hz.x, y: hz.y, radius: hz.radius });
+          hz.framesLeft = Math.min(hz.framesLeft, 14);
+          break;
+        }
+      }
+    }
+
+    if (hz.framesLeft <= 0) {
+      s.stageHazard = null;
+    }
+  }
+
   /* ---------------- 技能区（2D 平面） ---------------- */
+
+  private targetZoneCount(): number {
+    const base = this.state.config.stage === 'glade' ? 4 : DUEL_ZONE_COUNT;
+    const bonus = this.state.config.playerTraits?.zoneCapacityBonus ?? 0;
+    return base + Math.max(0, Math.floor(bonus));
+  }
+
+  private zoneRefillFrames(): number {
+    return this.state.config.stage === 'shrine' ? 200 : DUEL_ZONE_REFILL_FRAMES;
+  }
 
   private makeZone(move: DuelMoveId, point: DuelPoint): DuelZone {
     return { id: this.nextZoneId++, move, x: point.x, y: point.y };
@@ -2536,7 +2790,7 @@ export class DuelEngine {
 
   private spawnInitialZones(): void {
     const s = this.state;
-    this.nextRefillFrame = s.frame + DUEL_ZONE_REFILL_FRAMES;
+    this.nextRefillFrame = s.frame + this.zoneRefillFrames();
     if (s.config.zoneMode === 'all') {
       const count = Math.min(DUEL_ZONE_SEQUENCE.length, DUEL_ZONE_ALL_POINTS.length);
       for (let i = 0; i < count; i += 1) {
@@ -2545,14 +2799,16 @@ export class DuelEngine {
       return;
     }
     if (s.config.zoneMode === 'fixed') {
-      for (let i = 0; i < DUEL_ZONE_COUNT; i += 1) {
+      const fixedCount = Math.min(this.targetZoneCount(), DUEL_ZONE_FIXED_POINTS.length);
+      for (let i = 0; i < fixedCount; i += 1) {
         const move = DUEL_ZONE_SEQUENCE[(this.fixedCursor + i) % DUEL_ZONE_SEQUENCE.length];
         s.zones.push(this.makeZone(move, DUEL_ZONE_FIXED_POINTS[i]));
       }
-      this.fixedCursor = (this.fixedCursor + DUEL_ZONE_COUNT) % DUEL_ZONE_SEQUENCE.length;
+      this.fixedCursor = (this.fixedCursor + fixedCount) % DUEL_ZONE_SEQUENCE.length;
       return;
     }
-    for (let i = 0; i < DUEL_ZONE_COUNT; i += 1) this.spawnRandomZone();
+    const count = this.targetZoneCount();
+    for (let i = 0; i < count; i += 1) this.spawnRandomZone();
   }
 
   private randomZonePoint(): DuelPoint {
@@ -2585,6 +2841,19 @@ export class DuelEngine {
 
   private pickFreeMove(): DuelMoveId {
     const taken = new Set(this.state.zones.map((zone) => zone.move));
+    const stage = this.state.config.stage ?? 'backyard';
+    const stagePreferred: readonly DuelMoveId[] | null =
+      stage === 'shrine'
+        ? ['lp:purple', 'lp:sandevistan', 'lp:railgun', 'lp:sonic', 'lp:laser', 'lp:ram', 'lp:net']
+        : stage === 'tavern'
+          ? ['lp:fire', 'lp:candle', 'lp:firework', 'lp:ram', 'lp:squeal', 'lp:herd', 'lp:meepo']
+          : null;
+    if (stagePreferred) {
+      const prefFree = stagePreferred.filter((m) => !taken.has(m));
+      if (prefFree.length > 0 && Math.random() < 0.72) {
+        return prefFree[Math.floor(Math.random() * prefFree.length)];
+      }
+    }
     const free = DUEL_ZONE_SEQUENCE.filter((move) => !taken.has(move));
     const pool = free.length > 0 ? free : DUEL_ZONE_SEQUENCE;
     return pool[Math.floor(Math.random() * pool.length)];
@@ -2604,13 +2873,13 @@ export class DuelEngine {
     this.events.push({ type: 'zoneConsumed', move: zone.move });
   }
 
-  /** 每 5 秒最多补 1 个；场上已满 3 个不强制刷新；招式与场上已有不同；测试场不补刷。 */
+  /** 每周期最多补 1 个（竹林神社 200F / 其余 300F；魔法林上限 4 区 / 其余 3 区）；测试场不补刷。 */
   private updateZones(): void {
     const s = this.state;
     if (s.config.zoneMode === 'all') return;
     if (s.frame < this.nextRefillFrame) return;
-    this.nextRefillFrame = s.frame + DUEL_ZONE_REFILL_FRAMES;
-    if (s.zones.length >= DUEL_ZONE_COUNT) return;
+    this.nextRefillFrame = s.frame + this.zoneRefillFrames();
+    if (s.zones.length >= this.targetZoneCount()) return;
     if (s.config.zoneMode === 'fixed') {
       const move = DUEL_ZONE_SEQUENCE[this.fixedCursor % DUEL_ZONE_SEQUENCE.length];
       this.fixedCursor = (this.fixedCursor + 1) % DUEL_ZONE_SEQUENCE.length;

@@ -77,11 +77,12 @@ export const DUEL_ZONE_MIN_Y = 164;
 export const DUEL_ZONE_MAX_Y = 612;
 /** 技能区中心之间最小间距（二维距离）。 */
 export const DUEL_ZONE_MIN_GAP = 250;
-/** 固定区模式的 3 个落位（左 / 中上 / 右）。 */
+/** 固定区模式的落位（左 / 中上 / 右 / 中下，第 4 点仅当玩家信物把上限提到 4 时启用）。 */
 export const DUEL_ZONE_FIXED_POINTS: readonly { x: number; y: number }[] = [
   { x: 330, y: 420 },
   { x: 670, y: 230 },
   { x: 1010, y: 420 },
+  { x: 670, y: 550 },
 ];
 /** 长按判定阈值 180ms 折算的帧数（11F，玩家与木桩长按前摇共用）。 */
 export const DUEL_HOLD_FRAMES = 11;
@@ -105,7 +106,7 @@ export const DUEL_EVADE_TOTAL_FRAMES = DUEL_EVADE_WINDOW_FRAMES + DUEL_EVADE_REC
 export const DUEL_EVADE_MAX_CHARGES = 2;
 /** 只闪 1 次后的充能恢复帧数（48F = 0.8s，回满 2 次）。 */
 export const DUEL_EVADE_RECHARGE_FAST_FRAMES = 48;
-/** 连闪 2 次把充能用尽后的长冷却帧数（120F = 2s，冷却结束回满 2 次）。 */
+/** 二连闪后回满的冷却帧数，三连闪再延长 25%。 */
 export const DUEL_EVADE_RECHARGE_LONG_FRAMES = 120;
 export const DUEL_EVADE_DISTANCE = 155;
 /** 顶飞投技（`act:toss`）冷却帧数（180F = 3s），玩家与木桩统一。 */
@@ -114,6 +115,10 @@ export const DUEL_TOSS_CD_FRAMES = 180;
 export const DUEL_ZONE_ARMOR_HITS = 1;
 /** 虚式「茈」（lp:purple）发射瞬间额外霸体次数：在蓄力/持续共用 1 次之上再 +1（T-0213；未消耗时发射期共 2 层，蓄力期已消耗则发射时补回 1 层）。 */
 export const DUEL_PURPLE_LAUNCH_ARMOR_HITS = 1;
+/** 群殴（lp:meepo）发射瞬间额外霸体次数：发出时再 +1 层霸体（与虚式发射加甲一致，未消耗时共 2 层）。 */
+export const DUEL_MEEPO_LAUNCH_ARMOR_HITS = 1;
+/** 投技（act:toss / lp:net）与碎屏冲撞（lp:ram）的破霸体层数：破 2 层霸体（≤2 层直断，≥3 层削去 2 层不打断）。 */
+export const DUEL_HEAVY_ARMOR_BREAK = 2;
 
 /** 长按右键蓄力格挡屏障参数：0.3s（18F）起蓄，蓄力 0.3–1s（18–60F）对应屏障持续 0.3–1s、吸收上限 90–300；蓄力期受击打断；展开后可带盾走动；结束爆裂 1/2 吸收伤害。 */
 export const DUEL_BARRIER_MIN_CHARGE_FRAMES = 18;
@@ -170,23 +175,65 @@ export type DuelMoveId =
 
 export type DuelCharacterId = 'gojo' | 'chef' | 'catpig';
 
-/** 群友猪角色特性配置（默认全空，不影响木桩练习场）。 */
+/** 战斗场景主题与专属机制：后院练习场 / 竹林神社 / 烈焰食肆街 / 星月魔法林。 */
+export type DuelStageId = 'backyard' | 'shrine' | 'tavern' | 'glade';
+
+/** 场地动态机关（食肆街炭火火星圈 / 魔法林星光泉眼）。 */
+export interface DuelStageHazard {
+  id: number;
+  kind: 'ember' | 'spring';
+  x: number;
+  y: number;
+  radius: number;
+  /** 剩余总帧数。 */
+  framesLeft: number;
+  /** 预警阶段帧数（ember：预警结束瞬间引爆；spring：常驻生效）。 */
+  warnFrames: number;
+  /** 已经过帧数。 */
+  elapsed: number;
+  /** 是否已触发过引爆或回血。 */
+  triggered: boolean;
+}
+
+/** 角色特性 / 玩家信物属性配置（默认全空，不影响木桩练习场与旧测试）。 */
 export interface DuelFighterTraits {
   characterId?: DuelCharacterId;
-  /** 免疫火系伤害（喷火/红蜡烛/烟花）。 */
+  /** 挑战阶位（1 = 热身切磋 / 2 = 认真较量 / 3 = 全力特训，默认 1）。 */
+  tier?: 1 | 2 | 3;
+  /** 完全免疫火系伤害（喷火/红蜡烛/烟花/炭火圈）。 */
   immuneFire?: boolean;
-  /** 免疫技能区招式（zoneOnly 且非默认贴符）。 */
-  immuneZoneMoves?: boolean;
-  /** 免疫猪群（lp:herd）。 */
-  immuneHerd?: boolean;
+  /** 火系伤害承受倍率，独立于蓝火减速时间。 */
+  fireDamageMultiplier?: number;
+  blueSlowDurationMultiplier?: number;
+  /** 首次自动防御前的等待帧数，默认开局可用。 */
+  autoGuardInitialFrames?: number;
   /** 无下限术式自动防御冷却（逻辑帧；>0 时每冷却好可自动挡下 1 次打击）。 */
   autoGuardCooldownFrames?: number;
   /** 蓄力与释放全程不可被打断的招式（连投技也不断，如虚式「茈」）。 */
   uninterruptibleMoves?: readonly DuelMoveId[];
-  /** 连闪用尽后的长冷却覆盖帧数（如猪咪 90F = 1.5s）。 */
+  /** 闪避最大充能数覆盖（默认 2，如幻影猫爪印 = 3）。 */
+  evadeMaxCharges?: number;
+  /** 单闪回充帧数（默认 48F）。 */
+  evadeFastCooldownFrames?: number;
+  /** 二连闪回充帧数（默认 120F）。 */
   evadeLongCooldownFrames?: number;
-  /** 技能蓄力速度倍率（如猪咪 1.6× 更快蓄力）。 */
+  /** 技能蓄力速度倍率（AI 用，如猪咪 1.6× 更快蓄力）。 */
   chargeSpeedMultiplier?: number;
+  /** 玩家长按技能蓄力所需时长倍率（默认 1）。 */
+  chargeTimeMultiplier?: number;
+  /** 虚式「茈」提前松手改发术式：<50% 发「苍」(`lp:blue`)，50%–99% 发「赫」(`lp:red`)，100% 发「茈」。 */
+  purpleSplitCast?: boolean;
+  /** 格挡屏障吸收上限倍率（默认 1）。 */
+  barrierAbsorbMultiplier?: number;
+  /** 屏障反震比例（默认 0.5），不受近战倍率影响。 */
+  barrierReflectRatio?: number;
+  moveSpeedMultiplier?: number;
+  /** 仅轻攻和顶飞。 */
+  meleeDamageMultiplier?: number;
+  /** 贴符与术式/光束伤害倍率。 */
+  rangedDamageMultiplier?: number;
+  /** 技能区并发上限加成（仅玩家信物编译注入；如星辉罗盘 = 1，使随机模式上限 3 → 4、星月魔法林 4 → 5；全招测试场不适用）。 */
+  zoneCapacityBonus?: number;
 }
 
 export type DuelMoveKind = 'strike' | 'throw';
@@ -224,7 +271,9 @@ export interface DuelMoveDef {
   moveWhileAttacking?: 'always' | 'afterStartup';
   /** 命中时按造成伤害的比例回复自身生命（洗劫）。 */
   lifesteal?: number;
-  /** 首次命中与每跳持续伤害时沿瞄准方向推动对手的像素距离（虚式「茈」）。 */
+  /** 无视已展开的屏障，命中时使其消散，不触发反震。 */
+  piercesBarrier?: boolean;
+  /** 每次命中沿瞄准方向推动对手的像素距离。 */
   pushPerHit?: number;
 }
 
@@ -354,6 +403,8 @@ export type DuelAction =
       purplePrevDist?: number;
       /** 虚式「茈」：发射瞬间额外霸体已发放（updateZoneChargeArmor 每帧维护时一次性 +1，防重复发放）。 */
       purpleArmorGranted?: boolean;
+      /** 群殴（lp:meepo）：发射瞬间额外霸体已发放（进入出招首帧一次性 +1，防重复发放）。 */
+      meepoArmorGranted?: boolean;
       /** 已离手独立结算时的分离帧号（防同帧二次推进）。 */
       detachedOnFrame?: number;
       /** 烟花 / 群殴：精确按原版节奏排期的命中帧列表。 */
@@ -392,10 +443,11 @@ export interface DuelFighter {
   herdWave: Extract<DuelAction, { kind: 'attack' }> | null;
   /** 已放出/已离手但本体中途被打断的独立攻击实例（如贴符/捕获网/烟花/红蜡烛/已发射的虚式与电磁炮），继续按原施放点独立结算至结束。 */
   detachedAttacks: Extract<DuelAction, { kind: 'attack' }>[];
-  /** 闪避充能数（满 2；有充能即可翻滚，与恢复计时并行）。 */
+  /** 剩余充能，有充能即可翻滚。 */
   evadeCharges: number;
-  /** 回满剩余帧数（单闪 48F / 连闪用尽 120F）。 */
+  /** 回满剩余帧数与本次回充总帧数（星光泉补充单次时不重置进度）。 */
   evadeCooldown: number;
+  evadeCooldownTotal: number;
   /** 剩余不可展开格挡屏障帧数（0 = 可长按右键蓄力展开）。 */
   barrierCooldown: number;
   /** 剩余不可转圈帧数（0 = 可洗牌）。 */
@@ -437,6 +489,10 @@ export interface DuelConfig {
   /** 自动复原（练习用）：开启后木桩血量清空即回满、不结束对局（玩家倒下仍分胜负）。 */
   autoRecover: boolean;
   zoneMode: DuelZoneMode;
+  /** 场地主题与专属环境机制（默认 backyard 标准后院）。 */
+  stage?: DuelStageId;
+  /** 玩家已装备信物编译后的特性加成（默认 undefined，不影响既有练习场与测试）。 */
+  playerTraits?: DuelFighterTraits;
   /** 对手角色特性（挑战特色群友猪时注入；木桩练习场为 undefined）。 */
   dummyTraits?: DuelFighterTraits;
 }
@@ -446,6 +502,8 @@ export interface DuelState {
   player: DuelFighter;
   dummy: DuelFighter;
   zones: DuelZone[];
+  /** 当前激活的场地互动机关（食肆街炭火圈 / 魔法林星光泉）。 */
+  stageHazard: DuelStageHazard | null;
   config: DuelConfig;
   over: DuelSide | null;
 }
@@ -462,6 +520,7 @@ export type DuelEvent =
       knockdown: boolean;
       armor?: boolean;
       followup?: boolean;
+      fireResisted?: boolean;
     }
   | {
       type: 'block';
@@ -539,6 +598,7 @@ export type DuelEvent =
       charge: number;
     }
   | { type: 'zoneConsumed'; move: DuelMoveId }
+  | { type: 'stageHazardBurst'; kind: 'ember' | 'spring'; x: number; y: number; radius: number }
   | { type: 'ko'; winner: DuelSide };
 
 export const DUEL_DEFAULT_CONFIG: DuelConfig = {

@@ -603,3 +603,125 @@ export function playDuelBarrierFadeSfx(): void {
   osc.start(now);
   osc.stop(now + 0.18);
 }
+
+/* ==================== 剧情剧场与前院轻音效 ==================== */
+
+export type DialogueVoiceKind = 'player' | 'gojo' | 'chef' | 'catpig' | 'paimon' | 'piggod';
+export type DialogueFoleyKind =
+  | 'hop'
+  | 'nudge'
+  | 'clash'
+  | 'magic'
+  | 'flame'
+  | 'affinity'
+  | 'cheer'
+  | 'phase2'
+  | 'oracle';
+
+/** 剧情打字机轻音色：每只小猪有辨识度但柔和不吵耳的短促声线。 */
+export function playDialogueVoiceBlip(kind: DialogueVoiceKind): void {
+  const ctx = getSharedAudioContext(true);
+  if (!ctx) return;
+  const base = volumeToGain(DUEL_SFX_VOLUME) * 0.14;
+  if (base <= 0.001) return;
+  const now = ctx.currentTime;
+  const preset: Record<DialogueVoiceKind, { hz: number; span: number; type: OscillatorType }> = {
+    player: { hz: 520, span: 110, type: 'triangle' },
+    gojo: { hz: 370, span: 65, type: 'sine' },
+    chef: { hz: 295, span: 80, type: 'triangle' },
+    catpig: { hz: 680, span: 160, type: 'sine' },
+    paimon: { hz: 760, span: 170, type: 'triangle' },
+    piggod: { hz: 455, span: 55, type: 'sine' },
+  };
+  const cfg = preset[kind];
+  const jitter = (Math.random() - 0.5) * cfg.span;
+  const voice = createSynthVoice(ctx, { tag: 'dlg-blip', gain: 1, maxPerTag: 2, autoCleanupMs: 100 });
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = cfg.type;
+  osc.frequency.setValueAtTime(Math.max(160, cfg.hz + jitter), now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(140, cfg.hz + jitter * 0.6 + 45), now + 0.04);
+  scheduleAttack(g.gain, base, now, 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0008, now + 0.055);
+  osc.connect(g);
+  g.connect(voice.master);
+  voice.track(osc, [g]);
+  osc.start(now);
+  osc.stop(now + 0.06);
+}
+
+/** 剧情两猪互动动作拟音（跳跃/轻蹭/对峙火花/魔法瞬闪/灶火/好感叮咚/Boss 二阶段觉醒）。 */
+export function playDialogueFoley(kind: DialogueFoleyKind): void {
+  const ctx = getSharedAudioContext(true);
+  if (!ctx) return;
+  const base = volumeToGain(DUEL_SFX_VOLUME) * 0.34;
+  if (base <= 0.001) return;
+  const now = ctx.currentTime;
+  const voice = createSynthVoice(ctx, { tag: `dlg-foley-${kind}`, gain: 1, maxPerTag: 2, autoCleanupMs: 520 });
+
+  const tone = (
+    startHz: number,
+    endHz: number,
+    delay: number,
+    dur: number,
+    vol: number,
+    type: OscillatorType = 'triangle',
+  ): void => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    const t0 = now + delay;
+    osc.frequency.setValueAtTime(startHz, t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(50, endHz), t0 + dur);
+    scheduleAttack(g.gain, base * vol, t0, 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    osc.connect(g);
+    g.connect(voice.master);
+    voice.track(osc, [g]);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  };
+
+  switch (kind) {
+    case 'hop':
+      tone(290, 560, 0, 0.09, 0.72, 'sine');
+      break;
+    case 'nudge':
+      tone(420, 620, 0, 0.07, 0.68, 'triangle');
+      tone(580, 740, 0.05, 0.08, 0.55, 'sine');
+      break;
+    case 'clash':
+      tone(240, 90, 0, 0.14, 0.95, 'sawtooth');
+      tone(880, 420, 0.01, 0.13, 0.65, 'triangle');
+      break;
+    case 'magic':
+      tone(520, 1080, 0, 0.12, 0.55, 'sine');
+      tone(780, 1420, 0.06, 0.14, 0.45, 'sine');
+      break;
+    case 'flame':
+      tone(190, 320, 0, 0.14, 0.75, 'sawtooth');
+      tone(340, 160, 0.08, 0.14, 0.55, 'triangle');
+      break;
+    case 'affinity':
+      tone(587.3, 587.3, 0, 0.12, 0.65, 'sine');
+      tone(783.99, 783.99, 0.075, 0.16, 0.7, 'sine');
+      tone(1046.5, 1046.5, 0.15, 0.22, 0.68, 'triangle');
+      break;
+    case 'cheer':
+      tone(523.25, 523.25, 0, 0.1, 0.62, 'triangle');
+      tone(659.25, 659.25, 0.07, 0.1, 0.65, 'triangle');
+      tone(783.99, 783.99, 0.14, 0.18, 0.7, 'triangle');
+      break;
+    case 'phase2':
+      tone(180, 420, 0, 0.22, 0.85, 'sawtooth');
+      tone(360, 720, 0.08, 0.28, 0.65, 'triangle');
+      break;
+    case 'oracle':
+      // 猪神降临 / 神像共鸣：清越空灵的金钟五度叠音
+      tone(523.25, 523.25, 0, 0.34, 0.56, 'sine');
+      tone(783.99, 783.99, 0.07, 0.36, 0.52, 'sine');
+      tone(1046.5, 1046.5, 0.14, 0.42, 0.46, 'triangle');
+      tone(1318.5, 1318.5, 0.21, 0.38, 0.34, 'sine');
+      break;
+  }
+}
