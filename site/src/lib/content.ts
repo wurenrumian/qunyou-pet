@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.2.5';
+export const APP_VERSION = 'v3.6.5';
 export const REPO_URL = 'https://github.com/wurenrumian/qunyou-pet';
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 export const README_URL = `${REPO_URL}#readme`;
@@ -32,7 +32,8 @@ export type IconName =
   | 'cursor'
   | 'check'
   | 'wave'
-  | 'shuffle';
+  | 'shuffle'
+  | 'duel';
 
 export const HERO_BUBBLES: readonly string[] = [
   '群友你好呀！',
@@ -104,7 +105,7 @@ export const FEATURES: Feature[] = [
   {
     icon: 'bolt',
     tone: 'gold',
-    title: '21 动作 + 3 宏',
+    title: '21 动作 + 4 宏',
     ascii: [
       '  \\ | /    ╭─╮   ╭╮───╭╮  ',
       ' ─(• •)─ ((• •)) ╰ • • ╯  ',
@@ -148,6 +149,28 @@ export const FEATURES: Feature[] = [
       '  mmmm  mmm  ggg  mmm  aaaa '
     ].join('\n'),
     meta: '蓄力瞄准释放 · 参数可调'
+  },
+  {
+    icon: 'duel',
+    tone: 'sage',
+    title: '猪圈切磋',
+    ascii: [
+      '  ╭───╮        ⚔        ╭───╮ ',
+      ' ╭╯ • •╰╮   ╲     ╱   ╭╯ • •╰╮',
+      ' │ (oo) │    ╲   ╱    │ (oo) │',
+      ' ╰u───u╯     ╲ ╳ ╱     ╰u───u╯',
+      '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄',
+      '   HOLD  →  AIM  →  DUEL      '
+    ].join('\n'),
+    asciiMask: [
+      '  ppppp        a        ppppp ',
+      ' ppppppp   a     a   ppppppp  ',
+      ' pppppppp   a   a   ppppppppp ',
+      ' ppppppp    a a a    ppppppp  ',
+      'mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm',
+      '   aaaa  a  aaa  a  aaaa      '
+    ].join('\n'),
+    meta: '18 招 · 3 Boss × 3 阶 · 10 件信物'
   },
   {
     icon: 'sparkle',
@@ -195,7 +218,7 @@ export const FEATURES: Feature[] = [
       '             ppppp          ',
       '                            '
     ].join('\n'),
-    meta: '9 档称号 · 拖字图投喂 · 9 段猪叫'
+    meta: '9 档称号 · 18 种表情 · 拖字图投喂'
   },
   {
     icon: 'devices',

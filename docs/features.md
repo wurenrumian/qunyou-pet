@@ -41,12 +41,12 @@
 
 ### 1.3 内置宏与组合编排
 
-- **3 个内置宏**（`BUILTIN_MACRO_IDS`）：`charge`（蓄力爆猪）、`feed`（投喂，复用 `feedFood`）、`lockScreen`（猪猪锁屏开关）。
+- **4 个内置宏**（`BUILTIN_MACRO_IDS`）：`charge`（蓄力爆猪）、`feed`（投喂，复用 `feedFood`）、`lockScreen`（猪猪锁屏开关）、`duel`（进入猪圈：打开猪圈窗，圆环点击后即关闭圆环）。
 - **圆环表情项**（`expr:<ExpressionId>`）：任意表情预设可像宏一样放入圆环（动作页「放进圆环」新增「表情」分区，计入 10 项上限）；选中后点圆环即按当前持续时间展示该表情（绕过自动表情总开关，睡眠时忽略）。持久化在 `menuMacros`。
 - **自定义组合**（`combos`）：最多 **12 个**，每个最多 **12 步**，名称最多 24 字。步骤支持小猪动作、蓄力、投喂（具体食物或随机）、锁屏开关与停顿步 `wait`（500–5000 ms），并可附带并发附加效果 `extras`：粒子 `fx`（`hearts` / `burst`，≤2）、表情 `expression`（≤1）、气泡 `bubble`（挂载点或自定义台词，≤1）、音效 `sound`（≤1），总计 ≤5；旧版单粒子字段 `effect` 读入时自动迁入 `extras`。
 - **执行与中断**：由 `src/renderer/actions.ts` 的 `BaseAction` / `CompositeAction` 驱动，主进程 `resolveMacroSteps` 解析后经 `run-steps` 下发；点击、拖拽、新动作或菜单都会立即中止当前序列并清理状态。
 
-## 2. 长按 14 种玩法
+## 2. 长按 17 种玩法
 
 按住猪身 **≥260 ms** 进入长按态（此前移动超过 5 px 仍判定为拖动窗口）。除 `burst` 外，按住移动时会在全屏特效 overlay 绘制渐变虚线 + 燕尾瞄准箭头（指针离猪过近时不自动伸长）；移出猪身时主进程调用 `setAiming(true)` 保持交互避免丢失指针捕获。
 
@@ -66,6 +66,10 @@
 | `firework` | 放烟花 | 抛物线弹道瞄准 + 八芒星准星 + 小猪仰头点火姿态 | 60fps Canvas 多形态礼花升空绽放（菊花、垂柳、双层牡丹+噼啪裂星及隐藏小猪脸彩蛋）+ 升空哨音/闷响/爆裂合成音效（时长 `fireworkDurationMs`、发数 `fireworkCount`） |
 | `sandevistan` | 斯安维斯坦 | 冲刺蓄势姿态 + 赛博瞄准准星 | `sandevistan-fx.ts` 60fps Canvas《赛博朋克：边缘行者》风格四幕演出：七色彩虹光谱残影带 + 故障扫描线 + HUD 角标 + 时停定格与级联消散 + 时停合成音效（时长 `sandevistanDurationMs`） |
 | `purple` | 虚式茈 | 强制气泡实时吟唱（`九纲 → 偏光 → 乌与声明 → 表里之间 → 虚式…`）+ 环绕旋转的苍/赫能量球；**未满 100% 松手视为吟唱中断无效** | 满 100% 松手瞬间爆出「**「茈」**」气泡，触发 `purple-fx.ts` 60fps Canvas 苍赫融合奇点 → 虚式茈球体横扫与少量碎石飞溅 + 吟唱/中断/释放合成音效（吟唱时长 `purpleChantMs`、释放时长 `purpleDurationMs`） |
+| `meepo` | 群殴（米波） | 蓄力瞄准 + 准备蛛网 | `meepo-fx.ts`：先从真猪尾部抛网网住落点目标 → 真猪跑到站位「忽悠」出 1–5 个分身（默认 3 个，Gopher 白眼门牙可用 `meepoGopherEnabled` 关闭）→ 连环群殴与轮换捕获网，收尾 ≤240 ms 清场；`meepoDurationMs`（1000–3600，默认 2000）、`meepoClones`（1–5，默认 3） |
+| `net` | 捕获网 | 平面蛛网瞄准预览 | `net-fx.ts`：正面平面蛛网（10 根径向网丝 + 同心环 + 编织绳边，深色描边 + 暖麻绳双描边）从猪尾约 280 ms 高抛到落点并收网；纯演出不改状态；`netDurationMs`（800–3000，默认 1600） |
+
+另有 `random`：从 `longPressPool`（默认 15 种特效模式全选）随机抽取、尽量不与上次重复，合计 17 种。
 
 ### 2.1 可调参数（`longPressTuning`）
 
@@ -134,7 +138,7 @@
 
 定义位于 `src/shared/music.ts`，主进程控制器 `src/main/music.ts`：
 
-- **21 首内置曲目**：云原神、邦友的酒、降E大调夜曲 Op.9 No.2、Never Gonna Give You Up、See You Again、苦行东南山（2倍速版）、衡山路宛平路、music、皇后大道东（伴奏）、欢乐斗地主、33 Max Verstappen、You Got to Move、Freebird (Solo)、海百合海底谭、赌神、Animal (deadmau5 Remix)、YMCA、春日影、only my railgun、你从丹东来、**I Really Want to Stay at Your House**（赛博朋克：边缘行者，125.00 BPM）。来源与裁切见 [`assets/music/README.md`](../assets/music/README.md)。
+- **25 首内置曲目**：云原神、邦友的酒、降E大调夜曲 Op.9 No.2、Never Gonna Give You Up、See You Again、苦行东南山（2倍速版）、衡山路宛平路、music、皇后大道东（伴奏）、欢乐斗地主、33 Max Verstappen、You Got to Move、Freebird (Solo)、海百合海底谭、赌神、Animal (deadmau5 Remix)、YMCA、春日影、only my railgun、你从丹东来、**I Really Want to Stay at Your House**（赛博朋克：边缘行者，125.00 BPM）、**恭喜发财**（刘德华，132 BPM）、**皇后大道东**（罗大佑 / 蒋志光，Lv.10 静默解锁）、**幻想即兴曲 Op.66（英雄）**（肖邦，Lv.35 静默解锁）、**小狗圆舞曲 Op.64 No.1**（肖邦，Lv.95 静默解锁）。来源与裁切见 [`assets/music/README.md`](../assets/music/README.md)。
 - **播放架构**：主进程维护状态源，常驻宠物渲染层的单个 `<audio>` 实际播放；关闭设置面板或隐藏到托盘不中断播放，启动时不自动播放。
 - **自然律动、踩点 Q 弹与前蹄编舞**：全部曲目带实测 `rhythm`（BPM/拍周期/首拍偏移），`src/renderer/rhythm.ts` 按拍驱动 `#sway` 与 `#shadow` 轻柔摇摆；《邦友的酒》为 **129.95 BPM / 461.7 ms / 86 ms** 的踩点 Q 弹；`src/renderer/music-hooves.ts` 为《Never Gonna Give You Up》驱动踩拍双蹄点踏，为《YMCA》驱动交替+双蹄同步跺脚模仿编舞（与跟随键盘敲击自动互斥）。仅在播放中、待机空闲、面板关闭且窗口可见时运行；`prefers-reduced-motion` 下关闭。
 - **曲目彩蛋与自动饰品**：《云原神》播放时在猪身下方浮现矢量云朵（播放期间各云层/云絮/星点各自独立漂浮、摇曳、闪烁；仅在猪做动作时做大幅下沉挤压与回弹反馈，绝不跟随猪身摆动）并自动换上开心微笑表情；《33 Max Verstappen》按实测首拍 60 ms 起、以约 230 ms 均匀间距（60/290/520/750 ms）紧凑开场连拱四下，前 2 秒去掉全部配饰和表情（`.intro-bare`，含手动饰品），2 秒后才自动戴上红牛赛车帽；《See You Again》自动在猪身侧面印上黄紫 24 号数字（3/4 立体透视并随镜像反向保持可读）；《恭喜发财》自动佩戴财神帽与福字贴（暂停/切歌自动卸下，手动饰品保留）；《欢乐斗地主》自动持扇形扑克牌（只露红色牌背，牌面独立摇摆开合并且每张牌错峰扇动）并按时间轴弹出 6 句台词气泡（叫地主 / 抢地主 / 加倍 / 超级加倍 / 给阿姨倒一杯卡布奇诺 / 十七张牌你能秒我？）；《Never Gonna Give You Up》自动架起 MV 风格立式复古麦克风（独立于 #sway 安放，播放时自己轻摇不跟随猪身摇摆）；《春日影》起播必弹「なんで「春日影」やったの！？」并自动背上电吉他；《你从丹东来》`behavior.whilePlayingAction = 'sun'`，播放期间持续保持金太阳动作（金黄神猪 + 感恩观众遮罩 + 自动墨镜 + 首播「太阳升起来啦！」气泡；渲染层每 3.2 s 续期遮罩，暂停/切歌/播完立即结束并恢复自动待机与散步）；《I Really Want to Stay at Your House》（2077）播放期间自动保持大哭表情（`whilePlayingExpression: 'cry'`，暂停/切歌即撤）；《皇后大道东（伴奏）》按 `src/shared/lyrics.ts` 的 52 句繁体时间戳歌词逐句弹气泡；《海百合海底谭》按 `src/shared/lyrics.ts` 在「僕の歌を笑わないで」处弹出同句日语气泡；播放《赌神》自动戴墨镜、Freebird (Solo) / 春日影自动背吉他。
@@ -161,7 +165,7 @@
 | 外观与基础行为 | `petScale`, `edgePeekScale`, `mirror`, `autoWalk`, `followClick`, `followKeyboard`, `followKeyboardStyle` | `100` / `100` / `false` / `true` / `true` / `true` / `'lift'`（`'lift'` 斜抬脚 / `'stomp'` 垂直跺脚） |
 | 圆环与动作 | `menuActions`, `menuMacros`, `actionRounds`, `combos` | 默认 5 动作 / `[]` / `{}` / `[]`；旧 `angry`/`turn` 自动迁移为 `ram` |
 | 互动与红心 | `heartStyle`, `heartCount`, `feedFood` | `'eyes'` / `12` / `'random'`（投喂与组合、模板默认随机零食，不紧邻重复） |
-| 长按玩法 | `longPressMode`, `longPressTuning`, `chargeBurstMode`, `chargeBurstFoods`, `chargeBurstFoodRatio`, `chargeBurstEdgeMode` | `'burst'` / 默认表 / `'random'` / 6 全选 / `15` / `'bounce'` |
+| 长按玩法 | `longPressMode`, `longPressPool`, `longPressTuning`, `chargeBurstMode`, `chargeBurstFoods`, `chargeBurstFoodRatio`, `chargeBurstEdgeMode`, `meepoGopherEnabled` | `'burst'` / 15 种特效全选 / 默认表 / `'random'` / 6 全选 / `15` / `'bounce'` / `true` |
 | 锁屏 | `lockScreenCount` | `5`（开关本身为运行时态，不持久化） |
 | 随机待机 | `randomIdleEnabled`, `randomIdleActions`, `randomIdleMinSec`, `randomIdleMaxSec` | `true` / `['roll']` / `32` / `54` |
 | 成长称号 | `petXp`, `customTitle`, `xpDailyDate`, `xpDailyGain`, `xpCooldowns` | `0` / `''` / 当日 / `0` / `{}` |
@@ -184,10 +188,21 @@
 
 定义于 `src/shared/expressions.ts`（`EXPRESSION_IDS` / `EXPRESSION_META` / `resolveExpression`），渲染层由 `ExpressionController`（`src/renderer/expressions.ts`）统一仲裁，互动边沿经极薄 `PetEventBus` 交给 `src/renderer/reactions.ts`：
 
-- **17 种平面表情**：`happy` 开心（眯眼弯弯）、`angry` 生气（倒八字眉 + 💢）、`surprised` 惊讶（瞪大眼）、`cry` 流泪（闭眼弯弧 + 蓝色瀑布水洼）、`tearful` 委屈（圆眼 + 泪痕贴脸）、`drool` 流口水、`curious` 好奇（❓）、`whiskers` 猪咪（仅两侧各三根猫胡须，不改耳朵/鼻子、不遮正常眨眼）、`pixel` 像素（手工精修 32×32 像素风猪本体，饰品保持顶层清晰）、`gopher` Gopher（无描边平面大白眼 + 错位瞳孔 + 仓鼠门牙 + 无边框 `if err != nil` 气泡）、`sweat` 汗颜（侧脸近眼下方一滴大汗珠，不改眼）、`dizzy` 晕（双蚊香螺旋眼反向旋转，`prefers-reduced-motion` 停转）、`blush` 害羞（双腮粉红，不改眼）、`starry` 星星眼（⭐ emoji 放大覆盖双眼）、`blue` 蓝屏（保持原轮廓，猪本体皮肤填成蓝屏 `#0078d7`，原粉色耳朵/鼻头线条变黑）、`glitch-noise` / `glitch-rgb` 故障猪（保持原轮廓，`glitch-noise` 皮肤填密集黑白灰电视噪点，`glitch-rgb` 在猪身轮廓内填电视彩条测试卡色块）。
+- **18 种平面表情**：`happy` 开心（眯眼弯弯）、`angry` 生气（倒八字眉 + 💢）、`surprised` 惊讶（瞪大眼）、`cry` 流泪（闭眼弯弧 + 蓝色瀑布水洼）、`tearful` 委屈（圆眼 + 泪痕贴脸）、`drool` 流口水、`curious` 好奇（❓）、`whiskers` 猪咪（仅两侧各三根猫胡须，不改耳朵/鼻子、不遮正常眨眼）、`pixel` 像素（手工精修 32×32 像素风猪本体，饰品保持顶层清晰）、`gopher` Gopher（无描边平面大白眼 + 错位瞳孔 + 仓鼠门牙 + 无边框 `if err != nil` 气泡）、`sweat` 汗颜（侧脸近眼下方一滴大汗珠，不改眼）、`dizzy` 晕（双蚊香螺旋眼反向旋转，`prefers-reduced-motion` 停转）、`blush` 害羞（双腮粉红，不改眼）、`starry` 星星眼（扁平金色五角星双眼，微摆脉冲）、`shiny` 水灵灵（大圆眼 + 白色四角星高光，轻闪烁）、`blue` 蓝屏（保持原轮廓，猪本体皮肤填成蓝屏 `#0078d7`，原粉色耳朵/鼻头线条变黑）、`glitch-noise` / `glitch-rgb` 故障猪（保持原轮廓，`glitch-noise` 皮肤填密集黑白灰电视噪点，`glitch-rgb` 在猪身轮廓内填电视彩条测试卡色块）。
 - **自动触发**：投喂完成 → `happy`（1400 ms，冷却 600 ms）；升级 / 晋级新称号 → `starry`（1600 ms）；拖入不支持的内容 → `tearful`（1600 ms），拖入超大文件 → `sweat`（1600 ms，共用被拒冷却 800 ms）；10 秒内连续 3 次投喂被拒 → `blue`（1600 ms）；等级被降级 → `sweat`（1500 ms）；旋转 / 吊着动作正常结束后 → `dizzy`（1600 ms，取消不触发）；悬停猪身 1.2 秒 → 持续 `blush`（离开 / 入睡 / 开始拖拽即清）；拖拽悬停流口水后把内容拖走 → `tearful`（1600 ms，冷却 800 ms）；睡醒 / 被拎起 → `surprised`（900 / 700 ms，睡醒冷却 800 ms）；2 秒内连戳第 3 下 → `angry`（1300 ms），第 4 下保持生气并屏蔽双击随机动作，第 5 下 → `cry`（1900 ms，之后 2.5 秒冷却）；外部拖入悬停猪头期间持续 `drool`；《云原神》播放时 `happy`、《恭喜发财》播放时 `starry`；音乐播放失败 → `blue`（1600 ms）；空闲发呆时 18% 概率在 `curious` / `whiskers` / `pixel` / `gopher` / `glitch-noise` / `glitch-rgb` 中随机触发（15 秒冷却）。拖拽悬停为纯派生持续态，放下立即清除；移走 / Esc 松手 / 拖出窗口后清除并触发一次委屈。
 - **优先级与让位**：`preview（设置页试看）> combo（组合显式表情）> hoverDrool > hoverBlush > auto`；睡觉、红心眼、镭射蓄力、全屏栅格动作期间一律压制，进入任一压制态会立刻清掉待到期的 `auto` / `combo` 计时器；关总开关立即清除自动表情，但设置页试看与组合显式表情不受影响。`happy` / `surprised` / `cry` / `dizzy` / `starry` / `gopher` 替代眼睛时暂停空闲眨眼；`pixel` 替换猪本体（保留饰品顶层）；`blue` / `glitch-noise` / `glitch-rgb` 在原猪身轮廓内填皮肤色块/噪点/彩条、均保持原轮廓。
 - **设置页**：互动玩法第 7 个分项「表情反应」：总开关 + 「表情持续时间」步进器（默认=随各表情预设，± 100 ms，400–5000 ms，可一键恢复默认，单人设置对自动反应/圆环/试看共用）+ 两列表情试看卡（睡眠时提示叫醒后试看，非睡眠时即时打断瞬态动作展示，默认 1.2 秒，连点不堆积）。
 - **持续时间**：`expressionDurationMs` 持久化且随 `PetConfig` 下发；`ExpressionController.show()` 对 `auto` 来源用全局覆盖替换反应自带的默认时长，组合显式 `durationMs` 不受覆盖；试看与圆环触发由主进程按 `expressionDurationMs ?? 预览 1200 ms / 各表情默认` 计算后下发。
 - **圆环入口**：动作页「放进圆环」的「表情」分区列出全部表情（`expr:<id>` 宏项）；圆环点击触发 `preview` 来源展示，使用当前持续时间设置。
 - **组合联动**：每步 `extras` 可点播以上全部表情（`durationMs` 钳制 400–5000 ms，默认取 `EXPRESSION_META.defaultDurationMs`）；正常跑完自然到期，取消 / 中断立即清除组合来源表情。
+
+## 12. 猪圈切磋
+
+设置页「互动玩法 → 猪圈切磋」或圆环「进入猪圈」宏打开独立窗口（`dist/duel/duel.html`，关闭即销毁，无 preload）。60Hz 定步长纯逻辑引擎在 `src/shared/duel/`（`engine` / `dummy-ai` / `moves` / `keepsakes` / `input` / `types`），界面与演出在 `src/duel/`（`duel` / `courtyard` / `village-scenes` / `dialogue-stage` / `scene` / `vfx` / `moves-panel` / `duel-bgm` / `duel-sfx`）。
+
+- **战斗规则**：双方 1000 HP、60F = 1 秒；18 招（轻攻 45、贴身顶飞 90、14 种场地招式，以及信物变招「苍」「赫」）；13 种技能区（每 5 秒最多补 1 个，当前 < 3 个且不与场上重复）；闪避 2 充能（单闪回满 48F、用尽 120F）；长按右键 0.3–1 秒蓄力屏障（持续 0.3–1 秒、吸收 90–300，结束按吸收量的 1/2 反震）。
+- **群友 Boss 与信物**：五条猪 / 厨神猪 / 猪咪各 1–3 阶，各有机制与 HP ≤ 45% 二阶段觉醒；战胜对应阶位解锁专属信物（共 10 件，最多同时装备 3 件），信物编译成属性 trait 实时生效；战后剧场展示掉落并支持一键装备。
+- **村庄与场地**：群友村广场 / 苍蓝竹林神社 / 烈焰食肆街 / 星月魔法林四场景（小地图与出口切换、昼夜天色、障碍碰撞），广场设悬赏图鉴告示牌与自由练习木桩；战斗场地带环境机制（竹林闪避回充 +20%、食肆街移速 +15% 与炭火圈、魔法林 4 技能区与星光泉回血）。
+- **剧情**：第一卷 5 幕猪神主线（序章 + 空 / 火 / 星三印 + 终章双结局）与 9 幕群友传说（三位各 3 幕），双猪同台编舞剧场与 4 套战斗 BGM。
+- **操作**：WASD 或点地移动；长按自己猪或技能区蓄力放招（不在技能区默认贴符），长按敌方猪贴身顶飞；滚轮闪避；长按右键屏障；基础 / 进阶双轨教程（首次打开自动播基础轨）。
+- **进度存储**（猪圈窗口 `localStorage`，不随 `state.json` 存档槽复制）：`qunyou-keepsakes-v1`（信物与装备，旧键 `qunyou-relics-v1` 回退迁移）、`qunyou-pig-god-story-v1`（主线）、`qunyou-social-v1`（群友好感与阶位）、`qunyou-duel-tutorial-basic-done` / `qunyou-duel-tutorial-advanced-done`（教程，兼容旧键 `qunyou-duel-tutorial-done`）、`qunyou-duel-bgm-enabled` / `qunyou-duel-bgm-vol`（战斗音乐）。

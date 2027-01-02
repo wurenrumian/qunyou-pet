@@ -32,7 +32,7 @@ site/
     main.ts                 挂载应用、读取主题偏好
     app.css                 设计令牌（浅 / 深主题）、基础样式与滚动进入动画
     App.svelte              页面骨架
-    lib/content.ts          功能、17 种长按玩法、5 款试戴饰品 + 9 款名称、25 首曲目、平台等文案数据
+    lib/content.ts          功能（含猪圈切磋卡）、17 种长按玩法、5 款试戴饰品 + 9 款名称、25 首曲目、平台等文案数据
     lib/reveal.ts           IntersectionObserver 滚动进入 action
     components/
       Header.svelte         顶部导航、主题切换
@@ -59,6 +59,6 @@ site/
 
 ## 内容与许可
 
-- 页面只介绍已发布版本（当前 `v3.2.5`）的内容，不提前写入 `main` 上尚未发版的功能；下载以 Releases 为准。
+- 页面只介绍已发布版本（当前 `v3.6.5`）的内容，不提前写入 `main` 上尚未发版的功能；下载以 Releases 为准。
 - 源码与文档采用 PolyForm Noncommercial License 1.0.0；第三方表情包、动图与内置音乐仅限个人非商业演示（见仓库 `ASSETS-LICENSE.md`）。
 - 主题色的基础侧身猪图形来自 Google Noto Emoji（Copyright 2013 Google, Inc.，Apache License 2.0），内联在 `src/components/Pig.svelte`，饰品与动画为本项目新增。

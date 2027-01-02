@@ -86,5 +86,7 @@
     <path d="m5 3.5 13.5 7.2-6.2 1.5-2.4 6.1L5 3.5Z" />
   {:else if name === 'check'}
     <path d="m5 12.5 4.5 4.5L19 6.5" />
+  {:else if name === 'duel'}
+    <path d="M4 20 14.5 9.5M2 18l4 4M20 20 9.5 9.5M22 18l-4 4" />
   {/if}
 </svg>
