@@ -5,7 +5,7 @@ import type {
   ComboStepExtra,
   PanelIcon,
   PanelItem,
-  PanelModel,
+  SettingsPanelModel,
   PetAction,
   RoundAction,
 } from '../../shared/types';
@@ -148,27 +148,27 @@ let actionsPane: ActionsPane = 'ring';
 let selectedComboId: string | null = null;
 let combosSignature = '';
 
-function ringSelectionCount(next: PanelModel): number {
+function ringSelectionCount(next: SettingsPanelModel): number {
   return next.menuActions.length + next.menuMacros.length;
 }
 
 function toggleMenuAction(item: ActionItem): void {
-  if (state.busy || !state.model || !isMenuAction(item.action)) return;
-  const selected = state.model.menuActions.includes(item.action);
-  const count = ringSelectionCount(state.model);
+  if (state.busy || !state.settings || !isMenuAction(item.action)) return;
+  const selected = state.settings.menuActions.includes(item.action);
+  const count = ringSelectionCount(state.settings);
   if (!selected && count >= MENU_ACTION_LIMIT) return;
-  if (selected && state.model.menuActions.length <= 1) return;
+  if (selected && state.settings.menuActions.length <= 1) return;
   invoke({ type: 'set-menu-action', action: item.action, enabled: !selected });
 }
 
 function toggleMenuMacro(item: MacroItem): void {
-  if (state.busy || !state.model) return;
-  const selected = state.model.menuMacros.includes(item.macroId);
+  if (state.busy || !state.settings) return;
+  const selected = state.settings.menuMacros.includes(item.macroId);
   const combo = item.macroId.startsWith('combo:')
-    ? state.model.combos.find((entry) => comboMacroId(entry.id) === item.macroId)
+    ? state.settings.combos.find((entry) => comboMacroId(entry.id) === item.macroId)
     : undefined;
   if (!selected && combo && combo.steps.length === 0) return;
-  if (!selected && ringSelectionCount(state.model) >= MENU_ACTION_LIMIT) return;
+  if (!selected && ringSelectionCount(state.settings) >= MENU_ACTION_LIMIT) return;
   invoke({ type: 'set-menu-macro', macroId: item.macroId, enabled: !selected });
 }
 
@@ -185,8 +185,8 @@ function previewMacro(item: MacroItem): void {
 }
 
 function changeRound(item: ActionItem, delta: number): void {
-  if (state.busy || !state.model || !isRoundAction(item.action)) return;
-  const current = state.model.actionRounds[item.action] ?? 1;
+  if (state.busy || !state.settings || !isRoundAction(item.action)) return;
+  const current = state.settings.actionRounds[item.action] ?? 1;
   const next = Math.min(ACTION_ROUND_MAX, Math.max(ACTION_ROUND_MIN, current + delta));
   if (next === current) return;
   invoke({ type: 'set-action-round', action: item.action, rounds: next });
@@ -282,7 +282,7 @@ function buildRoundRow(item: ActionItem, action: RoundAction): HTMLDivElement {
   return row;
 }
 
-function syncActionsHeader(next: PanelModel): void {
+function syncActionsHeader(next: SettingsPanelModel): void {
   const isCombos = actionsPane === 'combos';
   selectionCount.hidden = isCombos;
   comboCount.hidden = !isCombos;
@@ -309,7 +309,7 @@ function setActionsPane(pane: ActionsPane): void {
     actionsPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     actionsPanes[key].hidden = key !== pane;
   }
-  if (state.model) syncActionsHeader(state.model);
+  if (state.settings) syncActionsHeader(state.settings);
 }
 
 /* ---------- Combo builder ---------- */
@@ -324,7 +324,7 @@ function makeStepId(): string {
 
 function actionLabel(action: PetAction): string {
   return (
-    state.model?.items.find((item) => item.kind === 'action' && item.action === action)?.label ??
+    state.settings?.items.find((item) => item.kind === 'action' && item.action === action)?.label ??
     action
   );
 }
@@ -339,7 +339,7 @@ function stepLabel(step: ComboStep): string {
 
 function stepIcon(step: ComboStep): PanelIcon {
   if (step.type === 'action') {
-    const item = state.model?.items.find(
+    const item = state.settings?.items.find(
       (entry) => entry.kind === 'action' && entry.action === step.action,
     );
     return item?.icon ?? 'music';
@@ -350,7 +350,7 @@ function stepIcon(step: ComboStep): PanelIcon {
   return 'screen';
 }
 
-function selectedCombo(next: PanelModel): ComboAction | null {
+function selectedCombo(next: SettingsPanelModel): ComboAction | null {
   if (!selectedComboId) return null;
   return next.combos.find((combo) => combo.id === selectedComboId) ?? null;
 }
@@ -360,8 +360,8 @@ function commitCombos(next: ComboAction[]): void {
 }
 
 function updateCombo(comboId: string, updater: (combo: ComboAction) => void): void {
-  if (!state.model) return;
-  const combos = cloneCombos(state.model.combos);
+  if (!state.settings) return;
+  const combos = cloneCombos(state.settings.combos);
   const combo = combos.find((entry) => entry.id === comboId);
   if (!combo) return;
   updater(combo);
@@ -369,11 +369,11 @@ function updateCombo(comboId: string, updater: (combo: ComboAction) => void): vo
 }
 
 function createCombo(): void {
-  if (state.busy || !state.model) return;
-  if (state.model.combos.length >= COMBO_LIMIT) return;
+  if (state.busy || !state.settings) return;
+  if (state.settings.combos.length >= COMBO_LIMIT) return;
   const combo: ComboAction = {
     id: makeComboId(),
-    label: `组合 ${state.model.combos.length + 1}`,
+    label: `组合 ${state.settings.combos.length + 1}`,
     steps: [
       {
         id: makeStepId(),
@@ -383,11 +383,11 @@ function createCombo(): void {
     ],
   };
   selectedComboId = combo.id;
-  commitCombos([...cloneCombos(state.model.combos), combo]);
+  commitCombos([...cloneCombos(state.settings.combos), combo]);
 }
 
 function createComboTemplate(kind: 'celebrate' | 'disco'): void {
-  if (state.busy || !state.model || state.model.combos.length >= COMBO_LIMIT) return;
+  if (state.busy || !state.settings || state.settings.combos.length >= COMBO_LIMIT) return;
   const combo: ComboAction =
     kind === 'celebrate'
       ? {
@@ -420,18 +420,18 @@ function createComboTemplate(kind: 'celebrate' | 'disco'): void {
           ],
         };
   selectedComboId = combo.id;
-  commitCombos([...cloneCombos(state.model.combos), combo]);
+  commitCombos([...cloneCombos(state.settings.combos), combo]);
 }
 
 function deleteSelectedCombo(): void {
-  if (state.busy || !state.model || !selectedComboId) return;
-  const remaining = cloneCombos(state.model.combos).filter((combo) => combo.id !== selectedComboId);
+  if (state.busy || !state.settings || !selectedComboId) return;
+  const remaining = cloneCombos(state.settings.combos).filter((combo) => combo.id !== selectedComboId);
   selectedComboId = remaining[0]?.id ?? null;
   commitCombos(remaining);
 }
 
 function addComboStep(comboId: string, value: string): void {
-  if (!state.model) return;
+  if (!state.settings) return;
   let step: ComboStep;
   const id = makeStepId();
   if (value.startsWith('action:')) {
@@ -458,7 +458,7 @@ function addComboStep(comboId: string, value: string): void {
 
 function populateComboAddSelect(): void {
   const previous = comboAddSelect.getValue();
-  const actionOptions = (state.model?.items ?? [])
+  const actionOptions = (state.settings?.items ?? [])
     .filter((item): item is ActionItem => item.kind === 'action')
     .map((item) => ({
       value: `action:${item.action}`,
@@ -489,7 +489,7 @@ function populateComboAddSelect(): void {
   }
 }
 
-function renderComboList(next: PanelModel): void {
+function renderComboList(next: SettingsPanelModel): void {
   comboList.replaceChildren();
   comboList.hidden = next.combos.length === 0;
   for (const combo of next.combos) {
@@ -502,13 +502,13 @@ function renderComboList(next: PanelModel): void {
     chip.title = `${combo.label} · ${combo.steps.length} 步`;
     chip.addEventListener('click', () => {
       selectedComboId = combo.id;
-      if (state.model) renderCombos(state.model);
+      if (state.settings) renderCombos(state.settings);
     });
     comboList.appendChild(chip);
   }
 }
 
-function renderCombos(next: PanelModel): void {
+function renderCombos(next: SettingsPanelModel): void {
   const signature = JSON.stringify({
     selected: selectedComboId,
     combos: next.combos,
@@ -883,7 +883,7 @@ function renderCombos(next: PanelModel): void {
   }
 }
 
-export function renderActions(next: PanelModel): void {
+export function renderActions(next: SettingsPanelModel): void {
   settingsActions.replaceChildren();
   settingsMacros.replaceChildren();
   settingsExpressions.replaceChildren();
@@ -914,7 +914,7 @@ export function renderActions(next: PanelModel): void {
   setActionsPane(actionsPane);
 }
 
-export function syncActions(next: PanelModel): void {
+export function syncActions(next: SettingsPanelModel): void {
   syncActionsHeader(next);
   const itemsById = new Map<string, PanelItem>();
   const itemsByAction = new Map<string, PanelItem>();
@@ -965,7 +965,7 @@ export function syncActions(next: PanelModel): void {
 
 export function initActions(): void {
   resetRoundsBtn.addEventListener('click', () => {
-    if (state.busy || !state.model) return;
+    if (state.busy || !state.settings) return;
     invoke({ type: 'reset-action-rounds' });
   });
   for (const pane of ACTIONS_PANES) {
@@ -980,7 +980,7 @@ export function initActions(): void {
   });
   comboNewButton.addEventListener('click', createCombo);
   comboName.addEventListener('change', () => {
-    if (state.busy || !state.model || !selectedComboId) return;
+    if (state.busy || !state.settings || !selectedComboId) return;
     const label = comboName.value.trim().slice(0, COMBO_LABEL_MAX) || '我的组合';
     comboName.value = label;
     updateCombo(selectedComboId, (combo) => {
@@ -991,8 +991,8 @@ export function initActions(): void {
     if (event.key === 'Enter') comboName.blur();
   });
   comboRingToggle.addEventListener('click', () => {
-    if (!state.model || !selectedComboId) return;
-    const combo = selectedCombo(state.model);
+    if (!state.settings || !selectedComboId) return;
+    const combo = selectedCombo(state.settings);
     if (!combo) return;
     const macroId = comboMacroId(combo.id);
     toggleMenuMacro({
@@ -1006,8 +1006,8 @@ export function initActions(): void {
     });
   });
   comboPreview.addEventListener('click', () => {
-    if (state.busy || !state.model || !selectedComboId) return;
-    const combo = selectedCombo(state.model);
+    if (state.busy || !state.settings || !selectedComboId) return;
+    const combo = selectedCombo(state.settings);
     if (!combo || combo.steps.length === 0) return;
     pulsePig();
     invoke({ type: 'macro', macroId: comboMacroId(combo.id), keepOpen: true });

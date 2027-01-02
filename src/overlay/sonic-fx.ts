@@ -15,20 +15,20 @@ interface Point {
   y: number;
 }
 
-interface SonicSprites {
+export interface SonicSprites {
   hero: HTMLCanvasElement;
   rimCobalt: HTMLCanvasElement;
   cyanTint: HTMLCanvasElement;
 }
 
-interface TrailSample {
+export interface TrailSample {
   x: number;
   y: number;
   age: number;
   speed: number;
 }
 
-interface RicochetSpark {
+export interface RicochetSpark {
   x: number;
   y: number;
   vx: number;
@@ -43,7 +43,7 @@ interface RicochetSpark {
   kind: 'cyan' | 'white' | 'gold' | 'cobalt';
 }
 
-interface BounceRing {
+export interface BounceRing {
   x: number;
   y: number;
   nx: number;
@@ -59,6 +59,10 @@ interface BounceRing {
 let cachedSprites: SonicSprites | null = null;
 let spritePromise: Promise<SonicSprites | null> | null = null;
 let cachedSvgSource: string | null = null;
+
+export function getCachedSonicSprites(): SonicSprites | null {
+  return cachedSprites;
+}
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -187,7 +191,7 @@ function detectWallNormal(pt: Point, width: number, height: number): Point {
 }
 
 /** Draw the layered electric-azure/cobalt Spin-Dash energy ball with spinning pig silhouette. */
-function drawSpinDashBall(
+export function drawSpinDashBall(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -350,7 +354,7 @@ function drawSpinDashBall(
 }
 
 /** Draw a silky continuous tapered comet ribbon polygon (zero overlapping cap beads!). */
-function drawCometRibbon(
+export function drawCometRibbon(
   ctx: CanvasRenderingContext2D,
   trail: TrailSample[],
   maxWidth: number,
@@ -431,7 +435,7 @@ function drawCometRibbon(
 }
 
 /** Draw directional wall-bounce shockwave half-rings & contact flash flare. */
-function drawBounceRing(
+export function drawBounceRing(
   ctx: CanvasRenderingContext2D,
   ring: BounceRing,
   unit: number,

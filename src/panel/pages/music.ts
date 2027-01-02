@@ -1,4 +1,4 @@
-import type { PanelModel, QuickMusicMode } from '../../shared/types';
+import type { QuickMusicMode, SettingsPanelModel } from '../../shared/types';
 import type { MusicState, MusicTrackId } from '../../shared/music';
 import {
   MUSIC_ERROR_TEXT,
@@ -16,7 +16,7 @@ import {
   visibleTracksFor,
 } from '../../shared/music';
 import { bindSliderDebounced, el, setRangeFill, setPressed } from '../core/dom';
-import { state } from '../core/model';
+import { setPanelModel, state } from '../core/model';
 import { invoke, invokeMusic } from '../core/invoke';
 import { syncStatusChip } from './living';
 
@@ -196,9 +196,14 @@ let lastProgressMax = '';
 export function applyMusic(next: MusicState): void {
   const unlockedTracks = Array.isArray(next.unlockedTracks) ? next.unlockedTracks : [];
   musicState = { ...next, unlockedTracks };
-  if (state.model) {
-    state.model = { ...state.model, music: musicState, unlockedTracks: [...unlockedTracks] };
-    syncStatusChip(state.model);
+  if (state.settings) {
+    const updated: SettingsPanelModel = {
+      ...state.settings,
+      music: musicState,
+      unlockedTracks: [...unlockedTracks],
+    };
+    setPanelModel(updated);
+    syncStatusChip(updated);
   }
   const track = musicTrackById(next.trackId);
   const durationMs = next.durationMs > 0 ? next.durationMs : track.durationMs;
@@ -334,7 +339,7 @@ export function applyMusic(next: MusicState): void {
   }
 }
 
-export function syncMusic(next: PanelModel): void {
+export function syncMusic(next: SettingsPanelModel): void {
   setPressed(musicNotesToggleButton, next.musicNotes);
   musicNotesToggleButton.setAttribute(
     'aria-label',
@@ -389,19 +394,19 @@ export function initMusic(): void {
   musicNextButton.addEventListener('click', () => invokeMusic({ type: 'music-next' }));
   musicMuteButton.addEventListener('click', () => invokeMusic({ type: 'music-toggle-mute' }));
   musicNotesToggleButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-music-notes', enabled: !state.model.musicNotes });
+    if (!state.settings) return;
+    invoke({ type: 'set-music-notes', enabled: !state.settings.musicNotes });
   });
   musicHoverButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-music-quick-hover', enabled: !state.model.musicQuickHover });
+    if (!state.settings) return;
+    invoke({ type: 'set-music-quick-hover', enabled: !state.settings.musicQuickHover });
   });
   for (const mode of Object.keys(quickMusicModeButtons) as QuickMusicMode[]) {
     quickMusicModeButtons[mode].addEventListener('click', () => {
       if (
-        !state.model ||
-        !state.model.mediaKeysSupported ||
-        state.model.quickMusicMode === mode
+        !state.settings ||
+        !state.settings.mediaKeysSupported ||
+        state.settings.quickMusicMode === mode
       ) {
         return;
       }
@@ -409,10 +414,10 @@ export function initMusic(): void {
     });
   }
   musicHeadphonesButton.addEventListener('click', () => {
-    if (!state.model) return;
+    if (!state.settings) return;
     invoke({
       type: 'set-music-headphones',
-      mode: nextHeadphonesMode(state.model.musicHeadphones),
+      mode: nextHeadphonesMode(state.settings.musicHeadphones),
     });
   });
   musicLoopButton.addEventListener('click', () => {

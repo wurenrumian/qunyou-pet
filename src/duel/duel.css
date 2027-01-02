@@ -1,0 +1,1553 @@
+:root {
+  --hud-bg: rgba(34, 24, 15, 0.56);
+  --hud-border: rgba(255, 242, 212, 0.36);
+  --hud-ink: #fffaf0;
+  --hud-soft: rgba(255, 245, 224, 0.72);
+  --accent: #7fc157;
+  --accent-deep: #4e8c33;
+  --dummy-fill: #e0ad4f;
+  --dummy-deep: #ad7624;
+  --danger: #eb6354;
+  --purple: #b565f2;
+  --gold: #ffdb63;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hud-bg: rgba(14, 20, 26, 0.68);
+    --hud-border: rgba(208, 228, 210, 0.24);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #6da447;
+  font-family:
+    'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  html,
+  body {
+    background: #14221a;
+  }
+}
+
+/* 全屏满铺猪圈舞台（内部按逻辑坐标 1340×760 缩放，等比贴合） */
+#arena {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+#bgCanvas,
+#zoneCanvas,
+#fxCanvas,
+#fgCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+#pigLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- 猪（缩至 124px，让猪圈活动空间显得超级开阔） ---------- */
+
+.pig {
+  position: absolute;
+  width: 124px;
+  height: 124px;
+  transform: translate(-50%, -58%);
+  will-change: left, top;
+}
+
+.pig-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 92px;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(32, 22, 10, 0.36), transparent 72%);
+}
+
+.pig-body {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-origin: 50% 84%;
+  animation: pig-idle 2.4s ease-in-out infinite;
+}
+
+/* ---------- 猪头顶技能 CD 圆环：冷却中空心圆圈向内收缩，冷却完缩成点消失；不同类别不同颜色（投橙/闪青/盾紫） ---------- */
+
+.pig-cds {
+  position: absolute;
+  left: 50%;
+  top: -26px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 2;
+}
+.pig-charge {
+  position: absolute;
+  left: 50%;
+  top: -42px;
+  transform: translateX(-50%);
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(20, 12, 30, 0.55);
+  outline: 1px solid rgba(255, 255, 255, 0.25);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+.pig.show-charge .pig-charge {
+  opacity: 1;
+}
+.pig-charge-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #b78cff, #e2b8ff);
+}
+/* 自己猪的投技蓄力条用橙色，与木桩蓄力条（紫）区分；渲染层只挂在自己猪上（只有自己能看到）。 */
+.pig-charge.own .pig-charge-fill {
+  background: linear-gradient(90deg, #ff9d4d, #ffc98a);
+}
+
+.pig-cd {
+  --p: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid currentColor;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+  box-shadow: 0 0 7px currentColor, inset 0 0 5px currentColor;
+  transform: scale(calc(0.35 + 0.65 * var(--p)));
+  opacity: calc(0.75 + 0.25 * var(--p));
+  will-change: transform, opacity;
+}
+.pig-cd.denied {
+  animation: pig-cd-shake 0.3s ease-in-out;
+}
+@keyframes pig-cd-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  20% {
+    translate: -3px 0;
+  }
+  45% {
+    translate: 3px 0;
+  }
+  70% {
+    translate: -2px 0;
+  }
+  90% {
+    translate: 1px 0;
+  }
+}
+
+.pig-cd[data-cd='toss'] {
+  color: #ffb057;
+}
+
+.pig-cd[data-cd='evade'] {
+  color: #67d8ef;
+}
+
+.pig-cd[data-cd='guard'] {
+  color: #b59bff;
+}
+
+.pig.moving .pig-body {
+  animation: pig-trot 0.28s ease-in-out infinite;
+}
+
+.pig.stunned .pig-body {
+  animation: none;
+  transform: rotate(7deg) scale(1.04, 0.94);
+}
+
+.pig.stunned.face-right .pig-body {
+  transform: rotate(-7deg) scale(1.04, 0.94);
+}
+
+.pig.down .pig-body {
+  animation: none;
+  transform: rotate(-74deg) translate(-12px, 14px);
+  opacity: 0.9;
+}
+
+.pig.sonic-rolling .pig-body {
+  /* 对齐原版桌面宠物 flight-sonic：真实本体绕腹心旋转 + 缩放 0.9，不画能量球 */
+  animation: none;
+  transform-origin: 50% 54%;
+  transform: rotate(var(--sonic-spin-deg, 0deg)) scale(0.9);
+}
+
+.pig.sonic-rolling .pig-art {
+  filter:
+    drop-shadow(0 0 calc(3px + 6px * var(--sonic-glow, 0.6)) rgba(104, 218, 255, calc(0.4 + 0.4 * var(--sonic-glow, 0.6))))
+    drop-shadow(0 0 calc(6px + 10px * var(--sonic-glow, 0.6)) rgba(70, 150, 255, calc(0.18 + 0.3 * var(--sonic-glow, 0.6))));
+}
+
+.pig.sonic-rolling .pig-shadow {
+  opacity: 0.55;
+  transform: translateX(-50%) scale(0.82, 1);
+}
+
+.pig.slowed .pig-art {
+  filter: drop-shadow(0 0 7px rgba(104, 200, 255, 0.9)) hue-rotate(-12deg) saturate(0.85);
+}
+
+.pig.lp-sonic.charging .pig-body {
+  transform-origin: 50% 54%;
+  animation: none;
+  transform: rotate(var(--sonic-charge-deg, 0deg));
+}
+
+.pig.guarding .pig-body {
+  animation: none;
+  transform: translateY(3px) scale(0.97, 0.93);
+}
+
+.pig.guarding .pig-art {
+  filter: drop-shadow(0 0 10px rgba(110, 210, 255, 0.85));
+}
+
+.pig.blockstun .pig-body {
+  animation: none;
+  transform: translate(4px, 3px) rotate(4deg) scale(0.95, 0.94);
+}
+
+.pig.blockstun.face-right .pig-body {
+  transform: translate(-4px, 3px) rotate(-4deg) scale(0.95, 0.94);
+}
+
+.pig.blockstun .pig-art {
+  filter: drop-shadow(0 0 9px rgba(126, 216, 255, 0.9));
+}
+
+/* ---------- 猪身轮廓 Glow 呈现交手帧优劣势（挂在 .pig-body，不覆盖 .pig-art 的木桩麦秆色或状态滤镜） ---------- */
+/* 语义：翠绿=优势/先手可动（不撞泥地黄、木桩麦秆黄、护盾冰蓝、顶飞橙、蓄力紫）；绯红=劣势/硬直落后；克制薄边不糊成光雾 */
+
+.pig.adv-plus .pig-body {
+  filter:
+    drop-shadow(0 0 2px rgba(118, 245, 168, calc(0.58 * var(--adv-glow, 0))))
+    drop-shadow(0 0 5px rgba(46, 204, 113, calc(0.34 * var(--adv-glow, 0))));
+}
+
+.pig.adv-plus.adv-strong .pig-body {
+  filter:
+    drop-shadow(0 0 2.5px rgba(138, 250, 182, calc(0.72 * var(--adv-glow, 0))))
+    drop-shadow(0 0 7.5px rgba(42, 208, 112, calc(0.46 * var(--adv-glow, 0))));
+}
+
+.pig.adv-minus .pig-body {
+  filter:
+    drop-shadow(0 0 2px rgba(255, 132, 126, calc(0.56 * var(--adv-glow, 0))))
+    drop-shadow(0 0 5px rgba(224, 58, 64, calc(0.34 * var(--adv-glow, 0))));
+}
+
+.pig.adv-minus.adv-strong .pig-body {
+  filter:
+    drop-shadow(0 0 2.5px rgba(255, 142, 136, calc(0.7 * var(--adv-glow, 0))))
+    drop-shadow(0 0 7.5px rgba(224, 52, 58, calc(0.46 * var(--adv-glow, 0))));
+}
+
+.pig.barrier-prep .pig-body {
+  animation: none;
+  transform: translateY(2px) scale(0.985, 0.96);
+}
+
+.pig.barrier-prep .pig-art {
+  filter: drop-shadow(0 0 6px rgba(122, 230, 255, 0.65));
+}
+
+.pig.evading .pig-body {
+  /* 不加 blur filter：闪避窗口期对带 infinite 动画的 .pig-body 强制重绘，
+     猪群特效高负载时会掉一帧（实机反馈「闪避卡一下」），半透明已足够读闪避窗。 */
+  opacity: 0.56;
+}
+
+.pig.attacking .pig-body {
+  animation: pig-lunge 180ms ease-out;
+}
+
+.pig.attacking.face-right .pig-body {
+  animation-name: pig-lunge-right;
+}
+
+.pig-art {
+  display: block;
+  width: 124px;
+  height: 124px;
+  overflow: visible;
+  transform-origin: 50% 60%;
+  filter: drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+  transition: transform 90ms ease;
+}
+
+/* Noto 猪原图天然朝左；仅当 facing === 1（朝右）时水平翻转！ */
+.pig.face-right .pig-art {
+  transform: scaleX(-1);
+}
+
+/* 木桩猪：温暖麦秆色 + 缝线草偶质感（无需文字标签就能一眼分辨） */
+.pig.dummy .pig-art {
+  filter: saturate(0.28) sepia(0.68) brightness(1.06) contrast(0.95)
+    drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+}
+
+/* 木桩顶飞蓄势预警（24F）：下蹲蓄力 + 橙色描边，玩家可抢先投/打断 */
+.pig.toss-prep .pig-body {
+  animation: pig-toss-prep 0.22s ease-in-out infinite alternate;
+}
+
+.pig.dummy.toss-prep .pig-art {
+  filter: saturate(0.28) sepia(0.68) brightness(1.06) contrast(0.95)
+    drop-shadow(0 0 9px rgba(255, 150, 70, 0.92));
+}
+
+@keyframes pig-toss-prep {
+  from {
+    transform: translateY(0) scale(1, 1);
+  }
+  to {
+    transform: translateY(4px) scale(1.07, 0.9);
+  }
+}
+
+/* 技能连发蓄力预警：下蹲蓄力 + 紫辉描边，玩家可防御/闪避/打断 */
+.pig.spam-charging .pig-body {
+  animation: pig-toss-prep 0.22s ease-in-out infinite alternate;
+}
+
+.pig.dummy.spam-charging .pig-art {
+  filter: saturate(0.3) sepia(0.6) brightness(1.05) contrast(0.95)
+    drop-shadow(0 0 9px rgba(181, 107, 255, 0.92));
+}
+
+.pig.invuln .pig-art {
+  filter: hue-rotate(70deg) saturate(1.45) drop-shadow(0 0 12px #ffdf64);
+}
+
+@keyframes pig-idle {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.012, 0.988);
+  }
+}
+
+@keyframes pig-trot {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(3deg);
+  }
+}
+
+@keyframes pig-lunge {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  42% {
+    transform: translateX(-16px) scale(1.06, 0.94);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes pig-lunge-right {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  42% {
+    transform: translateX(16px) scale(1.06, 0.94);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+/* ---------- 底部木牌风极简 HUD（去毛玻璃/药丸 slop，融入猪圈画风） ---------- */
+
+.hud {
+  position: absolute;
+  bottom: 10px;
+  left: 22px;
+  right: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hp-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 270px;
+  max-width: 30vw;
+}
+
+.hp-group.player {
+  justify-content: flex-end;
+}
+
+.hp-avatar {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid #4e341c;
+  box-shadow: 0 2px 0 rgba(36, 22, 10, 0.45);
+  background: radial-gradient(circle at 38% 35%, #ffd9d2, #f4a4a0 72%);
+  position: relative;
+}
+
+.hp-avatar::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 11px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #ff7e88;
+  box-shadow:
+    inset -2.2px 0 0 #2d2d2b,
+    inset 2.2px 0 0 #2d2d2b;
+}
+
+.hp-avatar.dummy {
+  background: radial-gradient(circle at 38% 35%, #f5e5ba, #d2ad68 74%);
+}
+
+.hp-avatar.dummy::after {
+  background: #9f7945;
+  box-shadow:
+    inset -2.2px 0 0 #3f301e,
+    inset 2.2px 0 0 #3f301e;
+}
+
+.hp-track-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hp-bar {
+  flex: 1 1 auto;
+  height: 14px;
+  border-radius: 6px;
+  border: 2.5px solid #4e341c;
+  background: #2f1f12;
+  box-shadow:
+    0 2px 0 rgba(36, 22, 10, 0.42),
+    inset 0 2px 0 rgba(255, 240, 210, 0.14);
+  overflow: hidden;
+  padding: 1px;
+}
+
+.hp-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 3px;
+  transition: width 110ms linear;
+}
+
+.hp-group.dummy .hp-fill {
+  background: #e6b34b;
+  box-shadow: inset 0 2px 0 rgba(255, 248, 214, 0.48);
+}
+
+.hp-group.player .hp-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.hp-group.player .hp-fill {
+  background: #7cc449;
+  box-shadow: inset 0 2px 0 rgba(235, 255, 200, 0.45);
+}
+
+.hp-group.low .hp-fill {
+  background: #e35b4f;
+  box-shadow: inset 0 2px 0 rgba(255, 210, 200, 0.4);
+}
+
+.hp-num {
+  min-width: 38px;
+  font-size: 14px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #fff6e0;
+  text-shadow:
+    -1.5px -1.5px 0 #422b16,
+    1.5px -1.5px 0 #422b16,
+    -1.5px 1.5px 0 #422b16,
+    1.5px 1.5px 0 #422b16,
+    0 2px 0 #422b16;
+  text-align: center;
+}
+
+.cd-pips {
+  display: flex;
+  gap: 5px;
+}
+
+.cd-pip {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: #6b4928;
+  border: 2px solid #3f2915;
+  color: #fff2d4;
+  box-shadow:
+    0 2px 0 rgba(36, 22, 10, 0.42),
+    inset 0 1px 0 rgba(255, 232, 190, 0.3);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.cd-pip.cooling {
+  opacity: 0.38;
+  transform: scale(0.92);
+}
+
+#cdEvade {
+  position: relative;
+}
+
+#cdEvade[data-charges]::after {
+  content: attr(data-charges);
+  position: absolute;
+  right: -5px;
+  top: -6px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: #d9ffb3;
+  color: #16230d;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+}
+
+.cd-pip.active {
+  background: #3d8ac7;
+  border-color: #bfe8ff;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(96, 200, 255, 0.72);
+}
+
+.cd-pip.preparing {
+  background: #2f6c94;
+  border-color: #8ee6ff;
+  color: #e8fbff;
+  box-shadow: 0 0 6px rgba(110, 224, 255, 0.55);
+}
+
+.hud-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 2px solid #3f2915;
+  background: #7c5631;
+  color: #fff2d4;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow:
+    0 2px 0 rgba(36, 22, 10, 0.48),
+    inset 0 1px 0 rgba(255, 232, 190, 0.32);
+  transition: transform 0.1s ease, background-color 0.1s ease;
+}
+
+.icon-btn:hover {
+  transform: translateY(-1px);
+  background: #8e6339;
+}
+
+.icon-btn[aria-expanded='true'] {
+  background: #5b8f38;
+  border-color: #2f4d1c;
+}
+
+.domain-chip {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 2px solid #452160;
+  background: #9f5ad6;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 rgba(36, 16, 52, 0.5);
+}
+
+/* ---------- 收起式测试开关浮层（从底部齿轮向上展开） ---------- */
+
+.popover {
+  position: absolute;
+  bottom: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: 372px;
+  padding: 14px 16px 16px;
+  border-radius: 14px;
+  border: 2px solid #3f2915;
+  background: #4e3620;
+  box-shadow: 0 5px 0 rgba(36, 22, 10, 0.45);
+  color: var(--hud-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: default;
+}
+
+.popover:has(~ .framebar:not([hidden])) {
+  bottom: 102px;
+}
+
+/* 设置浮层：标题 + 教程双入口，对手/区域/开关按段分组，模式带单行说明，操作说明分基础/进阶 */
+.pop-head {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.tutorial-entry-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tutorial-entry-row .toggle {
+  height: 30px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-top: 1px solid rgba(255, 245, 224, 0.14);
+  padding-top: 10px;
+}
+
+.popover .seg {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 10px;
+}
+
+.popover .seg-btn {
+  flex: 1;
+  padding: 0 2px;
+  text-align: center;
+  border-radius: 7px;
+}
+
+.pop-mode-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--hud-soft);
+}
+
+.pop-help {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid rgba(255, 245, 224, 0.14);
+  padding-top: 11px;
+}
+
+.help-group {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.help-tag {
+  flex: none;
+  margin-top: 1px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent-deep);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.help-group p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--hud-soft);
+}
+
+.pop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pop-label {
+  flex: none;
+  width: 28px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ead3a6;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.seg-btn,
+.toggle {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--hud-soft);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.seg-btn:hover,
+.toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--hud-ink);
+}
+
+.seg-btn:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+.seg-btn[aria-pressed='true'],
+.toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: #16230d;
+  border-color: #d9ffb3;
+}
+
+.seg-btn[aria-pressed='true']:hover,
+.toggle[aria-pressed='true']:hover {
+  background: var(--accent);
+  color: #16230d;
+}
+
+.pop-grid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.toggle {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pop-grid .toggle {
+  padding: 0 4px;
+}
+
+.pop-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--hud-soft);
+}
+
+/* ---------- 新手教程目标卡（顶部居中，不拦截场地操作；仅按钮可点击） ---------- */
+
+.tutorial-card {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  width: min(480px, 92vw);
+  padding: 10px 14px 11px;
+  border: 2px solid #3f2915;
+  border-radius: 12px;
+  background: #4e3620;
+  box-shadow: 0 4px 0 rgba(36, 22, 10, 0.45);
+  color: var(--hud-ink);
+  pointer-events: none;
+}
+
+.tutorial-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tutorial-title {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.tutorial-progress {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hud-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.tutorial-skip {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-soft);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tutorial-skip:hover {
+  background: var(--accent);
+  color: #16230d;
+}
+
+.tutorial-text {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--hud-ink);
+}
+
+.tutorial-dots {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tutorial-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 245, 224, 0.28);
+}
+
+.tutorial-dots span.is-done {
+  background: var(--accent);
+}
+
+.tutorial-dots span.is-current {
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(255, 219, 99, 0.8);
+}
+
+/* ---------- 默认隐藏的极简底部帧数条 ---------- */
+
+.framebar {
+  position: absolute;
+  bottom: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, 84vw);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 2px solid #3f2915;
+  background: #47301b;
+  box-shadow: 0 3px 0 rgba(36, 22, 10, 0.42);
+  color: var(--hud-ink);
+  pointer-events: none;
+}
+
+.fb-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.fb-side {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fb-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 10px;
+}
+
+.fb-dot.dummy {
+  background: var(--dummy-fill);
+}
+
+.fb-dot.player {
+  background: var(--accent);
+}
+
+.fb-move {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--hud-soft);
+  font-variant-numeric: tabular-nums;
+  max-width: 124px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fb-track {
+  flex: 1 1 auto;
+  position: relative;
+  height: 11px;
+  display: flex;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(24, 15, 8, 0.42);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.fb-side.player .fb-track {
+  justify-content: flex-end;
+}
+
+.fb-track .seg-s {
+  background: #6ea8f0;
+  height: 100%;
+}
+
+.fb-track .seg-a {
+  background: #f0954a;
+  height: 100%;
+}
+
+.fb-track .seg-r {
+  background: #9c9286;
+  height: 100%;
+}
+
+.fb-track .seg-hitstun {
+  background: #e86c5d;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.fb-track .seg-blockstun {
+  background: #64bce8;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.fb-track .seg-knockdown {
+  background: #c95d84;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.fb-track .seg-evade-win {
+  background: #5fd4b3;
+  height: 100%;
+}
+
+.fb-track .seg-evade-rec {
+  background: #8f867c;
+  height: 100%;
+}
+
+.fb-track .seg-barrier {
+  background: #7adcf2;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.fb-track .seg-guardPrep {
+  background: #a5e2f5;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.fb-track .seg-spin {
+  background: #d8be6a;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.fb-track.phase-active .seg-a {
+  background: #ff6430;
+}
+
+.fb-track .marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fffdf5;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.75);
+}
+
+.fb-badge {
+  min-width: 46px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.fb-badge:empty {
+  min-width: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.fb-badge.plus {
+  color: #82f2ad;
+  background: rgba(54, 212, 120, 0.16);
+  border-color: rgba(88, 228, 144, 0.44);
+}
+
+.fb-badge.minus {
+  color: #ff9c96;
+  background: rgba(232, 68, 72, 0.17);
+  border-color: rgba(240, 96, 98, 0.42);
+}
+
+.fb-badge.even {
+  color: var(--hud-soft);
+  background: rgba(255, 245, 224, 0.08);
+  border-color: rgba(255, 245, 224, 0.2);
+}
+
+/* ---------- KO 横幅 ---------- */
+
+.banner {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: rgba(20, 14, 8, 0.42);
+  backdrop-filter: blur(2px);
+  cursor: default;
+}
+
+.banner strong {
+  color: #fffdf2;
+  font-size: 48px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  text-shadow:
+    0 4px 0 rgba(56, 36, 16, 0.9),
+    0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.banner-btn {
+  height: 44px;
+  padding: 0 28px;
+  border-radius: 999px;
+  border: 2px solid #e6ffb8;
+  background: linear-gradient(180deg, #86c758, #589436);
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.banner-btn:hover {
+  filter: brightness(1.08);
+}
+
+.banner-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.banner-btn.secondary {
+  background: linear-gradient(180deg, #6e5a44, #4c3b2a);
+}
+
+/* ---------- 群友猪角色配件（SVG 图层显隐） ---------- */
+
+.pig-acc {
+  display: none;
+}
+
+.char-gojo .pig-acc-blindfold,
+.char-chef .pig-acc-chefhat,
+.char-catpig .pig-acc-catpig {
+  display: inline;
+}
+
+/* 特色群友猪出场时还原活猪肤色（不再套稻草木桩棕黄滤镜） */
+.pig.dummy.char-gojo .pig-art,
+.pig.dummy.char-chef .pig-art,
+.pig.dummy.char-catpig .pig-art {
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.24));
+}
+
+/* ---------- 战中轻量冒泡嘴炮 ---------- */
+
+.pig-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 132px;
+  transform: translateX(-50%);
+  max-width: 240px;
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: rgba(255, 252, 244, 0.96);
+  border: 2px solid #5c3e24;
+  color: #2f2012;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+  z-index: 30;
+}
+
+.pig-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 10px;
+  height: 10px;
+  background: rgba(255, 252, 244, 0.96);
+  border-right: 2px solid #5c3e24;
+  border-bottom: 2px solid #5c3e24;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+/* ---------- 前院社交场景（手绘 2.5D 阳光小院 · 与后院视觉统一） ---------- */
+
+.courtyard {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  user-select: none;
+}
+
+.cy-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cy-gate {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  padding: 7px 22px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #98673a, #6c4422);
+  border: 2.5px solid #3f2612;
+  color: #fff6e5;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 236, 200, 0.35);
+  z-index: 4;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.cy-gate:hover {
+  transform: translateX(-50%) translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.cy-top-bar {
+  position: absolute;
+  left: 24px;
+  top: 16px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.cy-title-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(44, 30, 18, 0.74);
+  border: 1.5px solid rgba(255, 232, 188, 0.32);
+  color: #fff6e5;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+.cy-title-pill strong {
+  font-size: 14px;
+  letter-spacing: 0.5px;
+}
+
+.cy-title-pill span {
+  font-size: 11.5px;
+  color: rgba(255, 240, 212, 0.84);
+}
+
+.cy-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.cy-npc,
+.cy-player {
+  position: absolute;
+  transform: translate(-50%, -62%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.cy-player {
+  pointer-events: none;
+  transition: none;
+}
+
+.cy-shadow {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 78px;
+  height: 24px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(28, 44, 14, 0.42), rgba(28, 44, 14, 0) 74%);
+  pointer-events: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cy-npc:hover {
+  transform: translate(-50%, -66%) scale(1.04);
+}
+
+.cy-npc:hover .cy-shadow {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cy-accent, #ffe08a) 68%, transparent);
+}
+
+@keyframes cy-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-3px) scaleY(1.025); }
+}
+
+@keyframes cy-walk-hop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-8px) rotate(-2deg); }
+}
+
+.cy-npc-body {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: block;
+  animation: cy-breathe 2.6s ease-in-out var(--cy-phase, 0s) infinite;
+}
+
+.cy-player.walking .cy-npc-body {
+  animation: cy-walk-hop 0.28s ease-in-out infinite;
+}
+
+.cy-npc-body .pig-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.2));
+}
+
+.cy-npc-body.dummy .pig-art {
+  filter: sepia(0.7) saturate(1.15) hue-rotate(-14deg) brightness(0.97) drop-shadow(0 5px 7px rgba(0, 0, 0, 0.22));
+}
+
+.cy-npc-body.flip .pig-art {
+  transform: scaleX(-1);
+}
+
+.cy-npc-tag {
+  margin-bottom: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(40, 27, 16, 0.84);
+  color: #fff7e8;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1.5px solid color-mix(in srgb, var(--cy-accent, #f2d29b) 55%, rgba(255, 255, 255, 0.2));
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+}
+
+.cy-npc-tag.self {
+  background: rgba(30, 112, 68, 0.9);
+  border-color: rgba(154, 248, 192, 0.7);
+}
+
+.cy-npc-bubble {
+  position: absolute;
+  bottom: 146px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: rgba(255, 252, 244, 0.96);
+  border: 1.5px solid #6b4b2b;
+  color: #2f2012;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+/* ---------- 轻量剧情对话框（暖纸张立绘卡） ---------- */
+
+.dialogue-box {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: min(820px, calc(100% - 48px));
+  z-index: 65;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 252, 244, 0.97), rgba(246, 238, 222, 0.97));
+  border: 2px solid rgba(92, 62, 36, 0.72);
+  border-top: 4px solid var(--dlg-accent, #5c3e24);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  color: #2d1e10;
+}
+
+.dlg-avatar {
+  flex: 0 0 92px;
+  width: 92px;
+  height: 92px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 45%, #fff8e6, #e8d5b3);
+  border: 2px solid #8c633b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.dlg-avatar .pig-art {
+  width: 86px;
+  height: 86px;
+}
+
+.dlg-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dlg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dlg-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: #2b1a0b;
+}
+
+.dlg-title {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #6c4a2b;
+  color: #fff6e5;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dlg-affinity {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b44a2a;
+}
+
+.dlg-traits {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dlg-trait-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(92, 62, 36, 0.1);
+  border: 1px solid rgba(92, 62, 36, 0.24);
+  font-size: 11px;
+  font-weight: 600;
+  color: #4d3219;
+}
+
+.dlg-text {
+  margin: 2px 0 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #2c1d0f;
+}
+
+.dlg-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dlg-btn {
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 2px solid #5c3e24;
+  background: #fff9ec;
+  color: #362211;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.dlg-btn:hover {
+  background: #f5e6c8;
+  transform: translateY(-1px);
+}
+
+.dlg-btn.primary {
+  background: linear-gradient(180deg, #43a867, #2b824b);
+  border-color: #1f5c35;
+  color: #ffffff;
+}
+
+.dlg-btn.primary:hover {
+  filter: brightness(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pig-body,
+  .pig.moving .pig-body,
+  .pig.attacking .pig-body {
+    animation-duration: 1ms !important;
+  }
+}

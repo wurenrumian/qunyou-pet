@@ -1,0 +1,1447 @@
+/* ---------- Long-press aim arrow + released mode effects ---------- */
+
+.lp-fx,
+.lp-aim-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lp-aim-layer {
+  z-index: 5;
+}
+
+.lp-aim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  overflow: visible;
+  --aim-accent: #ffd27a;
+}
+
+.lp-aim line,
+.lp-aim path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-aim .aim-under {
+  fill: none;
+  stroke: rgba(20, 12, 6, 0.46);
+}
+
+.lp-aim .aim-dash {
+  fill: none;
+  animation: lp-aim-march 0.72s linear infinite;
+}
+
+.lp-aim[data-ready="true"] .aim-ring {
+  stroke: #fff9e6;
+}
+
+.lp-aim .aim-head {
+  stroke: rgba(20, 12, 6, 0.62);
+  stroke-width: 2.1;
+  paint-order: stroke fill;
+}
+
+.lp-aim .aim-ring-under {
+  fill: rgba(20, 12, 6, 0.16);
+  stroke: rgba(20, 12, 6, 0.5);
+}
+
+.lp-aim .aim-ring {
+  fill: none;
+  stroke: var(--aim-accent);
+  stroke-dasharray: 7 5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-aim-ring-spin 3.6s linear infinite;
+}
+
+.lp-aim .aim-dot {
+  fill: #fffdf4;
+  stroke: rgba(20, 12, 6, 0.56);
+  stroke-width: 1.3;
+}
+
+@keyframes lp-aim-march {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -19;
+  }
+}
+
+@keyframes lp-aim-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lp-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lp-pig {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-particle {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+/* Laser */
+.lp-laser-svg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.lp-laser-glow {
+  stroke: rgba(255, 52, 28, 0.34);
+}
+
+.lp-laser-out {
+  stroke: #ff3a1f;
+}
+
+.lp-laser-mid {
+  stroke: #ff8a5c;
+}
+
+.lp-laser-core {
+  stroke: #fff7d6;
+}
+
+.lp-laser-beams {
+  filter: drop-shadow(0 0 10px rgba(255, 64, 32, 0.9)) drop-shadow(0 0 24px rgba(255, 40, 20, 0.55));
+}
+
+.lp-laser-flare {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbe8 0%, #ffcc7a 28%, rgba(255, 68, 36, 0.62) 52%, rgba(255, 40, 20, 0) 72%);
+  pointer-events: none;
+}
+
+.lp-laser-impact {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf0 0%, #ffd27a 16%, #ff8a45 32%, rgba(255, 74, 40, 0.58) 52%, rgba(255, 40, 20, 0) 74%);
+  box-shadow: 0 0 28px rgba(255, 90, 45, 0.55);
+  pointer-events: none;
+}
+
+.lp-laser-burn {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffef7 0%, #ffe7a8 22%, #ff8a45 48%, rgba(255, 64, 32, 0.5) 66%, rgba(255, 40, 20, 0) 80%);
+  filter: drop-shadow(0 0 12px rgba(255, 92, 48, 0.9));
+  pointer-events: none;
+  animation: lp-laser-burn 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes lp-laser-burn {
+  from {
+    opacity: 0.86;
+    transform: translate(-50%, -50%) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.14);
+  }
+}
+
+.lp-laser-hit-ring {
+  position: absolute;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 232, 190, 0.96);
+  box-shadow:
+    0 0 18px rgba(255, 96, 46, 0.9),
+    inset 0 0 14px rgba(255, 206, 140, 0.75);
+  pointer-events: none;
+  opacity: 0;
+  animation: lp-laser-ring 460ms cubic-bezier(0.12, 0.72, 0.28, 1) forwards;
+}
+
+@keyframes lp-laser-ring {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.1);
+  }
+}
+
+/* Ram */
+.lp-ram-flash,
+.lp-ram-shake,
+.lp-ram-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lp-ram-flash {
+  opacity: 0;
+}
+
+.lp-ram-core {
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 1) 0%, rgba(238, 248, 255, 0.9) 18%, rgba(190, 226, 255, 0.5) 42%, rgba(190, 226, 255, 0) 72%);
+  box-shadow: 0 0 28px rgba(220, 240, 255, 0.65);
+  pointer-events: none;
+}
+
+.lp-ram-edge {
+  box-shadow:
+    inset 0 0 180px rgba(255, 128, 72, 0.82),
+    inset 0 0 68px rgba(255, 232, 198, 0.9),
+    inset 0 0 18px rgba(255, 255, 255, 0.92);
+  opacity: 0;
+}
+
+.lp-ram-ring {
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(244, 250, 255, 0.92);
+  box-shadow: 0 0 12px rgba(210, 232, 255, 0.55);
+  pointer-events: none;
+}
+
+.lp-cracks {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.lp-ram-shard {
+  position: absolute;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(206, 226, 248, 0.62));
+  box-shadow: 0 0 4px rgba(18, 26, 38, 0.35);
+  clip-path: polygon(50% 0, 100% 72%, 12% 100%);
+  pointer-events: none;
+}
+
+/* Blessing sticker: just the thrown ㊗️ emoji, no paper/card frame. */
+.lp-sticker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 5px rgba(40, 16, 8, 0.32));
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.lp-sticker-emoji {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lp-blessing-pop {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 224, 102, 0.95);
+  box-shadow: 0 0 22px rgba(255, 200, 90, 0.8);
+  pointer-events: none;
+}
+
+/* Burst & Sonic shockwaves */
+.lp-burst-ring {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 224, 148, 0.94);
+  box-shadow:
+    0 0 22px rgba(255, 166, 72, 0.8),
+    inset 0 0 14px rgba(255, 232, 168, 0.65);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.lp-sonic-ring {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 3.5px solid rgba(188, 246, 255, 0.96);
+  box-shadow:
+    0 0 20px rgba(72, 206, 255, 0.85),
+    inset 0 0 12px rgba(142, 232, 255, 0.65);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.lp-sonic-canvas,
+.lp-fire-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.lp-blessing-pop-outer {
+  border-color: rgba(255, 124, 112, 0.9);
+  box-shadow: 0 0 18px rgba(255, 112, 98, 0.72);
+}
+
+/* Herd — omit per-piglet drop-shadow filter so 40+ moving SVGs stay 60fps. */
+.lp-herd-pig {
+  contain: layout style;
+}
+
+.lp-herd-dust {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 44% 40%, rgba(255, 247, 228, 0.94) 0%, rgba(231, 210, 174, 0.8) 38%, rgba(198, 172, 132, 0.42) 64%, rgba(198, 172, 132, 0) 82%);
+  box-shadow: 0 0 16px rgba(226, 204, 168, 0.34);
+  pointer-events: none;
+}
+
+/* Squeal — 60fps high-DPI canvas QoP Sonic Wave + directional acoustic fan aim preview. */
+.lp-squeal-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* Fire — bundled Fluent 3D candle near the snout + 🔥 flames sprayed to the aim point. */
+.lp-candle {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.08em;
+  height: 1.08em;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+}
+
+.lp-candle-emoji {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  font-size: 1em;
+  line-height: 1;
+  /* Subtle warm Isaac Red Candle tint so the cream wax reads warm crimson-coral with a bright flame. */
+  filter: sepia(0.28) hue-rotate(-24deg) saturate(1.9) brightness(0.98) contrast(1.06)
+    drop-shadow(0 1px 3px rgba(64, 22, 8, 0.34))
+    drop-shadow(0 0 4px rgba(255, 118, 38, 0.6));
+  animation: lp-candle-float 1.7s ease-in-out infinite alternate;
+}
+
+.lp-candle-halo {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  width: 2.15em;
+  height: 2.15em;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 228, 136, 0.58) 0%, rgba(255, 152, 54, 0.36) 36%, rgba(255, 110, 32, 0) 70%);
+  transform: translate(-50%, -50%);
+  animation: lp-candle-halo 0.8s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes lp-candle-float {
+  from {
+    transform: translateY(-1.5px) rotate(-1.5deg);
+  }
+  to {
+    transform: translateY(1.5px) rotate(1.5deg);
+  }
+}
+
+@keyframes lp-candle-halo {
+  from {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+}
+
+.lp-fire-wick {
+  position: absolute;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 236, 0.85) 0%, rgba(255, 222, 116, 0.64) 28%, rgba(255, 134, 36, 0.32) 58%, rgba(255, 86, 20, 0) 78%);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.lp-fire-emoji {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 168, 56, 0.28) 0%, rgba(255, 102, 26, 0.13) 46%, rgba(255, 102, 26, 0) 70%);
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform: translate(-50%, -50%);
+}
+
+.lp-fire-emoji-glyph {
+  display: block;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  font-size: 1em;
+  line-height: 1;
+  filter: saturate(1.16) contrast(1.04)
+    drop-shadow(0 1px 2px rgba(64, 22, 6, 0.28))
+    drop-shadow(0 0 4px rgba(255, 128, 42, 0.58));
+}
+
+/* Blue tint (~27% roll): clean sapphire/cyan shift for both Fluent 3D candle and flames. */
+.lp-candle-blue .lp-candle-halo {
+  background: radial-gradient(circle, rgba(196, 240, 255, 0.62) 0%, rgba(96, 174, 255, 0.4) 36%, rgba(70, 136, 255, 0) 70%);
+}
+
+.lp-candle-blue .lp-candle-emoji {
+  filter: hue-rotate(192deg) saturate(1.65) brightness(1.06) contrast(1.04)
+    drop-shadow(0 1px 3px rgba(10, 28, 64, 0.36))
+    drop-shadow(0 0 5px rgba(112, 198, 255, 0.72));
+}
+
+.lp-fire-blue .lp-fire-emoji {
+  background: radial-gradient(circle, rgba(126, 206, 255, 0.34) 0%, rgba(74, 146, 255, 0.16) 46%, rgba(70, 136, 255, 0) 70%);
+}
+
+.lp-fire-blue .lp-fire-emoji-glyph {
+  filter: hue-rotate(196deg) saturate(1.55) brightness(1.14) contrast(1.04)
+    drop-shadow(0 1px 2px rgba(10, 28, 64, 0.32))
+    drop-shadow(0 0 5px rgba(104, 194, 255, 0.74));
+}
+
+.lp-fire-blue .lp-fire-wick {
+  background: radial-gradient(circle, rgba(244, 252, 255, 0.88) 0%, rgba(164, 226, 255, 0.68) 28%, rgba(78, 154, 255, 0.34) 58%, rgba(66, 128, 255, 0) 78%);
+}
+
+/* Squeal — directional acoustic fan aim preview styled after QoP Sonic Wave. */
+.lp-aim[data-mode="squeal"] .aim-under {
+  stroke: rgba(46, 6, 26, 0.56);
+}
+
+.lp-aim[data-mode="squeal"] .aim-ring-under {
+  fill: rgba(96, 12, 50, 0.14);
+  stroke: rgba(46, 6, 26, 0.54);
+}
+
+.lp-aim[data-mode="squeal"][data-ready="true"] .aim-ring {
+  stroke: #fff0f6;
+  filter: drop-shadow(0 0 5px rgba(255, 62, 144, 0.92));
+}
+
+.lp-aim .aim-squeal-wedge {
+  pointer-events: none;
+}
+
+.lp-aim .aim-squeal-edge-under {
+  fill: none;
+  stroke: rgba(44, 6, 26, 0.44);
+  stroke-width: 4.2;
+  stroke-dasharray: 8 7;
+  stroke-linecap: round;
+  animation: lp-aim-march 0.68s linear infinite;
+}
+
+.lp-aim .aim-squeal-edge {
+  fill: none;
+  stroke: rgba(255, 92, 162, 0.88);
+  stroke-width: 2;
+  stroke-dasharray: 8 7;
+  stroke-linecap: round;
+  animation: lp-aim-march 0.68s linear infinite;
+}
+
+.lp-aim[data-mode="squeal"][data-ready="true"] .aim-squeal-edge {
+  stroke: #ffe0ee;
+  filter: drop-shadow(0 0 4px rgba(255, 60, 140, 0.9));
+}
+
+.lp-aim .aim-squeal-arc-under {
+  fill: none;
+  stroke: rgba(44, 6, 26, 0.36);
+  stroke-width: 3.8;
+  stroke-linecap: round;
+}
+
+.lp-aim .aim-squeal-arc {
+  fill: none;
+  stroke: rgba(255, 134, 188, 0.78);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  animation: lp-squeal-aim-pulse 0.85s ease-in-out infinite alternate;
+}
+
+.lp-aim[data-mode="squeal"][data-ready="true"] .aim-squeal-arc {
+  stroke: #fff2f8;
+  filter: drop-shadow(0 0 4px rgba(255, 72, 152, 0.85));
+}
+
+@keyframes lp-squeal-aim-pulse {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0.96;
+  }
+}
+
+/* Railgun — Misaka Mikoto faithful aim token, live bio-electric arcs, and high-DPI canvas blast. */
+.lp-railgun-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* Firework — warm parabolic sightline, festive starburst reticle, and high-DPI canvas sky. */
+.lp-firework-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-arc-under {
+  fill: none;
+  stroke: rgba(42, 18, 10, 0.48);
+  stroke-linecap: round;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-arc-dash {
+  fill: none;
+  stroke-linecap: round;
+  animation: lp-aim-march 0.68s linear infinite;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-burst-under {
+  fill: none;
+  stroke: rgba(42, 18, 10, 0.56);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-fw-reticle-spin 6s linear infinite;
+}
+
+.lp-aim[data-mode="firework"] .aim-fw-burst-top {
+  fill: none;
+  stroke: #ffd266;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-fw-reticle-spin 6s linear infinite;
+}
+
+.lp-aim[data-mode="firework"][data-ready="true"] .aim-fw-burst-top {
+  stroke: #fff6c8;
+  filter: drop-shadow(0 0 4px rgba(255, 168, 56, 0.85));
+}
+
+.lp-aim[data-mode="firework"] .aim-ring-under {
+  fill: rgba(48, 18, 10, 0.14);
+  stroke: rgba(42, 18, 10, 0.46);
+}
+
+.lp-aim[data-mode="firework"] .aim-ring {
+  stroke: #ff9c54;
+  stroke-dasharray: 5 5;
+  animation-duration: 3.2s;
+}
+
+@keyframes lp-fw-reticle-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lp-aim[data-mode="railgun"] .aim-under {
+  stroke: rgba(12, 34, 78, 0.56);
+}
+
+.lp-aim[data-mode="railgun"] .aim-ring-under {
+  fill: rgba(10, 42, 108, 0.14);
+  stroke: rgba(12, 38, 86, 0.54);
+}
+
+.lp-aim[data-mode="railgun"] .aim-ring {
+  stroke-dasharray: 9 5;
+  animation-duration: 2.2s;
+}
+
+.lp-aim[data-mode="railgun"][data-ready="true"] .aim-ring {
+  stroke: #e8fcff;
+  filter: drop-shadow(0 0 4px rgba(56, 206, 255, 0.9));
+}
+
+.lp-aim .aim-rg-ticks line {
+  stroke-linecap: round;
+}
+
+.lp-aim .aim-rg-tick-under {
+  stroke: rgba(10, 32, 74, 0.62);
+}
+
+.lp-aim .aim-rg-tick {
+  stroke: #9ceeff;
+}
+
+.lp-aim[data-ready="true"] .aim-rg-tick {
+  stroke: #ffffff;
+}
+
+.lp-aim-rg-arcs {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 3;
+}
+
+.lp-aim-rg-arcs polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-aim-rg-arc-base {
+  stroke: rgba(14, 78, 212, 0.42);
+}
+
+.lp-aim-rg-arc-glow {
+  stroke: rgba(62, 214, 255, 0.92);
+}
+
+.lp-aim-rg-arc-core {
+  stroke: #f6feff;
+}
+
+.lp-aim-coin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+  filter:
+    drop-shadow(0 1px 3px rgba(34, 18, 4, 0.5))
+    drop-shadow(0 0 5px rgba(255, 198, 72, 0.5));
+}
+
+.lp-aim-coin svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lp-aim-coin.charging {
+  filter:
+    drop-shadow(0 1px 3px rgba(24, 16, 4, 0.45))
+    drop-shadow(0 0 6px rgba(96, 224, 255, 0.85))
+    drop-shadow(0 0 12px rgba(24, 128, 255, 0.6));
+}
+
+.lp-aim-coin.ready {
+  animation: lp-railgun-ready 0.28s ease-in-out infinite alternate;
+}
+
+@keyframes lp-railgun-ready {
+  from {
+    filter:
+      drop-shadow(0 0 4px rgba(242, 253, 255, 0.9))
+      drop-shadow(0 0 10px rgba(62, 210, 255, 0.85))
+      drop-shadow(0 0 16px rgba(24, 120, 255, 0.62));
+  }
+  to {
+    filter:
+      drop-shadow(0 0 7px #ffffff)
+      drop-shadow(0 0 16px rgba(84, 224, 255, 0.98))
+      drop-shadow(0 0 24px rgba(255, 186, 62, 0.65));
+  }
+}
+
+/* Sandevistan (斯安维斯坦) — Cyberpunk: Edgerunners high-DPI canvas + HUD aim reticle. */
+.lp-sandevistan-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-under {
+  stroke: rgba(8, 16, 36, 0.62);
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-dash {
+  stroke-dasharray: 9 6;
+  animation-duration: 0.42s;
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-ring-under {
+  fill: rgba(0, 240, 216, 0.08);
+  stroke: rgba(8, 16, 36, 0.62);
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-ring {
+  stroke: #00f0d8;
+  stroke-dasharray: 10 4 4 4;
+  animation-duration: 1.8s;
+}
+
+.lp-aim[data-mode="sandevistan"][data-ready="true"] .aim-ring {
+  stroke: #2dff7a;
+  filter: drop-shadow(0 0 5px rgba(45, 255, 122, 0.92));
+}
+
+.lp-aim .aim-sd-brackets {
+  display: none;
+}
+
+.lp-aim .aim-sd-brackets[data-active="true"] {
+  display: inline;
+}
+
+.lp-aim .aim-sd-bracket-under {
+  fill: none;
+  stroke: rgba(8, 16, 36, 0.76);
+  stroke-width: 4.4;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.lp-aim .aim-sd-bracket-top {
+  fill: none;
+  stroke: #00f0d8;
+  stroke-width: 2.1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.lp-aim[data-ready="true"] .aim-sd-bracket-top {
+  stroke: #ff2ea6;
+  filter: drop-shadow(0 0 4px rgba(255, 46, 166, 0.9));
+}
+
+.lp-aim[data-mode="sandevistan"] .aim-dot {
+  fill: #2dff7a;
+  stroke: rgba(8, 16, 36, 0.75);
+}
+
+/* Capture net (发射捕获网) — warm hemp rope overlay + crosshatch aim reticle. */
+.lp-net-svg,
+.lp-net-aim-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lp-net-aim-face {
+  fill: rgba(212, 162, 89, 0.12);
+}
+
+.lp-net-aim-mesh-under {
+  fill: none;
+  stroke: rgba(44, 26, 10, 0.74);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-mesh-top {
+  fill: none;
+  stroke: #f0cf8c;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-rim-under {
+  fill: none;
+  stroke: rgba(44, 26, 10, 0.8);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-rim-top {
+  fill: none;
+  stroke: #d4a259;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.lp-net-aim-svg[data-ready="true"] .lp-net-aim-mesh-top,
+.lp-net-aim-svg[data-ready="true"] .lp-net-aim-rim-top {
+  stroke: #fff3cf;
+}
+
+/* Flat open capture net + flat target marker. */
+.lp-net-face {
+  fill: rgba(212, 162, 89, 0.14);
+}
+
+.lp-net-mesh-under {
+  fill: none;
+  stroke: rgba(42, 24, 10, 0.82);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-mesh-top {
+  fill: none;
+  stroke: #e3b668;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-net-rim-under {
+  fill: none;
+  stroke: #331f0d;
+  stroke-width: 6.2;
+  stroke-linejoin: round;
+}
+
+.lp-net-rim-top {
+  fill: none;
+  stroke: #d4a259;
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+}
+
+.lp-net-rim-highlight {
+  fill: none;
+  stroke: #fae3ad;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 8;
+  stroke-linecap: round;
+}
+
+.lp-net-target-ring-under {
+  fill: none;
+  stroke: rgba(42, 24, 10, 0.72);
+  stroke-width: 4.4;
+}
+
+.lp-net-target-ring-top {
+  fill: none;
+  stroke: #d4a259;
+  stroke-width: 2.2;
+  stroke-dasharray: 7 5;
+}
+
+.lp-net-target-inner-under {
+  fill: none;
+  stroke: rgba(42, 24, 10, 0.62);
+  stroke-width: 3.2;
+}
+
+.lp-net-target-inner-top {
+  fill: none;
+  stroke: #f0cf8c;
+  stroke-width: 1.5;
+}
+
+.lp-net-target-core-under {
+  fill: #331f0d;
+}
+
+.lp-net-target-core {
+  fill: #c94d3b;
+}
+
+.lp-net-target-pip {
+  fill: #fff7e6;
+}
+
+.lp-aim[data-mode="net"] .aim-under {
+  stroke: rgba(44, 26, 10, 0.56);
+}
+
+.lp-aim[data-mode="net"] .aim-ring-under {
+  fill: rgba(44, 26, 10, 0.14);
+  stroke: rgba(44, 26, 10, 0.62);
+}
+
+.lp-aim[data-mode="net"] .aim-ring {
+  stroke: #d4a259;
+  stroke-dasharray: 6 5;
+}
+
+.lp-aim[data-mode="net"][data-ready="true"] .aim-ring {
+  stroke: #fff0c2;
+}
+
+.lp-net-trail-under,
+.lp-net-trail-top,
+.lp-net-rope-under,
+.lp-net-rope-top,
+.lp-net-ring-under,
+.lp-net-ring-top {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.lp-net-trail-under {
+  stroke: rgba(44, 26, 10, 0.56);
+  stroke-width: 5;
+}
+
+.lp-net-trail-top {
+  stroke: #fae7b8;
+  stroke-width: 2.3;
+  stroke-dasharray: 10 8;
+}
+
+.lp-net-rope-under {
+  stroke: rgba(42, 24, 10, 0.72);
+  stroke-width: 4.8;
+}
+
+.lp-net-rope-top {
+  stroke: #d9a95b;
+  stroke-width: 2.4;
+}
+
+.lp-net-ring-under {
+  fill: none;
+  stroke: rgba(42, 24, 10, 0.58);
+  stroke-width: 5;
+}
+
+.lp-net-ring-top {
+  fill: none;
+  stroke: #f6dc9c;
+  stroke-width: 2.4;
+}
+
+/* Hollow Purple (虚式「茈」) high-DPI canvas layers */
+.lp-purple-aim-canvas,
+.lp-purple-canvas,
+.lp-laser-canvas,
+.lp-ram-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- Duel stacking order & overlay FX stage ---------- */
+
+#pigLayer {
+  z-index: 10;
+  isolation: isolate;
+}
+
+#overlayFxLayer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1340px;
+  height: 760px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}
+
+/* Ensure duel arena pig-art shadow does not leak onto cloned overlay sprites. */
+#overlayFxLayer .lp-pig {
+  filter: none;
+}
+
+#fxCanvas {
+  z-index: 14;
+}
+
+#fgCanvas {
+  z-index: 15;
+}
+
+/* ---------- Duel pig charging aura & cast glow (adapted from src/renderer/style.css) ---------- */
+
+.pig {
+  --charge: 0;
+}
+
+.pig .charge-aura {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 148px;
+  height: 148px;
+  margin-left: -74px;
+  margin-top: -74px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 240, 196, 0.78) 0%,
+    rgba(255, 178, 86, 0.44) 36%,
+    rgba(255, 132, 62, 0.14) 68%,
+    rgba(255, 132, 62, 0) 100%
+  );
+  opacity: 0;
+  transform: scale(0.72);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pig.charging .charge-aura {
+  /* 蓄力进度已统一放到地面技能区环上，避免猪身上叠多层意义不明的发光圆圈。 */
+  visibility: hidden;
+  opacity: 0;
+}
+
+.pig.charging .pig-body {
+  animation: lp-duel-tremble 0.11s linear infinite alternate;
+}
+
+@keyframes lp-duel-tremble {
+  from { transform: translate(-1.5px, 0.6px) scale(1.03, 0.97); }
+  to { transform: translate(1.5px, -0.6px) scale(0.98, 1.03); }
+}
+
+.pig.charging .pig-art {
+  filter:
+    drop-shadow(0 0 calc(3px * var(--charge)) rgba(255, 196, 110, 0.72))
+    drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28))
+    saturate(calc(1 + 0.22 * var(--charge)));
+}
+
+.pig.lp-firebreath.charging .charge-aura {
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 232, 168, 0.8) 0%,
+    rgba(255, 132, 42, 0.5) 42%,
+    rgba(220, 62, 20, 0.16) 72%,
+    rgba(220, 62, 20, 0) 100%
+  );
+}
+
+.pig.lp-squeal.charging .charge-aura {
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 232, 244, 0.68) 0%,
+    rgba(255, 72, 152, 0.44) 36%,
+    rgba(182, 18, 86, 0.18) 62%,
+    rgba(120, 8, 56, 0) 82%
+  );
+}
+
+.pig.lp-railgun.charging .charge-aura {
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(244, 253, 255, 0.62) 0%,
+    rgba(90, 214, 255, 0.38) 36%,
+    rgba(24, 118, 255, 0.16) 60%,
+    rgba(16, 84, 220, 0) 80%
+  );
+}
+
+.pig.lp-sonic.charging .charge-aura {
+  background: radial-gradient(
+    circle closest-side at 50% 52%,
+    rgba(208, 246, 255, 0.8) 0%,
+    rgba(104, 208, 255, 0.46) 38%,
+    rgba(70, 136, 255, 0.16) 70%,
+    rgba(70, 136, 255, 0) 100%
+  );
+}
+
+.pig.lp-net.charging .charge-aura {
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 244, 210, 0.56) 0%,
+    rgba(212, 162, 89, 0.38) 44%,
+    rgba(138, 92, 34, 0.16) 72%,
+    rgba(138, 92, 34, 0) 88%
+  );
+}
+
+.pig.lp-sandevistan.charging .charge-aura {
+  background: linear-gradient(
+    115deg,
+    rgba(45, 255, 122, 0.48) 0%,
+    rgba(0, 240, 216, 0.38) 36%,
+    rgba(144, 72, 255, 0.28) 68%,
+    rgba(255, 46, 166, 0.48) 100%
+  );
+}
+
+.pig.lp-purple.charging .charge-aura {
+  background:
+    radial-gradient(circle closest-side at 30% 48%, rgba(41, 168, 255, 0.78) 0%, rgba(37, 99, 235, 0.26) 48%, rgba(37, 99, 235, 0) 76%),
+    radial-gradient(circle closest-side at 72% 48%, rgba(255, 51, 88, 0.78) 0%, rgba(220, 38, 38, 0.26) 48%, rgba(220, 38, 38, 0) 76%);
+}
+
+/* Cast-time glow & brief body fade while the real overlay FX sprite leads the eye */
+.pig.lp-squeal-blast .pig-art {
+  filter:
+    drop-shadow(0 0 4px rgba(255, 236, 246, 0.92))
+    drop-shadow(0 0 11px rgba(255, 58, 142, 0.78))
+    drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+}
+
+.pig.lp-railgun-cast .pig-art {
+  filter:
+    drop-shadow(0 0 4px rgba(242, 253, 255, 0.95))
+    drop-shadow(0 0 11px rgba(58, 206, 255, 0.8))
+    drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+}
+
+.pig.lp-purple-cast .pig-art {
+  filter:
+    drop-shadow(0 0 4px rgba(253, 244, 255, 0.96))
+    drop-shadow(0 0 12px rgba(192, 132, 252, 0.88))
+    drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+}
+
+.pig.lp-firebreath-cast .pig-art {
+  filter:
+    drop-shadow(0 0 4px rgba(255, 240, 196, 0.9))
+    drop-shadow(0 0 10px rgba(255, 132, 38, 0.75))
+    drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+}
+
+.pig.lp-net-cast .pig-art {
+  filter:
+    drop-shadow(0 0 3px rgba(255, 242, 202, 0.85))
+    drop-shadow(0 0 8px rgba(212, 162, 89, 0.7))
+    drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+}
+
+.pig.lp-sonic-cast .pig-body {
+  opacity: 0.22;
+  transition: opacity 80ms linear;
+}
+
+/* 复刻原版 renderer/style.css：斯安维斯坦全段隐藏真猪 DOM（含阴影），由原版 Canvas 独演四幕并色差回身 */
+.pig.sandevistan-hidden {
+  opacity: 0 !important;
+  transition: opacity 0.03s linear;
+}
+
+.pig.sandevistan-hidden .pig-shadow {
+  opacity: 0 !important;
+}
+
+.pig.sandevistan-return .pig-art {
+  animation: lp-sandevistan-settle 0.22s cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+
+@keyframes lp-sandevistan-settle {
+  0% {
+    filter:
+      drop-shadow(-3px 0 6px rgba(0, 240, 216, 0.65))
+      drop-shadow(3px 0 6px rgba(255, 46, 166, 0.55));
+  }
+  100% {
+    filter: drop-shadow(0 5px 7px rgba(28, 18, 6, 0.28));
+  }
+}
+
+/* 碎屏冲撞冲刺姿态（对齐原版 .pet.flight-ram） */
+.pig.flight-ram .pig-body {
+  animation: none;
+  transform: scale(1.12, 0.88) rotate(-6deg);
+}
+
+.pig.flight-ram.face-right .pig-body {
+  transform: scale(1.12, 0.88) rotate(6deg);
+}
+
+.pig.flight-ram .pig-shadow {
+  opacity: 0.4;
+  transform: translateX(-50%) scale(1.15, 0.78);
+}
+
+.pig.dummy.lp-squeal-blast .pig-art,
+.pig.dummy.lp-railgun-cast .pig-art,
+.pig.dummy.lp-purple-cast .pig-art,
+.pig.dummy.lp-firebreath-cast .pig-art,
+.pig.dummy.lp-net-cast .pig-art {
+  filter: saturate(0.28) sepia(0.68) brightness(1.06) contrast(0.95)
+    drop-shadow(0 0 9px rgba(255, 224, 150, 0.75));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pig.charging .pig-body,
+  .lp-candle-emoji,
+  .lp-candle-halo {
+    animation: none;
+  }
+}
+
+/* ---------- 原版 lp-meepo（群殴）特效定位样式（T-0168 从 overlay.css 同步，之前漏拷导致全部在左上角错乱） ---------- */
+
+.lp-meepo {
+  pointer-events: none;
+}
+
+.lp-meepo-sublayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lp-meepo-mounds {
+  z-index: 1;
+}
+
+.lp-meepo-clones {
+  z-index: 2;
+}
+
+.lp-meepo-bag-wrap {
+  z-index: 3;
+}
+
+.lp-meepo-nets {
+  z-index: 4;
+}
+
+.lp-meepo-dusts {
+  z-index: 5;
+}
+
+.lp-meepo-topfx {
+  z-index: 6;
+}
+
+.lp-meepo-poof-circle {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-poof-burst {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-poof-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3.2px solid #4ec7e0;
+  box-shadow:
+    0 0 0 1.8px rgba(22, 48, 60, 0.72),
+    inset 0 0 0 1.5px rgba(232, 251, 255, 0.85);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.lp-meepo-slot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.lp-meepo-mover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-pig {
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 50%;
+}
+
+.lp-meepo-pig.is-right {
+  transform: scaleX(-1);
+}
+
+.lp-meepo-gopher .lp-meepo-normal-eye {
+  opacity: 0;
+}
+
+.lp-meepo-gopher .expr-gopher-eyes,
+.lp-meepo-gopher .expr-gopher-teeth {
+  opacity: 1;
+}
+
+.lp-meepo-gopher .expr-symbol-gopher {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+.lp-meepo-sandbag {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -55%);
+  transform-origin: 50% 90%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-net {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-net-trail {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.lp-meepo-net-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid #f5cb7a;
+  box-shadow:
+    0 0 0 1.5px rgba(38, 22, 10, 0.55),
+    inset 0 0 0 1px rgba(38, 22, 10, 0.45);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.lp-meepo-hit-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid #fff8d4;
+  box-shadow:
+    0 0 0 1.6px rgba(38, 22, 10, 0.72),
+    inset 0 0 0 1px rgba(255, 166, 66, 0.7);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.lp-meepo-hit-ring.is-heavy {
+  border-width: 3.8px;
+  border-color: #ffbc42;
+  box-shadow:
+    0 0 0 2px rgba(38, 22, 10, 0.78),
+    inset 0 0 0 1.5px rgba(255, 250, 220, 0.9);
+}
+
+.lp-meepo-star {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.lp-meepo-dust {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+

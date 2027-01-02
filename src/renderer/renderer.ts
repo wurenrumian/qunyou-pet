@@ -1,8 +1,5 @@
 import {
   ACTION_ROUND_MAX,
-  ACTION_ROUND_MIN,
-  DOCK_BUBBLE_ENABLED_DEFAULT,
-  DOCK_MOTION_ENABLED_DEFAULT,
   EDGE_PEEK_SCALE_DEFAULT,
   RANDOM_IDLE_ENABLED_DEFAULT,
   RANDOM_IDLE_MIN_SEC_DEFAULT,
@@ -33,8 +30,6 @@ import {
   type ComboEffect,
   type ComboStep,
   type ComboStepExtra,
-  type EdgeDockSide,
-  type FeedFoodChoice,
   type FollowKeyboardStyle,
   type FoodId,
   type HeartStyle,
@@ -50,7 +45,37 @@ import {
   type ResolvedLongPressMode,
   type WalkResult,
 } from '../shared/types';
-import { FOOD_META, renderFoodSvg, type CrumbToken } from '../shared/foods';
+import {
+  DANCE_DURATION_MS,
+  DOUBLE_CLICK_ACTIONS,
+  HEART_CYCLE_MS,
+  HOP_CYCLE_MS,
+  INTRO_RAM_MIN_GAP_MS,
+  INTRO_RAM_REST_GAP_MS,
+  RAM_TAIL_BUFFER_MS,
+  SPIN_CYCLE_MS,
+  SUN_CYCLE_MS,
+  TAP_MS,
+  TRANSIENT_ACTION_META,
+  actionDurationMs,
+  buildTapFrames,
+  freshOverlaySrc,
+  isOverlayAction,
+  isWideOverlayAction,
+  overlayActionSrc,
+  roundsForAction,
+  type OverlayAction,
+  type TransientAction,
+} from './action-meta';
+import {
+  ActivityDiagnostics,
+  blockedBy,
+  type ActivityKind,
+  type ActivitySnapshot,
+} from './activity';
+import { createDockController, type DockController } from './dock';
+import { createFeedingController, type FeedingController } from './feeding';
+import { createPointerController, type PointerController } from './pointer';
 import {
   MUSIC_HEADPHONES_DEFAULT,
   MUSIC_QUICK_HOVER_DEFAULT,
@@ -94,7 +119,6 @@ import { RandomIdleScheduler } from './idle-random';
 import {
   createDragFeed,
   type DragFeedController,
-  type DragFeedPayload,
 } from './drag-feed';
 import { RendererMusicAudio } from './music-audio';
 import { MusicHoofController } from './music-hooves';
@@ -140,6 +164,10 @@ import {
 declare global {
   interface Window {
     pet: PetApi;
+    __petActivityDebug?: () => {
+      snapshot: ActivitySnapshot;
+      lastBlocks: ReturnType<ActivityDiagnostics['snapshot']>;
+    };
   }
 }
 
@@ -148,24 +176,8 @@ const api = window.pet;
 /** Clickable body ellipse in window CSS pixels; reported to main for click-through hit testing. */
 const HIT: HitEllipse = { cx: 110, cy: 108, rx: 86, ry: 72 };
 
-const DRAG_THRESHOLD_PX = 5;
 const DOUBLE_CLICK_MS = 340;
 const BLINK_MS = 130;
-const DANCE_DURATION_MS = 6500;
-const TAP_MS = 400;
-const SPIN_CYCLE_MS = 780;
-const HOP_CYCLE_MS = 900;
-const TOSS_CYCLE_MS = 1400;
-const HANG_CYCLE_MS = 3000;
-const STROLL_CYCLE_MS = 1580;
-const SUN_CYCLE_MS = 3200;
-const CYCLE_TAIL_TRIM_MS = 100;
-/** Extra slack on `ram` so frame timing jitter never clips the 4th lunge (f0 and f14 are identical rest). */
-const RAM_TAIL_BUFFER_MS = 45;
-const INTRO_RAM_REST_GAP_MS = 20;
-const INTRO_RAM_MIN_GAP_MS = 230;
-const HEART_CYCLE_MS = 2000;
-const FLING_SPEED_PX_PER_S = 1500;
 const IDLE_WALK_MIN_MS = 9000;
 const IDLE_WALK_JITTER_MS = 7000;
 /** Keep random idle actions from firing until any burst/execute overlay has wound down. */
@@ -176,7 +188,6 @@ const AUTO_BEHAVIOR_COOLDOWN_MS = 10_000;
 const HOVER_HUD_DELAY_MS = 110;
 
 /* Long-press charge burst */
-const CHARGE_HOLD_MS = 260; // hold before charging starts
 const CHARGE_DURATION_MS = 1450; // full charge time while held
 const CHARGE_STEPS = 160; // high-resolution keyframes for escalating pre-burst rattle
 const BURST_RECOIL_MS = 430;
@@ -185,104 +196,6 @@ const RANDOM_BURST_MODES: readonly ResolvedChargeBurstMode[] = ['all', 'forward'
 const BURST_GROWTH = 0.16;
 /** Minimum interval between continuous aim updates while charging (~35fps, avoids flooding IPC). */
 const AIM_SEND_INTERVAL_MS = 28;
-
-/* Sweet-potato feeding */
-const FEED_WALK_MS = 520; // waddle over to the food
-const FEED_BITE_COUNT = 4;
-const FEED_BITE_MS = 500; // lunge + nibble + recover per bite
-const FEED_CHOMP_U = 0.42; // bite-phase fraction where the food loses a chunk
-const FEED_RETURN_MS = 420; // hop back to the idle spot
-const FEED_EAT_MS = FEED_BITE_COUNT * FEED_BITE_MS;
-const FEED_TOTAL_MS = FEED_WALK_MS + FEED_EAT_MS + FEED_RETURN_MS; // 2940ms
-const FEED_LEAN_X = 7; // sway px toward the food
-const FEED_LEAN_Y = 5;
-const FEED_LUNGE = 5; // extra sway px along the facing axis per bite
-const FEED_MOUTH_X = 44; // window x of the mouth/food contact when unmirrored
-const FEED_MOUTH_Y = 148;
-const CRUMB_GROUND_Y = 212;
-
-type TransientAction = Exclude<PetAction, 'dance'>;
-type OverlayAction = Exclude<
-  TransientAction,
-  'bounce' | 'hop' | 'heart' | 'sun' | 'spin' | 'spinReverse' | 'shake' | 'tap' | 'tremble'
->;
-
-const ACTION_MS: Record<TransientAction, number> = {
-  bounce: 640,
-  hop: HOP_CYCLE_MS,
-  heart: HEART_CYCLE_MS,
-  sun: SUN_CYCLE_MS,
-  shake: 900,
-  tap: TAP_MS, // procedural forward lunge + spring back, synced with shadow
-  ram: 300, // 15f x 20ms 生气猪 clip (mirrored); last frame (f14) is pixel-identical to f0 (rest)
-  toss: TOSS_CYCLE_MS, // 30f source loop (1400ms); trimmed 100ms before wrap by actionDuration()
-  hang: HANG_CYCLE_MS, // 75f x 40ms rope swing loop (3000ms); trimmed 100ms before wrap
-  tremble: 1100,
-  roll: 3300,
-  spin: 800,
-  spinReverse: 800,
-  dance2: 2600, // 13 x 200ms rainbow loops
-  revive: 1080, // ends standing pink before its 1199ms cycle wraps; matches idle
-  fall: 700, // ends lying gray; chains into the persistent dead pose before the 799ms wrap
-  wiggle: 1250, // 2 sway cycles (2 x 666ms), stop before wrap
-  stroll: STROLL_CYCLE_MS, // 19f slow walk loop (1580ms); trimmed 100ms before wrap
-  side: 510, // lies wriggling, rises upright near the end of its 599ms cycle
-  dead: 0, // persistent resting pose until another action / click / wake
-};
-
-/** Lively self-contained actions picked at random on double-click (never leaves the pig dead). */
-const DOUBLE_CLICK_ACTIONS: readonly PetAction[] = [
-  'dance',
-  'dance2',
-  'hop',
-  'heart',
-  'shake',
-  'tap',
-  'tremble',
-  'roll',
-  'spin',
-  'spinReverse',
-  'wiggle',
-  'stroll',
-  'side',
-  'revive',
-];
-
-const assetUrl = (file: string): string => new URL(`../../assets/${file}`, window.location.href).href;
-
-// A repeated finite-loop animated WebP can stay stuck on its cached final frame
-// when a fresh <img> reuses the same file URL. A per-run query starts a new resource
-// (and fresh animation) without changing the asset on disk.
-const freshOverlaySrc = (src: string, token: string | number): string =>
-  `${src}${src.includes('?') ? '&' : '?'}play=${token}`;
-
-const ROLL_SRC = assetUrl('roll-pig.gif');
-const OVERLAY_SRC: Record<OverlayAction, string> = {
-  roll: ROLL_SRC,
-  ram: assetUrl('ram-pig.webp'),
-  toss: assetUrl('toss-pig.webp'),
-  hang: assetUrl('hang-pig.webp'),
-  dance2: assetUrl('dance-pig.webp'),
-  revive: assetUrl('revive-pig.webp'),
-  fall: assetUrl('fall-pig.webp'),
-  wiggle: assetUrl('wiggle-pig.webp'),
-  stroll: assetUrl('stroll-pig.webp'),
-  side: assetUrl('side-pig.webp'),
-  dead: assetUrl('dead-pig.webp'),
-};
-const WIDE_ACTIONS: Record<OverlayAction, boolean> = {
-  roll: false,
-  ram: true,
-  toss: true,
-  hang: true,
-  dance2: true,
-  revive: true,
-  fall: true,
-  wiggle: true,
-  stroll: true,
-  side: true,
-  dead: true,
-};
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -315,12 +228,11 @@ const quickMediaButtons: Record<MediaKeyAction, HTMLButtonElement> = {
 const lyricStackEl = byId<HTMLDivElement>('lyricStack');
 const hoofAEl = document.querySelector<SVGPathElement>('#pig .front-hoof-a');
 const hoofBEl = document.querySelector<SVGPathElement>('#pig .front-hoof-b');
-const expandPigEl = document.createElement('div');
-expandPigEl.className = 'expand-pig';
 
 let sleeping = false;
 let dancing = false;
 let walking = false;
+let walkRequestSeq = 0;
 let transient: TransientAction | null = null;
 let transientTimer: number | null = null;
 let autoWalk = true;
@@ -347,27 +259,13 @@ let heartStyle: HeartStyle = 'eyes';
 let heartCount = HEART_COUNT_DEFAULT;
 let petScalePercent = PET_SCALE_DEFAULT;
 let stageScale = 1;
-let edgeDocked: EdgeDockSide | null = null;
-let dockedExpansionPending = false;
-let peekScalePercent = EDGE_PEEK_SCALE_DEFAULT;
-let dockMotionEnabled = DOCK_MOTION_ENABLED_DEFAULT;
-let dockBubbleEnabled = DOCK_BUBBLE_ENABLED_DEFAULT;
-let dockBubbleTimer: number | null = null;
-let dockIdleTimer: number | null = null;
-let dockReactionTimer: number | null = null;
-let dockTapAnim: Animation | null = null;
 let randomIdleEnabledSetting = RANDOM_IDLE_ENABLED_DEFAULT;
 let randomIdleMinSecSetting = RANDOM_IDLE_MIN_SEC_DEFAULT;
 let randomIdleMaxSecSetting = RANDOM_IDLE_MAX_SEC_DEFAULT;
-let dockEntranceSide: EdgeDockSide | null = null;
-let dockEntranceAnim: Animation | null = null;
-let dockEntranceToken = 0;
-let edgeExpandSide: EdgeDockSide | null = null;
-let edgeExpandAnim: Animation | null = null;
-let edgeExpandToken = 0;
-let pendingExpandClicks = 0;
-let pendingExpandMenu = false;
-let skipNextExpandMotion = false;
+let dockController: DockController | null = null;
+let feedingController: FeedingController | null = null;
+let pointerController: PointerController | null = null;
+const activityDiagnostics = new ActivityDiagnostics();
 
 const HOVER_BLUSH_DELAY_MS = 1200;
 const HOVER_BLUSH_RETRY_MS = 250;
@@ -470,8 +368,6 @@ function syncQuickMusicMode(): void {
 let charging = false;
 let burstFired = false;
 let flightMode: 'sonic' | 'ram' | 'meepo' | null = null;
-let suppressClick = false;
-let chargeHoldTimer: number | null = null;
 let chargeRaf: number | null = null;
 let chargeBurstTimer: number | null = null;
 let chargeStartedAt = 0;
@@ -533,23 +429,15 @@ let followKeyboardStyle: FollowKeyboardStyle = FOLLOW_KEYBOARD_STYLE_DEFAULT;
 const hoofTapAnimations = new Map<Element, Animation>();
 let chargeSeed = 0;
 let chargeLastTs = 0;
-let pointerScreen = { x: 0, y: 0 };
 const CHARGE_MODE_CLASSES = (['burst', ...LONG_PRESS_EFFECT_MODES] as const).map(
   (mode) => `lp-${mode}`,
 );
 
-let feeding = false;
-let feedToken = 0;
-let feedDragKind: 'text' | 'image' | undefined = undefined;
-let feedAnimations: Animation[] = [];
-let feedTimers: number[] = [];
-let feedCrumbs: HTMLElement[] = [];
 let dragFeed: DragFeedController | null = null;
 
 /* Base-action sequence runtime */
 let transientDone: (() => void) | null = null;
 let dancingDone: (() => void) | null = null;
-let feedDone: ((completed: boolean) => void) | null = null;
 let chargeDone: ((fired: boolean) => void) | null = null;
 let sequenceToken = 0;
 let sequenceAbort: AbortController | null = null;
@@ -558,18 +446,11 @@ const comboHeartAnimations: Animation[] = [];
 const comboHeartEls: HTMLElement[] = [];
 
 function roundsFor(action: string): number {
-  const raw = (actionRounds as Record<string, number | undefined>)[action] ?? 1;
-  if (!Number.isFinite(raw)) return 1;
-  return Math.min(ACTION_ROUND_MAX, Math.max(ACTION_ROUND_MIN, Math.round(raw)));
+  return roundsForAction(actionRounds, action);
 }
 
 function actionDuration(name: TransientAction, roundsOverride?: number): number {
-  if (name === 'dead') return 0;
-  const rounds = roundsOverride ?? roundsFor(name);
-  if (name === 'toss') return TOSS_CYCLE_MS * rounds - CYCLE_TAIL_TRIM_MS;
-  if (name === 'hang') return HANG_CYCLE_MS * rounds - CYCLE_TAIL_TRIM_MS;
-  if (name === 'stroll') return STROLL_CYCLE_MS * rounds - CYCLE_TAIL_TRIM_MS;
-  return ACTION_MS[name] * rounds;
+  return actionDurationMs(name, actionRounds, roundsOverride);
 }
 
 function settleTransient(): void {
@@ -584,54 +465,122 @@ function settleDancing(): void {
   done?.();
 }
 
-let activePointerId: number | null = null;
-let dragStarted = false;
-let pointerDownAt = { x: 0, y: 0 };
-let dragSamples: { t: number; x: number; y: number }[] = [];
-
 let idleTimer: number | null = null;
 let blinkTimer: number | null = null;
 let blinkEndTimer: number | null = null;
 let windowHidden = false;
 let danceStopTimer: number | null = null;
 let idleWalkPending = false;
-let idleBlockers = { menuOpen: false, lockScreenActive: false };
+let idleBlockers = { menuOpen: false, lockScreenActive: false, duelActive: false };
 let fxBusyUntil = 0;
 let fxBusyTimer: number | null = null;
 let autoCooldownUntil = 0;
 let autoCooldownTimer: number | null = null;
 
+function dockState() {
+  return (
+    dockController?.getState() ?? {
+      edgeDocked: null,
+      dockEntranceSide: null,
+      edgeExpandSide: null,
+      dockedExpansionPending: false,
+      peekScalePercent: EDGE_PEEK_SCALE_DEFAULT,
+      dockMotionEnabled: true,
+      dockBubbleEnabled: true,
+    }
+  );
+}
+
+function pointerState() {
+  return (
+    pointerController?.getState() ?? {
+      activePointerId: null,
+      dragStarted: false,
+      chargeHoldPending: false,
+      pointerScreen: { x: 0, y: 0 },
+    }
+  );
+}
+
+function captureActivitySnapshot(): ActivitySnapshot {
+  const dock = dockState();
+  const pointer = pointerState();
+  return {
+    window: {
+      documentHidden: document.hidden,
+      windowHidden,
+      panelOpen,
+      panelView,
+      hoverInside,
+      dropHovering: Boolean(dragFeed?.isHovering()),
+    },
+    pointer: {
+      active: pointer.activePointerId !== null,
+      dragging: pointer.dragStarted,
+      chargeHoldPending: pointer.chargeHoldPending,
+    },
+    posture: {
+      sleeping,
+      edgeDocked: dock.edgeDocked,
+      edgeExpanding: dock.edgeExpandSide !== null,
+      dockEntering: dock.dockEntranceSide !== null,
+      dockExpandPending: dock.dockedExpansionPending,
+    },
+    active: {
+      dancing,
+      transient: transient !== null,
+      introCue: introCueActive,
+      idleWalkPending,
+      musicSun: musicSunTrackId !== null,
+      walking,
+      charging,
+      feeding: feedingController?.isFeeding() ?? false,
+      sequence: sequenceAbort !== null,
+      flight: flightMode !== null,
+      burstRecoil: burstAnimations.length > 0,
+    },
+    blockers: {
+      menuOpen: idleBlockers.menuOpen,
+      lockScreenActive: idleBlockers.lockScreenActive,
+      duelActive: idleBlockers.duelActive,
+    },
+    settings: {
+      autoWalk,
+      dockMotionAllowed: dockController?.isDockMotionAllowed() ?? false,
+      dockBubbleEnabled: dock.dockBubbleEnabled,
+      bubbleEnabled,
+      randomIdleEnabled: randomIdleEnabledSetting,
+    },
+    deadlines: {
+      fxBusyUntil,
+      autoCooldownUntil,
+    },
+  };
+}
+
+function isActivityAllowed(activity: ActivityKind, now = performance.now()): boolean {
+  return activityDiagnostics.evaluate(activity, captureActivitySnapshot(), now) === null;
+}
+
+window.__petActivityDebug = () => ({
+  snapshot: captureActivitySnapshot(),
+  lastBlocks: activityDiagnostics.snapshot(),
+});
+
 function isFullyIdleForRandomAction(): boolean {
-  if (document.hidden || windowHidden) return false;
-  if (panelOpen || dragFeed?.isHovering()) return false;
-  if (sleeping || dancing || transient !== null || introCueActive || idleWalkPending) return false;
-  if (musicSunTrackId !== null) return false;
-  if (dragStarted || activePointerId !== null) return false;
-  if (walking || charging || chargeHoldTimer !== null || feeding) return false;
-  if (
-    edgeDocked !== null ||
-    edgeExpandSide !== null ||
-    dockEntranceSide !== null ||
-    dockedExpansionPending
-  ) {
-    return false;
-  }
-  if (sequenceAbort !== null || flightMode !== null) return false;
-  if (burstAnimations.length > 0) return false;
-  if (idleBlockers.menuOpen || idleBlockers.lockScreenActive) return false;
-  const now = performance.now();
-  if (now < fxBusyUntil || now < autoCooldownUntil) return false;
-  return true;
+  return isActivityAllowed('randomIdle');
 }
 
 const randomIdleScheduler = new RandomIdleScheduler(isFullyIdleForRandomAction, (action) => {
   markAutoBehaviorCooldown();
   bubbleVoice?.trigger('idle');
   runTransient(action);
-  if (!(action in OVERLAY_SRC) && action !== 'heart') {
+  if (!isOverlayAction(action) && action !== 'heart') {
     petEvents.emit('idleTick', {});
   }
-  scheduleIdleWalk(Math.max(AUTO_BEHAVIOR_COOLDOWN_MS, IDLE_WALK_MIN_MS + Math.random() * IDLE_WALK_JITTER_MS));
+  scheduleIdleWalk(
+    Math.max(AUTO_BEHAVIOR_COOLDOWN_MS, IDLE_WALK_MIN_MS + Math.random() * IDLE_WALK_JITTER_MS),
+  );
 });
 
 function clearAutoCooldownTimer(): void {
@@ -672,9 +621,10 @@ let overlayEl: HTMLImageElement | null = null;
 let actionToken = 0;
 
 function isInsideHit(clientX: number, clientY: number): boolean {
-  if (edgeExpandSide !== null || dockEntranceSide !== null) return true;
-  if (edgeDocked) {
-    const layout = edgePeekLayout(petScalePercent, peekScalePercent, edgeDocked);
+  const dock = dockState();
+  if (dock.edgeExpandSide !== null || dock.dockEntranceSide !== null) return true;
+  if (dock.edgeDocked) {
+    const layout = edgePeekLayout(petScalePercent, dock.peekScalePercent, dock.edgeDocked);
     const cx = layout.boxX + layout.width / 2;
     const cy = layout.boxY + layout.height / 2;
     const dx = clientX - cx;
@@ -694,23 +644,7 @@ function isInsideHit(clientX: number, clientY: number): boolean {
 
 /** Only idle, hovered full-size pig reveals the hover HUD; drags/charges/menus/actions/dock yield. */
 function hoverHudAllowed(): boolean {
-  return (
-    hoverInside &&
-    !sleeping &&
-    !dancing &&
-    transient === null &&
-    !walking &&
-    !charging &&
-    !feeding &&
-    !dragStarted &&
-    activePointerId === null &&
-    edgeDocked === null &&
-    edgeExpandSide === null &&
-    dockEntranceSide === null &&
-    flightMode === null &&
-    !panelOpen &&
-    !dragFeed?.isHovering()
-  );
+  return isActivityAllowed('hoverHud');
 }
 
 function renderTitleBubbleContent(): void {
@@ -733,15 +667,16 @@ function clearTitleBubbleTimer(): void {
 }
 
 function syncChromeClasses(): void {
+  const ptr = pointerState();
   const busyChrome =
     sleeping ||
     dancing ||
     transient !== null ||
     walking ||
     charging ||
-    feeding ||
-    dragStarted ||
-    activePointerId !== null ||
+    (feedingController?.isFeeding() ?? false) ||
+    ptr.dragStarted ||
+    ptr.activePointerId !== null ||
     flightMode !== null ||
     panelOpen ||
     Boolean(dragFeed?.isHovering());
@@ -778,10 +713,11 @@ function updateTitleBubble(): void {
 
 /** Scale the 220px stage to the persisted pet size and report the matching hit ellipse. */
 function applyStageScale(percent: number): void {
+  const dock = dockState();
   const clamped = Number.isFinite(percent)
     ? Math.min(120, Math.max(60, Math.round(percent)))
     : PET_SCALE_DEFAULT;
-  const modeKey = `${edgeDocked ?? ''}|${edgeExpandSide ?? ''}|${peekScalePercent}`;
+  const modeKey = `${dock.edgeDocked ?? ''}|${dock.edgeExpandSide ?? ''}|${dock.peekScalePercent}`;
   if (clamped === lastAppliedScale && modeKey === lastAppliedScaleMode) return;
   lastAppliedScale = clamped;
   lastAppliedScaleMode = modeKey;
@@ -789,9 +725,9 @@ function applyStageScale(percent: number): void {
   stageScale = petWindowPixels(petScalePercent) / PET_BASE_SIZE;
   document.documentElement.style.setProperty('--pet-scale', String(stageScale));
   stageEl.style.transform = stageScale === 1 ? '' : `scale(${stageScale})`;
-  if (edgeDocked) {
-    applyPeekStyle(edgeDocked);
-  } else if (edgeExpandSide !== null) {
+  if (dock.edgeDocked) {
+    dockController?.applyPeekStyle(dock.edgeDocked);
+  } else if (dock.edgeExpandSide !== null) {
     applyWholeWindowHitRegion();
   } else {
     applyStageHitRegion();
@@ -814,639 +750,6 @@ function applyWholeWindowHitRegion(): void {
   api.setHitRegion({ cx: width / 2, cy: height / 2, rx: width / 2, ry: height / 2 });
 }
 
-/** Inward clip slack so docked tap/bounce reactions never clip the snout at the clip-box edge. */
-const DOCK_REACTION_ROOM_PX = 24;
-
-function applyPeekStyle(side: EdgeDockSide): void {
-  const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
-  // Extend the clip box toward the screen interior while keeping the pig at its rest pose;
-  // the hit ellipse stays the original layout so click-through is unchanged.
-  const room = side === 'right' ? Math.min(DOCK_REACTION_ROOM_PX, layout.boxX) : DOCK_REACTION_ROOM_PX;
-  const boxX = side === 'right' ? layout.boxX - room : layout.boxX;
-  const pigLeft = side === 'right' ? layout.left + room : layout.left;
-  edgePeekEl.style.setProperty('--peek-box-x', `${boxX}px`);
-  edgePeekEl.style.setProperty('--peek-box-y', `${layout.boxY}px`);
-  edgePeekEl.style.setProperty('--peek-window-w', `${layout.width + room}px`);
-  edgePeekEl.style.setProperty('--peek-window-h', `${layout.height}px`);
-  edgePeekEl.style.setProperty('--peek-size', `${layout.pigSize}px`);
-  edgePeekEl.style.setProperty('--peek-top', `${layout.top}px`);
-  edgePeekEl.style.setProperty('--peek-left', `${pigLeft}px`);
-  api.setHitRegion({
-    cx: layout.boxX + layout.width / 2,
-    cy: layout.boxY + layout.height / 2,
-    rx: layout.width / 2,
-    ry: layout.height / 2,
-  });
-}
-
-const DOCK_BUBBLE_FIRST_MIN_MS = 1600;
-const DOCK_BUBBLE_FIRST_MAX_MS = 3200;
-const DOCK_BUBBLE_INTERVAL_MIN_MS = 22_000;
-const DOCK_BUBBLE_INTERVAL_MAX_MS = 44_000;
-
-function syncDockPresentation(): void {
-  const docked = edgeDocked !== null;
-  document.body.classList.toggle('dock-motion', dockMotionEnabled);
-  document.body.classList.toggle('dock-sleeping', docked && sleeping);
-  if (docked && edgeDocked) {
-    document.body.dataset.dockSide = edgeDocked;
-  } else {
-    delete document.body.dataset.dockSide;
-  }
-}
-
-function clearDockBubbleTimer(): void {
-  if (dockBubbleTimer === null) return;
-  window.clearTimeout(dockBubbleTimer);
-  dockBubbleTimer = null;
-}
-
-function dockBubbleAllowed(): boolean {
-  return (
-    edgeDocked !== null &&
-    dockBubbleEnabled &&
-    bubbleEnabled &&
-    !windowHidden &&
-    !document.hidden &&
-    !sleeping &&
-    !panelOpen &&
-    !idleBlockers.lockScreenActive
-  );
-}
-
-function scheduleDockBubble(first: boolean): void {
-  clearDockBubbleTimer();
-  if (!dockBubbleAllowed()) return;
-  const min = first ? DOCK_BUBBLE_FIRST_MIN_MS : DOCK_BUBBLE_INTERVAL_MIN_MS;
-  const max = first ? DOCK_BUBBLE_FIRST_MAX_MS : DOCK_BUBBLE_INTERVAL_MAX_MS;
-  const delay = min + Math.random() * (max - min);
-  dockBubbleTimer = window.setTimeout(() => {
-    dockBubbleTimer = null;
-    if (!dockBubbleAllowed()) return;
-    bubbleVoice?.trigger('dock');
-    scheduleDockBubble(false);
-  }, delay);
-}
-
-/** Keep the side-docked bubble timer in sync with dock state, settings, sleep and blockers. */
-function syncDockBubbleTimer(first = false): void {
-  if (!dockBubbleAllowed()) {
-    clearDockBubbleTimer();
-    return;
-  }
-  if (dockBubbleTimer !== null) return;
-  scheduleDockBubble(first);
-}
-
-function dockMotionAllowed(): boolean {
-  return (
-    edgeDocked !== null &&
-    dockMotionEnabled &&
-    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
-function stopDockTap(): void {
-  if (dockTapAnim === null) return;
-  try {
-    dockTapAnim.cancel();
-  } catch {
-    // Already finished or cancelled.
-  }
-  dockTapAnim = null;
-}
-
-function clearDockReaction(): void {
-  if (dockReactionTimer !== null) {
-    window.clearTimeout(dockReactionTimer);
-    dockReactionTimer = null;
-  }
-  stopDockTap();
-  edgePeekEl.querySelector('.peek-pig')?.classList.remove('dock-react-idle');
-}
-
-/** Docked idle peek-out reaction (clicks expand to the full pig instead). */
-function playDockReaction(durationMs: number): void {
-  if (!dockMotionAllowed()) return;
-  const pig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
-  if (!pig) return;
-  clearDockReaction();
-  void pig.clientWidth;
-  pig.classList.add('dock-react-idle');
-  dockReactionTimer = window.setTimeout(() => {
-    dockReactionTimer = null;
-    pig.classList.remove('dock-react-idle');
-  }, durationMs);
-}
-
-function clearDockIdleTimer(): void {
-  if (dockIdleTimer === null) return;
-  window.clearTimeout(dockIdleTimer);
-  dockIdleTimer = null;
-}
-
-function dockIdleAllowed(): boolean {
-  return (
-    edgeDocked !== null &&
-    dockMotionEnabled &&
-    randomIdleEnabledSetting &&
-    !windowHidden &&
-    !document.hidden &&
-    !sleeping &&
-    !panelOpen &&
-    !idleBlockers.lockScreenActive &&
-    !dragStarted &&
-    activePointerId === null &&
-    dockEntranceSide === null &&
-    edgeExpandSide === null
-  );
-}
-
-function scheduleDockIdle(): void {
-  clearDockIdleTimer();
-  if (!dockIdleAllowed()) return;
-  const minMs = Math.max(1000, randomIdleMinSecSetting * 1000);
-  const maxMs = Math.max(minMs, randomIdleMaxSecSetting * 1000);
-  const delay = minMs + Math.random() * (maxMs - minMs);
-  dockIdleTimer = window.setTimeout(() => {
-    dockIdleTimer = null;
-    if (!dockIdleAllowed()) return;
-    playDockReaction(1600);
-    bubbleVoice?.trigger('idle');
-    scheduleDockIdle();
-  }, delay);
-}
-
-function syncDockIdleTimer(): void {
-  if (!dockIdleAllowed()) {
-    clearDockIdleTimer();
-    return;
-  }
-  if (dockIdleTimer !== null) return;
-  scheduleDockIdle();
-}
-
-let peekPigBuilt = false;
-
-function ensurePeekPigBuilt(): void {
-  if (peekPigBuilt) return;
-  const source = document.getElementById('pig');
-  if (!source) return;
-  peekPigBuilt = true;
-  const peek = source.cloneNode(true) as SVGSVGElement;
-  peek.removeAttribute('id');
-  peek.removeAttribute('aria-label');
-  peek.setAttribute('aria-hidden', 'true');
-  peek.classList.remove('sprite', 'pig-svg');
-  peek.classList.add('peek-pig');
-  edgePeekEl.replaceChildren(peek);
-  const ghost = peek.cloneNode(true) as SVGSVGElement;
-  ghost.classList.remove('peek-pig');
-  ghost.classList.add('expand-svg');
-  // The upright mic lives outside #pig now; clone it into peek / expand clones too.
-  const micSource = document.querySelector<SVGGElement>('#pet .acc-mic-stand .acc-mic');
-  if (micSource) {
-    peek.appendChild(micSource.cloneNode(true));
-    ghost.appendChild(micSource.cloneNode(true));
-  }
-  expandPigEl.replaceChildren(ghost);
-  edgeExpandEl.replaceChildren(expandPigEl);
-  accessoryController?.refresh();
-  expressionController?.refresh();
-}
-
-/** Peek-to-full / full-to-peek shared transition duration so dock and expand stay symmetric. */
-const EDGE_EXPAND_MS = 300;
-/** Sway box inside the 220px stage (keep in sync with `.sway` in style.css). */
-const STAGE_PIG_BOX = { left: 16, top: 12, size: 188 };
-
-function clearPendingExpand(): void {
-  pendingExpandClicks = 0;
-  pendingExpandMenu = false;
-}
-
-/** Stop any peek-to-full ghost overlay; `clearPending` drops deferred click/menu work. */
-function stopEdgeExpand(clearPending: boolean): void {
-  edgeExpandToken += 1;
-  edgeExpandSide = null;
-  if (edgeExpandAnim) {
-    try {
-      edgeExpandAnim.cancel();
-    } catch {
-      // Already finished or cancelled.
-    }
-    edgeExpandAnim = null;
-  }
-  edgeExpandEl.hidden = true;
-  document.body.classList.remove('edge-expanding');
-  if (clearPending) clearPendingExpand();
-  randomIdleScheduler.sync();
-  updateTitleBubble();
-}
-
-/** Restart the idle breathe so the real pig appears at the ghost's exact landed pose. */
-function restartBreathe(): void {
-  breatheEl.style.animation = 'none';
-  void breatheEl.offsetWidth;
-  breatheEl.style.removeProperty('animation');
-}
-
-/**
- * Land the expand overlay immediately (or from its finished animation).
- * `flush` runs deferred click bounces / menu; false cancels them (drag, blur, re-dock).
- */
-function finishEdgeExpand(flush: boolean): void {
-  const wasActive = edgeExpandSide !== null;
-  const clicks = flush ? pendingExpandClicks : 0;
-  const menu = flush ? pendingExpandMenu : false;
-  stopEdgeExpand(true);
-  if (!wasActive) return;
-  applyStageHitRegion();
-  restartBreathe();
-  if (!flush) {
-    // Cancelled mid-press (Esc/blur/re-dock): the eventual pointerup must not register as a click.
-    if (activePointerId !== null && !dragStarted) suppressClick = true;
-    return;
-  }
-  if (clicks > 0) {
-    for (let i = 0; i < clicks; i += 1) registerClick();
-  } else if (!sleeping && activePointerId === null) {
-    runTransient('bounce');
-  }
-  if (menu) api.showMenu();
-  randomIdleScheduler.sync();
-}
-
-const EXPAND_PULL = [0, 0.24, 0.58, 1.055, 0.985, 1] as const;
-const EXPAND_AT = [0, 0.3, 0.46, 0.62, 0.82, 1] as const;
-
-/**
- * Ghost keyframes: slide from the peek's screen position into the full stage box with a
- * stretch as it is pulled out, squash through the mirror flip when needed, then overshoot
- * and settle. Every frame uses the same transform list so WAAPI interpolates per component.
- */
-function buildExpandKeyframes(
-  startTx: number,
-  startTy: number,
-  startSx: number,
-  startSy: number,
-  startOpacity: number,
-  scaleK: number,
-  endFlip: number,
-): Keyframe[] {
-  const startFlip = startSx < 0 ? -1 : 1;
-  const flipping = startFlip !== endFlip;
-  const frames: Keyframe[] = [];
-  for (let i = 0; i < EXPAND_AT.length; i += 1) {
-    const q = EXPAND_PULL[i];
-    const t = EXPAND_AT[i];
-    const base = scaleK + (1 - scaleK) * q;
-    let sx: number;
-    let sy: number;
-    if (i === 0) {
-      sx = startSx;
-      sy = startSy;
-    } else if (i === EXPAND_AT.length - 1) {
-      sx = endFlip;
-      sy = 1;
-    } else if (flipping) {
-      // Pull out stretched while still facing the peek way, snap through the turn, then spring.
-      const sign = i <= 2 ? startFlip : endFlip;
-      const kx = i === 1 ? 1.055 : i === 2 ? 0.18 : i === 3 ? 1.085 : 0.972;
-      const ky = i === 1 ? 0.95 : i === 2 ? 1.04 : i === 3 ? 0.925 : 1.028;
-      sx = sign * base * kx;
-      sy = base * ky;
-    } else {
-      const kx = i === 1 ? 1.06 : i === 2 ? 0.965 : i === 3 ? 1.055 : 0.975;
-      const ky = i === 1 ? 0.95 : i === 2 ? 1.03 : i === 3 ? 0.955 : 1.025;
-      sx = endFlip * base * kx;
-      sy = base * ky;
-    }
-    const opacity = i === 0 ? startOpacity : i === 1 ? Math.min(1, startOpacity + 0.7 * (1 - startOpacity)) : 1;
-    frames.push({
-      offset: t,
-      transform: `translate(${(startTx * (1 - q)).toFixed(2)}px, ${(startTy * (1 - q)).toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
-      opacity: opacity.toFixed(3),
-      ...(i < EXPAND_AT.length - 1
-        ? {
-            easing:
-              i === 0
-                ? 'cubic-bezier(0.28, 0.62, 0.36, 1)'
-                : i === 1
-                  ? 'cubic-bezier(0.4, 0, 0.6, 1)'
-                  : i === 2
-                    ? 'cubic-bezier(0.18, 0.72, 0.32, 1)'
-                    : i === 3
-                      ? 'cubic-bezier(0.36, 0, 0.42, 1)'
-                      : 'cubic-bezier(0.25, 0.4, 0.4, 1)',
-          }
-        : {}),
-    });
-  }
-  return frames;
-}
-
-/** Mirror a cubic-bezier easing for a time-reversed animation segment. */
-function reverseEasing(easing: string | undefined): string | undefined {
-  if (!easing) return undefined;
-  const match = easing.match(
-    /^cubic-bezier\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)$/,
-  );
-  if (!match) return easing;
-  const [x1, y1, x2, y2] = match.slice(1).map(Number);
-  const fmt = (value: number): string => Number(value.toFixed(4)).toString();
-  return `cubic-bezier(${fmt(1 - x2)}, ${fmt(1 - y2)}, ${fmt(1 - x1)}, ${fmt(1 - y1)})`;
-}
-
-/**
- * Dock-in ghost track: the exact time-reverse of buildExpandKeyframes (full stage → peek pose).
- * The old full-window offset `from` fades out over the move so the pig starts where it was
- * released even though the window snapped flush to the screen edge before the animation.
- */
-function buildDockKeyframes(
-  peekTx: number,
-  peekTy: number,
-  peekFlip: number,
-  scaleK: number,
-  endFlip: number,
-  fromX: number,
-  fromY: number,
-): Keyframe[] {
-  const forward = buildExpandKeyframes(peekTx, peekTy, peekFlip * scaleK, scaleK, 1, scaleK, endFlip);
-  const frames: Keyframe[] = [];
-  const count = forward.length;
-  for (let j = 0; j < count; j += 1) {
-    const src = forward[count - 1 - j];
-    const srcOffset = typeof src.offset === 'number' ? src.offset : 1 - j / (count - 1);
-    const offset = 1 - srcOffset;
-    const transform = String(src.transform ?? '');
-    const match = transform.match(
-      /^translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)\s*scale\((-?[\d.]+),\s*(-?[\d.]+)\)$/,
-    );
-    let nextTransform = transform;
-    if (match) {
-      const tx = Number(match[1]) + fromX * (1 - offset);
-      const ty = Number(match[2]) + fromY * (1 - offset);
-      nextTransform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${match[3]}, ${match[4]})`;
-    }
-    const easing =
-      j < count - 1
-        ? reverseEasing(String(forward[count - 2 - j].easing ?? '') || undefined)
-        : undefined;
-    frames.push({
-      offset,
-      transform: nextTransform,
-      opacity: src.opacity,
-      ...(easing ? { easing } : {}),
-    });
-  }
-  return frames;
-}
-
-/** Hide/cancel the dock-in ghost (never touches IPC; callers decide whether to notify main). */
-function clearDockVisuals(): void {
-  dockEntranceToken += 1;
-  if (dockEntranceAnim) {
-    try {
-      dockEntranceAnim.cancel();
-    } catch {
-      // Already finished or cancelled.
-    }
-    dockEntranceAnim = null;
-  }
-  dockEntranceSide = null;
-  edgeExpandEl.hidden = true;
-  document.body.classList.remove('edge-docking');
-}
-
-function cancelDockEntrance(notifyMain = true): void {
-  if (dockEntranceSide === null && dockEntranceAnim === null) return;
-  const hadSide = dockEntranceSide !== null;
-  clearDockVisuals();
-  if (hadSide && notifyMain) api.cancelDock();
-  if (!edgeDocked && edgeExpandSide === null) applyStageHitRegion();
-  randomIdleScheduler.sync();
-}
-
-/**
- * Symmetric dock-in: the full-size ghost whips toward the screen edge with the same pull,
- * flip-through, overshoot and landing poses as the peek→full expand, reversed. When it lands
- * the renderer asks main to swap to the exact peek window; pointerdown/right-click/Esc/blur
- * cancels the ghost and restores the full pet immediately.
- */
-function playDockEntrance(side: EdgeDockSide): void {
-  ensurePeekPigBuilt();
-  if (edgeExpandSide !== null) finishEdgeExpand(false);
-  clearDockVisuals();
-  petEl.classList.remove('dragging');
-  const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
-  const boxSize = STAGE_PIG_BOX.size * stageScale;
-  const boxX = STAGE_PIG_BOX.left * stageScale;
-  const boxY = STAGE_PIG_BOX.top * stageScale;
-  const peekCenterX = layout.boxX + layout.left + layout.pigSize / 2;
-  const peekCenterY = layout.boxY + layout.top + layout.pigSize / 2;
-  const peekTx = peekCenterX - (boxX + boxSize / 2);
-  const peekTy = peekCenterY - (boxY + boxSize / 2);
-  const scaleK = layout.pigSize / boxSize;
-  const peekFlip = side === 'left' ? -1 : 1;
-  const endFlip = mirrored ? -1 : 1;
-
-  edgePeekEl.hidden = true;
-  expandPigEl.style.left = `${boxX}px`;
-  expandPigEl.style.top = `${boxY}px`;
-  expandPigEl.style.width = `${boxSize}px`;
-  expandPigEl.style.height = `${boxSize}px`;
-  edgeExpandEl.hidden = false;
-  document.body.classList.add('edge-docking');
-  dockEntranceSide = side;
-  applyWholeWindowHitRegion();
-  updateTitleBubble();
-  const token = dockEntranceToken;
-  const animation = expandPigEl.animate(
-    buildDockKeyframes(peekTx, peekTy, peekFlip, scaleK, endFlip, 0, 0),
-    { duration: EDGE_EXPAND_MS, easing: 'linear', fill: 'forwards' },
-  );
-  animation.id = 'peek-enter';
-  dockEntranceAnim = animation;
-  animation.finished.then(
-    () => {
-      if (token !== dockEntranceToken || dockEntranceSide !== side) return;
-      // Atomically swap ghost -> static peek in the same paint frame (the window stays
-      // full-size, so no OS bounds jump occurs), then notify main to commit state.
-      applyEdgeDocked(side);
-      api.finishDock(side);
-    },
-    () => {
-      // Cancelled by pointerdown / right-click / Esc / blur / a newer transition.
-    },
-  );
-  randomIdleScheduler.sync();
-}
-
-/** Smoothly pull the peek pig out of the screen edge into the full 220px stage. */
-function playEdgeExpand(side: EdgeDockSide, from: { x: number; y: number }): void {
-  ensurePeekPigBuilt();
-  const layout = edgePeekLayout(petScalePercent, peekScalePercent, side);
-  const peekPig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
-  let matrix = new DOMMatrixReadOnly();
-  let opacity = 1;
-  let bobX = 0;
-  let bobY = 0;
-  if (peekPig) {
-    const cs = getComputedStyle(peekPig);
-    if (cs.transform && cs.transform !== 'none') matrix = new DOMMatrixReadOnly(cs.transform);
-    const readOpacity = Number.parseFloat(cs.opacity);
-    if (Number.isFinite(readOpacity)) opacity = readOpacity;
-    if (cs.translate && cs.translate !== 'none') {
-      const parts = cs.translate.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
-      if (parts && parts.length >= 2) {
-        bobX = Number.parseFloat(parts[0]);
-        bobY = Number.parseFloat(parts[1]);
-      }
-    }
-  }
-  const boxSize = STAGE_PIG_BOX.size * stageScale;
-  const boxX = STAGE_PIG_BOX.left * stageScale;
-  const boxY = STAGE_PIG_BOX.top * stageScale;
-  const peekCenterX = from.x + layout.left + layout.pigSize / 2;
-  const peekCenterY = from.y + layout.top + layout.pigSize / 2;
-  const startTx = peekCenterX - (boxX + boxSize / 2) + matrix.e + bobX;
-  const startTy = peekCenterY - (boxY + boxSize / 2) + matrix.f + bobY;
-  const scaleK = layout.pigSize / boxSize;
-  const startSx = matrix.a * scaleK;
-  const startSy = matrix.d * scaleK;
-  const endFlip = mirrored ? -1 : 1;
-
-  clearDockVisuals();
-  stopEdgeExpand(false);
-  edgePeekEl.hidden = true;
-  expandPigEl.style.left = `${boxX}px`;
-  expandPigEl.style.top = `${boxY}px`;
-  expandPigEl.style.width = `${boxSize}px`;
-  expandPigEl.style.height = `${boxSize}px`;
-  edgeExpandEl.hidden = false;
-  document.body.classList.add('edge-expanding');
-  edgeExpandSide = side;
-  applyWholeWindowHitRegion();
-  const token = edgeExpandToken;
-  const animation = expandPigEl.animate(
-    buildExpandKeyframes(startTx, startTy, startSx, startSy, opacity, scaleK, endFlip),
-    { duration: EDGE_EXPAND_MS, easing: 'linear', fill: 'forwards' },
-  );
-  animation.id = 'edge-expand';
-  edgeExpandAnim = animation;
-  animation.finished.then(
-    () => {
-      if (token !== edgeExpandToken || edgeExpandSide === null) return;
-      // finishEdgeExpand cancels the held (fill: forwards) animation so no WAAPI is left behind.
-      finishEdgeExpand(true);
-    },
-    () => {
-      // Cancelled by drag, blur, re-dock or an immediate landing; cleanup already ran.
-    },
-  );
-  randomIdleScheduler.sync();
-}
-
-interface ApplyEdgeDockOptions {
-  expandFrom?: { x: number; y: number };
-  skipExpandMotion?: boolean;
-}
-
-function applyEdgeDocked(side: EdgeDockSide | null, options: ApplyEdgeDockOptions = {}): void {
-  const { expandFrom, skipExpandMotion = false } = options;
-  const previous = edgeDocked;
-  if (side !== null && previous === side && dockEntranceSide === null && edgeExpandSide === null) {
-    // Already landed on this static peek (e.g. main echoing edge-docked after atomic swap).
-    applyPeekStyle(side);
-    return;
-  }
-  if (side !== null) {
-    ensurePeekPigBuilt();
-    // Docking straight over an in-flight expand lands it cleanly and drops deferred work.
-    if (edgeExpandSide !== null) finishEdgeExpand(false);
-  }
-  const expandsMotion = side === null && previous !== null && expandFrom !== undefined && !skipExpandMotion;
-  if (expandsMotion) {
-    // Capture the peek's live pose (mirror flip, bob, entrance) before the docked
-    // body class / data-side selector is cleared below.
-    playEdgeExpand(previous, expandFrom);
-  }
-  edgeDocked = side;
-  const docked = side !== null;
-  document.body.classList.toggle('edge-docked', docked);
-  if (docked) bubbleVoice?.setDockActive(true);
-  else {
-    clearDockBubbleTimer();
-    clearDockIdleTimer();
-    clearDockReaction();
-    bubbleVoice?.setDockActive(false);
-  }
-  syncDockPresentation();
-  updateTitleBubble();
-  if (side) edgePeekEl.dataset.side = side;
-  else delete edgePeekEl.dataset.side;
-  if (docked) {
-    // Drop any dock-in ghost (its end pose matches the static peek) or in-flight expand ghost.
-    clearDockVisuals();
-    clearDockReaction();
-    edgePeekEl.hidden = false;
-    cancelActionSequence();
-    clearTransient();
-    if (idleTimer !== null) {
-      window.clearTimeout(idleTimer);
-      idleTimer = null;
-    }
-    clearBlinkTimers();
-    applyPeekStyle(side);
-    randomIdleScheduler.sync();
-    syncDockBubbleTimer(true);
-    syncDockIdleTimer();
-    updateTitleBubble();
-    return;
-  }
-  const wasPending = dockedExpansionPending;
-  if (wasPending) {
-    dockedExpansionPending = false;
-    if (activePointerId !== null) {
-      try {
-        // Hand capture over while the peek surface is still attached; the full pet stays laid out.
-        petEl.setPointerCapture(activePointerId);
-      } catch {
-        // Pointer ended while the window was expanding.
-      }
-    }
-  }
-  if (expandsMotion) {
-    // Ghost overlay is already running from playEdgeExpand above.
-  } else if (edgeExpandSide !== null) {
-    // Already animating a prior expand; keep it running.
-  } else {
-    if (previous !== null) clearDockVisuals();
-    edgePeekEl.hidden = true;
-    document.body.classList.remove('edge-expanding');
-    applyStageHitRegion();
-  }
-  if (!expandsMotion && edgeExpandSide === null) {
-    if (skipExpandMotion) {
-      clearPendingExpand();
-    } else {
-      const clicks = pendingExpandClicks;
-      const menu = pendingExpandMenu;
-      clearPendingExpand();
-      if (clicks > 0) {
-        for (let i = 0; i < clicks; i += 1) registerClick();
-      } else if (previous !== null && !wasPending && !sleeping) {
-        runTransient('bounce');
-      }
-      if (menu) api.showMenu();
-    }
-  }
-  scheduleBlink();
-  scheduleIdleWalk();
-  updateTitleBubble();
-}
-
 /* ---------- Random blink ---------- */
 
 function clearBlinkTimers(): void {
@@ -1466,16 +769,16 @@ function scheduleBlink(): void {
     window.clearTimeout(blinkTimer);
     blinkTimer = null;
   }
-  if (windowHidden || edgeDocked !== null) return;
+  if (windowHidden || dockState().edgeDocked !== null) return;
   blinkTimer = window.setTimeout(() => {
     blinkTimer = null;
-    if (windowHidden || edgeDocked !== null) return;
+    if (windowHidden || dockState().edgeDocked !== null) return;
     if (
       !sleeping &&
       transient === null &&
       !walking &&
       !charging &&
-      !feeding &&
+      !(feedingController?.isFeeding() ?? false) &&
       !expressionController?.suppressesBlink()
     ) {
       petEl.classList.add('blinking');
@@ -1496,7 +799,7 @@ function scheduleBlink(): void {
 
 function scheduleIdleWalk(delay?: number): void {
   if (idleTimer !== null) window.clearTimeout(idleTimer);
-  if (!autoWalk || edgeDocked || windowHidden) {
+  if (!autoWalk || dockState().edgeDocked !== null || windowHidden) {
     idleTimer = null;
     randomIdleScheduler.sync();
     return;
@@ -1524,25 +827,11 @@ function applyAutoWalk(next: boolean): void {
 }
 
 async function attemptIdleWalk(): Promise<void> {
-  const canWalk =
-    autoWalk &&
-    !sleeping &&
-    !dancing &&
-    transient === null &&
-    !dragStarted &&
-    activePointerId === null &&
-    !walking &&
-    !charging &&
-    !feeding &&
-    !dragFeed?.isHovering() &&
-    musicSunTrackId === null &&
-    edgeDocked === null &&
-    sequenceAbort === null &&
-    performance.now() >= autoCooldownUntil;
-  if (!canWalk) {
+  if (!isActivityAllowed('idleWalk')) {
     scheduleIdleWalk();
     return;
   }
+  const reqSeq = ++walkRequestSeq;
   idleWalkPending = true;
   randomIdleScheduler.sync();
   let result: WalkResult;
@@ -1553,8 +842,14 @@ async function attemptIdleWalk(): Promise<void> {
   }
   idleWalkPending = false;
   if (result.walked && result.direction) {
-    // A hold/drag/sleep/feed may have started while requestWalk was in flight; never walk into it.
-    if (charging || feeding || sleeping || dragStarted || activePointerId !== null || dragFeed?.isHovering()) {
+    // Re-check request identity and admission after await: if a newer manual walk, feeding,
+    // duel, drag, charge, or sleep began in flight, do not steal or cancel the newer walk.
+    if (reqSeq !== walkRequestSeq) {
+      if (!walking) api.cancelWalk();
+      scheduleIdleWalk();
+      return;
+    }
+    if (blockedBy('idleWalk', captureActivitySnapshot(), performance.now()) !== null) {
       api.cancelWalk();
       scheduleIdleWalk();
       return;
@@ -1577,6 +872,7 @@ function stopWalking(): void {
 }
 
 function interruptWalk(): void {
+  walkRequestSeq += 1;
   if (!walking) return;
   stopWalking();
   api.cancelWalk();
@@ -1628,7 +924,7 @@ function checkHiddenUnlock(): void {
 }
 
 function applyDancing(next: boolean): void {
-  if (next && edgeExpandSide !== null) finishEdgeExpand(false);
+  if (next && dockState().edgeExpandSide !== null) dockController?.finishEdgeExpand(false);
   dancing = next;
   if (next) {
     rhythm?.suspend();
@@ -1748,27 +1044,6 @@ function stopTap(): void {
 
 /* ---------- 点击: one quick forward lunge/bump along the facing axis, then spring back ---------- */
 
-const TAP_POSES = [
-  [0, 0, 0, 0, 1, 1, 'cubic-bezier(0.3, 0, 0.5, 1)'],
-  [0.15, -2.2, 2, -1.5, 1.025, 0.972, 'cubic-bezier(0.15, 0.85, 0.3, 1)'],
-  [0.35, 10.5, 2.6, 3.2, 1.02, 0.958, 'ease-in'],
-  [0.46, 9.8, 3.2, 2.8, 1.032, 0.94, 'cubic-bezier(0.25, 0.6, 0.4, 1)'],
-  [0.62, -2.8, -0.8, -1.7, 0.982, 1.015, 'ease-in-out'],
-  [0.78, 1.2, 0.5, 0.6, 1.008, 0.995, 'ease-in-out'],
-  [0.89, -0.4, 0, -0.2, 0.998, 1.001, 'ease-out'],
-  [1, 0, 0, 0, 1, 1, 'linear'],
-] as const;
-
-/** Shared tap/lunge keyframes: full mode animates #sway; docked mode animates the peek clone itself. */
-function buildTapFrames(dir: number, flip: number | null): Keyframe[] {
-  const suffix = flip === null ? '' : ` scaleX(${flip})`;
-  return TAP_POSES.map(([offset, forward, sink, lean, scaleX, scaleY, easing]) => ({
-    offset,
-    easing,
-    transform: `translate(${(dir * forward).toFixed(2)}px, ${sink.toFixed(2)}px) rotate(${(dir * lean).toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})${suffix}`,
-  }));
-}
-
 function startTap(rounds: number): void {
   stopTap();
   const dir = mirrored ? 1 : -1;
@@ -1807,7 +1082,7 @@ function stopShake(): void {
 function startShake(kind: 'shake' | 'tremble', rounds: number): void {
   stopShake();
   const direction = mirrored ? 1 : -1;
-  const base = ACTION_MS[kind];
+  const base = TRANSIENT_ACTION_META[kind].cycleMs;
   const frames: Keyframe[] = [];
   const shadow: Keyframe[] = [];
 
@@ -2173,7 +1448,7 @@ function startOverlayShadow(name: OverlayAction, rounds: number): void {
     return;
   }
   animateShadow(overlayShadowAnimations, `shadow-${name}`, overlayShadowFrames(name), {
-    duration: ACTION_MS[name],
+    duration: TRANSIENT_ACTION_META[name].cycleMs,
     iterations: rounds,
     easing: 'linear',
     fill: name === 'fall' ? 'forwards' : 'none',
@@ -2883,10 +2158,6 @@ function applyProceduralCharge(dt: number): void {
 }
 
 function cancelCharge(): void {
-  if (chargeHoldTimer !== null) {
-    window.clearTimeout(chargeHoldTimer);
-    chargeHoldTimer = null;
-  }
   if (chargeRaf !== null) {
     window.cancelAnimationFrame(chargeRaf);
     chargeRaf = null;
@@ -3014,9 +2285,9 @@ function startCharging(
   requirePointer: boolean,
   mode: ResolvedLongPressMode = 'burst',
 ): Promise<boolean> {
+  const ptr = pointerState();
   if (requirePointer) {
-    chargeHoldTimer = null;
-    if (activePointerId === null || dragStarted || charging) return Promise.resolve(false);
+    if (ptr.activePointerId === null || ptr.dragStarted || charging) return Promise.resolve(false);
   }
   if (mode !== 'burst' && !requirePointer) mode = 'burst';
   if (sleeping) {
@@ -3029,7 +2300,7 @@ function startCharging(
   interruptWalk();
   lastClickAt = 0;
   pairStartedDancing = false;
-  if (requirePointer) suppressClick = true;
+  if (requirePointer) pointerController?.setSuppressClick(true);
   charging = true;
   randomIdleScheduler.sync();
   burstFired = false;
@@ -3043,7 +2314,7 @@ function startCharging(
   sonicChargeSignedOmega = 0;
   chargeSeed = Math.random() * 1000;
   chargeLastTs = 0;
-  chargeTarget = { x: pointerScreen.x, y: pointerScreen.y };
+  chargeTarget = { x: ptr.pointerScreen.x, y: ptr.pointerScreen.y };
   lastAimSentAt = 0;
   chargeStartedAt = performance.now();
   clearChargeClasses();
@@ -3120,7 +2391,7 @@ function startCharging(
 }
 
 function beginCharge(): void {
-  if (edgeExpandSide !== null) finishEdgeExpand(false);
+  if (dockState().edgeExpandSide !== null) dockController?.finishEdgeExpand(false);
   // Pick the concrete mode immediately on press so pose, aim, chant, voice and execute all match it.
   let resolvedMode: ResolvedLongPressMode;
   if (longPressMode === 'random') {
@@ -3624,405 +2895,14 @@ function releaseCharge(): void {
   randomIdleScheduler.sync();
 }
 
-/* ---------- Sweet-potato feeding ---------- */
-
-interface FeedPose {
-  x: number;
-  y: number;
-  rot: number;
-  sx: number;
-  sy: number;
-}
-
-// One continuous sway track: waddle to the food (0..520ms), 4 directional bites
-// (520..2520ms, nibble jitter along the facing axis like `shake`), hop back (2520..2940ms).
-function feedPoseAt(t: number, dir: number, fx: number, fy: number): FeedPose {
-  const eatStart = FEED_WALK_MS;
-  const eatEnd = FEED_WALK_MS + FEED_EAT_MS;
-  if (t < eatStart) {
-    const p = t / eatStart;
-    return {
-      x: dir * FEED_LEAN_X * p,
-      y: FEED_LEAN_Y * p + Math.abs(Math.sin(p * Math.PI * 3)) * 2.6 * (1 - p * 0.6),
-      rot: Math.sin(p * Math.PI * 3) * 5.5 * dir,
-      sx: 1 + Math.sin(p * Math.PI * 6) * 0.015,
-      sy: 1 - Math.sin(p * Math.PI * 6) * 0.015,
-    };
-  }
-  if (t < eatEnd) {
-    const u = ((t - eatStart) % FEED_BITE_MS) / FEED_BITE_MS;
-    const pulse =
-      u < 0.25
-        ? 1 - Math.pow(1 - u / 0.25, 3)
-        : u < 0.72
-          ? 1
-          : 1 - (() => {
-              const q = (u - 0.72) / 0.28;
-              return q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
-            })();
-    let jitter = 0;
-    if (u >= 0.25 && u <= 0.72) {
-      const v = (u - 0.25) / 0.47;
-      jitter = Math.sin(v * Math.PI * 2 * 4) * Math.sin(Math.PI * v);
-    }
-    return {
-      x: dir * FEED_LEAN_X + fx * FEED_LUNGE * pulse + fx * jitter * 2,
-      y: FEED_LEAN_Y + fy * FEED_LUNGE * pulse + fy * jitter * 2,
-      rot: -dir * 3.2 * pulse + dir * jitter * 2.4,
-      sx: 1 - 0.035 * pulse - 0.02 * Math.abs(jitter),
-      sy: 1 + 0.028 * pulse + 0.015 * Math.abs(jitter),
-    };
-  }
-  const p = Math.min(1, (t - eatEnd) / FEED_RETURN_MS);
-  const e = 1 - Math.pow(1 - p, 3);
-  const hop = Math.sin(Math.PI * p);
-  return {
-    x: dir * FEED_LEAN_X * (1 - e),
-    y: FEED_LEAN_Y * (1 - e) - hop * 6,
-    rot: -dir * 4 * hop,
-    sx: 1 - 0.035 * hop,
-    sy: 1 + 0.06 * hop,
-  };
-}
-
-function buildFeedFrames(dir: number, fx: number, fy: number): Keyframe[] {
-  const frames: Keyframe[] = [];
-  const stepMs = 16;
-  const count = Math.ceil(FEED_TOTAL_MS / stepMs);
-  for (let i = 0; i <= count; i += 1) {
-    const t = Math.min(FEED_TOTAL_MS, i * stepMs);
-    const pose = feedPoseAt(t, dir, fx, fy);
-    frames.push({
-      offset: t / FEED_TOTAL_MS,
-      transform: `translate(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px) rotate(${pose.rot.toFixed(2)}deg) scale(${pose.sx.toFixed(3)}, ${pose.sy.toFixed(3)})`,
-    });
-  }
-  return frames;
-}
-
-// Same timeline as the sway: the shadow follows the pig's sideways lean and hop back,
-// swelling slightly on each downward peck and shrinking/fading on the return hop.
-function buildFeedShadowFrames(dir: number, fx: number, fy: number): Keyframe[] {
-  const frames: Keyframe[] = [];
-  const stepMs = 16;
-  const count = Math.ceil(FEED_TOTAL_MS / stepMs);
-  for (let i = 0; i <= count; i += 1) {
-    const t = Math.min(FEED_TOTAL_MS, i * stepMs);
-    const pose = feedPoseAt(t, dir, fx, fy);
-    const air = Math.min(1, Math.max(0, -pose.y) / 6);
-    const press = Math.min(1, Math.max(0, pose.y) / 10);
-    frames.push({
-      offset: t / FEED_TOTAL_MS,
-      transform: `translate(${(pose.x * 0.85).toFixed(2)}px, 0px) scale(${(1 - 0.26 * air + 0.03 * press).toFixed(3)}, ${(1 - 0.06 * air).toFixed(3)})`,
-      opacity: (1 - 0.4 * air).toFixed(3),
-    });
-  }
-  return frames;
-}
-
-// Food pop-in, then one visible shrink step per chomp, vanishing on the last bite.
-function buildFoodFrames(): Keyframe[] {
-  const frames: Keyframe[] = [];
-  const push = (tMs: number, transform: string, opacity: number): void => {
-    const offset = Math.min(1, Math.max(0, tMs / FEED_TOTAL_MS));
-    const last = frames[frames.length - 1];
-    if (last && offset <= (last.offset as number)) return;
-    frames.push({ offset, transform, opacity });
-  };
-  push(0, 'scale(0.25) translateY(8px) rotate(-14deg)', 0);
-  push(140, 'scale(1.1) translateY(-2px) rotate(5deg)', 1);
-  push(230, 'scale(1) translateY(0) rotate(0deg)', 1);
-  for (let k = 0; k < FEED_BITE_COUNT; k += 1) {
-    const chompAt = FEED_WALK_MS + (k + FEED_CHOMP_U) * FEED_BITE_MS;
-    const before = 1 - k / FEED_BITE_COUNT;
-    const after = 1 - (k + 1) / FEED_BITE_COUNT;
-    const wobble = k % 2 === 0 ? 6 : -6;
-    push(chompAt - 90, `scale(${(before * 1.05).toFixed(3)}) rotate(${wobble}deg)`, 1);
-    push(chompAt, `scale(${Math.max(0.08, after * 0.94).toFixed(3)}) rotate(${-wobble}deg)`, 1);
-    if (k === FEED_BITE_COUNT - 1) {
-      push(chompAt + 70, 'scale(0.03) rotate(8deg)', 0);
-    } else {
-      push(chompAt + 90, `scale(${after.toFixed(3)}) rotate(0deg)`, 1);
-    }
-  }
-  push(FEED_TOTAL_MS, 'scale(0.03) rotate(8deg)', 0);
-  return frames;
-}
-
-function pickCrumbToken(tokens: readonly CrumbToken[]): CrumbToken {
-  let total = 0;
-  for (const tok of tokens) total += tok.weight;
-  let r = Math.random() * total;
-  for (const tok of tokens) {
-    r -= tok.weight;
-    if (r <= 0) return tok;
-  }
-  return tokens[tokens.length - 1];
-}
-
-function spawnCrumbs(dir: number, food: FoodId): void {
-  const mouthX = mirrored ? 220 - FEED_MOUTH_X : FEED_MOUTH_X;
-  const mouthY = FEED_MOUTH_Y;
-  const spec = FOOD_META[food].crumbs;
-  // Slightly tighter emission cone for soft foods, wider crisp fan for juicy/crunchy foods.
-  const isJuicy = food === 'watermelon' || food === 'apple';
-  for (let i = 0; i < spec.perBite; i += 1) {
-    const token = pickCrumbToken(spec.tokens);
-    const crumb = document.createElement('span');
-    const size = token.sizes[Math.floor(Math.random() * token.sizes.length)];
-    crumb.className = `crumb ${token.shape} ${size}`;
-    crumb.style.background = token.color;
-    crumb.style.opacity = '0'; // stay invisible during stagger delay
-    const baseOpacity = token.opacity ?? 1;
-    // Tight cluster right at the bite contact point so crumbs visibly burst out of the food.
-    const x0 = mouthX + dir * 2 + (Math.random() - 0.5) * 9;
-    const y0 = mouthY + 1 + (Math.random() - 0.5) * 7;
-    crumb.style.left = `${x0.toFixed(1)}px`;
-    crumb.style.top = `${y0.toFixed(1)}px`;
-    fxEl.appendChild(crumb);
-    feedCrumbs.push(crumb);
-
-    // Core crumbs pop instantly (0ms), follow-up specks stagger naturally over ~90ms for a rich crunch shower.
-    const delay = i < 3 ? 0 : Math.round(((i - 2) / spec.perBite) * 86 + Math.random() * 18);
-
-    // Polar directional burst: ~78% spray outward/upward away from the snout, ~22% short dribble.
-    const dribbleStart = spec.perBite - Math.max(3, Math.round(spec.perBite * 0.22));
-    const dribble = i >= dribbleStart && Math.random() < 0.78;
-    let vx0: number;
-    let vy0: number;
-    if (dribble) {
-      vx0 = dir * (8 + Math.random() * 24) + (Math.random() - 0.5) * 14;
-      vy0 = -(18 + Math.random() * 34);
-    } else {
-      const coneSpread = isJuicy ? 1.18 : 0.96; // radians around upward-outward axis
-      const baseAngle = Math.PI * 0.34; // ~61° up from horizontal outward
-      const angle = baseAngle + (Math.random() - 0.5) * coneSpread;
-      const spdMin = Math.hypot(spec.speedMin, spec.vyMin * 0.85);
-      const spdMax = Math.hypot(spec.speedMax, spec.vyMax * 0.95);
-      const speed = spdMin + Math.random() * (spdMax - spdMin);
-      vx0 = dir * Math.cos(angle) * speed + (Math.random() - 0.5) * spec.spreadX * 0.35;
-      vy0 = -Math.sin(angle) * speed;
-    }
-
-    const dur = spec.durMin + Math.random() * (spec.durMax - spec.durMin);
-    const spin0 = (Math.random() * 2 - 1) * spec.spinMax;
-    const isDrop = token.shape === 'drop';
-    const frames: Keyframe[] = [];
-    const steps = 16;
-    let simX = x0;
-    let simY = y0;
-    let vx = vx0;
-    let vy = vy0;
-    let angle = 0;
-    let spin = spin0;
-    let bounced = false;
-    const dt = dur / 1000 / steps;
-    for (let s = 0; s <= steps; s += 1) {
-      const p = s / steps;
-      let hitNow = false;
-      if (s > 0) {
-        simX += vx * dt;
-        vy += spec.gravity * dt;
-        simY += vy * dt;
-        angle += spin * dt;
-        if (simY >= CRUMB_GROUND_Y) {
-          simY = CRUMB_GROUND_Y;
-          if (!bounced && spec.bounce > 0.05 && Math.abs(vy) > 40) {
-            vy = -Math.abs(vy) * spec.bounce;
-            vx *= 0.68;
-            spin *= 0.55;
-            bounced = true;
-            hitNow = true;
-          } else {
-            vy = 0;
-            vx *= 0.5;
-            spin *= 0.3;
-          }
-        }
-        simX = Math.min(211, Math.max(3, simX));
-      }
-
-      // Scale life-cycle: juicy pop-in -> stretch (for droplets) -> bounce squash -> shrink fade-out.
-      let sx = 1;
-      let sy = 1;
-      let opacity = baseOpacity;
-      if (p === 0) {
-        sx = 0.28;
-        sy = 0.28;
-        opacity = 0;
-      } else if (p < 0.1) {
-        const k = p / 0.1;
-        const pop = 0.28 + 0.9 * Math.sin(k * Math.PI * 0.5); // peak ~1.18
-        sx = isDrop ? pop * 0.86 : pop;
-        sy = isDrop ? pop * 1.18 : pop;
-        opacity = baseOpacity * Math.min(1, k * 1.4);
-      } else if (p < 0.22) {
-        const k = (p - 0.1) / 0.12;
-        const settle = 1.18 - 0.18 * k;
-        sx = isDrop ? settle * (0.86 + 0.14 * k) : settle;
-        sy = isDrop ? settle * (1.18 - 0.18 * k) : settle;
-      } else if (hitNow) {
-        sx = 1.24;
-        sy = 0.72;
-      }
-      if (p > 0.64) {
-        const fade = Math.max(0, 1 - (p - 0.64) / 0.36);
-        opacity = baseOpacity * fade;
-        const shrink = 0.42 + 0.58 * fade;
-        sx *= shrink;
-        sy *= shrink;
-      }
-
-      frames.push({
-        offset: p,
-        transform: `translate(${(simX - x0).toFixed(1)}px, ${(simY - y0).toFixed(1)}px) rotate(${angle.toFixed(0)}deg) scale(${sx.toFixed(2)}, ${sy.toFixed(2)})`,
-        opacity,
-      });
-    }
-    const anim = trackAnimation(
-      feedAnimations,
-      crumb.animate(frames, { duration: dur, delay, easing: 'linear', fill: 'none' }),
-    );
-    anim.finished.then(
-      () => {
-        crumb.remove();
-        const idx = feedCrumbs.indexOf(crumb);
-        if (idx >= 0) feedCrumbs.splice(idx, 1);
-      },
-      () => {
-        // Cancelled with the feed; cancelFeed removes the element.
-      },
-    );
-  }
-}
+/* ---------- Sweet-potato feeding (delegated to feedingController) ---------- */
 
 function cancelFeed(completed = false): void {
-  feedToken += 1;
-  for (const timer of feedTimers) window.clearTimeout(timer);
-  feedTimers = [];
-  cancelAnimations(feedAnimations);
-  for (const crumb of feedCrumbs) crumb.remove();
-  feedCrumbs = [];
-  foodEl.hidden = true;
-  foodEl.classList.remove('left', 'right');
-  foodEl.innerHTML = '';
-  const completedDragKind = feedDragKind;
-  feedDragKind = undefined;
-  const wasFeeding = feeding;
-  feeding = false;
-  if (completed) {
-    api.awardXp('feed');
-    bubbleVoice?.trigger('feed', completedDragKind, { skipVoice: true });
-    bubbleVoice?.playAuxSound('burp', [0.94, 1.06]);
-    pulseMusicCloud(0.75);
-    petEvents.emit('feedComplete', { dragKind: completedDragKind });
-  } else if (wasFeeding) {
-    bubbleVoice?.stopVoice();
-  }
-  updateTitleBubble();
-  const done = feedDone;
-  feedDone = null;
-  done?.(completed);
-  randomIdleScheduler.sync();
-}
-
-function startFeed(food: FoodId, dragKind?: 'text' | 'image'): Promise<boolean> {
-  cancelFeed();
-  // Warm the shared AudioContext during the walk-up so the first chomp keeps its attack envelope.
-  bubbleVoice?.primeAudio();
-  feeding = true;
-  feedDragKind = dragKind;
-  randomIdleScheduler.sync();
-  updateTitleBubble();
-  const token = feedToken;
-  const dir = mirrored ? 1 : -1;
-  const fx = FACE_X * dir;
-  const fy = FACE_Y;
-  const meta = FOOD_META[food];
-  foodEl.innerHTML = renderFoodSvg(food, 'desk');
-  foodEl.style.width = `${meta.deskWidth}px`;
-  foodEl.style.height = `${meta.deskHeight}px`;
-  const leftUnmirrored = meta.deskRightAnchor - meta.deskWidth;
-  foodEl.style.left = `${mirrored ? 220 - leftUnmirrored - meta.deskWidth : leftUnmirrored}px`;
-  foodEl.style.top = `${meta.deskBottomAnchor - meta.deskHeight}px`;
-  foodEl.classList.add(mirrored ? 'right' : 'left');
-  foodEl.hidden = false;
-  trackAnimation(
-    feedAnimations,
-    swayEl.animate(buildFeedFrames(dir, fx, fy), { duration: FEED_TOTAL_MS, easing: 'linear', fill: 'none' }),
-  );
-  animateShadow(
-    feedAnimations,
-    'shadow-feed',
-    buildFeedShadowFrames(dir, fx, fy),
-    { duration: FEED_TOTAL_MS, easing: 'linear', fill: 'none' },
-  );
-  trackAnimation(
-    feedAnimations,
-    // Hold the final opacity:0 frame after the animation ends; with fill:'none' the food
-    // snaps back to its visible base style for the ~20ms before cancelFeed hides it.
-    foodEl.animate(buildFoodFrames(), { duration: FEED_TOTAL_MS, easing: 'linear', fill: 'forwards' }),
-  );
-  for (let k = 0; k < FEED_BITE_COUNT; k += 1) {
-    const chompAt = FEED_WALK_MS + (k + FEED_CHOMP_U) * FEED_BITE_MS;
-    feedTimers.push(
-      window.setTimeout(() => {
-        if (token !== feedToken || !feeding) return;
-        spawnCrumbs(dir, food);
-        // Play crisp apple-crunch chew audio on every bite with playful per-bite pitch variation.
-        bubbleVoice?.playClipOnly('munch', [0.88, 1.12]);
-      }, chompAt),
-    );
-  }
-  feedTimers.push(
-    window.setTimeout(() => {
-      if (token !== feedToken) return;
-      cancelFeed(true);
-      scheduleIdleWalk();
-    }, FEED_TOTAL_MS + 20),
-  );
-  const { promise, resolve } = Promise.withResolvers<boolean>();
-  feedDone = resolve;
-  return promise;
-}
-
-/** Drag-and-drop feeding: dropped selection feeds one of the existing food sprites. */
-function startDragFeed(payload: DragFeedPayload): void {
-  // Pick consistently from the original food set, so dragging text/image uses the same
-  // sprites and crumb/crunch animations as chooser feeding (no custom morsel card).
-  let hash = payload.kind === 'image' ? 2166136261 : 5381;
-  const source = payload.kind === 'image' ? payload.dataUrl : payload.text;
-  for (let i = 0; i < source.length; i += 1) {
-    hash ^= source.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const food = FOOD_IDS[(hash >>> 0) % FOOD_IDS.length];
-  handleFeedCommand(food, payload.kind);
+  feedingController?.cancel(completed);
 }
 
 function expandFromDockImmediately(): void {
-  if (!edgeDocked) return;
-  skipNextExpandMotion = true;
-  api.expandPet();
-}
-
-function handleFeedCommand(food: FeedFoodChoice, dragKind?: 'text' | 'image'): void {
-  const resolved: FoodId =
-    food === 'random'
-      ? FOOD_IDS[Math.floor(Math.random() * FOOD_IDS.length)]
-      : food;
-  if (!(FOOD_IDS as readonly string[]).includes(resolved)) return;
-  expandFromDockImmediately();
-  cancelActionSequence();
-  if (sleeping) {
-    api.wake();
-    applySleeping(false);
-  }
-  clearTransient(); // cancels charge, transient, burst recoil and any in-progress feed
-  if (dancing) applyDancing(false);
-  interruptWalk();
-  void startFeed(resolved, dragKind);
-  scheduleIdleWalk();
+  dockController?.expandImmediately();
 }
 
 function removeOverlay(): void {
@@ -4049,7 +2929,7 @@ function beginDead(): void {
   img.className = 'sprite overlay wide-overlay';
   img.alt = '';
   img.draggable = false;
-  img.src = freshOverlaySrc(OVERLAY_SRC.dead, token);
+  img.src = freshOverlaySrc(overlayActionSrc('dead'), token);
   const reveal = (): void => {
     if (token !== actionToken || transient !== 'dead') return;
     const previous = overlayEl;
@@ -4106,7 +2986,7 @@ function clearTransient(): void {
 }
 
 function runTransient(name: TransientAction, roundsOverride?: number): void {
-  if (edgeExpandSide !== null) finishEdgeExpand(false);
+  if (dockState().edgeExpandSide !== null) dockController?.finishEdgeExpand(false);
   // Re-triggering hop mid-flight extends the running animation instead of snapping back to the ground.
   if (name === 'hop' && transient === 'hop' && activeHop && activeHop.anim.playState === 'running') {
     const addRounds = roundsOverride ?? roundsFor(name);
@@ -4136,7 +3016,7 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
   let hopParts: { sway: Animation; shadow: Animation } | null = null;
   let deferredOverlayReveal = false;
   const delay = actionDuration(name, roundsOverride);
-  const finishToken = actionToken + (name in OVERLAY_SRC ? 1 : 0);
+  const finishToken = actionToken + (isOverlayAction(name) ? 1 : 0);
   const finishTransient = (): void => {
     if (transientTimer !== null) {
       window.clearTimeout(transientTimer);
@@ -4201,10 +3081,10 @@ function runTransient(name: TransientAction, roundsOverride?: number): void {
     const rounds = roundsOverride ?? roundsFor(name);
     const tailBufferMs = name === 'ram' ? RAM_TAIL_BUFFER_MS : 0;
     const img = new Image();
-    img.className = `sprite overlay ${WIDE_ACTIONS[name] ? 'wide-overlay' : 'roll-overlay'}`;
+    img.className = `sprite overlay ${isWideOverlayAction(name) ? 'wide-overlay' : 'roll-overlay'}`;
     img.alt = '';
     img.draggable = false;
-    img.src = freshOverlaySrc(OVERLAY_SRC[name], token);
+    img.src = freshOverlaySrc(overlayActionSrc(name), token);
     const reveal = (): void => {
       if (token !== actionToken || transient !== name) return;
       overlayEl?.remove();
@@ -4259,16 +3139,13 @@ function applySleeping(next: boolean): void {
   if (sleeping === next) return;
   sleeping = next;
   petEl.classList.toggle('sleeping', next);
-  syncDockPresentation();
-  if (edgeDocked !== null) {
+  dockController?.syncPresentation();
+  if (dockState().edgeDocked !== null) {
     if (next) {
-      clearDockBubbleTimer();
-      clearDockIdleTimer();
-      clearDockReaction();
-      bubbleVoice?.dismissDockBubble();
+      dockController?.clearTimersAndReactionsOnHide();
     } else {
-      syncDockBubbleTimer(true);
-      syncDockIdleTimer();
+      dockController?.syncBubbleTimer(true);
+      dockController?.syncIdleTimer();
     }
   }
   // Update sleeping blocker BEFORE wake side-effects so wake expressions are never swallowed.
@@ -4434,6 +3311,7 @@ class ChargeAction extends BaseAction {
 
 class FeedAction extends BaseAction {
   readonly kind = 'feed';
+  private active = false;
 
   constructor(private readonly food: FoodId) {
     super();
@@ -4448,22 +3326,28 @@ class FeedAction extends BaseAction {
     clearTransient();
     if (dancing) applyDancing(false);
     interruptWalk();
-    const onAbort = (): void => cancelFeed(false);
+    this.active = true;
+    const onAbort = (): void => {
+      if (this.active) cancelFeed(false);
+    };
     ctx.signal.addEventListener('abort', onAbort, { once: true });
-    return startFeed(this.food).then(
+    const run = feedingController ? feedingController.start(this.food) : Promise.resolve(false);
+    return run.then(
       (completed) => {
         ctx.signal.removeEventListener('abort', onAbort);
+        this.active = false;
         if (!completed || ctx.signal.aborted) throw new ActionAbortedError();
       },
       (error: unknown) => {
         ctx.signal.removeEventListener('abort', onAbort);
+        this.active = false;
         throw error;
       },
     );
   }
 
   override cancel(): void {
-    cancelFeed(false);
+    if (this.active) cancelFeed(false);
   }
 }
 
@@ -4552,28 +3436,7 @@ async function runActionSteps(steps: ComboStep[]): Promise<void> {
 
 /** Rhythm bounce only overlays a truly idle pig; every interactive/busy state pauses it. */
 function isRhythmIdle(): boolean {
-  return (
-    !(panelOpen && panelView !== 'settings') &&
-    !sleeping &&
-    !dancing &&
-    transient === null &&
-    !introCueActive &&
-    !charging &&
-    !feeding &&
-    !dragStarted &&
-    activePointerId === null &&
-    chargeHoldTimer === null &&
-    burstAnimations.length === 0 &&
-    !walking &&
-    edgeDocked === null &&
-    edgeExpandSide === null &&
-    dockEntranceSide === null &&
-    sequenceAbort === null &&
-    flightMode === null &&
-    !idleBlockers.menuOpen &&
-    !idleBlockers.lockScreenActive &&
-    !dragFeed?.isHovering()
-  );
+  return isActivityAllowed('rhythm');
 }
 
 function handleActionCommand(action: PetAction): void {
@@ -4594,24 +3457,6 @@ function handleActionCommand(action: PetAction): void {
   }
   runTransient(action);
   scheduleIdleWalk();
-}
-
-function canReactPassively(): boolean {
-  return !(
-    sleeping ||
-    dancing ||
-    charging ||
-    feeding ||
-    dragStarted ||
-    activePointerId !== null ||
-    flightMode !== null ||
-    edgeDocked !== null ||
-    edgeExpandSide !== null ||
-    dockEntranceSide !== null ||
-    sequenceAbort !== null ||
-    walking ||
-    panelOpen
-  );
 }
 
 function stopHoofTaps(): void {
@@ -4651,62 +3496,18 @@ function tapFrontHoof(): void {
   animateHoofTap(hoof);
 }
 
-/** Docked keyboard: tap the peek clone's real front hooves with the same style as full mode. */
-function tapPeekFrontHoof(): void {
-  if (!dockMotionAllowed()) return;
-  const pig = edgePeekEl.querySelector('.peek-pig');
-  if (!pig) return;
-  const hoof = pig.querySelector(nextHoofTap % 2 === 0 ? '.front-hoof-a' : '.front-hoof-b');
-  nextHoofTap += 1;
-  animateHoofTap(hoof);
-}
-
-/** Docked follow-click: the same forward tap lunge as full mode, on the peek clone (mirrors per edge). */
-function tapPeekFront(): void {
-  if (!dockMotionAllowed() || edgeDocked === null) return;
-  const pig = edgePeekEl.querySelector<SVGElement>('.peek-pig');
-  if (!pig) return;
-  stopDockTap();
-  const flip = edgeDocked === 'left' ? -1 : 1;
-  const dir = edgeDocked === 'left' ? 1 : -1;
-  const animation = pig.animate(buildTapFrames(dir, flip), {
-    duration: TAP_MS,
-    easing: 'linear',
-    fill: 'none',
-  });
-  animation.id = 'dock-tap';
-  animation.finished.catch(() => {});
-  dockTapAnim = animation;
-  animation.addEventListener('finish', () => {
-    if (dockTapAnim === animation) dockTapAnim = null;
-  });
-}
-
 function runFollowTap(): void {
-  if (edgeDocked !== null) {
-    if (
-      !dockMotionAllowed() ||
-      sleeping ||
-      windowHidden ||
-      document.hidden ||
-      panelOpen ||
-      dragStarted ||
-      activePointerId !== null ||
-      idleBlockers.lockScreenActive ||
-      edgeExpandSide !== null ||
-      dockEntranceSide !== null
-    ) {
-      return;
-    }
+  if (dockState().edgeDocked !== null) {
     const now = performance.now();
+    if (!isActivityAllowed('dockFollowClick', now)) return;
     if (now - lastFollowClickAt < FOLLOW_CLICK_COOLDOWN_MS) return;
     lastFollowClickAt = now;
-    tapPeekFront();
+    dockController?.tapPeekFront();
     return;
   }
-  if (!canReactPassively()) return;
-  if (transient !== null && transient !== 'tap') return;
   const now = performance.now();
+  if (!isActivityAllowed('passiveReaction', now)) return;
+  if (transient !== null && transient !== 'tap') return;
   if (now - lastFollowClickAt < FOLLOW_CLICK_COOLDOWN_MS) return;
   lastFollowClickAt = now;
   runTransient('tap', 1);
@@ -4757,26 +3558,17 @@ function noteKeyboardBubblePulse(now: number): void {
 }
 
 function runFollowKeyboard(): void {
-  if (edgeDocked !== null) {
-    if (
-      sleeping ||
-      panelOpen ||
-      dragStarted ||
-      activePointerId !== null ||
-      edgeExpandSide !== null ||
-      dockEntranceSide !== null
-    ) {
-      return;
-    }
+  if (dockState().edgeDocked !== null) {
     const now = performance.now();
+    if (!isActivityAllowed('dockFollowKeyboard', now)) return;
     if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
     lastHoofTapAt = now;
-    tapPeekFrontHoof();
+    dockController?.tapPeekFrontHoof();
     noteKeyboardBubblePulse(now);
     return;
   }
-  if (!canReactPassively() || transient !== null) return;
   const now = performance.now();
+  if (!isActivityAllowed('passiveReaction', now) || transient !== null) return;
   if (now - lastHoofTapAt < FOLLOW_KEYBOARD_COOLDOWN_MS) return;
   lastHoofTapAt = now;
   if (!musicHooves?.isActive()) tapFrontHoof();
@@ -4789,6 +3581,7 @@ api.onCommand((command) => {
   } else if (command.type === 'drop-hover-end') {
     dragFeed?.clearHover();
   } else if (command.type === 'walk-start') {
+    walkRequestSeq += 1;
     stopWalking();
     walking = true;
     rhythm?.suspend();
@@ -4802,7 +3595,13 @@ api.onCommand((command) => {
   } else if (command.type === 'walk-end') {
     stopWalking();
     markAutoBehaviorCooldown();
-    if (command.arrived && !sleeping && !dancing && transient === null && activePointerId === null) {
+    if (
+      command.arrived &&
+      !sleeping &&
+      !dancing &&
+      transient === null &&
+      pointerState().activePointerId === null
+    ) {
       runTransient('bounce');
     }
     updateTitleBubble();
@@ -4962,7 +3761,7 @@ api.onCommand((command) => {
     longPressMode = nextLongPressMode;
     longPressPool = normalizeLongPressPool(command.longPressPool);
     chargeBurstMode = command.chargeBurstMode;
-    peekScalePercent = Number.isFinite(command.peekScale)
+    const nextPeekScale = Number.isFinite(command.peekScale)
       ? Math.min(EDGE_PEEK_SCALE_MAX, Math.max(EDGE_PEEK_SCALE_MIN, Math.round(command.peekScale)))
       : EDGE_PEEK_SCALE_DEFAULT;
     heartStyle = command.heartStyle;
@@ -4980,41 +3779,36 @@ api.onCommand((command) => {
     randomIdleMaxSecSetting = Number.isFinite(command.randomIdleMaxSec)
       ? command.randomIdleMaxSec
       : RANDOM_IDLE_MAX_SEC_DEFAULT;
+    dockController?.setSettings({
+      peekScalePercent: nextPeekScale,
+      dockMotionEnabled: command.dockMotionEnabled !== false,
+      dockBubbleEnabled: command.dockBubbleEnabled !== false,
+      bubbleEnabled,
+      wasBubbleEnabled,
+    });
     applyStageScale(command.petScale);
     petEl.classList.toggle('mirrored', mirrored);
     document.body.classList.toggle('pet-mirrored', mirrored);
-    if (mirrorChanged && (feeding || sequenceAbort !== null)) {
+    if (mirrorChanged && ((feedingController?.isFeeding() ?? false) || sequenceAbort !== null)) {
       cancelActionSequence();
       scheduleIdleWalk();
     }
     applyAutoWalk(command.autoWalk);
     randomIdleScheduler.sync();
-    const nextDockMotion = command.dockMotionEnabled !== false;
-    const nextDockBubble = command.dockBubbleEnabled !== false;
-    const dockBubbleEnabledNow = nextDockBubble && !dockBubbleEnabled;
-    dockMotionEnabled = nextDockMotion;
-    dockBubbleEnabled = nextDockBubble;
-    syncDockPresentation();
-    if (!dockBubbleEnabled || !bubbleEnabled) {
-      clearDockBubbleTimer();
-      bubbleVoice?.dismissDockBubble();
-    } else {
-      syncDockBubbleTimer(edgeDocked !== null && (!wasBubbleEnabled || dockBubbleEnabledNow));
-    }
-    syncDockIdleTimer();
     updateTitleBubble();
   } else if (command.type === 'idle-blockers') {
     idleBlockers = {
       menuOpen: command.menuOpen === true,
       lockScreenActive: command.lockScreenActive === true,
+      duelActive: command.duelActive === true,
     };
-    if (idleBlockers.menuOpen || idleBlockers.lockScreenActive) {
+    if (idleBlockers.menuOpen || idleBlockers.lockScreenActive || idleBlockers.duelActive) {
       rhythm?.suspend();
       musicHooves?.suspend();
     }
     randomIdleScheduler.sync();
-    syncDockBubbleTimer();
-    syncDockIdleTimer();
+    dockController?.syncBubbleTimer();
+    dockController?.syncIdleTimer();
     rhythm?.refresh();
     musicHooves?.refresh();
   } else if (command.type === 'action') {
@@ -5026,22 +3820,21 @@ api.onCommand((command) => {
     if (command.ctrlC === true) triggerCtrlCBubble();
     else if (command.key === '6' || command.key === '7') recordKeyboardSequenceKey(command.key);
   } else if (command.type === 'feed') {
-    handleFeedCommand(command.food);
+    feedingController?.handleCommand(command.food);
   } else if (command.type === 'run-steps') {
     void runActionSteps(command.steps);
   } else if (command.type === 'edge-docked') {
     // Startup restore lands straight on the static peek; undocking plays the expand ghost.
-    const skipMotion = skipNextExpandMotion;
-    skipNextExpandMotion = false;
-    applyEdgeDocked(command.side, {
+    const skipMotion = dockController?.consumeSkipNextExpandMotion() ?? false;
+    dockController?.applyEdgeDocked(command.side, {
       expandFrom: command.side === null && !skipMotion ? command.from : undefined,
       skipExpandMotion: skipMotion,
     });
   } else if (command.type === 'edge-dock-start') {
-    skipNextExpandMotion = false;
-    playDockEntrance(command.side);
+    dockController?.resetSkipNextExpandMotion();
+    dockController?.playDockEntrance(command.side);
   } else if (command.type === 'edge-dock-cancel') {
-    cancelDockEntrance(false);
+    dockController?.cancelDockEntrance(false);
   } else if (command.type === 'sonic-bounce') {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) playSonicBounceSound(command.intensity, percent);
@@ -5139,7 +3932,14 @@ api.onCommand((command) => {
     const percent = bubbleVoice?.effectGainPercent() ?? 0;
     if (percent > 0) playTrackUnlockSting(percent);
   } else if (command.type === 'preview-expression') {
-    if (!sleeping && !charging && !feeding && !dragStarted && flightMode === null) {
+    const ptr = pointerState();
+    if (
+      !sleeping &&
+      !charging &&
+      !(feedingController?.isFeeding() ?? false) &&
+      !ptr.dragStarted &&
+      flightMode === null
+    ) {
       if (activeSequence || transient !== null) {
         cancelActionSequence();
         clearTransient();
@@ -5156,8 +3956,8 @@ api.onCommand((command) => {
       bubbleVoice?.dismissBubble();
       clearLyricBursts();
     }
-    syncDockBubbleTimer(!command.open);
-    syncDockIdleTimer();
+    dockController?.syncBubbleTimer(!command.open);
+    dockController?.syncIdleTimer();
     updateTitleBubble();
     rhythm?.refresh();
     musicHooves?.refresh();
@@ -5166,15 +3966,14 @@ api.onCommand((command) => {
     windowHidden = command.hidden;
     document.body.classList.toggle('window-hidden', command.hidden);
     if (command.hidden) {
+      pointerController?.cancelActiveInteraction();
+      feedingController?.cancel(false);
       stopMeepoSound();
       petEl.classList.remove('flight-meepo', 'flight-meepo-gopher');
       stopNetSound();
       clearBlinkTimers();
       clearLyricBursts();
-      clearDockBubbleTimer();
-      clearDockIdleTimer();
-      clearDockReaction();
-      bubbleVoice?.dismissDockBubble();
+      dockController?.clearTimersAndReactionsOnHide();
       expressionController?.clearTransient();
       expressionReactions?.reset();
       if (idleTimer !== null) {
@@ -5186,8 +3985,8 @@ api.onCommand((command) => {
       scheduleIdleWalk();
     }
     randomIdleScheduler.sync();
-    syncDockBubbleTimer();
-    syncDockIdleTimer();
+    dockController?.syncBubbleTimer();
+    dockController?.syncIdleTimer();
     rhythm?.setWindowHidden(command.hidden);
     musicHooves?.setWindowHidden(command.hidden);
     musicNotes?.setWindowHidden(command.hidden);
@@ -5243,273 +4042,26 @@ function registerClick(): void {
   runTransient('bounce');
 }
 
-/* ---------- Pointer: drag and drop ---------- */
+/* ---------- Pointer & lifecycle (delegated to dockController / pointerController) ---------- */
 
-function sampledSpeed(): number {
-  const now = performance.now();
-  const recent = dragSamples.filter((s) => now - s.t <= 130);
-  if (recent.length < 2) return 0;
-  const first = recent[0];
-  const last = recent[recent.length - 1];
-  const dt = Math.max(1, last.t - first.t) / 1000;
-  return Math.hypot(last.x - first.x, last.y - first.y) / dt;
-}
-
-function onPointerDown(e: PointerEvent): void {
-  if (e.button !== 0 || activePointerId !== null) return;
-  if (flightMode !== null) return;
-  if (!isInsideHit(e.clientX, e.clientY)) return;
-  e.preventDefault();
-  dragFeed?.clearHover();
-  if (dockEntranceSide !== null) cancelDockEntrance();
-  if (edgeDocked) {
-    if (sleeping) {
-      api.wake();
-      applySleeping(false);
-    }
-    activePointerId = e.pointerId;
-    dragStarted = false;
-    suppressClick = false;
-    dockedExpansionPending = true;
-    pointerDownAt = { x: e.screenX, y: e.screenY };
-    pointerScreen = { x: e.screenX, y: e.screenY };
-    dragSamples = [{ t: performance.now(), x: e.screenX, y: e.screenY }];
-    try {
-      (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    } catch {
-      // Pointer already released.
-    }
-    // Clicking the peek exits the dock and pulls the pig out with the peek→full transition.
-    api.expandPet();
-    updateTitleBubble();
-    scheduleIdleWalk();
-    return;
-  }
-  if (sleeping) wakeFromSleep();
-  cancelActionSequence();
-  cancelFeed(); // a click during feeding cancels it cleanly, then click/hold/drag applies
-  stopHoofTaps();
-  activePointerId = e.pointerId;
-  randomIdleScheduler.sync();
-  dragStarted = false;
-  suppressClick = false;
-  pointerDownAt = { x: e.screenX, y: e.screenY };
-  pointerScreen = { x: e.screenX, y: e.screenY };
-  dragSamples = [{ t: performance.now(), x: e.screenX, y: e.screenY }];
-  updateTitleBubble();
-  try {
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
-  } catch {
-    // Pointer already released; pointerup/pointercancel will clean up.
-  }
-  if (chargeHoldTimer !== null) window.clearTimeout(chargeHoldTimer);
-  chargeHoldTimer = window.setTimeout(() => {
-    chargeHoldTimer = null;
-    beginCharge();
-  }, CHARGE_HOLD_MS);
-  scheduleIdleWalk();
-}
-
-function onPointerMove(e: PointerEvent): void {
-  if (e.pointerId !== activePointerId) return;
-  if (dockedExpansionPending) return;
-  pointerScreen = { x: e.screenX, y: e.screenY };
-  if (charging) {
-    // Charging/aim state never turns into a drag: pointer movement moves the aim target.
-    // Use throttled sendAim(false) so high-polling mice never flood main/overlay IPC.
-    chargeTarget = { x: e.screenX, y: e.screenY };
-    sendAim(false);
-    return;
-  }
-  const now = performance.now();
-  if (!dragStarted) {
-    const dx = e.screenX - pointerDownAt.x;
-    const dy = e.screenY - pointerDownAt.y;
-    if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
-    dragStarted = true;
-    // The expand transition yields to the drag immediately; the window is already full size.
-    if (edgeExpandSide !== null) finishEdgeExpand(false);
-    rhythm?.suspend();
-    musicHooves?.suspend();
-    suppressClick = false;
-    bubbleVoice?.trigger('drag');
-    randomIdleScheduler.sync();
-    cancelActionSequence();
-    clearTransient(); // also cancels charge / feed / burst recoil
-    if (dancing) applyDancing(false);
-    interruptWalk();
-    petEl.classList.add('dragging');
-    clearHoverBlush();
-    petEvents.emit('petDragStart', {});
-    updateTitleBubble();
-    dragSamples = [{ t: now, x: e.screenX, y: e.screenY }];
-    // Anchor on the original pointerdown so the window tracks the cursor exactly,
-    // without losing the movement that crossed the drag threshold.
-    api.dragStart(pointerDownAt.x, pointerDownAt.y);
-    api.dragMove(e.screenX, e.screenY);
-    return;
-  }
-  dragSamples.push({ t: now, x: e.screenX, y: e.screenY });
-  if (dragSamples.length > 16) dragSamples.shift();
-  api.dragMove(e.screenX, e.screenY);
-}
-
-function finishPointer(e: PointerEvent, cancelled: boolean): void {
-  if (e.pointerId !== activePointerId) return;
-  const wasDragging = dragStarted;
-  const wasCharging = charging;
-  const wasSuppressed = suppressClick;
-  activePointerId = null;
-  dragStarted = false;
-  suppressClick = false;
-  updateTitleBubble();
-  if (chargeHoldTimer !== null) {
-    window.clearTimeout(chargeHoldTimer);
-    chargeHoldTimer = null;
-  }
-  try {
-    (e.currentTarget as Element).releasePointerCapture(e.pointerId);
-  } catch {
-    // Capture already lost.
-  }
-  if (wasDragging) {
-    const speed = cancelled ? 0 : sampledSpeed();
-    void api.dragEnd().then(({ docked }) => {
-      if (docked) return;
-      petEl.classList.remove('dragging');
-      if (
-        !cancelled &&
-        !edgeDocked &&
-        dockEntranceSide === null &&
-        activePointerId === null &&
-        !dragStarted
-      ) {
-        runTransient(speed > FLING_SPEED_PX_PER_S ? 'spin' : 'bounce');
-      }
-      scheduleIdleWalk();
-    });
-    return;
-  }
-  if (wasCharging) {
-    // Long press is never a click. Burst keeps its old release semantics (auto-fired at full,
-    // partial release cancels); the new modes execute toward the current aim on release.
-    if (cancelled) cancelCharge();
-    else releaseCharge();
-    scheduleIdleWalk();
-    return;
-  }
-  if (cancelled || wasSuppressed) {
-    scheduleIdleWalk();
-    return;
-  }
-  if (edgeDocked) {
-    pendingExpandClicks += 1;
-    api.expandPet();
-    scheduleIdleWalk();
-    return;
-  }
-  if (edgeExpandSide !== null) {
-    pendingExpandClicks += 1;
-    scheduleIdleWalk();
-    return;
-  }
-  registerClick();
-}
-
-for (const surface of [petEl, edgePeekEl]) {
-  surface.addEventListener('pointerdown', onPointerDown);
-  surface.addEventListener('pointermove', onPointerMove);
-  surface.addEventListener('pointerup', (e) => finishPointer(e, false));
-  surface.addEventListener('pointercancel', (e) => finishPointer(e, true));
-}
-// The peek surface hands its capture to petEl while expanding, so only the
-// full pet's own lostpointercapture should cancel the gesture.
-petEl.addEventListener('lostpointercapture', (e) => finishPointer(e, true));
-
-// With setIgnoreMouseEvents(true, { forward: true }) Chromium still forwards mousemove;
-// report entry early so the main process flips the window interactive without waiting for its poll.
-// Throttled to 60ms (well inside main's 160ms hint TTL) and avoids forced-layout elementFromPoint().
-let lastHoverReportAt = 0;
-function isInsideQuickMusic(clientX: number, clientY: number): boolean {
-  if (edgeDocked || dockEntranceSide !== null) return false;
-  const cx = (window.innerWidth || petWindowPixels(petScalePercent)) / 2;
-  const dx = clientX - cx;
-  const dy = clientY - 19;
-  if (dx * dx + dy * dy <= 23 * 23) return true;
-  // Media capsule (~82x26 at top 4px) plus a little slop, matching pet-window hit-testing.
-  return Math.abs(dx) <= 42 && clientY >= 0 && clientY <= 36;
-}
-window.addEventListener('mousemove', (e) => {
-  const now = performance.now();
-  if (now - lastHoverReportAt < 60) return;
-  if (isInsideHit(e.clientX, e.clientY) || isInsideQuickMusic(e.clientX, e.clientY)) {
-    lastHoverReportAt = now;
-    api.hovered();
-  }
-});
-
-window.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-  if (flightMode !== null) return;
-  if (dockEntranceSide !== null) cancelDockEntrance();
-  if (edgeDocked) {
-    cancelActionSequence();
-    pendingExpandMenu = true;
-    api.expandPet();
-    return;
-  }
-  if (edgeExpandSide !== null) {
-    // A second right-click while the peek is still pulling out cancels the queued menu.
-    pendingExpandMenu = !pendingExpandMenu;
-    return;
-  }
-  cancelActionSequence();
-  cancelCharge();
-  cancelFeed();
-  dragFeed?.clearHover();
-  if (transient === 'tap') clearTransient();
-  if (activePointerId !== null) {
-    suppressClick = true;
-    return;
-  }
-  interruptWalk();
-  scheduleIdleWalk();
-  api.showMenu();
-});
-
-window.addEventListener('dragstart', (e) => e.preventDefault());
-// Losing focus mid-expand lands the full pig at once and drops deferred click/menu work.
-window.addEventListener('blur', () => {
-  if (dockEntranceSide !== null) cancelDockEntrance();
-  if (edgeExpandSide !== null) finishEdgeExpand(false);
-});
-window.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (dockEntranceSide !== null) {
-    cancelDockEntrance();
-    return;
-  }
-  if (edgeExpandSide !== null) finishEdgeExpand(false);
-});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (dockEntranceSide !== null) cancelDockEntrance();
-    if (edgeExpandSide !== null) finishEdgeExpand(false);
+    pointerController?.cancelActiveInteraction();
   }
   randomIdleScheduler.sync();
-  syncDockBubbleTimer();
-  syncDockIdleTimer();
+  dockController?.syncBubbleTimer();
+  dockController?.syncIdleTimer();
 });
 window.addEventListener('pagehide', () => {
   randomIdleScheduler.dispose();
   clearBlinkTimers();
-  clearDockBubbleTimer();
-  clearDockIdleTimer();
+  dockController?.destroy();
+  pointerController?.destroy();
+  feedingController?.cancel(false);
   stopSonicFlightSpin();
   clearFxBusyTimer();
   clearAutoCooldownTimer();
   clearTitleBubbleTimer();
-  if (dockEntranceSide !== null) cancelDockEntrance(false);
   musicNotes?.dispose();
   rhythm?.dispose();
   musicHooves?.dispose();
@@ -5552,19 +4104,187 @@ expressionController = new ExpressionController(petEl, {
   },
 });
 expressionReactions = createExpressionReactions(petEvents, expressionController);
+dockController = createDockController({
+  petEl,
+  breatheEl,
+  edgePeekEl,
+  edgeExpandEl,
+  setHitRegion: (region) => api.setHitRegion(region),
+  applyStageHitRegion,
+  applyWholeWindowHitRegion,
+  finishDockIpc: (side) => api.finishDock(side),
+  cancelDockIpc: () => api.cancelDock(),
+  expandPetIpc: () => api.expandPet(),
+  showMenuIpc: () => api.showMenu(),
+  getPetScalePercent: () => petScalePercent,
+  getStageScale: () => stageScale,
+  getMirrored: () => mirrored,
+  getSleeping: () => sleeping,
+  getActivePointerId: () => pointerState().activePointerId,
+  getDragStarted: () => pointerState().dragStarted,
+  setSuppressClick: (next) => pointerController?.setSuppressClick(next),
+  getRandomIdleIntervalSec: () => ({ min: randomIdleMinSecSetting, max: randomIdleMaxSecSetting }),
+  canDockBubble: () => isActivityAllowed('dockBubble'),
+  canDockIdle: () => isActivityAllowed('dockIdle'),
+  onSyncDockActive: (docked) => bubbleVoice?.setDockActive(docked),
+  onTriggerBubble: (mount) => bubbleVoice?.trigger(mount),
+  onDismissDockBubble: () => bubbleVoice?.dismissDockBubble(),
+  onEnsureClonesSynced: () => {
+    accessoryController?.refresh();
+    expressionController?.refresh();
+  },
+  onDockedEntered: () => {
+    cancelActionSequence();
+    clearTransient();
+    if (idleTimer !== null) {
+      window.clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+    clearBlinkTimers();
+  },
+  onDockedExited: () => {
+    scheduleBlink();
+    scheduleIdleWalk();
+  },
+  onFinishExpandClicks: (clicks, menu, playDefaultBounce) => {
+    if (clicks > 0) {
+      for (let i = 0; i < clicks; i += 1) registerClick();
+    } else if (playDefaultBounce) {
+      runTransient('bounce');
+    }
+    if (menu) api.showMenu();
+  },
+  onStateChanged: () => {
+    randomIdleScheduler.sync();
+    updateTitleBubble();
+  },
+  animateHoofTap,
+  nextHoofIndex: () => {
+    const idx = nextHoofTap;
+    nextHoofTap += 1;
+    return idx;
+  },
+});
+feedingController = createFeedingController({
+  swayEl,
+  shadowEl,
+  foodEl,
+  fxEl,
+  getMirrored: () => mirrored,
+  primeAudio: () => bubbleVoice?.primeAudio(),
+  playBiteSound: () => bubbleVoice?.playClipOnly('munch', [0.88, 1.12]),
+  onComplete: (completedDragKind) => {
+    api.awardXp('feed');
+    bubbleVoice?.trigger('feed', completedDragKind, { skipVoice: true });
+    bubbleVoice?.playAuxSound('burp', [0.94, 1.06]);
+    pulseMusicCloud(0.75);
+    petEvents.emit('feedComplete', { dragKind: completedDragKind });
+  },
+  onAbortVoice: () => bubbleVoice?.stopVoice(),
+  onStateChanged: () => {
+    updateTitleBubble();
+    randomIdleScheduler.sync();
+  },
+  onFinishedScheduleWalk: () => scheduleIdleWalk(),
+  prepareForFeedCommand: () => {
+    expandFromDockImmediately();
+    cancelActionSequence();
+    if (sleeping) {
+      api.wake();
+      applySleeping(false);
+    }
+    clearTransient();
+    if (dancing) applyDancing(false);
+    interruptWalk();
+  },
+});
+pointerController = createPointerController({
+  petEl,
+  edgePeekEl,
+  isInsideHit,
+  getPetScalePercent: () => petScalePercent,
+  getFlightActive: () => flightMode !== null,
+  getDockState: () => {
+    const dock = dockState();
+    return {
+      edgeDocked: dock.edgeDocked,
+      dockEntranceSide: dock.dockEntranceSide,
+      edgeExpandSide: dock.edgeExpandSide,
+      dockedExpansionPending: dock.dockedExpansionPending,
+    };
+  },
+  setDockedExpansionPending: (pending) => dockController?.setDockedExpansionPending(pending),
+  cancelDockEntrance: () => dockController?.cancelDockEntrance(),
+  finishEdgeExpand: (flush) => dockController?.finishEdgeExpand(flush),
+  queueExpandClick: () => dockController?.queueExpandClick(),
+  queueExpandMenu: (toggle) => dockController?.queueExpandMenu(toggle),
+  expandPetIpc: () => api.expandPet(),
+  getSleeping: () => sleeping,
+  wakeFromSleep,
+  wakeIpc: () => api.wake(),
+  applySleepingFalse: () => applySleeping(false),
+  clearDropHover: () => dragFeed?.clearHover(),
+  cancelActionSequence,
+  cancelFeed: () => cancelFeed(),
+  stopHoofTaps,
+  isCharging: () => charging,
+  beginCharge,
+  updateChargeAim: (screenX, screenY) => {
+    chargeTarget = { x: screenX, y: screenY };
+    sendAim(false);
+  },
+  cancelCharge,
+  releaseCharge,
+  onDragStart: () => {
+    rhythm?.suspend();
+    musicHooves?.suspend();
+    bubbleVoice?.trigger('drag');
+    cancelActionSequence();
+    clearTransient();
+    if (dancing) applyDancing(false);
+    interruptWalk();
+    petEl.classList.add('dragging');
+    clearHoverBlush();
+    petEvents.emit('petDragStart', {});
+  },
+  dragStartIpc: (x, y) => api.dragStart(x, y),
+  dragMoveIpc: (x, y) => api.dragMove(x, y),
+  dragEndIpc: () => api.dragEnd(),
+  onDragFinished: (action) => {
+    if (action && action !== 'dance') runTransient(action);
+  },
+  onClick: registerClick,
+  onContextMenuOpen: () => {
+    if (transient === 'tap') clearTransient();
+    interruptWalk();
+    scheduleIdleWalk();
+    api.showMenu();
+  },
+  onHoveredIpc: () => api.hovered(),
+  onStateChanged: () => {
+    randomIdleScheduler.sync();
+    updateTitleBubble();
+  },
+  scheduleIdleWalk: () => scheduleIdleWalk(),
+});
 musicNotes = new MusicNotes({
   container: fxEl,
   isMirrored: () => mirrored,
   isSleeping: () => sleeping,
-  isBlocked: () =>
-    (panelOpen && panelView !== 'settings') ||
-    charging ||
-    dragStarted ||
-    activePointerId !== null ||
-    edgeDocked !== null ||
-    edgeExpandSide !== null ||
-    dockEntranceSide !== null ||
-    flightMode !== null,
+  isBlocked: () => {
+    const dock = dockState();
+    const ptr = pointerState();
+    return (
+      (panelOpen && panelView !== 'settings') ||
+      charging ||
+      ptr.dragStarted ||
+      ptr.activePointerId !== null ||
+      dock.edgeDocked !== null ||
+      dock.edgeExpandSide !== null ||
+      dock.dockEntranceSide !== null ||
+      flightMode !== null
+    );
+  },
   getAudioTimeMs: () => musicAudio?.getPositionMs() ?? 0,
 });
 rhythm = new RhythmBounce({
@@ -5646,7 +4366,7 @@ function tickMusicDropDance(): void {
   }
   const pos = musicAudio.getPositionMs();
   const inDrop = segments.some((segment) => pos >= segment.startMs && pos < segment.endMs);
-  const allowed = inDrop && !sleeping && !windowHidden && edgeDocked === null && !walking;
+  const allowed = inDrop && !sleeping && !windowHidden && dockState().edgeDocked === null && !walking;
   if (!allowed) {
     stopMusicDropDance();
     return;
@@ -5659,7 +4379,14 @@ function tickMusicDropDance(): void {
     }
     return;
   }
-  if (dancing || transient !== null || charging || feeding || dragStarted || sequenceAbort !== null) {
+  if (
+    dancing ||
+    transient !== null ||
+    charging ||
+    (feedingController?.isFeeding() ?? false) ||
+    pointerState().dragStarted ||
+    sequenceAbort !== null
+  ) {
     return;
   }
   musicDropDancing = true;
@@ -5718,23 +4445,26 @@ function syncLyricsPlayback(playing: boolean, trackId: MusicTrackId | null): voi
 
 /** The pet may take an automatic intro action only while not asleep/busy (panel open is fine). */
 function canStartTrackIntro(): boolean {
+  const dock = dockState();
+  const ptr = pointerState();
   return (
     !sleeping &&
     !dancing &&
     transient === null &&
     !charging &&
-    !feeding &&
-    !dragStarted &&
-    activePointerId === null &&
-    chargeHoldTimer === null &&
+    !(feedingController?.isFeeding() ?? false) &&
+    !ptr.dragStarted &&
+    ptr.activePointerId === null &&
+    !ptr.chargeHoldPending &&
     burstAnimations.length === 0 &&
     !walking &&
-    edgeDocked === null &&
-    edgeExpandSide === null &&
-    dockEntranceSide === null &&
+    dock.edgeDocked === null &&
+    dock.edgeExpandSide === null &&
+    dock.dockEntranceSide === null &&
     sequenceAbort === null &&
     flightMode === null &&
     !idleBlockers.lockScreenActive &&
+    !idleBlockers.duelActive &&
     !dragFeed?.isHovering()
   );
 }
@@ -5798,7 +4528,7 @@ function cancelIntroCues(): void {
 function warmRamOverlayAsset(): void {
   if (ramWarmImg) return;
   const img = new Image();
-  img.src = OVERLAY_SRC.ram;
+  img.src = overlayActionSrc('ram');
   ramWarmImg = img;
 }
 
@@ -5848,17 +4578,21 @@ function startIntroRamCues(trackId: MusicTrackId, cuesMs: readonly number[]): vo
     const localToken = actionToken;
     clearTransientTimer();
     const img = new Image();
-    img.className = `sprite overlay ${WIDE_ACTIONS.ram ? 'wide-overlay' : 'roll-overlay'}`;
+    img.className = `sprite overlay ${isWideOverlayAction('ram') ? 'wide-overlay' : 'roll-overlay'}`;
     img.alt = '';
     img.draggable = false;
-    img.src = freshOverlaySrc(OVERLAY_SRC.ram, `intro-${cueToken}-${index}-${performance.now().toFixed(0)}`);
+    img.src = freshOverlaySrc(
+      overlayActionSrc('ram'),
+      `intro-${cueToken}-${index}-${performance.now().toFixed(0)}`,
+    );
+    const ramMs = TRANSIENT_ACTION_META.ram.cycleMs;
     const isLast = index >= cuesMs.length - 1;
     const nextCueMs = isLast ? null : cuesMs[index + 1];
     const gapToNext = nextCueMs !== null ? nextCueMs - cuesMs[index] : null;
     const showDurationMs = isLast
-      ? ACTION_MS.ram + RAM_TAIL_BUFFER_MS
-      : gapToNext !== null && gapToNext > ACTION_MS.ram + INTRO_RAM_REST_GAP_MS
-        ? ACTION_MS.ram + 12
+      ? ramMs + RAM_TAIL_BUFFER_MS
+      : gapToNext !== null && gapToNext > ramMs + INTRO_RAM_REST_GAP_MS
+        ? ramMs + 12
         : null;
 
     const reveal = (): void => {
@@ -6019,7 +4753,7 @@ for (const action of Object.keys(quickMediaButtons) as MediaKeyAction[]) {
 syncQuickMusicMode();
 
 // Warm only the tiny static dead pose; animated GIFs decode on demand to keep idle RAM low.
-new Image().src = OVERLAY_SRC.dead;
+new Image().src = overlayActionSrc('dead');
 
 // Peek/expand SVG clones (~800 nodes) are built lazily on first edge dock/expand.
 accessoryController?.refresh();
@@ -6029,10 +4763,11 @@ renderTitleBubbleContent();
 dragFeed = createDragFeed({
   petEl,
   getMirrored: () => mirrored,
-  getDocked: () => edgeDocked !== null,
+  getDocked: () => dockState().edgeDocked !== null,
   getPeekRect: () => {
-    if (!edgeDocked) return null;
-    const layout = edgePeekLayout(petScalePercent, peekScalePercent, edgeDocked);
+    const dock = dockState();
+    if (!dock.edgeDocked) return null;
+    const layout = edgePeekLayout(petScalePercent, dock.peekScalePercent, dock.edgeDocked);
     return {
       left: layout.boxX,
       top: layout.boxY,
@@ -6041,10 +4776,13 @@ dragFeed = createDragFeed({
     };
   },
   getScale: () => stageScale,
-  isBlocked: () => activePointerId !== null || dragStarted || charging || flightMode !== null,
+  isBlocked: () => {
+    const ptr = pointerState();
+    return ptr.activePointerId !== null || ptr.dragStarted || charging || flightMode !== null;
+  },
   onFeed: (payload) => {
     if (flightMode !== null) return;
-    startDragFeed(payload);
+    feedingController?.startDragFeed(payload);
   },
   onReject: (reason) => {
     petEvents.emit('feedRejected', { reason });

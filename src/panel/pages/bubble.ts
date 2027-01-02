@@ -1,4 +1,4 @@
-import type { PanelModel } from '../../shared/types';
+import type { SettingsPanelModel } from '../../shared/types';
 import {
   BUBBLE_CHANCE_DEFAULT,
   BUBBLE_CHANCE_MAX,
@@ -83,14 +83,14 @@ const bubbleChanceControl = bindSliderDebounced(bubbleChanceSlider, {
     const stepped = Math.round(value / BUBBLE_CHANCE_STEP) * BUBBLE_CHANCE_STEP;
     const next = Math.min(BUBBLE_CHANCE_MAX, Math.max(BUBBLE_CHANCE_MIN, stepped));
     bubbleChanceValue.textContent = `${next}%`;
-    bubbleEnabledDesc.textContent = bubbleChanceDesc(state.model?.bubbleEnabled ?? true, next);
+    bubbleEnabledDesc.textContent = bubbleChanceDesc(state.settings?.bubbleEnabled ?? true, next);
     setRangeFill(bubbleChanceSlider, bubbleChanceFill(next));
     return next;
   },
   normalizeFlush: (value) => {
     const next = normalizeBubbleChance(value);
     if (next !== null) {
-      bubbleEnabledDesc.textContent = bubbleChanceDesc(state.model?.bubbleEnabled ?? true, next);
+      bubbleEnabledDesc.textContent = bubbleChanceDesc(state.settings?.bubbleEnabled ?? true, next);
     }
     return next;
   },
@@ -152,17 +152,17 @@ function updateBubbleAddState(): void {
   const chars = bubbleLineLength(text);
   bubbleInputCounter.textContent = `${chars} / ${BUBBLE_LINE_MAX_LENGTH}`;
   bubbleInputCounter.classList.toggle('is-over', chars > BUBBLE_LINE_MAX_LENGTH);
-  const lines = state.model?.bubbleCustomLines.length ?? 0;
+  const lines = state.settings?.bubbleCustomLines.length ?? 0;
   bubbleAddButton.disabled =
     state.busy ||
-    !state.model ||
+    !state.settings ||
     text === '' ||
     chars > BUBBLE_LINE_MAX_LENGTH ||
     lines >= BUBBLE_LINES_MAX;
 }
 
 function addBubbleLine(): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   const result = validateBubbleLine(bubbleInput.value);
   if (!result.ok) {
     setBubbleFeedback(
@@ -177,11 +177,11 @@ function addBubbleLine(): void {
     );
     return;
   }
-  if (state.model.bubbleCustomLines.some((line) => line.text === result.value)) {
+  if (state.settings.bubbleCustomLines.some((line) => line.text === result.value)) {
     setBubbleFeedback('这条台词已经有了', 'error');
     return;
   }
-  if (state.model.bubbleCustomLines.length >= BUBBLE_LINES_MAX) {
+  if (state.settings.bubbleCustomLines.length >= BUBBLE_LINES_MAX) {
     setBubbleFeedback(`最多添加 ${BUBBLE_LINES_MAX} 条台词`, 'error');
     return;
   }
@@ -189,7 +189,7 @@ function addBubbleLine(): void {
   const newLine: CustomBubbleLine = mount
     ? { text: result.value, mounts: [mount] }
     : { text: result.value };
-  const nextLines = [...state.model.bubbleCustomLines, newLine];
+  const nextLines = [...state.settings.bubbleCustomLines, newLine];
   invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
     if (!next) {
       setBubbleFeedback('保存失败，请重试', 'error');
@@ -215,10 +215,10 @@ function toggleBubbleBuiltinView(): void {
   } else {
     invalidateCustomBubbleLines();
   }
-  if (state.model) syncBubble(state.model);
+  if (state.settings) syncBubble(state.settings);
 }
 
-export function syncBubble(next: PanelModel): void {
+export function syncBubble(next: SettingsPanelModel): void {
   setSwitch(bubbleEnabledButton, next.bubbleEnabled);
   bubbleEnabledButton.title = next.bubbleEnabled ? '互动时显示气泡文字' : '已关闭气泡文字';
   const chance = normalizeBubbleChance(next.bubbleChance) ?? BUBBLE_CHANCE_DEFAULT;
@@ -265,22 +265,22 @@ export function handleBubbleEscape(): boolean {
 
 export function initBubble(): void {
   bubbleEnabledButton.addEventListener('click', () => {
-    if (!state.model || state.busy) return;
-    invoke({ type: 'set-bubble-enabled', enabled: !state.model.bubbleEnabled });
+    if (!state.settings || state.busy) return;
+    invoke({ type: 'set-bubble-enabled', enabled: !state.settings.bubbleEnabled });
   });
   bubbleMixCheckbox.addEventListener('change', () => {
-    if (!state.model || state.busy) {
-      bubbleMixCheckbox.checked = state.model?.bubbleMixBuiltin ?? true;
+    if (!state.settings || state.busy) {
+      bubbleMixCheckbox.checked = state.settings?.bubbleMixBuiltin ?? true;
       return;
     }
     invoke({ type: 'set-bubble-mix-builtin', enabled: bubbleMixCheckbox.checked }, (next) => {
-      if (!next) bubbleMixCheckbox.checked = state.model?.bubbleMixBuiltin ?? true;
+      if (!next) bubbleMixCheckbox.checked = state.settings?.bubbleMixBuiltin ?? true;
     });
   });
   bubbleBuiltinToggle.addEventListener('click', toggleBubbleBuiltinView);
   bubbleInput.addEventListener('input', () => {
     updateBubbleAddState();
-    const count = state.model?.bubbleCustomLines.length ?? 0;
+    const count = state.settings?.bubbleCustomLines.length ?? 0;
     setBubbleFeedback(
       count >= BUBBLE_LINES_MAX ? `已满 ${BUBBLE_LINES_MAX} 条` : `已添加 ${count}/${BUBBLE_LINES_MAX} 条`,
       '',

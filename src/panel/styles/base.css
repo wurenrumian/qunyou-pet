@@ -1,0 +1,307 @@
+:root {
+  color-scheme: light;
+  --paper: #faf4e8;
+  --paper-card: #fffdf8;
+  --paper-soft: #f3ebda;
+  --paper-dock: #f5ecdc;
+  --ink: #2f261b;
+  --ink-soft: #5f513d;
+  --ink-muted: #766650;
+  --hairline: rgba(126, 102, 70, 0.14);
+  --hairline-strong: rgba(126, 102, 70, 0.24);
+  --sage: #506d38;
+  --sage-deep: #3b5328;
+  --sage-soft: #e8f0dd;
+  --terracotta: #b24e30;
+  --terracotta-deep: #8f3a21;
+  --terracotta-soft: #f8e3d9;
+  --gold: #8c6419;
+  --gold-soft: #f7ebd0;
+  --rose: #a54259;
+  --rose-soft: #f9e3e8;
+  --sky: #366064;
+  --sky-soft: #dfeded;
+  --moss: #48633e;
+  --moss-soft: #e5eddc;
+  --ink-tone: #4a3f31;
+  --ink-soft-tone: #eee6d8;
+  --focus: #b24e30;
+  --font-display: "STKaiti", "KaiTi", "Kaiti SC", Georgia, serif;
+  --font-body: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+
+  /* Solid accent fills stay dark enough for #fffdf8 text in both themes. */
+  --sage-fill: #506d38;
+  --terracotta-fill: #b24e30;
+  --terracotta-fill-hover: #8f3a21;
+  --rose-fill: #a54259;
+  --gold-fill: #8c6419;
+  --sky-fill: #366064;
+  --moss-fill: #48633e;
+  --ink-fill: #4a3f31;
+  --on-fill: #fffdf8;
+  --accent: var(--sage);
+  --tint: var(--sage-soft);
+  --accent-strong: var(--sage-fill);
+
+  /* Component surfaces and edges. */
+  --card-border: rgba(168, 140, 98, 0.34);
+  --raised: #fffdf8;
+  --surface-picked: #eff5e6;
+  --picked-border: rgba(80, 109, 56, 0.58);
+  --picked-ring: rgba(80, 109, 56, 0.16);
+  --surface-subrow: #f8f2e6;
+  --surface-warm: #fff4ec;
+  --chip-border: rgba(178, 146, 102, 0.28);
+  --chip-bg: rgba(255, 253, 248, 0.8);
+  --chip-hover-border: rgba(178, 78, 48, 0.52);
+  --chip-hover-bg: #ffffff;
+  --chip-checked-bg: #fff4ec;
+  --check-border: rgba(126, 102, 70, 0.32);
+  --check-bg: #fffdf8;
+  --terracotta-border: rgba(178, 78, 48, 0.26);
+  --feed-card-border: rgba(182, 144, 96, 0.34);
+  --feed-card-bg: linear-gradient(180deg, #fffaf0 0%, #f6ead4 100%);
+  --feed-art-border: rgba(182, 144, 96, 0.28);
+  --feed-art-bg: radial-gradient(circle at 50% 42%, #fffaf0 0%, #f2e0be 100%);
+  --switch-off: #d8cfc0;
+  --switch-thumb: #ffffff;
+  --switch-on: #506d38;
+  --switch-inset: rgba(58, 42, 22, 0.16);
+  --icon-active-bg: rgba(255, 255, 255, 0.88);
+  --nav-hover-bg: rgba(255, 253, 248, 0.92);
+  --nav-hover-border: rgba(126, 102, 70, 0.22);
+  --nav-active-hover-bg: #5b7a43;
+  --nav-active-shadow: rgba(59, 83, 40, 0.24);
+  --nav-active-highlight: rgba(255, 255, 255, 0.22);
+  --disabled-ink: rgba(118, 102, 80, 0.4);
+  --scrollbar: rgba(126, 102, 70, 0.34);
+  --shadow-rgb: 48, 34, 18;
+  --inset-highlight: rgba(255, 255, 255, 0.95);
+  --radial-surface: #fbf6ec;
+  --radial-surface-hover: #fffdf8;
+  --radial-surface-glow: rgba(255, 255, 255, 0.9);
+  --radial-border: rgba(126, 102, 70, 0.28);
+  --radial-highlight: rgba(255, 255, 255, 0.95);
+  --radial-inner-shade: rgba(126, 102, 70, 0.12);
+  --radial-icon-ring: rgba(255, 255, 255, 0.72);
+  --radial-track: rgba(116, 94, 66, 0.52);
+  --radial-track-soft: rgba(116, 94, 66, 0.3);
+  --feed-shadow: rgba(143, 58, 33, 0.26);
+  --feed-shadow-hover: rgba(143, 58, 33, 0.32);
+  --tile-play-bg: #f4ecdc;
+  --tile-play-border: rgba(126, 102, 70, 0.3);
+  --tile-play-ink: #5f513d;
+  --music-track: rgba(126, 102, 70, 0.18);
+  --music-now-bg: linear-gradient(160deg, #fffdf8 0%, #f3ebda 100%);
+  --music-muted-bg: #d9d0c1;
+}
+
+/* T-0035: dark theme follows OS preference live unless forced light via data-theme="light" (T-0148). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #1b1814;
+    --paper-card: #29241e;
+    --paper-soft: #211d18;
+    --paper-dock: #221e19;
+    --ink: #f3ecdf;
+    --ink-soft: #d4c8b6;
+    --ink-muted: #ab9e8a;
+    --hairline: rgba(243, 236, 223, 0.1);
+    --hairline-strong: rgba(243, 236, 223, 0.18);
+    --sage: #93bc7d;
+    --sage-deep: #b7dba2;
+    --sage-soft: #283626;
+    --terracotta: #e28a67;
+    --terracotta-deep: #f3b095;
+    --terracotta-soft: #3b2820;
+    --gold: #dcb56a;
+    --gold-soft: #383020;
+    --rose: #e58ea2;
+    --rose-soft: #3a2630;
+    --sky: #86bcc4;
+    --sky-soft: #203436;
+    --moss: #9dbe88;
+    --moss-soft: #263320;
+    --ink-tone: #d0c4b0;
+    --ink-soft-tone: #2f2b25;
+    --focus: #f0a487;
+    --sage-fill: #456535;
+    --terracotta-fill: #9c4529;
+    --terracotta-fill-hover: #8a3b21;
+    --rose-fill: #8f3b50;
+    --gold-fill: #7d5c1c;
+    --sky-fill: #2f565c;
+    --moss-fill: #3f5936;
+    --ink-fill: #4a3f31;
+    --card-border: rgba(243, 236, 223, 0.13);
+    --raised: #3a342c;
+    --surface-picked: #2c3a29;
+    --picked-border: rgba(147, 188, 125, 0.5);
+    --picked-ring: rgba(147, 188, 125, 0.28);
+    --surface-subrow: #221e19;
+    --surface-warm: #3a2a21;
+    --chip-border: rgba(230, 211, 180, 0.22);
+    --chip-bg: rgba(255, 250, 240, 0.055);
+    --chip-hover-border: rgba(226, 138, 103, 0.62);
+    --chip-hover-bg: rgba(255, 250, 240, 0.12);
+    --chip-checked-bg: #3a2a21;
+    --check-border: rgba(230, 211, 180, 0.34);
+    --check-bg: #211d18;
+    --terracotta-border: rgba(226, 138, 103, 0.36);
+    --feed-card-border: rgba(210, 176, 128, 0.24);
+    --feed-card-bg: linear-gradient(180deg, #2e2821 0%, #26211b 100%);
+    --feed-art-border: rgba(210, 176, 128, 0.2);
+    --feed-art-bg: radial-gradient(circle at 50% 42%, #3a3127 0%, #2a231c 100%);
+    --switch-off: #4b4238;
+    --switch-thumb: #f3ecdf;
+    --switch-on: #567c42;
+    --switch-inset: rgba(0, 0, 0, 0.45);
+    --icon-active-bg: rgba(255, 255, 255, 0.1);
+    --nav-hover-bg: rgba(255, 250, 240, 0.08);
+    --nav-hover-border: rgba(255, 250, 240, 0.16);
+    --nav-active-hover-bg: #527642;
+    --nav-active-shadow: rgba(0, 0, 0, 0.4);
+    --nav-active-highlight: rgba(255, 255, 255, 0.08);
+    --disabled-ink: rgba(212, 200, 182, 0.34);
+    --scrollbar: rgba(230, 211, 180, 0.28);
+    --shadow-rgb: 0, 0, 0;
+    --inset-highlight: rgba(255, 255, 255, 0.07);
+    --radial-surface: #342e27;
+    --radial-surface-hover: #423a31;
+    --radial-surface-glow: rgba(255, 255, 255, 0.08);
+    --radial-border: rgba(243, 236, 223, 0.2);
+    --radial-highlight: rgba(255, 255, 255, 0.12);
+    --radial-inner-shade: rgba(0, 0, 0, 0.35);
+    --radial-icon-ring: rgba(255, 255, 255, 0.1);
+    --radial-track: rgba(235, 224, 206, 0.56);
+    --radial-track-soft: rgba(235, 224, 206, 0.32);
+    --feed-shadow: rgba(0, 0, 0, 0.42);
+    --feed-shadow-hover: rgba(0, 0, 0, 0.52);
+    --tile-play-bg: #322c25;
+    --tile-play-border: rgba(243, 236, 223, 0.2);
+    --tile-play-ink: #d4c8b6;
+    --music-track: rgba(243, 236, 223, 0.16);
+    --music-now-bg: linear-gradient(160deg, #3a342c 0%, #26211b 100%);
+    --music-muted-bg: #4b4238;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--sage-soft);
+  color: var(--ink);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--scrollbar);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+#app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.tone-sage {
+  --accent: var(--sage);
+  --tint: var(--sage-soft);
+  --accent-strong: var(--sage-fill);
+}
+
+.tone-rose {
+  --accent: var(--rose);
+  --tint: var(--rose-soft);
+  --accent-strong: var(--rose-fill);
+}
+
+.tone-terracotta {
+  --accent: var(--terracotta);
+  --tint: var(--terracotta-soft);
+  --accent-strong: var(--terracotta-fill);
+}
+
+.tone-gold {
+  --accent: var(--gold);
+  --tint: var(--gold-soft);
+  --accent-strong: var(--gold-fill);
+}
+
+.tone-sky {
+  --accent: var(--sky);
+  --tint: var(--sky-soft);
+  --accent-strong: var(--sky-fill);
+}
+
+.tone-moss {
+  --accent: var(--moss);
+  --tint: var(--moss-soft);
+  --accent-strong: var(--moss-fill);
+}
+
+.tone-ink {
+  --accent: var(--ink-tone);
+  --tint: var(--ink-soft-tone);
+  --accent-strong: var(--ink-fill);
+}
+

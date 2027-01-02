@@ -1,4 +1,4 @@
-import type { PanelModel } from '../../shared/types';
+import type { SettingsPanelModel } from '../../shared/types';
 import {
   BUBBLE_MOUNTS,
   BUBBLE_MOUNT_IDS,
@@ -21,17 +21,17 @@ export function invalidateBuiltinBubbleDictionary(): void {
 }
 
 function toggleBuiltinLine(key: string, checked: boolean, checkbox: HTMLInputElement): void {
-  if (!state.model) return;
+  if (!state.settings) return;
   if (state.busy) {
-    checkbox.checked = !state.model.bubbleDisabledLines.includes(key);
+    checkbox.checked = !state.settings.bubbleDisabledLines.includes(key);
     return;
   }
-  const disabled = state.model.bubbleDisabledLines.filter((item) => item !== key);
+  const disabled = state.settings.bubbleDisabledLines.filter((item) => item !== key);
   if (!checked) disabled.push(key);
   invoke({ type: 'set-bubble-disabled-lines', keys: disabled }, (next) => {
     if (!next) {
       builtinSignature = '';
-      if (state.model) syncBuiltinBubbleDictionary(state.model);
+      if (state.settings) syncBuiltinBubbleDictionary(state.settings);
       setBubbleFeedback('保存失败，请重试', 'error');
       return;
     }
@@ -40,19 +40,19 @@ function toggleBuiltinLine(key: string, checked: boolean, checkbox: HTMLInputEle
 }
 
 function toggleBuiltinMount(mount: BubbleMountId, enabled: boolean, checkbox: HTMLInputElement): void {
-  if (!state.model) return;
+  if (!state.settings) return;
   if (state.busy) {
-    checkbox.checked = !state.model.bubbleDisabledMounts.includes(mount);
+    checkbox.checked = !state.settings.bubbleDisabledMounts.includes(mount);
     return;
   }
-  const disabled = new Set(state.model.bubbleDisabledMounts);
+  const disabled = new Set(state.settings.bubbleDisabledMounts);
   if (enabled) disabled.delete(mount);
   else disabled.add(mount);
   const mounts = BUBBLE_MOUNT_IDS.filter((id) => disabled.has(id));
   invoke({ type: 'set-bubble-disabled-mounts', mounts }, (next) => {
     if (!next) {
       builtinSignature = '';
-      if (state.model) syncBuiltinBubbleDictionary(state.model);
+      if (state.settings) syncBuiltinBubbleDictionary(state.settings);
       setBubbleFeedback('保存失败，请重试', 'error');
       return;
     }
@@ -93,7 +93,7 @@ function buildBuiltinLineRow(
   return item;
 }
 
-function renderBuiltinDictionary(next: PanelModel): void {
+function renderBuiltinDictionary(next: SettingsPanelModel): void {
   const disabledMounts = next.bubbleDisabledMounts;
   const disabledLines = next.bubbleDisabledLines;
   bubbleLinesEl.replaceChildren();
@@ -198,7 +198,7 @@ function renderBuiltinDictionary(next: PanelModel): void {
   }
 }
 
-export function syncBuiltinBubbleDictionary(next: PanelModel): void {
+export function syncBuiltinBubbleDictionary(next: SettingsPanelModel): void {
   const signature = `b|${JSON.stringify(next.bubbleDisabledMounts)}|${JSON.stringify(next.bubbleDisabledLines)}`;
   if (signature === builtinSignature) return;
   builtinSignature = signature;

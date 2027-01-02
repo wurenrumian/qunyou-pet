@@ -54,8 +54,16 @@ import { isExpressionId, normalizeExpressionDuration } from '../shared/expressio
 
 const MENU_SIZE = { width: 380, height: 380 } as const;
 const SETTINGS_SIZE = { width: 600, height: 720 } as const;
-/** Reclaim the parked menu renderer process after inactivity so idle RAM stays at 1 renderer. */
-const MENU_IDLE_DESTROY_MS = 60_000;
+/** Reclaim the parked menu renderer process after long inactivity so idle RAM stays at 1 renderer.
+ * 10 分钟：右击圆环是低频操作，60s 即销毁会导致几乎每次右击都现加载整页（面板 JS 188KB），体感明显变慢。 */
+export const MENU_IDLE_DESTROY_MS = 600_000;
+/** 应用启动后延迟预热菜单窗的时刻：让首次右击圆环不再现加载（隐藏窗不显示）。 */
+export const MENU_PREWARM_DELAY_MS = 2500;
+
+export interface PanelTimerAdapter {
+  setTimeout(fn: () => void, ms: number): NodeJS.Timeout;
+  clearTimeout(timer: NodeJS.Timeout): void;
+}
 
 export interface PanelCommandOutcome {
   close?: boolean;
@@ -71,6 +79,8 @@ export interface PanelControllerOptions {
   onOpenChange: (open: boolean, view: PanelView | null) => void;
   /** Called after the panel is shown/focused so the pet and effect overlay can stay above it for preview. */
   onRaised?: () => void;
+  /** Optional timer adapter for deterministic lifecycle tests (never alters production constants). */
+  timers?: PanelTimerAdapter;
 }
 
 export interface PanelController {
@@ -97,6 +107,12 @@ interface PanelEntry {
   painted: boolean;
   flushing: boolean;
   blurTimer: NodeJS.Timeout | null;
+  /** Monotonic token bumped on hide/reveal/flush so stale capturePage/timeouts never clobber new state. */
+  parkToken: number;
+  /** Last openSeq for which this menu window was revealed (ensures show-once per openSeq). */
+  revealedSeq: number;
+  /** openSeq active when this settings preload was created (prevents swapping stale preloads). */
+  preloadOpenSeq: number;
 }
 
 function parseCommand(raw: unknown): PanelCommand | null {
@@ -252,6 +268,11 @@ function parseCommand(raw: unknown): PanelCommand | null {
     case 'set-lock-screen':
       if (typeof command.enabled !== 'boolean') return null;
       return { type: 'set-lock-screen', enabled: command.enabled };
+    case 'open-duel': {
+      const tutorial =
+        command.tutorial === 'basic' || command.tutorial === 'advanced' ? command.tutorial : undefined;
+      return tutorial ? { type: 'open-duel', tutorial } : { type: 'open-duel' };
+    }
     case 'set-lock-screen-count':
       if (
         typeof command.count !== 'number' ||
@@ -453,9 +474,14 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   // Menu (380x380) and settings (600x720) are separate windows with fixed bounds.
   // The menu is preheated hidden once and reused: opening only updates bounds/model and
   // shows it; closing hides it and destroys the settings preload/active settings window.
+  const timerApi: PanelTimerAdapter = options.timers ?? {
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (timer) => clearTimeout(timer),
+  };
   const entries = new Map<number, PanelEntry>();
   let menuEntry: PanelEntry | null = null;
   let menuIdleTimer: NodeJS.Timeout | null = null;
+  let menuPrewarmTimer: NodeJS.Timeout | null = null;
   let active: PanelEntry | null = null;
   let settingsPreload: PanelEntry | null = null;
   let pendingSettings = false;
@@ -514,7 +540,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
 
   function clearBlurTimer(entry: PanelEntry): void {
     if (entry.blurTimer === null) return;
-    clearTimeout(entry.blurTimer);
+    timerApi.clearTimeout(entry.blurTimer);
     entry.blurTimer = null;
   }
 
@@ -526,13 +552,13 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
 
   function clearMenuIdleTimer(): void {
     if (menuIdleTimer === null) return;
-    clearTimeout(menuIdleTimer);
+    timerApi.clearTimeout(menuIdleTimer);
     menuIdleTimer = null;
   }
 
   function scheduleMenuIdleEviction(entry: PanelEntry): void {
     clearMenuIdleTimer();
-    menuIdleTimer = setTimeout(() => {
+    menuIdleTimer = timerApi.setTimeout(() => {
       menuIdleTimer = null;
       if (destroying || active === entry || entry !== menuEntry || entry.window.isDestroyed()) {
         return;
@@ -550,40 +576,55 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     }
   }
 
+  function flushHiddenMenuAndThrottle(entry: PanelEntry, token: number): void {
+    if (
+      destroying ||
+      entry !== menuEntry ||
+      active === entry ||
+      entry.parkToken !== token ||
+      entry.window.isDestroyed() ||
+      entry.window.isVisible() ||
+      entry.window.webContents.isDestroyed()
+    ) {
+      return;
+    }
+    void entry.window.webContents
+      .capturePage()
+      .catch(() => {})
+      .finally(() => {
+        if (
+          destroying ||
+          entry !== menuEntry ||
+          active === entry ||
+          entry.parkToken !== token ||
+          entry.window.isDestroyed() ||
+          entry.window.isVisible() ||
+          entry.window.webContents.isDestroyed()
+        ) {
+          return;
+        }
+        try {
+          entry.window.webContents.setBackgroundThrottling(true);
+        } catch {
+          // Target webContents closed right before throttling toggle.
+        }
+      });
+  }
+
   function hideEntry(entry: PanelEntry): void {
     clearBlurTimer(entry);
     if (!entry.window.isDestroyed()) {
       entry.window.hide();
       if (entry.view === 'menu' && !entry.window.webContents.isDestroyed()) {
+        const token = ++entry.parkToken;
         // Park the hidden reused menu at opacity 0 and flush one off-screen frame so
         // DWM never shows the previous resting ring on the next show().
         sendToEntry(entry, IPC.panelModelChanged, {
           ...options.buildModel('menu'),
           menuParked: true,
         });
-        setTimeout(() => {
-          if (
-            destroying ||
-            active === entry ||
-            entry.window.isDestroyed() ||
-            entry.window.isVisible() ||
-            entry.window.webContents.isDestroyed()
-          ) {
-            return;
-          }
-          void entry.window.webContents.capturePage().catch(() => {}).finally(() => {
-            if (
-              !entry.window.isDestroyed() &&
-              !entry.window.isVisible() &&
-              !entry.window.webContents.isDestroyed()
-            ) {
-              try {
-                entry.window.webContents.setBackgroundThrottling(true);
-              } catch {
-                // Target webContents closed right before throttling toggle.
-              }
-            }
-          });
+        timerApi.setTimeout(() => {
+          flushHiddenMenuAndThrottle(entry, token);
         }, 25);
         scheduleMenuIdleEviction(entry);
       }
@@ -605,6 +646,10 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   function destroyAll(): void {
     destroying = true;
     clearMenuIdleTimer();
+    if (menuPrewarmTimer !== null) {
+      timerApi.clearTimeout(menuPrewarmTimer);
+      menuPrewarmTimer = null;
+    }
     const all = [...entries.values()];
     for (const entry of all) clearBlurTimer(entry);
     entries.clear();
@@ -653,13 +698,23 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     const entry = createWindow('menu');
     menuEntry = entry;
     loadWindow(entry);
+    // 新建且尚未激活（如启动预热）即进入同一 600s 闲置回收周期，避免从未点开菜单时永久驻留。
+    if (active !== entry) scheduleMenuIdleEviction(entry);
     return entry;
   }
 
   function ensureSettingsPreload(): PanelEntry {
     if (settingsPreload && !settingsPreload.window.isDestroyed()) return settingsPreload;
     const entry = createWindow('settings');
+    entry.preloadOpenSeq = openSeq;
     settingsPreload = entry;
+    // 预载窗首次准备阶段取消后台节流：隐藏窗的定时器/rAF 被节流会让整页初始化与绘制迟迟不完成，
+    // 点「设置」时只能干等它画完（体感卡顿的主因之一）。
+    try {
+      entry.window.webContents.setBackgroundThrottling(false);
+    } catch {
+      // 窗口可能正在销毁，忽略
+    }
     loadWindow(entry);
     return entry;
   }
@@ -668,8 +723,17 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
     void entry.window.loadFile(options.htmlPath).catch((error) => {
       console.error('[qunyou-pet] failed to load panel:', error);
       if (destroying || entry.window.isDestroyed()) return;
-      if (active === entry || settingsPreload === entry) close();
-      else if (entry === menuEntry) destroyEntry(entry);
+      if (active === entry) {
+        close();
+      } else if (entry === settingsPreload) {
+        if (pendingSettings) {
+          pendingSettings = false;
+          resolvePending();
+        }
+        destroyEntry(entry);
+      } else if (entry === menuEntry) {
+        destroyEntry(entry);
+      }
     });
   }
 
@@ -679,11 +743,17 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       active !== entry ||
       entry.window.isDestroyed() ||
       entry.window.webContents.isDestroyed() ||
-      !entry.ready
+      !entry.ready ||
+      entry.revealedSeq === openSeq
     ) {
       return;
     }
+    entry.revealedSeq = openSeq;
+    entry.parkToken += 1;
     clearMenuIdleTimer();
+    // 圆环一显示就开始预热设置窗：用户读菜单的这段时间正好把它加载+绘制完，
+    // 点击「设置」时直接交换显示，不再现加载第二份完整面板页等待。
+    ensureSettingsPreload();
     try {
       entry.window.webContents.setBackgroundThrottling(false);
     } catch {
@@ -708,7 +778,15 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   function maybeSwapSettings(): void {
     if (!pendingSettings || !active || active.view !== 'menu') return;
     const to = settingsPreload;
-    if (!to || to.window.isDestroyed() || !to.ready || !to.painted) return;
+    if (
+      !to ||
+      to.window.isDestroyed() ||
+      !to.ready ||
+      !to.painted ||
+      to.preloadOpenSeq !== openSeq
+    ) {
+      return;
+    }
     const from = active;
     pendingSettings = false;
     settingsPreload = null;
@@ -759,7 +837,8 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
-        backgroundThrottling: view === 'settings',
+        // 首次准备阶段不节流；预热未展示的菜单或停泊菜单在首帧冲刷后再开启节流。
+        backgroundThrottling: false,
       },
     });
     panel.setAlwaysOnTop(true, 'screen-saver');
@@ -775,21 +854,31 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       painted: false,
       flushing: false,
       blurTimer: null,
+      parkToken: 0,
+      revealedSeq: -1,
+      preloadOpenSeq: openSeq,
     };
     entries.set(entry.webContentsId, entry);
 
     if (view === 'menu') {
       panel.once('ready-to-show', () => {
+        if (destroying || panel.isDestroyed()) return;
+        if (!entry.ready) entry.ready = true;
         if (active === entry) revealMenu(entry);
       });
       // If the renderer reported ready ahead of the event, revealMenu shows it; otherwise the
       // viewReady IPC reveals it. This 120ms fallback covers a missed did-finish handshake.
       panel.webContents.once('did-finish-load', () => {
-        setTimeout(() => {
+        timerApi.setTimeout(() => {
           if (destroying || panel.isDestroyed()) return;
           // Fallback if the viewReady IPC was missed: the page is loaded, so mark it usable.
           if (!entry.ready) entry.ready = true;
-          if (active === entry) revealMenu(entry);
+          if (active === entry) {
+            revealMenu(entry);
+          } else if (!entry.painted && entry === menuEntry && !panel.isVisible()) {
+            entry.painted = true;
+            flushHiddenMenuAndThrottle(entry, ++entry.parkToken);
+          }
         }, 120);
       });
     }
@@ -809,7 +898,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
         // Keep settings open while the user tests settings directly on the pet; close only
         // when focus moves to another app/window. A nativeTheme switch (界面主题) can briefly
         // blur the window while the cursor is still inside the panel, so never close then.
-        entry.blurTimer = setTimeout(() => {
+        entry.blurTimer = timerApi.setTimeout(() => {
           entry.blurTimer = null;
           if (destroying || active !== entry || panel.isDestroyed()) return;
           if (panel.isFocused()) return;
@@ -824,7 +913,7 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       // panel just before the pet's contextmenu arrives. Give that toggle IPC time
       // to close the ring instead of closing on blur and letting the IPC reopen it.
       const delay = cursorOnPet ? 320 : 120;
-      entry.blurTimer = setTimeout(() => {
+      entry.blurTimer = timerApi.setTimeout(() => {
         entry.blurTimer = null;
         if (destroying || active !== entry || panel.isDestroyed()) return;
         if (panel.isFocused()) return;
@@ -836,24 +925,36 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       clearBlurTimer(entry);
       if (entries.get(entry.webContentsId) === entry) entries.delete(entry.webContentsId);
       if (destroying) return;
-      if (entry === menuEntry) menuEntry = null;
-      if (entry === settingsPreload) settingsPreload = null;
-      if (active === entry) {
+      const wasMenu = entry === menuEntry;
+      const wasSettingsPreload = entry === settingsPreload;
+      const wasActive = active === entry;
+      if (wasMenu) {
+        clearMenuIdleTimer();
+        menuEntry = null;
+      }
+      if (wasSettingsPreload) settingsPreload = null;
+      if (wasActive) {
         active = null;
-        const wasPending = pendingSettings;
         pendingSettings = false;
         settingsPreload = null;
         resolvePending();
         // Unexpected menu/settings window loss: drop any other panel windows cleanly.
         for (const other of [...entries.values()]) destroyEntry(other);
         options.onOpenChange(false, null);
-        if (wasPending) close();
-      } else if (entry === settingsPreload && pendingSettings) {
-        close();
+      } else if (wasSettingsPreload && pendingSettings) {
+        pendingSettings = false;
+        resolvePending();
       }
     });
     return entry;
   }
+
+  // 启动预热：控制器创建后短延迟在隐藏状态建好菜单窗并加载整页，首次右击直接显示。
+  menuPrewarmTimer = timerApi.setTimeout(() => {
+    menuPrewarmTimer = null;
+    if (!destroying) ensureMenuEntry();
+  }, MENU_PREWARM_DELAY_MS);
+  menuPrewarmTimer.unref?.();
 
   function open(): void {
     if (destroying) return;
@@ -862,10 +963,11 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       return;
     }
     pendingSettings = false;
-    pendingResolvers = [];
+    resolvePending();
     openSeq += 1;
     const menu = ensureMenuEntry();
     active = menu;
+    clearMenuIdleTimer();
     options.onOpenChange(true, 'menu');
     if (menu.ready) {
       // Preheated: update bounds + model and show immediately.
@@ -917,18 +1019,31 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
       if (active === entry) {
         revealMenu(entry);
       } else if (!entry.window.isVisible() && !entry.window.webContents.isDestroyed()) {
-        void entry.window.webContents.capturePage().catch(() => {});
+        // 预热且从未展示过的菜单窗，在首帧冲刷完成后重新开启后台节流。
+        flushHiddenMenuAndThrottle(entry, ++entry.parkToken);
       }
       return;
     }
     if (entry.painted || entry.flushing) return;
     entry.flushing = true;
+    const preloadSeq = entry.preloadOpenSeq;
     // Capture once while hidden so the preloaded settings window has a painted
     // settings frame before it is ever shown.
     const finishPaint = (): void => {
       entry.flushing = false;
+      if (destroying || entry.window.isDestroyed() || entry !== settingsPreload || preloadSeq !== openSeq) {
+        return;
+      }
       entry.painted = true;
-      maybeSwapSettings();
+      if (pendingSettings) {
+        maybeSwapSettings();
+      } else if (!entry.window.isVisible() && !entry.window.webContents.isDestroyed()) {
+        try {
+          entry.window.webContents.setBackgroundThrottling(true);
+        } catch {
+          // Ignore if destroyed right before throttling toggle.
+        }
+      }
     };
     void entry.window.webContents.capturePage().then(finishPaint, finishPaint);
   });
@@ -936,13 +1051,19 @@ export function createPanelController(options: PanelControllerOptions): PanelCon
   ipcMain.handle(IPC.panelInvoke, (event, raw: unknown) => {
     const entry = entries.get(event.sender.id);
     if (!entry || entry.window.isDestroyed()) return null;
-    // Only the visible panel may run commands; hidden warm menu / preloaded settings stay inert.
-    if (entry !== active || destroying) return null;
+    // Only the visible active panel may run commands; hidden warm menu / preloaded settings stay inert.
+    if (entry !== active || destroying || !entry.window.isVisible()) return null;
     const command = parseCommand(raw);
     if (!command) return options.buildModel(entry.view);
     if (command.type === 'close') {
       close();
       return null;
+    }
+    if (pendingSettings && entry.view === 'menu' && command.type === 'view' && command.view === 'settings') {
+      const { promise, resolve } = Promise.withResolvers<PanelModel | null>();
+      pendingResolvers.push(() => resolve(null));
+      maybeSwapSettings();
+      return promise;
     }
     inCommandInvoke = true;
     let outcome: PanelCommandOutcome = {};

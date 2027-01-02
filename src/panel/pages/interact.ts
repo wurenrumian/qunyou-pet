@@ -8,7 +8,7 @@ import type {
   LongPressMode,
   LongPressTuning,
   LongPressTuningKey,
-  PanelModel,
+  SettingsPanelModel,
   RandomIdleAction,
 } from '../../shared/types';
 import {
@@ -54,8 +54,8 @@ import { state } from '../core/model';
 import { invoke } from '../core/invoke';
 import { initInteractExpression, syncInteractExpression } from './interact-expression';
 
-type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'title' | 'expression';
-const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'title', 'expression'];
+type InteractPane = 'burst' | 'lock' | 'heart' | 'feed' | 'title' | 'expression' | 'duel';
+const INTERACT_PANES: readonly InteractPane[] = ['burst', 'lock', 'heart', 'feed', 'title', 'expression', 'duel'];
 
 type TuningMode = LongPressEffectMode;
 
@@ -122,7 +122,8 @@ document.querySelectorAll<HTMLButtonElement>('.interact-tab[data-interact-pane]'
     pane === 'heart' ||
     pane === 'feed' ||
     pane === 'title' ||
-    pane === 'expression'
+    pane === 'expression' ||
+    pane === 'duel'
   ) {
     interactPaneButtons[pane] = button;
   }
@@ -134,6 +135,7 @@ const interactPanes: Record<InteractPane, HTMLElement> = {
   feed: el<HTMLElement>('interactFeedPanel'),
   title: el<HTMLElement>('interactTitlePanel'),
   expression: el<HTMLElement>('interactExpressionPanel'),
+  duel: el<HTMLElement>('interactDuelPanel'),
 };
 const titleHero = el<HTMLDivElement>('titleHero');
 const titleLevelBadge = el<HTMLSpanElement>('titleLevelBadge');
@@ -178,6 +180,8 @@ const randomIdleMinValue = el<HTMLSpanElement>('randomIdleMinValue');
 const randomIdleMaxValue = el<HTMLSpanElement>('randomIdleMaxValue');
 const randomIdleSummary = el<HTMLDivElement>('randomIdleSummary');
 const lockScreenButton = el<HTMLButtonElement>('lockScreen');
+const openDuelButton = el<HTMLButtonElement>('openDuel');
+const openDuelTutorialButton = el<HTMLButtonElement>('openDuelTutorial');
 const lockCountMinus = el<HTMLButtonElement>('lockCountMinus');
 const lockCountPlus = el<HTMLButtonElement>('lockCountPlus');
 const lockCountValue = el<HTMLSpanElement>('lockCountValue');
@@ -250,25 +254,25 @@ const TITLE_ERROR_TEXT: Record<CustomTitleError, string> = {
 };
 
 function changeHeartStyle(style: HeartStyle): void {
-  if (state.busy || !state.model || state.model.heartStyle === style) return;
+  if (state.busy || !state.settings || state.settings.heartStyle === style) return;
   invoke({ type: 'set-heart-style', style });
 }
 
 function changeHeartCount(delta: number): void {
-  if (state.busy || !state.model) return;
-  const next = Math.min(HEART_COUNT_MAX, Math.max(HEART_COUNT_MIN, state.model.heartCount + delta));
-  if (next === state.model.heartCount) return;
+  if (state.busy || !state.settings) return;
+  const next = Math.min(HEART_COUNT_MAX, Math.max(HEART_COUNT_MIN, state.settings.heartCount + delta));
+  if (next === state.settings.heartCount) return;
   invoke({ type: 'set-heart-count', count: next });
 }
 
 function chooseLongPressMode(mode: LongPressMode): void {
-  if (state.busy || !state.model || state.model.longPressMode === mode) return;
+  if (state.busy || !state.settings || state.settings.longPressMode === mode) return;
   invoke({ type: 'set-long-press-mode', mode });
 }
 
 function toggleLongPressPoolMode(mode: LongPressEffectMode): void {
-  if (state.busy || !state.model) return;
-  const current = normalizeLongPressPool(state.model.longPressPool);
+  if (state.busy || !state.settings) return;
+  const current = normalizeLongPressPool(state.settings.longPressPool);
   const selected = current.includes(mode);
   if (selected && current.length <= 1) return;
   const nextSet = new Set(current);
@@ -279,8 +283,8 @@ function toggleLongPressPoolMode(mode: LongPressEffectMode): void {
 }
 
 function selectAllLongPressPool(): void {
-  if (state.busy || !state.model) return;
-  const current = normalizeLongPressPool(state.model.longPressPool);
+  if (state.busy || !state.settings) return;
+  const current = normalizeLongPressPool(state.settings.longPressPool);
   if (current.length === LONG_PRESS_POOL_DEFAULT.length) return;
   invoke({ type: 'set-long-press-pool', pool: [...LONG_PRESS_POOL_DEFAULT] });
 }
@@ -303,17 +307,17 @@ function initLongPressPoolPicker(): void {
 }
 
 function changeLongPressTuning(key: LongPressTuningKey, delta: number): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   const range = LONG_PRESS_TUNING_RANGES[key];
-  const current = state.model.longPressTuning[key];
+  const current = state.settings.longPressTuning[key];
   const next = Math.min(range.max, Math.max(range.min, current + delta * range.step));
   if (next === current) return;
   invoke({ type: 'set-long-press-tuning', key, value: next });
 }
 
 function toggleMeepoGopher(): void {
-  if (state.busy || !state.model) return;
-  invoke({ type: 'set-meepo-gopher', enabled: !state.model.meepoGopherEnabled });
+  if (state.busy || !state.settings) return;
+  invoke({ type: 'set-meepo-gopher', enabled: !state.settings.meepoGopherEnabled });
 }
 
 function renderLongPressTuning(
@@ -414,28 +418,28 @@ function renderLongPressTuning(
 }
 
 function chooseChargeBurst(mode: ChargeBurstMode): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   invoke({ type: 'set-charge-burst-mode', mode });
 }
 
 function toggleChargeBurstFood(food: FoodId): void {
-  if (state.busy || !state.model) return;
-  const enabled = !state.model.chargeBurstFoods.includes(food);
+  if (state.busy || !state.settings) return;
+  const enabled = !state.settings.chargeBurstFoods.includes(food);
   invoke({ type: 'set-charge-burst-food', food, enabled });
 }
 
 function changeChargeBurstFoodRatio(delta: number): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   const next = Math.min(
     CHARGE_BURST_FOOD_RATIO_MAX,
-    Math.max(CHARGE_BURST_FOOD_RATIO_MIN, state.model.chargeBurstFoodRatio + delta),
+    Math.max(CHARGE_BURST_FOOD_RATIO_MIN, state.settings.chargeBurstFoodRatio + delta),
   );
-  if (next === state.model.chargeBurstFoodRatio) return;
+  if (next === state.settings.chargeBurstFoodRatio) return;
   invoke({ type: 'set-charge-burst-food-ratio', ratio: next });
 }
 
 function chooseChargeBurstEdgeMode(edgeMode: ChargeBurstEdgeMode): void {
-  if (state.busy || !state.model || state.model.chargeBurstEdgeMode === edgeMode) return;
+  if (state.busy || !state.settings || state.settings.chargeBurstEdgeMode === edgeMode) return;
   invoke({ type: 'set-charge-burst-edge-mode', edgeMode });
 }
 
@@ -457,28 +461,28 @@ function initBurstFoodPicker(): void {
 }
 
 function toggleRandomIdle(): void {
-  if (state.busy || !state.model) return;
-  invoke({ type: 'set-random-idle-enabled', enabled: !state.model.randomIdleEnabled });
+  if (state.busy || !state.settings) return;
+  invoke({ type: 'set-random-idle-enabled', enabled: !state.settings.randomIdleEnabled });
 }
 
 function toggleRandomIdleAction(action: RandomIdleAction): void {
-  if (state.busy || !state.model) return;
-  const selected = state.model.randomIdleActions.includes(action);
-  if (selected && state.model.randomIdleActions.length <= 1) return;
+  if (state.busy || !state.settings) return;
+  const selected = state.settings.randomIdleActions.includes(action);
+  if (selected && state.settings.randomIdleActions.length <= 1) return;
   invoke({ type: 'set-random-idle-action', action, enabled: !selected });
 }
 
 function changeRandomIdleInterval(bound: 'min' | 'max', delta: number): void {
-  if (state.busy || !state.model) return;
-  const current = bound === 'min' ? state.model.randomIdleMinSec : state.model.randomIdleMaxSec;
-  const min = bound === 'min' ? RANDOM_IDLE_SEC_MIN : state.model.randomIdleMinSec;
-  const max = bound === 'min' ? state.model.randomIdleMaxSec : RANDOM_IDLE_SEC_MAX;
+  if (state.busy || !state.settings) return;
+  const current = bound === 'min' ? state.settings.randomIdleMinSec : state.settings.randomIdleMaxSec;
+  const min = bound === 'min' ? RANDOM_IDLE_SEC_MIN : state.settings.randomIdleMinSec;
+  const max = bound === 'min' ? state.settings.randomIdleMaxSec : RANDOM_IDLE_SEC_MAX;
   const next = Math.min(max, Math.max(min, current + delta * RANDOM_IDLE_SEC_STEP));
   if (next === current) return;
   invoke({ type: 'set-random-idle-interval', bound, seconds: next });
 }
 
-function ensureRandomIdleChips(next: PanelModel): void {
+function ensureRandomIdleChips(next: SettingsPanelModel): void {
   if (randomIdleActionChips.size > 0) return;
   for (const action of RANDOM_IDLE_ACTIONS) {
     const item = next.items.find(
@@ -497,18 +501,23 @@ function ensureRandomIdleChips(next: PanelModel): void {
 }
 
 function toggleLockScreen(): void {
-  if (state.busy || !state.model) return;
-  const enabled = !state.model.lockScreen;
+  if (state.busy || !state.settings) return;
+  const enabled = !state.settings.lockScreen;
   invoke({ type: 'set-lock-screen', enabled });
 }
 
+function openDuel(tutorial: 'basic' | 'advanced' = 'basic', play = true): void {
+  if (state.busy) return;
+  invoke({ type: 'open-duel', ...(play ? { tutorial } : {}) });
+}
+
 function changeLockScreenCount(delta: number): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   const next = Math.min(
     LOCK_SCREEN_COUNT_MAX,
-    Math.max(LOCK_SCREEN_COUNT_MIN, state.model.lockScreenCount + delta),
+    Math.max(LOCK_SCREEN_COUNT_MIN, state.settings.lockScreenCount + delta),
   );
-  if (next === state.model.lockScreenCount) return;
+  if (next === state.settings.lockScreenCount) return;
   invoke({ type: 'set-lock-screen-count', count: next });
 }
 
@@ -580,7 +589,7 @@ function initFoodPicker(): void {
 }
 
 function feedSelectedFood(): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   invoke({ type: 'feed', food: selectedFood });
 }
 
@@ -594,7 +603,7 @@ function inspectTitleTier(index: number): void {
   });
   const levelText =
     tier.maxLevel === null ? `Lv.${tier.minLevel}+` : `Lv.${tier.minLevel}–${tier.maxLevel}`;
-  const info = state.model ? progressionFor(state.model.petXp, state.model.customTitle) : null;
+  const info = state.settings ? progressionFor(state.settings.petXp, state.settings.customTitle) : null;
   const suffix =
     info && index === info.tierIndex
       ? ` · 当前（${info.isCustom ? `自定义「${info.title}」，默认称号「${tier.title}」` : '默认称号'}）`
@@ -633,7 +642,7 @@ function initTitleLadder(): void {
 }
 
 function openTitleLadderModal(): void {
-  if (state.model) syncTitlePanel(state.model);
+  if (state.settings) syncTitlePanel(state.settings);
   titleTierEls.forEach((refs) => refs.el.classList.remove('is-inspected'));
   titleLadderDetail.textContent = '点击称号查看对应等级';
   titleLadderModal.hidden = false;
@@ -660,12 +669,12 @@ function updateTitleDraftUi(): void {
   const chars = Array.from(trimmed).length;
   titleCounter.textContent = `${chars} / ${TITLE_MAX_LENGTH}`;
   titleCounter.classList.toggle('is-over', chars > TITLE_MAX_LENGTH);
-  titleResetButton.disabled = !state.model || state.model.customTitle === '';
+  titleResetButton.disabled = !state.settings || state.settings.customTitle === '';
   titleSaveButton.disabled =
-    !state.model || trimmed === '' || trimmed === state.model.customTitle;
+    !state.settings || trimmed === '' || trimmed === state.settings.customTitle;
 }
 
-function syncTitlePanel(next: PanelModel): void {
+function syncTitlePanel(next: SettingsPanelModel): void {
   const info = progressionFor(next.petXp, next.customTitle);
   const percent = Math.round(info.progress * 100);
   titleHero.dataset.tier = String(info.tierIndex);
@@ -722,7 +731,7 @@ function updateLevelModPreview(xp: number): void {
   levelModPendingXp = clamped;
   const info = progressionFor(clamped);
   levelModRefs.preview.textContent = `预览：Lv.${info.level} · ${info.defaultTitle} · XP ${info.xp}`;
-  levelModRefs.applyBtn.disabled = !state.model || clamped === state.model.petXp;
+  levelModRefs.applyBtn.disabled = !state.settings || clamped === state.settings.petXp;
 }
 
 function ensureLevelModBuilt(initialXp: number): void {
@@ -807,10 +816,10 @@ function ensureLevelModBuilt(initialXp: number): void {
   });
 
   applyBtn.addEventListener('click', () => {
-    if (state.busy || !state.model || !state.model.levelModifierUnlocked) return;
+    if (state.busy || !state.settings || !state.settings.levelModifierUnlocked) return;
     const targetXp = clampLevelModifierXp(levelModPendingXp);
     invoke({ type: 'set-level-xp', xp: targetXp }, (next) => {
-      if (!next) return;
+      if (!next || next.view !== 'settings') return;
       levelModDirty = false;
       const info = progressionFor(next.petXp);
       levelInput.value = String(info.level);
@@ -829,7 +838,7 @@ function ensureLevelModBuilt(initialXp: number): void {
   updateLevelModPreview(initInfo.xp);
 }
 
-function syncLevelModPanel(next: PanelModel): void {
+function syncLevelModPanel(next: SettingsPanelModel): void {
   if (!next.levelModifierUnlocked) {
     levelModHost.hidden = true;
     if (levelModRefs) {
@@ -854,15 +863,15 @@ function syncLevelModPanel(next: PanelModel): void {
 }
 
 function saveCustomTitle(): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   const result = validateCustomTitle(titleInput.value);
   if (!result.ok) {
     setTitleFeedback(TITLE_ERROR_TEXT[result.reason], 'error');
     updateTitleDraftUi();
     return;
   }
-  if (result.value === state.model.customTitle) {
-    setTitleFeedback(state.model.customTitle ? '当前已在用这个称号' : '当前使用默认称号', 'hint');
+  if (result.value === state.settings.customTitle) {
+    setTitleFeedback(state.settings.customTitle ? '当前已在用这个称号' : '当前使用默认称号', 'hint');
     return;
   }
   titleSavePending = true;
@@ -870,7 +879,7 @@ function saveCustomTitle(): void {
   pendingTitleNote = { kind: 'saved', value: result.value };
   invoke({ type: 'set-custom-title', title: result.value }, (next) => {
     titleSavePending = false;
-    if (!next || next.customTitle !== result.value) {
+    if (!next || next.view !== 'settings' || next.customTitle !== result.value) {
       pendingTitleNote = null;
       titleDraftDirty = false;
       setTitleFeedback('保存失败，已保留原称号', 'error');
@@ -879,15 +888,15 @@ function saveCustomTitle(): void {
 }
 
 function restoreDefaultTitle(): void {
-  if (state.busy || !state.model) return;
-  if (state.model.customTitle === '') {
+  if (state.busy || !state.settings) return;
+  if (state.settings.customTitle === '') {
     setTitleFeedback('当前已是默认称号', 'hint');
     return;
   }
   titleDraftDirty = false;
   pendingTitleNote = { kind: 'reset' };
   invoke({ type: 'set-custom-title', title: '' }, (next) => {
-    if (!next || next.customTitle !== '') {
+    if (!next || next.view !== 'settings' || next.customTitle !== '') {
       pendingTitleNote = null;
       setTitleFeedback('恢复默认失败', 'error');
     }
@@ -895,7 +904,7 @@ function restoreDefaultTitle(): void {
 }
 
 function onTitleInput(): void {
-  titleDraftDirty = titleInput.value !== (state.model?.customTitle ?? '');
+  titleDraftDirty = titleInput.value !== (state.settings?.customTitle ?? '');
   pendingTitleNote = null;
   setTitleFeedback('保存后，悬停小猪和面板都会显示新称号', 'hint');
   updateTitleDraftUi();
@@ -908,11 +917,11 @@ function setInteractPane(pane: InteractPane): void {
     interactPaneButtons[key]?.setAttribute('aria-pressed', String(key === pane));
     interactPanes[key].hidden = key !== pane;
   }
-  if (pane === 'burst' && state.model) {
-    const mode = isLongPressMode(state.model.longPressMode)
-      ? state.model.longPressMode
+  if (pane === 'burst' && state.settings) {
+    const mode = isLongPressMode(state.settings.longPressMode)
+      ? state.settings.longPressMode
       : LONG_PRESS_MODE_DEFAULT;
-    renderLongPressTuning(mode, state.model.longPressTuning, state.model.meepoGopherEnabled);
+    renderLongPressTuning(mode, state.settings.longPressTuning, state.settings.meepoGopherEnabled);
   }
 }
 
@@ -920,7 +929,7 @@ export function resyncInteractPane(): void {
   setInteractPane(interactPane);
 }
 
-export function syncInteract(next: PanelModel): void {
+export function syncInteract(next: SettingsPanelModel): void {
   setSegmented(heartStyleButtons, next.heartStyle);
   heartCountValue.textContent = `${next.heartCount} 颗`;
   heartCountMinus.disabled = next.heartCount <= HEART_COUNT_MIN;
@@ -1034,6 +1043,8 @@ export function initInteract(): void {
     changeRandomIdleInterval('max', delta),
   );
   lockScreenButton.addEventListener('click', toggleLockScreen);
+  openDuelButton.addEventListener('click', () => openDuel('basic', false));
+  openDuelTutorialButton.addEventListener('click', () => openDuel('basic', true));
   bindStepper(lockCountMinus, lockCountPlus, changeLockScreenCount);
   initFoodPicker();
   initBurstFoodPicker();

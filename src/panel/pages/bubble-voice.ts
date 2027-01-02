@@ -1,4 +1,4 @@
-import type { PanelModel } from '../../shared/types';
+import type { SettingsPanelModel } from '../../shared/types';
 import {
   AUDITION_ITEMS,
   BUBBLE_MOUNTS,
@@ -75,7 +75,7 @@ export function buildVoiceClips(): void {
   }
 }
 
-export function syncBubbleVoice(next: PanelModel): void {
+export function syncBubbleVoice(next: SettingsPanelModel): void {
   setSwitch(voiceEnabledButton, next.voiceEnabled);
   voiceEnabledButton.title = next.voiceEnabled ? '互动时播放日常叫声' : '已关闭日常叫声';
   setSwitch(sfxEnabledButton, next.sfxEnabled);
@@ -99,15 +99,15 @@ export function syncBubbleVoice(next: PanelModel): void {
 
 export function initBubbleVoice(): void {
   voiceEnabledButton.addEventListener('click', () => {
-    if (!state.model || state.busy) return;
-    invoke({ type: 'set-voice-enabled', enabled: !state.model.voiceEnabled });
+    if (!state.settings || state.busy) return;
+    invoke({ type: 'set-voice-enabled', enabled: !state.settings.voiceEnabled });
   });
   sfxEnabledButton.addEventListener('click', () => {
-    if (!state.model || state.busy) return;
-    invoke({ type: 'set-sfx-enabled', enabled: !state.model.sfxEnabled });
+    if (!state.settings || state.busy) return;
+    invoke({ type: 'set-sfx-enabled', enabled: !state.settings.sfxEnabled });
   });
   voiceMuteButton.addEventListener('click', () => {
-    if (!state.model || state.busy) return;
+    if (!state.settings || state.busy) return;
     invoke({ type: 'set-voice-toggle-mute' });
   });
 }

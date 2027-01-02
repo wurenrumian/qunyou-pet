@@ -1,0 +1,169 @@
+/* ---------- Clean warm bottom tab dock ---------- */
+
+.fence-nav {
+  position: relative;
+  flex: none;
+  background: var(--paper-dock);
+  border-top: 1px solid var(--hairline-strong);
+}
+
+.nav-items {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 58px;
+  padding: 0 18px;
+}
+
+.nav-indicator {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 0;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--sage-fill);
+  box-shadow:
+    0 2px 7px var(--nav-active-shadow),
+    inset 0 1px 0 var(--nav-active-highlight);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(var(--nav-indicator-x, 0px), -50%, 0);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    opacity 0.16s ease;
+}
+
+.nav-indicator.is-ready {
+  opacity: 1;
+}
+
+.nav-indicator.is-instant {
+  transition: none;
+}
+
+.nav-items:has(.nav-item.is-current:hover) .nav-indicator {
+  background: var(--nav-active-hover-bg);
+}
+
+.nav-items:has(.nav-item.is-current:active) .nav-indicator {
+  transform: translate3d(var(--nav-indicator-x, 0px), -50%, 0) scale(0.96);
+}
+
+.nav-item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 50px;
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink-muted);
+  transition: color 0.18s ease;
+}
+
+.nav-item:focus-visible {
+  outline: none;
+}
+
+.nav-item:focus-visible .nav-pill {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.nav-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 92px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-glyph {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  transform-origin: center center;
+}
+
+.nav-item:not(.is-current):hover {
+  color: var(--ink);
+}
+
+.nav-item:not(.is-current):hover .nav-pill {
+  background: var(--nav-hover-bg);
+  border-color: var(--nav-hover-border);
+  transform: translateY(-1px);
+}
+
+.nav-item:active .nav-pill {
+  transform: scale(0.96);
+}
+
+.nav-item.is-current {
+  color: var(--on-fill);
+}
+
+.nav-item.is-current .nav-pill {
+  background: transparent;
+  border-color: transparent;
+}
+
+.nav-item.is-current .nav-glyph {
+  animation: nav-glyph-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-item.is-current:hover .nav-pill {
+  background: transparent;
+  border-color: transparent;
+}
+
+@keyframes nav-glyph-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator,
+  .nav-item,
+  .nav-pill,
+  .nav-glyph {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .nav-item:not(.is-current):hover .nav-pill,
+  .nav-item:active .nav-pill {
+    transform: none;
+  }
+
+  .nav-items:has(.nav-item.is-current:active) .nav-indicator {
+    transform: translate3d(var(--nav-indicator-x, 0px), -50%, 0);
+  }
+}
+

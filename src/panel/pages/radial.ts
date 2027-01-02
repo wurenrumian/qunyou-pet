@@ -1,4 +1,4 @@
-import type { PanelItem, PanelModel } from '../../shared/types';
+import type { MenuPanelModel, PanelItem } from '../../shared/types';
 import { isMenuAction } from '../../shared/types';
 import { iconSvg } from '../icons';
 import { el } from '../core/dom';
@@ -241,7 +241,7 @@ function buildRadialButton(item: PanelItem): HTMLButtonElement {
   return button;
 }
 
-function menuItems(next: PanelModel): PanelItem[] {
+function menuItems(next: MenuPanelModel): PanelItem[] {
   return next.items.filter((item) => {
     if (item.kind === 'sleep' || item.kind === 'settings' || item.kind === 'quit') return true;
     if (item.kind === 'action' && isMenuAction(item.action)) {
@@ -252,13 +252,13 @@ function menuItems(next: PanelModel): PanelItem[] {
   });
 }
 
-function radialItemsSignature(next: PanelModel): string {
+function radialItemsSignature(next: MenuPanelModel): string {
   return menuItems(next)
     .map((item) => `${item.id}:${item.kind}:${item.icon}:${item.tone}`)
     .join('|');
 }
 
-function renderRadial(next: PanelModel): void {
+function renderRadial(next: MenuPanelModel): void {
   clearQuitArm();
   hideRadialHint();
   radialNav.replaceChildren();
@@ -306,7 +306,7 @@ function syncRadialButton(button: HTMLButtonElement, item: PanelItem): void {
   }
 }
 
-export function syncRadialState(next: PanelModel): void {
+export function syncRadialState(next: MenuPanelModel): void {
   if (radialButtons.size === 0) return;
   const itemsById = new Map(next.items.map((candidate) => [candidate.id, candidate]));
   for (const [id, button] of radialButtons) {
@@ -324,7 +324,7 @@ export function setRadialVisible(visible: boolean): void {
   }
 }
 
-export function syncRadialView(next: PanelModel, viewChanged: boolean): void {
+export function syncRadialView(next: MenuPanelModel, viewChanged: boolean): void {
   const openSeq = typeof next.openSeq === 'number' ? next.openSeq : null;
   if (viewChanged || guardedOpenSeq !== openSeq) {
     guardedOpenSeq = openSeq;

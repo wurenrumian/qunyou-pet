@@ -364,16 +364,19 @@ body {
   box-shadow: 0 0 18px rgba(255, 112, 98, 0.72);
 }
 
-/* Herd — omit per-piglet drop-shadow filter so 40+ moving SVGs stay 60fps. */
+/* Herd — omit per-piglet drop-shadow filter so 40+ moving SVGs stay 60fps.
+   will-change:auto 覆盖 .lp-pig 的 will-change：强制提升 42 层会在放招瞬间集中栅格化（实测 53–73ms 长任务）；
+   位图 canvas 层在变换动画期间仍会自然合成提升。 */
 .lp-herd-pig {
   contain: layout style;
+  will-change: auto;
 }
 
 .lp-herd-dust {
   position: absolute;
   border-radius: 50%;
+  /* 无 box-shadow：几十个并发灰尘层带阴影会放大重绘成本，渐变本身已足够柔和 */
   background: radial-gradient(circle at 44% 40%, rgba(255, 247, 228, 0.94) 0%, rgba(231, 210, 174, 0.8) 38%, rgba(198, 172, 132, 0.42) 64%, rgba(198, 172, 132, 0) 82%);
-  box-shadow: 0 0 16px rgba(226, 204, 168, 0.34);
   pointer-events: none;
 }
 

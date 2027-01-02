@@ -1,7 +1,8 @@
-import type { PanelModel } from '../shared/types';
+import type { PanelModel, SettingsPanelModel } from '../shared/types';
+import type { MusicState } from '../shared/music';
 import { PET_BASE_SIZE, petWindowPixels } from '../shared/types';
 import { el } from './core/dom';
-import { state } from './core/model';
+import { setPanelModel, state } from './core/model';
 import { api, invoke, onModelApplied } from './core/invoke';
 import { setForcedDaySky, startSkyUpdates } from './core/sky';
 import { setForcedLightTheme, startThemeSync } from './core/theme';
@@ -31,7 +32,6 @@ import {
   initRadial,
   isQuitArmed,
   setRadialVisible,
-  syncRadialState,
   syncRadialView,
 } from './pages/radial';
 
@@ -81,7 +81,7 @@ const dirtyTabs = new Set<SettingsTab>();
 let musicTabDirty = false;
 let settingsInitialized = false;
 
-function syncTab(tab: SettingsTab, model: PanelModel): void {
+function syncTab(tab: SettingsTab, model: SettingsPanelModel): void {
   dirtyTabs.delete(tab);
   switch (tab) {
     case 'actions':
@@ -122,9 +122,10 @@ function positionNavIndicator(immediate = false): void {
   navIndicator.style.setProperty('--nav-indicator-x', `${x}px`);
 }
 
-function syncMusicTheme(view: PanelModel['view'], music: PanelModel['music']): void {
+function syncMusicTheme(view: PanelModel['view'], music: MusicState | null): void {
   const forceLight =
     view === 'settings' &&
+    music !== null &&
     music.trackId === 'ni-cong-dan-dong-lai' &&
     music.status === 'playing';
   setForcedLightTheme(forceLight);
@@ -154,18 +155,18 @@ function setSettingsTab(tab: SettingsTab, immediate = false): void {
     if (current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  if (settingsInitialized && state.model && state.model.view === 'settings') {
+  if (settingsInitialized && state.settings) {
     if (dirtyTabs.has(tab)) {
-      syncTab(tab, state.model);
+      syncTab(tab, state.settings);
     } else if (tab === 'music' && musicTabDirty) {
       musicTabDirty = false;
-      applyMusic(state.model.music);
+      applyMusic(state.settings.music);
     }
   }
   positionNavIndicator(immediate);
 }
 
-function renderSettings(next: PanelModel): void {
+function renderSettings(next: SettingsPanelModel): void {
   renderActions(next);
   resyncBubblePane();
   resyncInteractPane();
@@ -190,21 +191,20 @@ function ensureSettingsInitialized(): void {
   startSkyUpdates();
 }
 
-function syncSettings(next: PanelModel): void {
+function syncSettings(next: SettingsPanelModel): void {
   syncStatusChip(next);
   for (const tab of ['actions', 'living', 'interact', 'bubble', 'music'] as const) {
     if (tab !== currentTab) dirtyTabs.add(tab);
   }
   if (currentTab !== 'music') musicTabDirty = true;
   syncTab(currentTab, next);
-  syncRadialState(next);
 }
 
 function applyModel(next: PanelModel): void {
   const viewChanged = !state.model || state.model.view !== next.view;
-  state.model = next;
+  setPanelModel(next);
   app.dataset.view = next.view;
-  syncMusicTheme(next.view, next.music);
+  syncMusicTheme(next.view, next.view === 'settings' ? next.music : null);
   setRadialVisible(next.view === 'menu');
   settingsView.hidden = next.view !== 'settings';
   if (next.view === 'menu') {
@@ -273,9 +273,10 @@ document.addEventListener('keydown', (event) => {
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
   if (app.dataset.view !== 'menu') return;
-  const scale = petWindowPixels(state.model?.petScale ?? 100) / PET_BASE_SIZE;
-  const cx = state.model?.menuPetCenter?.x ?? window.innerWidth / 2;
-  const cy = (state.model?.menuPetCenter?.y ?? window.innerHeight / 2) - 2 * scale;
+  const menu = state.menu;
+  const scale = petWindowPixels(menu?.petScale ?? 100) / PET_BASE_SIZE;
+  const cx = menu?.menuPetCenter?.x ?? window.innerWidth / 2;
+  const cy = (menu?.menuPetCenter?.y ?? window.innerHeight / 2) - 2 * scale;
   const dx = (event.clientX - cx) / (94 * scale);
   const dy = (event.clientY - cy) / (80 * scale);
   if (dx * dx + dy * dy <= 1) closeFromUser();
@@ -300,14 +301,15 @@ initRadial();
 onModelApplied(applyModel);
 api.onModel(applyModel);
 api.onMusic((next) => {
-  if (state.model?.view !== 'settings') return;
+  if (!state.settings) return;
   const unlockedTracks = Array.isArray(next.unlockedTracks) ? next.unlockedTracks : [];
-  state.model = {
-    ...state.model,
+  const updated: SettingsPanelModel = {
+    ...state.settings,
     music: { ...next, unlockedTracks },
     unlockedTracks: [...unlockedTracks],
   };
-  syncStatusChip(state.model);
+  setPanelModel(updated);
+  syncStatusChip(updated);
   syncMusicTheme('settings', next);
   if (currentTab === 'music') {
     musicTabDirty = false;
@@ -317,7 +319,7 @@ api.onMusic((next) => {
   }
 });
 api.onToast((message) => {
-  if (state.model?.view !== 'settings') return;
+  if (!state.settings) return;
   showPanelToast(message);
 });
 startThemeSync();

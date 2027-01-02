@@ -10,7 +10,7 @@ import {
   resolveExpressionDuration,
   type ExpressionId,
 } from '../../shared/expressions';
-import type { PanelModel } from '../../shared/types';
+import type { SettingsPanelModel } from '../../shared/types';
 import { el, setSwitch } from '../core/dom';
 import { state } from '../core/model';
 import { invoke, invokeNow } from '../core/invoke';
@@ -33,7 +33,7 @@ let previewActiveId: ExpressionId | null = null;
 let lastRandomExpression: ExpressionId | null = null;
 let previewHighlightTimer: number | null = null;
 
-function isPetSleeping(model: PanelModel | null): boolean {
+function isPetSleeping(model: SettingsPanelModel | null): boolean {
   if (!model) return false;
   return model.items.some((item) => item.kind === 'sleep' && item.active === true);
 }
@@ -57,13 +57,13 @@ function clearPreviewHighlight(): void {
 }
 
 function toggleExpressionEnabled(): void {
-  if (state.busy || !state.model) return;
-  invoke({ type: 'set-expression-enabled', enabled: !state.model.expressionEnabled });
+  if (state.busy || !state.settings) return;
+  invoke({ type: 'set-expression-enabled', enabled: !state.settings.expressionEnabled });
 }
 
 function adjustExpressionDuration(delta: number): void {
-  if (state.busy || !state.model) return;
-  const current = state.model.expressionDurationMs;
+  if (state.busy || !state.settings) return;
+  const current = state.settings.expressionDurationMs;
   const base = current ?? EXPRESSION_DURATION_DEFAULT_MS;
   const next = Math.min(
     EXPRESSION_DURATION_MAX_MS,
@@ -74,12 +74,12 @@ function adjustExpressionDuration(delta: number): void {
 }
 
 function resetExpressionDuration(): void {
-  if (state.busy || !state.model || state.model.expressionDurationMs === null) return;
+  if (state.busy || !state.settings || state.settings.expressionDurationMs === null) return;
   invoke({ type: 'set-expression-duration', durationMs: null });
 }
 
 export function previewExpression(id: ExpressionId): boolean {
-  if (isPetSleeping(state.model)) {
+  if (isPetSleeping(state.settings)) {
     clearPreviewHighlight();
     setFeedback(SLEEPING_HINT, 'warn');
     return false;
@@ -95,7 +95,7 @@ export function previewExpression(id: ExpressionId): boolean {
   pulsePig();
   invokeNow({ type: 'preview-expression', expression: id });
   const previewDurationMs = resolveExpressionDuration(
-    state.model?.expressionDurationMs ?? null,
+    state.settings?.expressionDurationMs ?? null,
     id,
     EXPRESSION_PREVIEW_MS,
   );
@@ -105,7 +105,7 @@ export function previewExpression(id: ExpressionId): boolean {
       button?.classList.remove('is-previewing');
       button?.setAttribute('aria-pressed', 'false');
       previewActiveId = null;
-      if (isPetSleeping(state.model)) {
+      if (isPetSleeping(state.settings)) {
         setFeedback(SLEEPING_HINT, 'warn');
       } else {
         setFeedback(DEFAULT_HINT, 'hint');
@@ -116,7 +116,7 @@ export function previewExpression(id: ExpressionId): boolean {
 }
 
 export function triggerRandomExpression(): ExpressionId | null {
-  if (isPetSleeping(state.model)) {
+  if (isPetSleeping(state.settings)) {
     clearPreviewHighlight();
     setFeedback(SLEEPING_HINT, 'warn');
     return null;
@@ -159,7 +159,7 @@ function buildExpressionCards(): void {
   }
 }
 
-export function syncInteractExpression(next: PanelModel): void {
+export function syncInteractExpression(next: SettingsPanelModel): void {
   buildExpressionCards();
   setSwitch(expressionEnabledButton, next.expressionEnabled);
   const override = next.expressionDurationMs;

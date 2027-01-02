@@ -168,7 +168,7 @@ export interface PetWindowController {
   sendFeed(food: FoodId): void;
   sendSteps(steps: ComboStep[]): void;
   sendConfig(config: PetConfig): void;
-  sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean }): void;
+  sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean; duelActive: boolean }): void;
   sendMusic(command: MusicAudioCommand): void;
   sendPreviewVoice(clipId: AuditionItemId): void;
   sendPreviewBubble(mount?: BubbleMountId, text?: string): void;
@@ -323,6 +323,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   let dragAnchor: DragAnchor | null = null;
   let menuOpen = false;
   let menuView: PanelView | null = null;
+  let duelActive = false;
+  let lockScreenActive = false;
   let aiming = false;
   let pointerTimer: NodeJS.Timeout | null = null;
   let cachedContentBounds: Rectangle | null = null;
@@ -558,7 +560,19 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
   }
 
   function requestWalk(): WalkResult {
-    if (walk || dragging || menuOpen || sleeping || win.isDestroyed() || !win.isVisible()) {
+    if (
+      walk ||
+      dragging ||
+      menuOpen ||
+      sleeping ||
+      duelActive ||
+      lockScreenActive ||
+      docked !== null ||
+      docking !== null ||
+      flying ||
+      win.isDestroyed() ||
+      !win.isVisible()
+    ) {
       return { walked: false };
     }
     const bounds = win.getBounds();
@@ -676,6 +690,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       sleeping ||
       dragging ||
       menuOpen ||
+      duelActive ||
+      lockScreenActive ||
       aiming ||
       flying ||
       walk !== null
@@ -695,6 +711,8 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
       sleeping ||
       dragging ||
       menuOpen ||
+      duelActive ||
+      lockScreenActive ||
       aiming ||
       flying ||
       walk !== null
@@ -803,11 +821,19 @@ export function createPetWindow(options: PetWindowOptions): PetWindowController 
     });
   }
 
-  function sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean }): void {
+  function sendIdleBlockers(blockers: { menuOpen: boolean; lockScreenActive: boolean; duelActive: boolean }): void {
+    const nextDuelActive = !!blockers.duelActive;
+    const nextLockScreenActive = !!blockers.lockScreenActive;
+    duelActive = nextDuelActive;
+    lockScreenActive = nextLockScreenActive;
+    if ((duelActive || lockScreenActive) && walk && !walk.commanded) {
+      finishWalk(true, false);
+    }
     sendCommand({
       type: 'idle-blockers',
       menuOpen: !!blockers.menuOpen,
-      lockScreenActive: !!blockers.lockScreenActive,
+      lockScreenActive: nextLockScreenActive,
+      duelActive: nextDuelActive,
     });
   }
 

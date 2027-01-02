@@ -32,6 +32,7 @@ const browserBundles = [
   ['src/panel/panel.ts', 'panel/panel.js'],
   ['src/overlay/overlay.ts', 'overlay/overlay.js'],
   ['src/lockscreen/lockscreen.ts', 'lockscreen/lockscreen.js'],
+  ['src/duel/duel.ts', 'duel/duel.js'],
 ];
 
 const staticFiles = [
@@ -43,6 +44,9 @@ const staticFiles = [
   ['src/overlay/overlay.css', 'overlay/overlay.css'],
   ['src/lockscreen/lockscreen.html', 'lockscreen/lockscreen.html'],
   ['src/lockscreen/lockscreen.css', 'lockscreen/lockscreen.css'],
+  ['src/duel/duel.html', 'duel/duel.html'],
+  ['src/duel/duel.css', 'duel/duel.css'],
+  ['src/duel/duel-lp.css', 'duel/duel-lp.css'],
 ];
 
 await Promise.all([
@@ -73,7 +77,7 @@ for (const [from, to] of staticFiles) {
     const res = await build({
       entryPoints: [src(from)],
       write: false,
-      bundle: false,
+      bundle: true,
       minify: true,
       logLevel: 'silent',
     });

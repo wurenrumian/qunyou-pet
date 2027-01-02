@@ -1,4 +1,4 @@
-import type { PanelModel } from '../../shared/types';
+import type { SettingsPanelModel } from '../../shared/types';
 import {
   BUBBLE_LINE_MAX_LENGTH,
   BUBBLE_MOUNTS,
@@ -94,8 +94,8 @@ function renderBubbleMountMenu(): void {
     badge.setAttribute('aria-expanded', String(Number(badge.dataset.lineIndex) === bubbleMountMenuIndex));
   }
   const index = bubbleMountMenuIndex;
-  if (index === null || !state.model) return;
-  const line = state.model.bubbleCustomLines[index];
+  if (index === null || !state.settings) return;
+  const line = state.settings.bubbleCustomLines[index];
   const badge = bubbleLinesEl.querySelector<HTMLButtonElement>(
     `.bubble-line-mount[data-line-index="${index}"]`,
   );
@@ -133,7 +133,7 @@ function renderBubbleMountMenu(): void {
     checkbox.checked = mounts.includes(id);
     checkbox.dataset.mount = id;
     checkbox.addEventListener('change', () => {
-      const current = lineMounts(state.model?.bubbleCustomLines[index] ?? line);
+      const current = lineMounts(state.settings?.bubbleCustomLines[index] ?? line);
       const next = checkbox.checked ? [...current, id] : current.filter((mount) => mount !== id);
       setBubbleLineMounts(index, next);
     });
@@ -149,20 +149,20 @@ function renderBubbleMountMenu(): void {
 }
 
 function setBubbleLineMounts(index: number, mounts: BubbleMountId[]): void {
-  if (!state.model) return;
+  if (!state.settings) return;
   if (state.busy) {
     renderBubbleMountMenu();
     return;
   }
   const ordered = CUSTOM_BUBBLE_TRIGGERS.filter((id) => mounts.includes(id));
-  const lines = state.model.bubbleCustomLines.map((line, i) => {
+  const lines = state.settings.bubbleCustomLines.map((line, i) => {
     if (i !== index) return line;
     return ordered.length > 0 ? { text: line.text, mounts: ordered } : { text: line.text };
   });
   invoke({ type: 'set-bubble-custom-lines', lines }, (next) => {
     if (!next) {
       bubbleLinesSignature = '';
-      if (state.model) renderCustomBubbleLines(state.model);
+      if (state.settings) renderCustomBubbleLines(state.settings);
       setBubbleFeedback('保存失败，请重试', 'error');
       return;
     }
@@ -185,17 +185,17 @@ function clearBubbleEditState(): void {
 export function finishBubbleLineEdit(): void {
   const wasEditing = editingBubbleLineIndex !== null;
   clearBubbleEditState();
-  if (wasEditing && state.model) renderCustomBubbleLines(state.model, true);
+  if (wasEditing && state.settings) renderCustomBubbleLines(state.settings, true);
 }
 
 function beginBubbleLineEdit(index: number): void {
-  if (state.busy || !state.model) return;
-  const line = state.model.bubbleCustomLines[index];
+  if (state.busy || !state.settings) return;
+  const line = state.settings.bubbleCustomLines[index];
   if (!line) return;
   closeBubbleMountMenu();
   editingBubbleLineIndex = index;
   editingBubbleDraft = line.text;
-  renderCustomBubbleLines(state.model, true);
+  renderCustomBubbleLines(state.settings, true);
 }
 
 function lineErrorMessage(reason: 'empty' | 'invalid' | 'control' | 'too-long'): string {
@@ -212,24 +212,24 @@ function updateInlineEditorState(): void {
   editingCounterEl.textContent = `${chars} / ${BUBBLE_LINE_MAX_LENGTH}`;
   editingCounterEl.classList.toggle('is-over', chars > BUBBLE_LINE_MAX_LENGTH);
   editingSaveButton.disabled =
-    state.busy || !state.model || text === '' || chars > BUBBLE_LINE_MAX_LENGTH;
+    state.busy || !state.settings || text === '' || chars > BUBBLE_LINE_MAX_LENGTH;
 }
 
 function saveBubbleLineEdit(): void {
-  if (state.busy || !state.model || editingBubbleLineIndex === null) return;
+  if (state.busy || !state.settings || editingBubbleLineIndex === null) return;
   const result = validateBubbleLine(editingBubbleDraft);
   if (!result.ok) {
     setBubbleFeedback(lineErrorMessage(result.reason), 'error');
     return;
   }
   const editingIndex = editingBubbleLineIndex;
-  const current = state.model.bubbleCustomLines[editingIndex];
+  const current = state.settings.bubbleCustomLines[editingIndex];
   if (!current) {
     finishBubbleLineEdit();
     return;
   }
   if (
-    state.model.bubbleCustomLines.some(
+    state.settings.bubbleCustomLines.some(
       (line, index) => index !== editingIndex && line.text === result.value,
     )
   ) {
@@ -240,7 +240,7 @@ function saveBubbleLineEdit(): void {
     current.mounts && current.mounts.length > 0
       ? { text: result.value, mounts: [...current.mounts] }
       : { text: result.value };
-  const nextLines = state.model.bubbleCustomLines.map((line, index) =>
+  const nextLines = state.settings.bubbleCustomLines.map((line, index) =>
     index === editingIndex ? updated : line,
   );
   invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
@@ -254,14 +254,14 @@ function saveBubbleLineEdit(): void {
 }
 
 function removeBubbleLine(index: number): void {
-  if (state.busy || !state.model) return;
+  if (state.busy || !state.settings) return;
   closeBubbleMountMenu();
   clearBubbleEditState();
-  const nextLines = state.model.bubbleCustomLines.filter((_, i) => i !== index);
+  const nextLines = state.settings.bubbleCustomLines.filter((_, i) => i !== index);
   invoke({ type: 'set-bubble-custom-lines', lines: nextLines }, (next) => {
     if (!next) {
       bubbleLinesSignature = '';
-      if (state.model) renderCustomBubbleLines(state.model, true);
+      if (state.settings) renderCustomBubbleLines(state.settings, true);
       setBubbleFeedback('删除失败，请重试', 'error');
       return;
     }
@@ -358,7 +358,7 @@ function buildBubbleLineRow(line: CustomBubbleLine, index: number): HTMLDivEleme
   return row;
 }
 
-function renderBubbleLines(next: PanelModel): void {
+function renderBubbleLines(next: SettingsPanelModel): void {
   bubbleLinesEl.replaceChildren();
   removeBubbleMountMenu();
   if (editingBubbleLineIndex !== null && editingBubbleLineIndex >= next.bubbleCustomLines.length) {
@@ -394,7 +394,7 @@ export function invalidateCustomBubbleLines(): void {
   bubbleMountMenuIndex = null;
 }
 
-export function renderCustomBubbleLines(next: PanelModel, force = false): void {
+export function renderCustomBubbleLines(next: SettingsPanelModel, force = false): void {
   const signature = `c|${JSON.stringify(next.bubbleCustomLines)}`;
   if (!force && signature === bubbleLinesSignature) return;
   bubbleLinesSignature = signature;

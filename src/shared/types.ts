@@ -766,8 +766,25 @@ export type PanelItem =
   | (PanelItemBase & { kind: 'settings' })
   | (PanelItemBase & { kind: 'quit' });
 
-export interface PanelModel {
-  view: PanelView;
+/** Lightweight model projected for the radial menu window (excludes combos, bubble lines, saves, and music list). */
+export interface MenuPanelModel {
+  view: 'menu';
+  petScale: number;
+  themePreference: ThemePreference;
+  items: PanelItem[];
+  menuActions: MenuAction[];
+  menuMacros: string[];
+  /** Monotonic open counter incremented each time the menu window opens (replays entrance). */
+  openSeq?: number;
+  /** True while the reused menu window is parked hidden so it never flashes a stale full ring on show(). */
+  menuParked?: boolean;
+  /** Pet centre in menu-window local CSS px (differs from 190,190 when clamped at a screen edge). */
+  menuPetCenter?: { x: number; y: number };
+}
+
+/** Full model projected for the settings window. */
+export interface SettingsPanelModel {
+  view: 'settings';
   version: string;
   autoStart: boolean;
   autoWalk: boolean;
@@ -826,12 +843,6 @@ export interface PanelModel {
   unlockedTracks: MusicTrackId[];
   /** Current side-docked state (null when free on desktop). */
   edgeDocked: EdgeDockSide | null;
-  /** Monotonic open counter incremented each time the menu window opens (replays entrance). */
-  openSeq?: number;
-  /** True while the reused menu window is parked hidden so it never flashes a stale full ring on show(). */
-  menuParked?: boolean;
-  /** Pet centre in menu-window local CSS px (differs from 190,190 when clamped at a screen edge). */
-  menuPetCenter?: { x: number; y: number };
   /** Speech-bubble and sound settings (persisted). */
   bubbleEnabled: boolean;
   bubbleChance: number;
@@ -871,6 +882,8 @@ export interface PanelModel {
   actionRounds: ActionRounds;
 }
 
+export type PanelModel = MenuPanelModel | SettingsPanelModel;
+
 export type PanelCommand =
   | { type: 'action'; action: PetAction; keepOpen?: boolean }
   | { type: 'sleep'; keepOpen?: boolean }
@@ -907,6 +920,7 @@ export type PanelCommand =
   | { type: 'macro'; macroId: string; keepOpen?: boolean }
   | { type: 'set-lock-screen'; enabled: boolean }
   | { type: 'set-lock-screen-count'; count: number }
+  | { type: 'open-duel'; tutorial?: 'basic' | 'advanced' }
   | { type: 'set-custom-title'; title: string }
   | { type: 'feed'; food: FeedFoodChoice }
   | { type: 'music-toggle' }
@@ -1127,10 +1141,11 @@ export type PetCommand =
       voiceUrls: Record<string, string>;
     }
   | {
-      /** Main-process blockers (panel open / lock-screen overlay) for the idle scheduler. */
+      /** Main-process blockers (panel open / lock-screen overlay / duel arena) for the idle scheduler. */
       type: 'idle-blockers';
       menuOpen: boolean;
       lockScreenActive: boolean;
+      duelActive: boolean;
     }
   | { type: 'hover'; active: boolean; onPig?: boolean }
   | { type: 'action'; action: PetAction }

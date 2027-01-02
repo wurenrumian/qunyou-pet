@@ -173,10 +173,10 @@
               <div id="actionsRingPanel" class="subpage-panel" role="group" aria-label="圆环动作">
                 <div class="library-label">互动玩法</div>
                 <div id="settingsMacros" class="action-grid" role="group" aria-label="互动动作"></div>
-                <div class="library-label">表情</div>
-                <div id="settingsExpressions" class="action-grid" role="group" aria-label="圆环表情"></div>
                 <div class="library-label">小猪动作</div>
                 <div id="settingsActions" class="action-grid" role="group" aria-label="圆环动作"></div>
+                <div class="library-label">表情</div>
+                <div id="settingsExpressions" class="action-grid" role="group" aria-label="圆环表情"></div>
               </div>
               <div id="actionsRoundsPanel" class="subpage-panel" role="group" aria-label="动作轮数" hidden>
                 <div id="settingsRounds" class="rounds-grid" role="group" aria-label="动作轮数"></div>
@@ -618,6 +618,15 @@
                     </svg>
                     <span>表情反应</span>
                   </button>
+                  <button class="interact-tab" type="button" data-interact-pane="duel" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4.5 17.5h15" />
+                      <path d="M7 17.5V9.2l5-3.2 5 3.2v8.3" />
+                      <circle cx="9.6" cy="13" r="0.9" fill="currentColor" stroke="none" />
+                      <circle cx="14.4" cy="13" r="0.9" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span>猪圈切磋</span>
+                  </button>
 
                 </div>
                 <div class="interact-content">
@@ -919,6 +928,28 @@
                     </div>
                     <div id="expressionGrid" class="expr-grid" role="group" aria-label="表情试看"></div>
                   </div>
+
+                <div id="interactDuelPanel" class="interact-panel" role="group" aria-label="猪圈切磋" hidden>
+                  <div class="group-card">
+                    <div class="setting-row compact-row">
+                      <span class="row-icon tone-rose" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M4.5 17.5h15" />
+                          <path d="M7 17.5V9.2l5-3.2 5 3.2v8.3" />
+                          <circle cx="9.6" cy="13" r="0.9" fill="currentColor" stroke="none" />
+                          <circle cx="14.4" cy="13" r="0.9" fill="currentColor" stroke="none" />
+                        </svg>
+                      </span>
+                      <div class="row-copy">
+                        <strong>猪圈切磋</strong>
+                      </div>
+                      <div class="duel-actions">
+                        <button id="openDuelTutorial" class="round-pill" type="button">新手教程</button>
+                        <button id="openDuel" class="round-pill is-primary" type="button">打开猪圈</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 </div>
               </div>
             </section>

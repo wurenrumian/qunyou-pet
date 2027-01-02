@@ -1,4 +1,4 @@
-import type { FollowKeyboardStyle, PanelModel, SaveSlotId, SaveSlotSummary, UpdateStatus } from '../../shared/types';
+import type { FollowKeyboardStyle, SettingsPanelModel, SaveSlotId, SaveSlotSummary, UpdateStatus } from '../../shared/types';
 import {
   EDGE_PEEK_SCALE_MAX,
   EDGE_PEEK_SCALE_MIN,
@@ -186,7 +186,7 @@ const petScaleControl = bindSliderDebounced(petScaleSlider, {
     return scale;
   },
   commit: (scale) => {
-    if (state.model && state.model.petScale === scale) return;
+    if (state.settings && state.settings.petScale === scale) return;
     invoke({ type: 'set-pet-scale', scale });
   },
   retryDelay: 40,
@@ -204,7 +204,7 @@ const edgePeekScaleControl = bindSliderDebounced(edgePeekScaleSlider, {
     return scale;
   },
   commit: (scale) => {
-    if (state.model && state.model.edgePeekScale === scale) return;
+    if (state.settings && state.settings.edgePeekScale === scale) return;
     invoke({ type: 'set-edge-peek-scale', scale });
   },
   retryDelay: 40,
@@ -218,7 +218,7 @@ export function pulsePig(): void {
   penPig.classList.add('is-nudged');
 }
 
-export function syncStatusChip(next: PanelModel): void {
+export function syncStatusChip(next: SettingsPanelModel): void {
   const sleeping = next.items.find((item) => item.kind === 'sleep')?.active;
   const dancing = next.items.find(
     (item) => item.kind === 'action' && item.action === 'dance',
@@ -237,7 +237,7 @@ export function syncStatusChip(next: PanelModel): void {
             : '发呆中';
 }
 
-export function syncLiving(next: PanelModel): void {
+export function syncLiving(next: SettingsPanelModel): void {
   setSwitch(autoStartButton, next.autoStart);
   setSwitch(autoWalkButton, next.autoWalk);
   autoUpdateButton.setAttribute('aria-pressed', String(next.autoCheckUpdate));
@@ -298,8 +298,8 @@ export function syncLiving(next: PanelModel): void {
 }
 
 function toggleAccessory(id: AccessoryId): void {
-  if (state.busy || !state.model) return;
-  invoke({ type: 'set-accessory', id, enabled: !state.model.accessories.includes(id) });
+  if (state.busy || !state.settings) return;
+  invoke({ type: 'set-accessory', id, enabled: !state.settings.accessories.includes(id) });
 }
 
 const ACCESSORY_GROUPS: readonly { title: string; ids: readonly AccessoryId[] }[] = [
@@ -777,38 +777,38 @@ export function initLiving(): void {
     livingPaneButtons[pane]?.addEventListener('click', () => setLivingPane(pane));
   }
   autoStartButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-autostart', enabled: !state.model.autoStart });
+    if (!state.settings) return;
+    invoke({ type: 'set-autostart', enabled: !state.settings.autoStart });
   });
   autoWalkButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-auto-walk', enabled: !state.model.autoWalk });
+    if (!state.settings) return;
+    invoke({ type: 'set-auto-walk', enabled: !state.settings.autoWalk });
   });
   autoUpdateButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-auto-check-update', enabled: !state.model.autoCheckUpdate });
+    if (!state.settings) return;
+    invoke({ type: 'set-auto-check-update', enabled: !state.settings.autoCheckUpdate });
   });
   followClickButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-follow-click', enabled: !state.model.followClick });
+    if (!state.settings) return;
+    invoke({ type: 'set-follow-click', enabled: !state.settings.followClick });
   });
   followKeyboardButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-follow-keyboard', enabled: !state.model.followKeyboard });
+    if (!state.settings) return;
+    invoke({ type: 'set-follow-keyboard', enabled: !state.settings.followKeyboard });
   });
   for (const [pref, button] of themeButtons) {
     button.addEventListener('click', () => {
-      if (!state.model || state.busy || state.model.themePreference === pref) return;
+      if (!state.settings || state.busy || state.settings.themePreference === pref) return;
       invoke({ type: 'set-theme-preference', preference: pref });
     });
   }
   for (const [style, button] of kbStyleButtons) {
     button.addEventListener('click', () => {
       if (
-        !state.model ||
+        !state.settings ||
         state.busy ||
-        !state.model.followKeyboard ||
-        state.model.followKeyboardStyle === style
+        !state.settings.followKeyboard ||
+        state.settings.followKeyboardStyle === style
       ) {
         return;
       }
@@ -816,20 +816,20 @@ export function initLiving(): void {
     });
   }
   mirrorButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-mirror', enabled: !state.model.mirror });
+    if (!state.settings) return;
+    invoke({ type: 'set-mirror', enabled: !state.settings.mirror });
   });
   dockMotionButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-dock-motion', enabled: !state.model.dockMotionEnabled });
+    if (!state.settings) return;
+    invoke({ type: 'set-dock-motion', enabled: !state.settings.dockMotionEnabled });
   });
   dockBubbleButton.addEventListener('click', () => {
-    if (!state.model) return;
-    invoke({ type: 'set-dock-bubble', enabled: !state.model.dockBubbleEnabled });
+    if (!state.settings) return;
+    invoke({ type: 'set-dock-bubble', enabled: !state.settings.dockBubbleEnabled });
   });
   penPig?.addEventListener('click', () => {
     pulsePig();
-    if (state.model?.voiceEnabled && !state.model.voiceMuted) {
+    if (state.settings?.voiceEnabled && !state.settings.voiceMuted) {
       invokeNow({ type: 'preview-voice', clipId: 'oink-soft' });
     }
   });
@@ -879,12 +879,12 @@ export function initLiving(): void {
   void refreshUpdateStatus(true);
   initAccessoryPicker();
   accessoryRandomBtn.addEventListener('click', () => {
-    if (state.busy || !state.model) return;
+    if (state.busy || !state.settings) return;
     pulsePig();
     invoke({ type: 'randomize-accessories' });
   });
   accessoryRandomExprBtn.addEventListener('click', () => {
-    if (!state.model) return;
+    if (!state.settings) return;
     const picked = triggerRandomExpression();
     if (picked) {
       accessoryRandomExprBtn.title = `随机试看一个小猪表情 · 刚刚「${EXPRESSION_META[picked].label}」`;
@@ -893,12 +893,12 @@ export function initLiving(): void {
     }
   });
   accessoryRandomStyleBtn.addEventListener('click', () => {
-    if (state.busy || !state.model) return;
+    if (state.busy || !state.settings) return;
     pulsePig();
     invoke({ type: 'randomize-style' });
   });
   accessoryClearBtn.addEventListener('click', () => {
-    if (state.busy || !state.model || state.model.accessories.length === 0) return;
+    if (state.busy || !state.settings || state.settings.accessories.length === 0) return;
     pulsePig();
     invoke({ type: 'clear-accessories' });
   });
@@ -955,10 +955,10 @@ function closeSavesActionBar(): void {
 }
 
 function openSavesModal(): void {
-  if (state.model) syncSavesUi(state.model);
+  if (state.settings) syncSavesUi(state.settings);
   closeSavesActionBar();
-  if (state.model?.savesError) {
-    setSavesFeedback(state.model.savesError, 'error');
+  if (state.settings?.savesError) {
+    setSavesFeedback(state.settings.savesError, 'error');
   } else {
     setSavesFeedback('', 'info');
   }
@@ -1005,7 +1005,7 @@ function renderSavesActionBar(): void {
     confirmBtn.addEventListener('click', () => {
       if (state.busy) return;
       invoke({ type: 'save-delete', slotId: form.slotId }, (next) => {
-        if (!next) return;
+        if (!next || next.view !== 'settings') return;
         if (next.savesError) {
           setSavesFeedback(next.savesError, 'error');
         } else {
@@ -1058,7 +1058,7 @@ function renderSavesActionBar(): void {
       invoke(
         { type: 'save-fork', targetSlotId, name: trimmed, switchTo },
         (next) => {
-          if (!next) return;
+          if (!next || next.view !== 'settings') return;
           if (next.savesError) {
             setSavesFeedback(next.savesError, 'error');
           } else {
@@ -1075,7 +1075,7 @@ function renderSavesActionBar(): void {
     } else {
       const slotId = form.slotId;
       invoke({ type: 'save-rename', slotId, name: trimmed }, (next) => {
-        if (!next) return;
+        if (!next || next.view !== 'settings') return;
         if (next.savesError) {
           setSavesFeedback(next.savesError, 'error');
         } else {
@@ -1181,7 +1181,7 @@ function renderSaveSlotRow(slot: SaveSlotSummary, activeSlotId: SaveSlotId): HTM
     switchBtn.addEventListener('click', () => {
       if (state.busy) return;
       invoke({ type: 'save-switch', slotId: slot.slotId }, (next) => {
-        if (!next) return;
+        if (!next || next.view !== 'settings') return;
         if (next.savesError) {
           setSavesFeedback(next.savesError, 'error');
         } else {
@@ -1249,7 +1249,7 @@ function renderSaveSlotRow(slot: SaveSlotSummary, activeSlotId: SaveSlotId): HTM
   return row;
 }
 
-function syncSavesUi(next: PanelModel): void {
+function syncSavesUi(next: SettingsPanelModel): void {
   const signature = JSON.stringify({ active: next.activeSlotId, slots: next.saveSlots });
   if (signature !== savesUiSignature) {
     savesUiSignature = signature;
@@ -1263,7 +1263,7 @@ function syncSavesUi(next: PanelModel): void {
   }
 }
 
-function syncSavesPanelContent(next: PanelModel): void {
+function syncSavesPanelContent(next: SettingsPanelModel): void {
   const active = next.saveSlots.find((s) => s.slotId === next.activeSlotId);
   const shortLabel = active ? `存档 ${active.slotId}` : `存档 ${next.activeSlotId}`;
   savesOpenLabel.textContent = shortLabel;
